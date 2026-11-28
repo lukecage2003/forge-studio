@@ -2,7 +2,7 @@ import { idb } from '../lib/db';
 import { uid } from '../lib/util';
 
 /** Runtime caches for decoded media. Blobs live in IndexedDB, decoded forms live here. */
-export interface ImageAsset {
+interface ImageAsset {
   img: ImageBitmap | HTMLImageElement;
   width: number;
   height: number;
@@ -83,7 +83,7 @@ async function decodeAudio(id: string, blob: Blob): Promise<AudioBuffer> {
  * was chosen) and read from there: no second copy of a big rush on the disk.
  * Media of older projects already in IndexedDB keep working (read first).
  */
-export const LARGE_MEDIA = 8 * 1024 * 1024;
+const LARGE_MEDIA = 8 * 1024 * 1024;
 type Sink = { put(id: string, b: Blob): Promise<void>; get(id: string): Promise<Blob | null> };
 let sink: Sink | null = null;
 /** the studio plugs the workspace in here */
@@ -167,7 +167,7 @@ export async function freeCacheCopies(keep: Set<string>): Promise<{ freed: numbe
 
 /* ------------------------------------------------------------ video */
 
-export interface VideoAsset { url: string; width: number; height: number; duration: number }
+interface VideoAsset { url: string; width: number; height: number; duration: number }
 const videos = new Map<string, VideoAsset>();
 export const getVideo = (id: string) => videos.get(id);
 

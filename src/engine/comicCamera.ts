@@ -1,5 +1,5 @@
 import type { Motion, Rect, Shot } from '../types';
-import { frame, keepInside, timePath, type CamKey, type View } from './camerapath';
+import { frame, keepInside, timePath, type CamKey } from './camerapath';
 import type { CameraGrammar } from './director';
 
 /**
@@ -16,7 +16,7 @@ import type { CameraGrammar } from './director';
  * Artwork is never altered: only views (camera) and masks (clip) change.
  */
 
-export type Pt = { x: number; y: number };
+type Pt = { x: number; y: number };
 
 export interface PageInfo {
   w: number;
@@ -30,7 +30,7 @@ export interface PageInfo {
   locked?: boolean;
 }
 
-export interface CameraChoice { motion: Motion; path?: CamKey[]; shared?: boolean; why: string }
+interface CameraChoice { motion: Motion; path?: CamKey[]; shared?: boolean; why: string }
 
 const area = (r: Rect) => r.w * r.h;
 function inter(a: Rect, b: Rect) {
@@ -43,7 +43,7 @@ const centre = (r: Rect): Pt => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
  * Panels joined by the art (no gutter between them, or the drawing running
  * across): they tell one moment and are filmed together.
  */
-export function connectedGroup(r: Rect, panels: Rect[], page: { w: number; h: number }): Rect[] {
+function connectedGroup(r: Rect, panels: Rect[], page: { w: number; h: number }): Rect[] {
   const gap = Math.max(page.w, page.h) * 0.006;
   const touch = (a: Rect, b: Rect) => {
     const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
@@ -75,7 +75,6 @@ export function overlapsOthers(r: Rect, panels: Rect[]) {
  * rectangle (or its edges can't be read, e.g. art bleeding off the page).
  */
 /** diagnostics of the last panelShape call (validation tools) */
-export let lastShapeDiag: Record<string, unknown> = {};
 
 export function panelShape(img: CanvasImageSource, width: number, height: number, r: Rect): Pt[] | null {
   const S = Math.min(1, 700 / Math.max(width, height));
@@ -179,8 +178,6 @@ export function panelShape(img: CanvasImageSource, width: number, height: number
   const L = ok(lines.left, R.h, R.w) ?? { a: R.x, b: 0 }, Rt = ok(lines.right, R.h, R.w) ?? { a: R.x + R.w, b: 0 };
   // confidence = the weakest tilted side's agreement; uncertain shapes are never forced
   const conf = tilted ? tiltShare : 0;
-  const straight = 0;
-  lastShapeDiag = { found, tried, straight: +straight.toFixed(2), conf: +conf.toFixed(2), tilted, lines: Object.fromEntries(Object.entries(lines).map(([k, l]) => [k, l ? { b: +l.b.toFixed(3), res: +l.res.toFixed(1), share: +l.share.toFixed(2) } : null])) };
   if (!tilted || conf < 0.65) return null; // uncertain: keep the box, never force a boundary
   // corners: intersect y = Ta + Tb·x with x = La + Lb·y, etc.
   const meet = (hz: { a: number; b: number }, vt: { a: number; b: number }) => {
@@ -277,8 +274,6 @@ function choose(s: Shot, page: PageInfo, intent: CameraGrammar, aspect: number, 
   return null;
 }
 
-/** the view a path gives at p, or null when the shot has no path */
-export const pathView = (s: Shot, p: number, evalFn: (k: CamKey[], p: number) => View): View | null => (s.path?.length ? evalFn(s.path, p) : null);
 
 /** where the camera goes: a centre-of-interest for the focus of a panel */
 export const interest = (page: PageInfo, r: Rect): Pt => {

@@ -1,10 +1,8 @@
 /**
- * Prompt Manager: one versioned prompt per task. Every prompt asks for JSON
+ * Prompt Manager: one prompt per task. Every prompt asks for JSON
  * that Forge checks before use, forbids rewriting the user's text, forbids
  * inventing facts or images, and answers in French.
  */
-export const PROMPT_VERSION = 1;
-
 const RULES = `Règles : réponds en français, uniquement en JSON valide. Ne réécris jamais le texte de l'auteur. N'invente aucun fait, aucune référence de comics, aucune image : si une information manque, dis-le. Les illustrations viendront uniquement de cases de comics fournies par l'auteur.`;
 
 export const SYSTEM = {

@@ -5,14 +5,6 @@
  */
 import { easeInOutCubic, easeInOutSine, easeOutBack, easeOutCubic } from '../lib/util';
 
-/** durations, seconds */
-export const DUR = {
-  instant: 0.12,
-  quick: 0.3,
-  base: 0.5,
-  slow: 0.8,
-  epic: 1.2,
-} as const;
 
 /** cubic-bezier(x1, y1, x2, y2) as CSS defines it, solved by Newton + bisection */
 export function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
@@ -61,8 +53,6 @@ export const EASE = {
 } as const;
 export type EaseName = keyof typeof EASE;
 
-/** effect strength presets (multiplier on an effect's own default) */
-export const INTENSITY = { subtle: 0.5, normal: 1, strong: 1.4 } as const;
 
 /** damped spring, 0 → 1, for shakes and overshoots */
 export function spring(t: number, stiffness = 170, damping = 12): number {

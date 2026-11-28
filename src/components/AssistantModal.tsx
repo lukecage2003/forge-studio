@@ -11,7 +11,7 @@ import { INFO } from '../ai/providers';
 import { addFx, addTitleCard, acceptSuggestion } from '../actions';
 import { addManualCut } from '../rush';
 import { seek } from '../engine/transport';
-import { toast } from './Toast';
+import { toast } from '../lib/toast';
 import type { Transition } from '../types';
 
 const QUICK = ['Analyse cette vidéo', 'Trouve les passages trop longs', 'Propose un montage plus dynamique', 'Identifie les moments où je dois afficher une image', 'Prépare les sous-titres', 'Vérifie la cohérence de mon script', 'Propose une meilleure introduction'];
@@ -74,6 +74,7 @@ export function AssistantModal() {
   };
   // opened by a command with a request: run it at once
   const pending = useStore((s) => s.ui.assistantAsk);
+  // oxlint-disable-next-line react/set-state-in-effect -- request handed over by a command, consumed once
   useEffect(() => { if (pending) { setCmd(pending); setUI({ assistantAsk: undefined }); void ask(pending); } }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>

@@ -9,7 +9,7 @@ import { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputForm
  * A proxy can always be made again, so removing proxies loses nothing.
  */
 
-export const PROXY_SIDE = 540;
+const PROXY_SIDE = 540;
 /** worth it only above 720 p: below, decoding the original costs about the same */
 export const needsProxy = (w: number, h: number) => Math.min(w, h) > 720;
 

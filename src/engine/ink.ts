@@ -10,7 +10,7 @@ import { hashSeed, rng } from './rng';
 type Ctx = CanvasRenderingContext2D;
 
 export const INK = '#15120f';
-export const PAPER = '#efe5cf';
+const PAPER = '#efe5cf';
 export const PAPER_CARD = '#fbf6ea';
 export const CAPTION = '#ffd94a';
 export const LETTER = '"Comic Neue", "Comic Sans MS", cursive';
@@ -34,7 +34,7 @@ function wobblyRect(ctx: Ctx, x: number, y: number, w: number, h: number, amp: n
   ctx.closePath();
 }
 
-export interface InkBoxOpts { fill?: string; stroke?: string; lw: number; shadow?: string; shadowOff?: number; seed: number; amp?: number }
+interface InkBoxOpts { fill?: string; stroke?: string; lw: number; shadow?: string; shadowOff?: number; seed: number; amp?: number }
 
 /** panel-like box: hard offset shadow, flat fill, wobbly ink border */
 export function inkBox(ctx: Ctx, x: number, y: number, w: number, h: number, o: InkBoxOpts) {
@@ -190,7 +190,7 @@ export function panelFrame(ctx: Ctx, W: number, H: number, U: number, seed: numb
 }
 
 /** set the font, shrinking it until `text` fits `maxW` */
-export function fitFont(ctx: Ctx, text: string, family: string, weight: string, size: number, maxW: number) {
+function fitFont(ctx: Ctx, text: string, family: string, weight: string, size: number, maxW: number) {
   let s = size;
   ctx.font = `${weight} ${s}px ${family}`;
   while (ctx.measureText(text).width > maxW && s > size * 0.45) { s *= 0.92; ctx.font = `${weight} ${s}px ${family}`; }

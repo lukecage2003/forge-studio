@@ -1,4 +1,5 @@
 import type { DiagramKind, FxItem, FxKind } from './types';
+import { observeShotDeleted } from './engine/brain';
 import type { AudioClip, AudioKind, Overlay, OverlaySource, Page, Project, Rect, Shot } from './types';
 import { FORMATS } from './types';
 import { getState, newShot, setUI, update } from './store';
@@ -17,7 +18,7 @@ import { uid } from './lib/util';
 import { informative } from './lib/mediaLibrary';
 import { layoutShots } from './engine/timeline';
 import { fixRepeats, insertAtTime, suggestionElement } from './engine/suggest';
-import { toast } from './components/Toast';
+import { toast } from './lib/toast';
 
 
 /** Pages from images, PDF or CBZ files; panels are cut right away (with a safe fallback). */
@@ -245,7 +246,12 @@ export function deleteSelection() {
   const { ui } = getState();
   const sel = ui.selection;
   if (!sel) return;
-  if (sel.kind === 'shot') update((p) => ({ ...p, shots: p.shots.filter((s) => s.id !== sel.id) }));
+  if (sel.kind === 'shot') {
+    // Forge Brain learns from deleted automatic shots (it never saw them before this fix)
+    const gone = getState().project.shots.find((s) => s.id === sel.id);
+    update((p) => ({ ...p, shots: p.shots.filter((s) => s.id !== sel.id) }));
+    if (gone) observeShotDeleted(gone);
+  }
   if (sel.kind === 'audio') update((p) => ({ ...p, audio: p.audio.filter((s) => s.id !== sel.id) }));
   if (sel.kind === 'page') return removePage(sel.id);
   if (sel.kind === 'fx') update((p) => ({ ...p, fx: p.fx.filter((f) => f.id !== sel.id) }));
@@ -277,7 +283,7 @@ function sourceAspect(src: OverlaySource): number {
   const a = getImage(src.mediaId); return a ? a.width / a.height : 0.8;
 }
 /** the corner where a picture-in-picture hides the least of the frame at t (drawn small, without overlays) */
-export function quietCorner(p: Project, t0: number, aspect = 0.8, dur = 1): Overlay['corner'] {
+function quietCorner(p: Project, t0: number, aspect = 0.8, dur = 1): Overlay['corner'] {
   if (typeof document === 'undefined') return 'tr';
   try {
     const { w, h } = FORMATS[p.format];
@@ -881,7 +887,7 @@ export async function alignMusicOnReveal(p: Project): Promise<{ project: Project
 const THEMES = 'forge.seriesThemes';
 type SeriesTheme = Pick<Project, 'art' | 'accent' | 'diagramStyle' | 'titleStyle'> & { subtitleStyle: Project['subtitleStyle']; look: Project['look']; profile?: string; savedAt: string };
 const readThemes = (): Record<string, SeriesTheme> => { try { return JSON.parse(localStorage.getItem(THEMES) || '{}'); } catch { return {}; } };
-export async function seriesName(p: Project): Promise<string> {
+async function seriesName(p: Project): Promise<string> {
   const { seriesOf } = await import('./engine/publish');
   return seriesOf(p)[0] ?? p.name.replace(/\s*[—-]\s*épisode\s*\d+\s*$/i, '').trim();
 }
@@ -900,7 +906,6 @@ export async function applySeriesTheme(): Promise<boolean> {
   toast(`Thème « ${name} » appliqué (annulable avec Ctrl+Z).`);
   return true;
 }
-export const hasSeriesTheme = async () => !!readThemes()[await seriesName(getState().project)];
 
 /** series mode: a new project for the next episode, with this one's settings and look, numbered */
 export async function nextEpisode(): Promise<void> {

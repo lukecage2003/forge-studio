@@ -5,7 +5,7 @@ import { layoutShots } from '../engine/timeline';
 import { getImage } from '../engine/media';
 import { pause, play, seek } from '../engine/transport';
 import { PanelPicker } from './FxDiagram';
-import { toast } from './Toast';
+import { toast } from '../lib/toast';
 
 /** a panel of a page, as a thumbnail */
 function Crop({ pageId, rect, h }: { pageId: string; rect: Rect; h: number }) {
@@ -48,7 +48,7 @@ export function ReviewModal() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!cur || picking) { if (e.key === 'Escape') (picking ? setPicking(false) : close()); return; }
+      if (!cur || picking) { if (e.key === 'Escape') { if (picking) setPicking(false); else close(); } return; }
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (e.key === 'Escape') close();

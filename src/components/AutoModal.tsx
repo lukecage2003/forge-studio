@@ -8,7 +8,7 @@ import { getState, setUI, update, useStore } from '../store';
 import { aiRecut, analyzeComics, prepareMotion, researchComics, withAutoOverlays, alignMusicOnReveal } from '../actions';
 import { narration } from '../engine/narration';
 import { sentenceKey } from '../engine/storyboard';
-import { toast } from './Toast';
+import { toast } from '../lib/toast';
 import { FORMATS } from '../types';
 
 const ICONS = { explainer: GraduationCap, energetic: Mic2, dynamic: Zap, cinematic: Film, manga: BookOpen };

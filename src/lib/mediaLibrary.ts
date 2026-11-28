@@ -53,10 +53,10 @@ export function entriesFrom(projects: { project: Project; savedAt: string }[]): 
   for (const { project: p, savedAt } of projects) {
     const ref = { id: p.id, name: p.name || 'Sans titre', updatedAt: savedAt };
     const seen = new Set<string>();
-    const use = (e: LibEntry) => { if (!seen.has(e.id)) { e.projects.push(ref); seen.add(e.id); } };
+    const markUsed = (e: LibEntry) => { if (!seen.has(e.id)) { e.projects.push(ref); seen.add(e.id); } };
     for (const pg of p.pages ?? []) {
       const e = get(pg.mediaId, 'image', pg.name);
-      use(e);
+      markUsed(e);
       Object.assign(e, { source: e.source ?? pg.source, srcIndex: e.srcIndex ?? pg.srcIndex, srcCount: e.srcCount ?? pg.srcCount, pageKind: e.pageKind ?? pg.kind, width: pg.width, height: pg.height, hash: e.hash ?? pg.hash });
       Object.assign(e, { ...issueOf(e.source), ...{ series: e.series ?? issueOf(e.source).series } });
       const shots = (p.shots ?? []).filter((s) => s.pageId === pg.id);
@@ -65,8 +65,8 @@ export function entriesFrom(projects: { project: Project; savedAt: string }[]): 
       if (t && !e.text.includes(t)) e.text = `${e.text} ${t}`.trim();
       e.chars = [...new Set([...e.chars, ...shots.flatMap((s) => s.chars ?? [])])];
     }
-    for (const a of p.audio ?? []) use(get(a.mediaId, 'audio', a.name));
-    if (p.aroll) use(get(p.aroll.mediaId, 'video', p.aroll.name));
+    for (const a of p.audio ?? []) markUsed(get(a.mediaId, 'audio', a.name));
+    if (p.aroll) markUsed(get(p.aroll.mediaId, 'video', p.aroll.name));
   }
   return [...map.values()];
 }
@@ -145,7 +145,7 @@ export async function scanLibrary(ws: Workspace): Promise<{ entries: LibEntry[];
   }
   return { entries, index };
 }
-export async function readIndex(ws: Workspace): Promise<LibIndex> {
+async function readIndex(ws: Workspace): Promise<LibIndex> {
   try { const t = await ws.readData('index.json'); const d = t ? JSON.parse(t) : null; return d?.v === 1 ? d : { v: 1, items: {} }; } catch { return { v: 1, items: {} }; }
 }
 export const writeIndex = (ws: Workspace, ix: LibIndex) => ws.writeData('index.json', JSON.stringify(ix));

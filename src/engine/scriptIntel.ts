@@ -16,15 +16,15 @@ export const ROLE_FR: Record<Role, string> = {
   accroche: 'Accroche', contexte: 'Contexte', argument: 'Argument', revelation: 'Révélation', exemple: 'Exemple',
   comparaison: 'Comparaison', preuve: 'Preuve', conclusion: 'Conclusion', transition: 'Changement de rythme',
 };
-export type EntityKind = 'personnage' | 'evenement' | 'lieu' | 'objet' | 'concept' | 'date' | 'chiffre' | 'nom';
+type EntityKind = 'personnage' | 'evenement' | 'lieu' | 'objet' | 'concept' | 'date' | 'chiffre' | 'nom';
 export const KIND_FR: Record<EntityKind, string> = {
   personnage: 'Personnage', evenement: 'Événement', lieu: 'Lieu', objet: 'Objet', concept: 'Concept', date: 'Date', chiffre: 'Chiffre', nom: 'Nom propre',
 };
-export interface Entity { name: string; kind: EntityKind }
+interface Entity { name: string; kind: EntityKind }
 export interface Passage { i: number; text: string; s: number; e: number; role: Role; beat: Beat; entities: Entity[] }
 export type SuggestionKind = 'chronologie' | 'reseau' | 'versus' | 'echelle' | 'citation' | 'titre' | 'carte';
 export interface Suggestion { id: string; kind: SuggestionKind; passages: number[]; title: string; detail: string; items: { label: string; sub?: string }[]; needs?: string; at: number }
-export interface ScriptAnalysis { passages: Passage[]; entities: { name: string; kind: EntityKind; count: number }[]; suggestions: Suggestion[]; source: 'audio' | 'script' | 'none' }
+interface ScriptAnalysis { passages: Passage[]; entities: { name: string; kind: EntityKind; count: number }[]; suggestions: Suggestion[]; source: 'audio' | 'script' | 'none' }
 
 /* A small lexicon of the Marvel and DC universes (names as they are written in French). */
 const LEX: Record<Exclude<EntityKind, 'date' | 'chiffre' | 'nom'>, string[]> = {

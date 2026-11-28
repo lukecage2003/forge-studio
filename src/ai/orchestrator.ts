@@ -20,14 +20,14 @@ import { cacheGet, cachePut, clearCool, coolDown, cooling, hashOf, logAttempt, m
 
 const LOCALS: ProviderId[] = ['local', 'webllm', 'ollama', 'lmstudio'];
 
-export type ConsentAsker = (p: ProviderId, data: string[]) => Promise<boolean>;
+type ConsentAsker = (p: ProviderId, data: string[]) => Promise<boolean>;
 let asker: ConsentAsker = async () => false;
 /** the UI plugs a dialog here; until then nothing leaves without consent */
 export const setConsentAsker = (f: ConsentAsker) => { asker = f; };
 export const getConsentAsker = () => asker;
 
 /** why a provider is not used for a task, or null when it can be */
-export function refusal(p: ProviderId, task: AiTask, model: ModelInfo | null): string | null {
+function refusal(p: ProviderId, task: AiTask, model: ModelInfo | null): string | null {
   const c = getConfig();
   const s = c.providers[p];
   if (!s?.enabled) return 'désactivé';

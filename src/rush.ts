@@ -7,7 +7,7 @@ import { hesitationBias, observeCutToggle, observeManualCut, retakeBias, tuneRou
 import { whisperTranscribe, type WhisperModel } from './engine/whisper';
 import { geminiTranscribe, getGoogle } from './engine/google';
 import { buildSubtitles, timelineWords, STYLES } from './engine/auto';
-import { toast } from './components/Toast';
+import { toast } from './lib/toast';
 import { comicNames, correctNames } from './engine/lexicon';
 import { ensureMedia } from './engine/media';
 

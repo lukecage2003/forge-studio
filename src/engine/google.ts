@@ -11,7 +11,7 @@ import { getConfig, setConfig } from '../ai/config';
 import { coolDown, cooling, logAttempt, recordUse } from '../ai/ledger';
 import { costRefusal, getConsentAsker } from '../ai/orchestrator';
 import { pickModel } from '../ai/models';
-export interface GoogleSettings { apiKey: string; model: string; language: string }
+interface GoogleSettings { apiKey: string; model: string; language: string }
 
 const KEY = 'forge.google';
 export const DEFAULT_MODEL = 'gemini-2.5-flash';
@@ -102,7 +102,7 @@ export async function testGoogle() {
   return t.trim();
 }
 
-export function wav16(pcm: Float32Array): Blob {
+function wav16(pcm: Float32Array): Blob {
   const buf = new ArrayBuffer(44 + pcm.length * 2);
   const v = new DataView(buf);
   const w = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
@@ -246,7 +246,7 @@ export async function geminiClassify(thumbs: string[], signal?: AbortSignal): Pr
 
 /* ------------------------------------------------- comics understanding */
 
-export interface PageReading {
+interface PageReading {
   summary: string;
   panels: { box: { y0: number; x0: number; y1: number; x1: number }; desc: string; dialogue: string; characters: string[] }[];
 }
@@ -293,7 +293,7 @@ export async function geminiReadPages(jpegs: string[], signal?: AbortSignal): Pr
   });
 }
 
-export interface StoryMatch { sentence: number; panels: string[]; conf: number }
+interface StoryMatch { sentence: number; panels: string[]; conf: number }
 export interface SchemaIdea { kind: 'timeline' | 'network' | 'versus' | 'ranking'; title: string; sentence: number; items: { panel: string; label: string; sub?: string }[] }
 
 /**

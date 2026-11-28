@@ -3,7 +3,7 @@ import { Check, ScrollText, X, AlertTriangle, CalendarClock, Network, Swords, Ba
 import { getState, setUI, update, useStore } from '../store';
 import { analyseScript, KIND_FR, ROLE_FR, type Role, type SuggestionKind } from '../engine/scriptIntel';
 import { acceptSuggestion } from '../actions';
-import { toast } from './Toast';
+import { toast } from '../lib/toast';
 import { aiReviewScript, roleLabel, type AiAnalysis, type ReviewNote } from '../ai/tasks';
 import { INFO } from '../ai/providers';
 import { Bot, Loader2 } from 'lucide-react';

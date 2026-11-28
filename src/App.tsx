@@ -26,7 +26,8 @@ const ReviewModal = lazy(() => import('./components/ReviewModal').then((m) => ({
 const LiveLog = lazy(() => import('./components/LiveModal').then((m) => ({ default: m.LiveLog })));
 import { RushEditor } from './components/RushEditor';
 import { importRush, analysisOf } from './rush';
-import { Toasts, toast } from './components/Toast';
+import { Toasts } from './components/Toast';
+import { toast } from './lib/toast';
 import { StaleVersion } from './components/StaleVersion';
 import { installStaleHandlers } from './lib/staleVersion';
 import { onSchemaNotice } from './lib/schema';
@@ -109,7 +110,7 @@ export default function App() {
       if (ui.exportOpen || ui.autoOpen || ui.settingsOpen || ui.paletteOpen || ui.channelOpen || ui.scriptOpen || ui.aiOpen || ui.assistantOpen || ui.libraryOpen || ui.liveOpen || ui.reviewOpen || ui.projectsOpen || ui.storyboardOpen || ui.mediaOpen) return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setUI({ paletteOpen: true }); return; }
-      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
       if (e.code === 'Space') { e.preventDefault(); toggle(); return; }
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelection(); return; }

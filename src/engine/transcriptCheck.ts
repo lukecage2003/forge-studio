@@ -6,7 +6,7 @@
  */
 import type { Word } from '../types';
 
-export interface TranscriptQuality { ok: boolean; reason?: string; repeated: number; wps: number }
+interface TranscriptQuality { ok: boolean; reason?: string; repeated: number; wps: number }
 
 const norm = (w: string) => w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9']/g, '');
 

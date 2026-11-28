@@ -2,7 +2,7 @@
  * Error journal: every unexpected error is caught, kept (last 50, in this
  * browser) and shown as a short notice instead of breaking the app.
  */
-export interface ErrorEntry { t: string; where: string; message: string; stack?: string }
+interface ErrorEntry { t: string; where: string; message: string; stack?: string }
 const KEY = 'forge.errors';
 
 export function journal(): ErrorEntry[] {

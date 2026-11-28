@@ -35,7 +35,7 @@ export interface DirLike {
 
 export const SCHEMA = 2;
 const LAYOUT = 1;
-export type ProdStatus = NonNullable<Project['production']>['status'];
+type ProdStatus = NonNullable<Project['production']>['status'];
 
 export interface ProjectMeta {
   id: string; name: string; format: Project['format']; status: ProdStatus;
@@ -57,7 +57,7 @@ const readText = async (d: DirLike, name: string) => (await (await d.getFileHand
 async function readJson<T>(d: DirLike, name: string): Promise<T | null> { try { return JSON.parse(await readText(d, name)) as T; } catch { return null; } }
 async function names(d: DirLike) { const out: string[] = []; for await (const k of d.keys()) out.push(k); return out; }
 const TRASH = 'corbeille';
-export interface DiskUsage { used: { count: number; bytes: number }; unused: { id: string; bytes: number; name?: string }[]; versions: { count: number; bytes: number }; exports: { count: number; bytes: number }; proxies: { count: number; bytes: number }; trash: { count: number; bytes: number } }
+interface DiskUsage { used: { count: number; bytes: number }; unused: { id: string; bytes: number; name?: string }[]; versions: { count: number; bytes: number }; exports: { count: number; bytes: number }; proxies: { count: number; bytes: number }; trash: { count: number; bytes: number } }
 const safeId = (id: string) => id.replace(/[^\w.-]/g, '_');
 
 /* ---------------------------------------------------------------- workspace */

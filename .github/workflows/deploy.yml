@@ -63,6 +63,8 @@ jobs:
       - run: npm ci
       - name: Vérification des types
         run: npx tsc -p tsconfig.app.json --noEmit
+      - name: Lint (aucun avertissement accepté)
+        run: npm run lint
       - name: Tests unitaires
         run: npm test
       - name: Construction
@@ -75,16 +77,15 @@ jobs:
         run: |
           npx vite --port 5199 --strictPort > vite.log 2>&1 &
           for i in $(seq 1 90); do curl -s -o /dev/null http://localhost:5199/ && break; sleep 2; done
-          node tests/e2e/studio.e2e.cjs
-          node tests/e2e/orchestrator.e2e.cjs
-          node tests/e2e/delivery.e2e.cjs
-          node tests/e2e/storyboard.e2e.cjs
-          node tests/e2e/library.e2e.cjs
-          node tests/e2e/finish.e2e.cjs
-          node tests/e2e/production.e2e.cjs
-          node tests/e2e/proxy.e2e.cjs
-          node tests/e2e/overlays.e2e.cjs
-          node tests/e2e/update.e2e.cjs
+          # every scenario runs, even after a failure, then the summary decides
+          failed=""
+          for t in studio orchestrator delivery storyboard library finish production proxy overlays update; do
+            echo "::group::$t"
+            node tests/e2e/$t.e2e.cjs || failed="$failed $t"
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then echo "Scénarios en échec :$failed"; exit 1; fi
+          echo "Les 10 scénarios passent."
       - name: Journal du serveur
         if: failure()
         run: tail -n 80 vite.log || true
@@ -98,8 +99,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Tests (une erreur bloque la mise en ligne)
-        run: npm test
+      # unit tests already ran in `checks` (Linux and Windows) before this job
       - run: npm run build
       - name: Garder les fichiers des publications précédentes (30 jours)
         # un onglet ouvert avant cette publication, ou un index.html encore en cache (10 min sur GitHub Pages),

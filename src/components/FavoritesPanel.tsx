@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getState, update } from '../store';
 import { FAV_FR, applySubtitles, applyToShot, capture, exportFavorites, favorites, importFavorites, onFavorites, removeFavorite, saveFavorite, type FavKind, type Favorite } from '../engine/favorites';
 import { applyArt, type ArtMix } from '../engine/styles';
-import { toast } from './Toast';
+import { toast } from '../lib/toast';
 
 /** save / reuse the user's own presets. `shotId` for shot-level kinds (animation, transition). */
 export function FavoritesPanel({ kinds, shotId }: { kinds: FavKind[]; shotId?: string }) {

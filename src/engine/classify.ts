@@ -6,7 +6,7 @@ import type { PageCut } from './detect';
  * text (credits, recap, letters), ad or blank — the way comic servers
  * (Komga, Kavita, ComicRack's ComicInfo.xml) categorise pages.
  */
-export interface PageCtx {
+interface PageCtx {
   srcIndex: number;
   srcCount: number;
   /** median width/height of the pages of the same file */
@@ -24,7 +24,7 @@ const HINTS: Record<string, PageKind> = {
   Advertisement: 'ad', Editorial: 'text', Letters: 'text', Roundup: 'text', Preview: 'ad', Other: 'text', Deleted: 'ad',
 };
 
-export interface PageStats { blank: boolean; text: boolean; sat: number; flat: number; edges: number; transitions: number; blankRows: number }
+interface PageStats { blank: boolean; text: boolean; sat: number; flat: number; edges: number; transitions: number; blankRows: number }
 
 export function pageStats(img: CanvasImageSource, width: number, height: number): PageStats {
   const w = 160, h = Math.max(8, Math.round((160 * height) / width));

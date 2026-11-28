@@ -9,7 +9,7 @@ import type { Cut, Layout, Motion, RoughCutSettings, Shot } from '../types';
  * learned preferences. Everything stays in this browser.
  */
 
-export interface BrainState {
+interface BrainState {
   v: 1;
   edits: number; // corrections observed
   montages: number; // auto edits generated

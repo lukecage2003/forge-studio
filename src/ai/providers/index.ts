@@ -10,7 +10,7 @@ import { gemini } from './gemini';
 import { anthropic } from './anthropic';
 import { webllm } from './webllm';
 
-export interface ProviderInfo {
+interface ProviderInfo {
   id: ProviderId;
   label: string;
   role: string;

@@ -2,13 +2,13 @@ import { useRef, useSyncExternalStore } from 'react';
 import { ENGINE_VERSION } from './engine/rng';
 import { newerMessage, schemaNotice, SCHEMA_VERSION, upgrade } from './lib/schema';
 import type { Caption, Project, Selection, Shot } from './types';
-import { observeShotDeleted, observeShotEdit, setBrainScope } from './engine/brain';
+import { observeShotEdit, setBrainScope } from './engine/brain';
 import { uid } from './lib/util';
 import { idb } from './lib/db';
 
 export type Mode = 'rush' | 'cut' | 'preview';
 
-export interface UIState {
+interface UIState {
   selection: Selection;
   activePageId: string | null;
   playhead: number;
@@ -270,8 +270,6 @@ export function useStore<T>(sel: (s: State) => T): T {
   };
   return useSyncExternalStore(subscribe, get);
 }
-export const useProject = () => useStore((s) => s.project);
-export const useUI = () => useStore((s) => s.ui);
 export const useHistory = () => ({
   canUndo: useStore((s) => s.past.length > 0),
   canRedo: useStore((s) => s.future.length > 0),
@@ -302,7 +300,6 @@ export const patchShot = (id: string, patch: Partial<Shot>, key?: string) => {
   update((p) => ({ ...p, shots: p.shots.map((s) => (s.id === id ? { ...s, ...patch } : s)) }), key);
 };
 
-export const shotDeleted = (s: Shot) => observeShotDeleted(s);
 
 export const patchCaption = (id: string, patch: Partial<Caption>, key?: string) =>
   update((p) => ({ ...p, shots: p.shots.map((s) => (s.id === id ? { ...s, caption: { ...s.caption, ...patch } } : s)) }), key);

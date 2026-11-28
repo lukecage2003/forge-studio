@@ -89,7 +89,10 @@ export function Preview() {
       if (a.length >= 12 && avg > 45 && liveScale > 0.36) { drawMs.current = []; setLiveScale(Math.max(0.35, +(liveScale * 0.8).toFixed(2))); }
     }
   }, [renderer, project, t, mv, fontsReady, playing, ready3D]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!playing) { drawMs.current = []; setLiveScale(baseScale); } }, [playing]);
+  // stopping playback goes back to the full preview scale (adjusted during render, no effect pass)
+  const [wasPlaying, setWasPlaying] = useState(playing);
+  if (wasPlaying !== playing) { setWasPlaying(playing); if (!playing) setLiveScale(baseScale); }
+  useEffect(() => { if (!playing) drawMs.current = []; }, [playing]);
 
   // 2.5D layers of the shot on screen (and the next one) are prepared on the fly
   useEffect(() => {

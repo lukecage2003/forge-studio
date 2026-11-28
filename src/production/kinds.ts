@@ -1,4 +1,5 @@
 import type { TaskQueue, TaskCtx } from '../engine/queue';
+import { narration } from '../engine/narration';
 import type { ARoll, FaceKey, Project, Word } from '../types';
 import type { PageCut } from '../engine/detect';
 import type { PageText } from '../engine/classify';
@@ -7,7 +8,7 @@ import { ensureMedia, getImage, getVideo, ensureVideo } from '../engine/media';
 import { cutPageSmart } from '../engine/panelAI';
 import { classifyError } from '../engine/queue';
 import { yieldToUI } from '../engine/resources';
-import { toast } from '../components/Toast';
+import { toast } from '../lib/toast';
 import { enqueue, startOrchestrator, queue } from './orchestrator';
 
 /**
@@ -219,7 +220,6 @@ export function registerKinds(q: TaskQueue) {
     // edits made in the storyboard while it is computed are never overwritten
     guard: () => `${pid()}|${JSON.stringify((getState().project.storyboard?.rows ?? []).map((r) => r.edited ? [r.shotId, r.mode, r.camera, r.sound] : 0))}`,
     run: async (ctx, p) => {
-      const { narration } = await import('../engine/narration');
       const { planStory } = await import('../engine/story');
       const { buildBoard } = await import('../engine/storyboard');
       const { cachedDetection } = await import('../engine/panelAI');
@@ -475,7 +475,6 @@ export async function deliver(o: { name: string; quality: 'high' | 'max'; fps: n
 
 export async function planBoard(engine: 'local' | 'google' = 'local') {
   await startOrchestrator();
-  const { narration } = await import('../engine/narration');
   const { sentenceKey } = await import('../engine/storyboard');
   return enqueue('storyboard.plan', { engine, key: sentenceKey(narration(getState().project).sentences) }, { force: true, priority: 85 });
 }

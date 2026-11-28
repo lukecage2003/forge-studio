@@ -33,10 +33,10 @@ function noiseRows(p: Project): Row[] {
   ];
 }
 
-export type Level = 'ok' | 'warn' | 'error';
+type Level = 'ok' | 'warn' | 'error';
 export interface Row { label: string; value: string; level: Level; hint?: string }
 export interface Section { title: string; rows: Row[] }
-export interface Report { name: string; date: string; score: number; sections: Section[]; issues: { level: 'error' | 'warn'; text: string }[] }
+interface Report { name: string; date: string; score: number; sections: Section[]; issues: { level: 'error' | 'warn'; text: string }[] }
 
 const f1 = (v: number) => v.toFixed(1).replace('.', ',');
 const mmss = (s: number) => `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`;

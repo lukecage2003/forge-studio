@@ -9,7 +9,7 @@ import type { ArtMix } from './styles';
 export type FavKind = 'art' | 'subtitles' | 'animation' | 'transition' | 'camera';
 export const FAV_FR: Record<FavKind, string> = { art: 'Combinaison visuelle', subtitles: 'Style de sous-titres', animation: 'Animation', transition: 'Transition', camera: 'Trajectoire de caméra' };
 
-export interface FavData {
+interface FavData {
   art: ArtMix;
   subtitles: Pick<Project['subtitleStyle'], 'preset' | 'anim' | 'y' | 'size' | 'maxWords' | 'keywords'>;
   animation: { motion: Motion; intensity: number; captionAnim: Caption['anim']; shake: number };

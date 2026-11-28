@@ -14,6 +14,7 @@ import { alignScript } from './align';
 import { isFiller, keptShare, toTimeline, segsDuration, type Seg } from './speech';
 import { validateProject } from './validate';
 import { narration } from './narration';
+import { analyseScript } from './scriptIntel';
 import { planStory } from './story';
 import { applyBoardChoices, boardToPlan, type Board } from './storyboard';
 import { emphasisTimes } from './emphasis';
@@ -42,7 +43,7 @@ export const MODELS: Record<ProductionModel, { label: string; desc: string; prof
 export type AutoStyle = 'explainer' | 'energetic' | 'dynamic' | 'cinematic' | 'manga';
 export type AutoLength = 'auto' | 'voice' | 15 | 30 | 60 | 90 | 120 | 180 | 240 | 300;
 
-export interface AutoOptions {
+interface AutoOptions {
   style: AutoStyle;
   length: AutoLength;
   hook: string;
@@ -123,7 +124,7 @@ export const STYLES: Record<AutoStyle, StyleDef> = {
   },
 };
 
-export interface AutoReport {
+interface AutoReport {
   shots: number; pages: number; duration: number; bpm: number | null;
   followedVoice: boolean; faceShare: number | null; subtitles: number; notes: string[];
 }
@@ -937,7 +938,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         return [pg.id, { w: pg.width, h: pg.height, kind: pg.kind, panels, balloons, locked: pg.locked }];
       }));
       // where the narration turns: sentence starts and breaths, on the edit's timeline
-      const nar = (await import('./narration')).narration(proj).sentences;
+      const nar = narration(proj).sentences;
       const breaths = proj.aroll?.pauses ? proj.aroll.pauses.map((q) => { const g = segmentsOf(proj.aroll!).find((x) => q.t >= x.s && q.t <= x.e); return g ? g.t + (q.t - g.s) : -1; }).filter((t) => t >= 0) : [];
       const events = [...nar.map((se) => se.s), ...breaths].sort((a, b) => a - b);
       const d = directSequences(timed.map((x) => x.s), aspect, dopt, readingOrder === 'rtl', pinfo, events);
@@ -951,7 +952,6 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
 
   /* production model: visuals the script calls for, built from the user's panels */
   if (o.model && MODELS[o.model].uses.length) {
-    const { analyseScript } = await import('./scriptIntel');
     const { suggestionElement } = await import('./suggest');
     const uses = MODELS[o.model].uses;
     const sgs = analyseScript(proj).suggestions.filter((g) => uses.includes(g.kind));
@@ -1064,7 +1064,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
 }
 
 /** "Before_Watchmen_Dr._Manhattan_Issue_3" → "Before Watchmen Dr. Manhattan #3" */
-export function prettySource(src: string) {
+function prettySource(src: string) {
   return src
     .replace(/^[0-9a-f]{6,}-/i, '')
     .replace(/[_]+/g, ' ')

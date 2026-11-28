@@ -15,13 +15,13 @@ import type { SeqType } from './director';
  * stages (wide, push in, detail, pan, back to wide) — see the 'tour' camera.
  */
 
-export type HoldKind = 'simple' | 'panel' | 'page' | 'reveal';
+type HoldKind = 'simple' | 'panel' | 'page' | 'reveal';
 export const HOLD_KIND_FR: Record<HoldKind, string> = { simple: 'image simple', panel: 'case avec du texte', page: 'planche détaillée', reveal: 'révélation' };
-export type HoldRanges = Record<HoldKind, readonly [number, number]>;
+type HoldRanges = Record<HoldKind, readonly [number, number]>;
 /** the brief's starting points, seconds */
-export const HOLD_DEFAULT: HoldRanges = { simple: [2, 3], panel: [4, 6], page: [6, 9], reveal: [5, 8] };
+const HOLD_DEFAULT: HoldRanges = { simple: [2, 3], panel: [4, 6], page: [6, 9], reveal: [5, 8] };
 
-export interface Hold {
+interface Hold {
   kind: HoldKind;
   /** points of interest: balloons, figures, a busy drawing */
   details: number;
@@ -35,7 +35,7 @@ export interface Hold {
   why: string;
 }
 
-export interface HoldContext {
+interface HoldContext {
   seq?: SeqType;
   /** art density 0..1.5 (edges + balloon white), from the auto editor */
   density?: number;

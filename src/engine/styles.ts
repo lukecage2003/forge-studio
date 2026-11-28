@@ -18,7 +18,7 @@ export const COMPONENT_FR: Record<Component, string> = {
   illustration: 'Traitement des illustrations', subtitles: 'Sous-titres', titles: 'Titres', sound: 'Sound design',
 };
 
-export interface ArtDirection {
+interface ArtDirection {
   id: StyleId;
   label: string;
   desc: string;

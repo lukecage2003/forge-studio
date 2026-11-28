@@ -4,7 +4,7 @@
  * saturated: no mix can repair them), the noise floor (room, hum), and a
  * voice recorded too low. Pure on samples; the result is cached per media.
  */
-export interface SourceAudio { clippedRuns: number; clippedSec: number; noiseDb: number; speechDb: number; lowLevel: boolean; noisy: boolean }
+interface SourceAudio { clippedRuns: number; clippedSec: number; noiseDb: number; speechDb: number; lowLevel: boolean; noisy: boolean }
 
 export function checkSource(ch: Float32Array[], sr: number): SourceAudio {
   const x = ch[0];

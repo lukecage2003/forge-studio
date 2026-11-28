@@ -22,7 +22,7 @@
 
 export type TaskState = 'waiting' | 'queued' | 'running' | 'paused' | 'retrying' | 'done' | 'failed' | 'cancelled' | 'stale';
 export type Lane = 'light' | 'heavy' | 'network' | 'render';
-export type ErrorKind = 'network' | 'quota' | 'auth' | 'cancelled' | 'input' | 'other';
+type ErrorKind = 'network' | 'quota' | 'auth' | 'cancelled' | 'input' | 'other';
 
 export interface TaskRecord {
   id: string;
@@ -100,7 +100,7 @@ export interface QueueEnv {
 }
 
 const ACTIVE: TaskState[] = ['waiting', 'queued', 'running', 'paused', 'retrying'];
-export const isActive = (t: TaskRecord) => ACTIVE.includes(t.state);
+const isActive = (t: TaskRecord) => ACTIVE.includes(t.state);
 const FINISHED: TaskState[] = ['done', 'failed', 'cancelled', 'stale'];
 
 /** read an error the way the AI orchestrator and the browser report them */

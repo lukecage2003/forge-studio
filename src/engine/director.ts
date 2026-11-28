@@ -64,7 +64,7 @@ export type CameraGrammar =
   | 'hold' // cinematic hold: still, or the slowest drift
   | 'tracking'; // lateral travel along the art
 
-export interface Treatment {
+interface Treatment {
   id: string;
   label: string;
   /** what it is good at, to choose it for the right content */
@@ -79,7 +79,7 @@ export interface Treatment {
 }
 
 const T = (t: Treatment) => t;
-export const TREATMENTS: Record<SeqType, Treatment[]> = {
+const TREATMENTS: Record<SeqType, Treatment[]> = {
   introduction: [
     T({ id: 'intro-reveal', label: 'Révélation progressive', fits: { splash: 2, few: 1 }, camera: 'pullback', intensity: 0.6, enter: ['cut'], inside: ['cut', 'glide'] }),
     T({ id: 'intro-punch', label: 'Entrée directe', fits: { many: 1, talky: 1 }, camera: 'push', intensity: 0.75, enter: ['cut'], inside: ['cut', 'glide', 'smear'] }),
@@ -136,10 +136,10 @@ export function seqTypeOf(text: string, i: number, n: number): SeqType {
 }
 
 export interface DirectorOptions { transitions: boolean; camera: boolean; sequences: boolean }
-export const DIRECTOR_DEFAULT: DirectorOptions = { transitions: true, camera: true, sequences: true };
+const DIRECTOR_DEFAULT: DirectorOptions = { transitions: true, camera: true, sequences: true };
 
-export interface SequencePlan { type: SeqType; treatment: string; label: string; from: number; to: number; start: number }
-export interface DirectorReport { sequences: SequencePlan[]; changedTransitions: number; changedMotions: number; notes: string[] }
+interface SequencePlan { type: SeqType; treatment: string; label: string; from: number; to: number; start: number }
+interface DirectorReport { sequences: SequencePlan[]; changedTransitions: number; changedMotions: number; notes: string[] }
 
 const visible = (tr: Transition) => tr !== 'cut' && tr !== 'glide';
 const isZoomTr = (tr: Transition) => tr === 'zoom' || tr === 'crosszoom';

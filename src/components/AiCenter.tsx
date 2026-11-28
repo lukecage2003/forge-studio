@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bot, X, KeyRound, Trash2, Loader2, CheckCircle2, XCircle, ExternalLink, ShieldCheck, ArrowUp, ArrowDown, Eraser } from 'lucide-react';
 import { setUI } from '../store';
 import { DEFAULT_ROUTES, getConfig, onConfig, setConfig } from '../ai/config';
@@ -308,7 +308,7 @@ function Privacy() {
 }
 
 function History() {
-  const h = useMemo(() => getHistory(), [getHistory().length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const h = getHistory();
   return (
     <div className="ai-body">
       <div className="row-btns gap"><span className="muted">{h.length} traitement(s) récents · jamais de clé ni de contenu dans l’historique.</span><button className="link-btn" onClick={clearHistory}>Effacer</button></div>

@@ -30,7 +30,7 @@ export type TaskKind =
   | 'gemini.feature';
 
 /** what leaves the computer with a task */
-export type DataKind = 'texte' | 'audio' | 'images';
+type DataKind = 'texte' | 'audio' | 'images';
 
 export interface AiTask {
   kind: TaskKind;

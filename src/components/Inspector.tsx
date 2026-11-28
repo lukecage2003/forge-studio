@@ -8,7 +8,7 @@ import { getState, patchCaption, patchShot, setUI, update, useStore } from '../s
 import { LAYOUT_FR } from '../engine/brain';
 import { patchAroll, rebuildSubtitles, removeRush } from '../rush';
 import { Slider } from './Slider';
-import { toast } from './Toast';
+import { toast } from '../lib/toast';
 import { CATEGORIES, TRANSITION, TRANSITIONS, tp, type Category } from '../engine/effects';
 import { DiagramPanel, FxAdd, FxPanel, LookSection } from './FxDiagram';
 import { ArtPanel } from './ArtPanel';

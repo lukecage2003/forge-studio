@@ -16,9 +16,9 @@ export const CATEGORIES: Record<Category, string> = {
   info: 'Information',
 };
 
-export interface Param { key: string; label: string; min: number; max: number; step: number; def: number; fmt?: (v: number) => string }
+interface Param { key: string; label: string; min: number; max: number; step: number; def: number; fmt?: (v: number) => string }
 
-export interface TransitionDef {
+interface TransitionDef {
   id: Transition;
   label: string;
   category: Category;
@@ -93,7 +93,7 @@ export function tp(shot: Shot, key: string): number {
 }
 
 /** look and camera effects (project-wide), mapped to their Look setting */
-export interface LookDef { key: keyof Look; label: string; category: Category; desc: string; kind: 'amount' | 'toggle'; /** value when the project has none */ def?: number }
+interface LookDef { key: keyof Look; label: string; category: Category; desc: string; kind: 'amount' | 'toggle'; /** value when the project has none */ def?: number }
 export const LOOK_EFFECTS: LookDef[] = [
   { key: 'sharpen', label: 'Netteté des traits', category: 'comic', desc: 'Raffermit l’encre des scans agrandis, sans halo. Seulement avec une vraie carte graphique (sinon désactivée pour garder l’export rapide).', kind: 'amount', def: 0.45 },
   { key: 'paper', label: 'Papier imprimé', category: 'comic', desc: 'Fibres et trame d’un comics papier.', kind: 'amount' },

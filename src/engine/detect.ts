@@ -243,9 +243,7 @@ export function readingOrder(rects: Rect[], rtl = false): Rect[] {
 
 /* ------------------------------------------------------------------ */
 
-export type CutKind = 'panels' | 'splash' | 'zones';
-export let FLAT_MIN = 0.75;
-export const setFlatMin = (v: number) => { FLAT_MIN = v; };
+type CutKind = 'panels' | 'splash' | 'zones';
 export interface PageCut { rects: Rect[]; kind: CutKind; note?: string; diag?: Record<string, number>; /** why the reading order may be wrong */ doubt?: string }
 
 const area = (r: Rect) => r.w * r.h;
@@ -256,7 +254,7 @@ function inter(a: Rect, b: Rect) {
 }
 
 /** Reading-order zones used when panels can't be trusted: the page is always animated. */
-export function zonesFor(width: number, height: number, rtl = false, x0 = 0): Rect[] {
+function zonesFor(width: number, height: number, rtl = false, x0 = 0): Rect[] {
   const ar = width / height;
   if (ar > 1.2) {
     const half = width / 2;
@@ -369,7 +367,7 @@ export function agreement(a: Rect[], b: Rect[]) {
 }
 
 /** horizontal tiers: union box of each row of panels */
-export function tiersOf(rects: Rect[]): Rect[] {
+function tiersOf(rects: Rect[]): Rect[] {
   if (rects.length < 2) return [];
   const rows: Rect[][] = [];
   for (const r of [...rects].sort((a, b) => a.y - b.y)) {

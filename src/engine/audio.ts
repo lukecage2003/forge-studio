@@ -51,7 +51,7 @@ function duckKfs(p: Project, level = p.duckLevel): KF[] {
 }
 
 /** sound effects stay under the voice too (less than the music: they are short accents) */
-export const SFX_UNDER_VOICE = 0.6;
+const SFX_UNDER_VOICE = 0.6;
 
 /**
  * Voice priority: rumble cut under 80 Hz, a gentle compressor that evens out
@@ -79,7 +79,7 @@ function applyKfs(param: AudioParam, kfs: KF[], t0: number, T0: number) {
  * Schedule every clip of the project on `ctx`, as if timeline time `t0` happens at context time `T0`.
  * Returns the created source nodes so preview playback can stop them.
  */
-export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0: number, T0: number, until = Infinity) {
+function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0: number, T0: number, until = Infinity) {
   const nodes: AudioBufferSourceNode[] = [];
   const duck = p.ducking ? duckKfs(p) : null;
   // radio: the processed take is already finished; natural: the light live chain; off: as recorded
@@ -183,7 +183,7 @@ export async function prepareVoices(p: Project) {
 }
 
 /** Mix the full soundtrack offline. */
-export async function renderMix(p: Project, duration: number, sampleRate = 48000) {
+async function renderMix(p: Project, duration: number, sampleRate = 48000) {
   await prepareVoices(p);
   const len = Math.max(1, Math.ceil(duration * sampleRate));
   const ctx = new OfflineAudioContext(2, len, sampleRate);

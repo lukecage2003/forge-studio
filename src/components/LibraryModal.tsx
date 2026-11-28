@@ -5,7 +5,7 @@ import { analyseTrack, deleteTrack, listTracks, MOOD_FR, pickTrack, saveTrack, w
 import { importAudio, mediaBlob } from '../engine/media';
 import { videoDuration } from '../engine/timeline';
 import { uid } from '../lib/util';
-import { toast } from './Toast';
+import { toast } from '../lib/toast';
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 

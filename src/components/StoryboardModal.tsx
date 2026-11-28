@@ -6,7 +6,7 @@ import { boardIssues, boardSummary, captionChunks, sentenceKey, type Board, type
 import { narration } from '../engine/narration';
 import { panelThumb } from '../engine/auto';
 import { PanelPicker } from './FxDiagram';
-import { toast } from './Toast';
+import { toast } from '../lib/toast';
 
 const CAMERAS: [BoardCamera, string][] = [['auto', 'Automatique'], ['read', 'Lire les bulles'], ['tour', 'Explorer'], ['zoom-in', 'Zoom avant'], ['zoom-out', 'Zoom arrière'], ['reveal', 'Révéler'], ['panel-nav', 'Case à case'], ['page-glide', 'Glisser sur la page'], ['static', 'Fixe']];
 const SOUNDS: [BoardSound, string][] = [['auto', 'Automatique'], ['impact', 'Impact'], ['whoosh', 'Souffle'], ['none', 'Aucun']];

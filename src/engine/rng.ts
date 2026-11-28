@@ -3,7 +3,7 @@
  * Same seed, same numbers, on every machine and every session: a project
  * renders to the same video each time (Math.random() never reaches the render).
  */
-export type Rng = () => number;
+type Rng = () => number;
 
 /** mulberry32: tiny, fast, good enough for textures and noise */
 export function rng(seed: number): Rng {

@@ -141,7 +141,7 @@ ${(p.script ?? '').slice(0, 6000) || '(aucun)'}`;
  * script). A request that names nothing gets everything, as before. The
  * result says what was kept, so the interface can show it.
  */
-export interface TaskContext { text: string; kept: string[]; window: [number, number] | null; chars: number; fullChars: number }
+interface TaskContext { text: string; kept: string[]; window: [number, number] | null; chars: number; fullChars: number }
 const num = (s: string) => parseFloat(s.replace(',', '.'));
 export function requestWindow(command: string, total: number): [number, number] | null {
   const c = command.toLowerCase();

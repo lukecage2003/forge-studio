@@ -4,7 +4,7 @@
  */
 import type { Billing, Mode, ProviderId, TaskKind } from './types';
 
-export interface ProviderSettings {
+interface ProviderSettings {
   enabled: boolean;
   /** how this account is billed: the user says it, Forge cannot check it */
   billing: Billing;
@@ -15,7 +15,7 @@ export interface ProviderSettings {
   baseUrl?: string;
 }
 
-export interface AiConfig {
+interface AiConfig {
   mode: Mode;
   /** monthly ceiling in USD for paid calls (balanced and quality modes) */
   budget: number;

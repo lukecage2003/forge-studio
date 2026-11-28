@@ -58,7 +58,7 @@ const RAW: Record<string, string> = {
 
 const norm = (w: string) => w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
 
-export const GLOSSARY: Map<string, string[]> = new Map(Object.entries(RAW).map(([k, v]) => [k, v.split(' ').map(norm)]));
+const GLOSSARY: Map<string, string[]> = new Map(Object.entries(RAW).map(([k, v]) => [k, v.split(' ').map(norm)]));
 
 /** English words a normalised French word may stand for (empty when unknown) */
 export const translations = (n: string): string[] => GLOSSARY.get(n) ?? GLOSSARY.get(n.replace(/s$/, '')) ?? [];

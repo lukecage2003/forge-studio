@@ -7,12 +7,12 @@ import { notifyMedia } from './media';
  * channel logo bottom-left — used for the intro, chapter cards, end screen
  * and thumbnails, so every video looks like the same channel.
  */
-export interface Brand { bg: string; ink: string; logo: string; intro: boolean; outro: boolean }
-export const DEFAULT_BRAND: Brand = { bg: '#FFE500', ink: '#111111', logo: 'channel-logo.svg', intro: false, outro: false };
+interface Brand { bg: string; ink: string; logo: string; intro: boolean; outro: boolean }
+const DEFAULT_BRAND: Brand = { bg: '#FFE500', ink: '#111111', logo: 'channel-logo.svg', intro: false, outro: false };
 export const brandOf = (p: Project): Brand => ({ ...DEFAULT_BRAND, ...(p.brand ?? {}) });
 
 const logos = new Map<string, HTMLImageElement>();
-export function logoImage(src: string): HTMLImageElement | null {
+function logoImage(src: string): HTMLImageElement | null {
   let im = logos.get(src);
   if (!im) {
     im = new Image();
@@ -26,7 +26,7 @@ export function logoImage(src: string): HTMLImageElement | null {
 const TITLE_FONT = '"Anton", Impact, sans-serif';
 
 /** big spaced title, fitted to a width, letters rising in one after another */
-export function spacedTitle(ctx: CanvasRenderingContext2D, text: string, cx: number, cy: number, maxW: number, maxH: number, ink: string, local = 99) {
+function spacedTitle(ctx: CanvasRenderingContext2D, text: string, cx: number, cy: number, maxW: number, maxH: number, ink: string, local = 99) {
   const t = text.toUpperCase();
   let size = maxH;
   const spacing = () => size * 0.16;
@@ -95,45 +95,6 @@ export function drawEndScreen(ctx: CanvasRenderingContext2D, W: number, H: numbe
 
 /* ------------------------------------------------------------ thumbnails */
 
-/** how clean a cut-out is: one solid figure (1) vs. scattered fragments (0) */
-export function cutoutQuality(c: HTMLCanvasElement): number {
-  const S = Math.min(1, 160 / Math.max(c.width, c.height));
-  const w = Math.max(4, Math.round(c.width * S)), h = Math.max(4, Math.round(c.height * S));
-  const t = document.createElement('canvas');
-  t.width = w; t.height = h;
-  const x = t.getContext('2d', { willReadFrequently: true })!;
-  x.drawImage(c, 0, 0, w, h);
-  const d = x.getImageData(0, 0, w, h).data;
-  const on = new Uint8Array(w * h);
-  let total = 0;
-  for (let i = 0; i < w * h; i++) if (d[i * 4 + 3] > 128) { on[i] = 1; total++; }
-  if (total < w * h * 0.04) return 0;
-  const lab = new Uint8Array(w * h), st = new Int32Array(w * h);
-  let biggest = 0;
-  for (let i = 0; i < w * h; i++) {
-    if (!on[i] || lab[i]) continue;
-    let sp = 0, n = 0;
-    st[sp++] = i; lab[i] = 1;
-    while (sp) {
-      const k = st[--sp], y = (k / w) | 0, xx = k - y * w;
-      n++;
-      for (const q of [xx > 0 ? k - 1 : -1, xx < w - 1 ? k + 1 : -1, y > 0 ? k - w : -1, y < h - 1 ? k + w : -1]) if (q >= 0 && on[q] && !lab[q]) { lab[q] = 1; st[sp++] = q; }
-    }
-    biggest = Math.max(biggest, n);
-  }
-  // edge roughness: opaque pixels touching transparency, relative to the figure size
-  let edge = 0;
-  for (let y = 1; y < h - 1; y++) for (let xx = 1; xx < w - 1; xx++) {
-    const i = y * w + xx;
-    if (on[i] && (!on[i - 1] || !on[i + 1] || !on[i - w] || !on[i + w])) edge++;
-  }
-  const solid = biggest / total;
-  const smooth = Math.min(1, (4 * Math.sqrt(total)) / Math.max(1, edge));
-  // a figure never fills its box; a near-rectangle is a piece of panel or a caption, not a character
-  const fill = total / (w * h);
-  const shape = fill > 0.8 ? 0.3 : fill > 0.72 ? 0.7 : 1;
-  return (solid * 0.7 + smooth * 0.3) * shape;
-}
 
 /** crop a cut-out to its visible pixels (and drop tiny specks) */
 export function trimAlpha(c: HTMLCanvasElement): HTMLCanvasElement {

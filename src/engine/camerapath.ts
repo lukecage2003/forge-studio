@@ -12,7 +12,7 @@ import type { Rect } from '../types';
  * editable, savable as presets, and rendered by `cameraAt` like any move.
  */
 
-export type Ease = 'smooth' | 'linear' | 'in' | 'out';
+type Ease = 'smooth' | 'linear' | 'in' | 'out';
 export interface CamKey { t: number; cx: number; cy: number; vw: number; /** stillness on this key (fraction of the shot) */ hold?: number; /** how the move that LEAVES this key accelerates */ ease?: Ease }
 const EASES: Record<Ease, (x: number) => number> = { smooth: (x) => x * x * (3 - 2 * x), linear: (x) => x, in: (x) => x * x, out: (x) => 1 - (1 - x) * (1 - x) };
 export interface View { cx: number; cy: number; vw: number }

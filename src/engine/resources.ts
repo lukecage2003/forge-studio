@@ -12,7 +12,7 @@ import type { Lane } from './queue';
  */
 
 export interface Profile { cores: number; memoryGb: number | null; webgpu: boolean; tier: 'low' | 'mid' | 'high' }
-export interface Signals {
+interface Signals {
   /** share of the JavaScript memory limit in use (Chrome), null when unknown */
   heap: number | null;
   /** recent interface delay, 90th percentile, ms */
@@ -23,7 +23,7 @@ export interface Signals {
   battery: { charging: boolean; level: number } | null;
 }
 export type Mode = 'normal' | 'interface' | 'economie' | 'memoire';
-export interface Budget { slots: Record<Lane, number>; mode: Mode; /** pause added between render steps while the user works, ms */ yieldMs: number; reason: string }
+interface Budget { slots: Record<Lane, number>; mode: Mode; /** pause added between render steps while the user works, ms */ yieldMs: number; reason: string }
 
 /** pure: the budget for a profile and the live signals (tested) */
 export function computeBudget(pf: Profile, s: Signals): Budget {

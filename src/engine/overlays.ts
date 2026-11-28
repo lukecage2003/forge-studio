@@ -85,7 +85,7 @@ export function pipBox(aspect: number, W: number, H: number, corner: Overlay['co
 }
 
 /** subtitles are drawn in this video */
-export const hasSubtitles = (p: Project) => !!p.subtitleStyle?.on && (p.subtitles?.length ?? 0) > 0;
+const hasSubtitles = (p: Project) => !!p.subtitleStyle?.on && (p.subtitles?.length ?? 0) > 0;
 
 /** pure: where the comparison divider is at t: it sweeps from the right edge to the left one over the overlay's life */
 export function sliderX(o: Overlay, t: number, W: number): number {
@@ -234,7 +234,7 @@ export function detailOf(data: Uint8ClampedArray, W: number, b: Box): number {
 }
 
 /** the shape of an overlay's picture (panel, image or video) */
-export function overlayAspect(_p: Project, o: Overlay): { aspect: number; srcW: number } {
+function overlayAspect(_p: Project, o: Overlay): { aspect: number; srcW: number } {
   const s = o.source;
   if (s.kind === 'panel') return { aspect: s.rect.w / Math.max(1, s.rect.h), srcW: s.rect.w };
   if (s.kind === 'video') return { aspect: s.width / Math.max(1, s.height), srcW: Infinity };

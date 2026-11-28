@@ -9,7 +9,7 @@ import { hasGoogle } from '../engine/google';
 import { importRush } from '../rush';
 import { keepSegments, segsDuration } from '../engine/speech';
 import type { AudioKind } from '../types';
-import { toast } from './Toast';
+import { toast } from '../lib/toast';
 
 export function Sidebar() {
   useMediaVersion();

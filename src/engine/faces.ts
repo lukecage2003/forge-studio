@@ -50,7 +50,6 @@ export async function trackFaces(url: string, duration: number, onProgress: (p: 
   const raw: (FaceKey | null)[] = [];
   const times: number[] = [];
   const cuts: boolean[] = [];
-  const diffs: number[] = [];
   let prevThumb: Float32Array | null = null;
   for (let i = 0; i < n; i++) {
     const t = Math.min(duration - 0.05, ((i + 0.5) / n) * duration);
@@ -59,7 +58,6 @@ export async function trackFaces(url: string, duration: number, onProgress: (p: 
     const thumb = lumaThumb(x, c.width, c.height);
     const diff = prevThumb ? thumbDiff(prevThumb, thumb) : 0;
     cuts.push(diff > 0.07);
-    diffs.push(+diff.toFixed(3));
     prevThumb = thumb;
     times.push(t);
     const prev = raw.length ? raw[raw.length - 1] : null;
@@ -69,12 +67,10 @@ export async function trackFaces(url: string, duration: number, onProgress: (p: 
   }
   v.removeAttribute('src');
   v.load();
-  lastTrackDebug = { raw, times, diffs };
   return cameraPath(raw, times, cuts, v.videoWidth / Math.max(1, v.videoHeight));
 }
 
 /** last analysis, for diagnosis (tests) */
-export let lastTrackDebug: { raw: (FaceKey | null)[]; times: number[]; diffs: number[] } | null = null;
 
 type Box = { x: number; y: number; w: number; h: number };
 let tileCanvas: HTMLCanvasElement | null = null;

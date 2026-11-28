@@ -92,11 +92,10 @@ function program(name: string): Prog | null {
   return p;
 }
 
-export const glSupported = () => !!context();
 
 let soft: boolean | null = null;
 /** WebGL emulated on the CPU (SwiftShader, llvmpipe): full-frame passes cost ~150 ms there */
-export function softwareGl(): boolean {
+function softwareGl(): boolean {
   if (soft != null) return soft;
   const g = context();
   if (!g) return (soft = true);

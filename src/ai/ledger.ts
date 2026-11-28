@@ -45,7 +45,7 @@ export function cooling(p: ProviderId) {
 export const clearCool = (p: ProviderId) => cool.delete(p);
 
 /* ------------------------------------------------------------- history */
-export interface HistoryEntry extends AttemptLog { t: string; task: TaskKind; sent: string[]; tokens?: number; cost?: number }
+interface HistoryEntry extends AttemptLog { t: string; task: TaskKind; sent: string[]; tokens?: number; cost?: number }
 let history = load<HistoryEntry[]>('forge.ai.history', []);
 const hsubs = new Set<() => void>();
 export function logAttempt(e: HistoryEntry) {
@@ -82,7 +82,7 @@ export function clearCache() { cache = []; save('forge.ai.cache', cache); }
 /* ------------------------------------------------------------- concurrency */
 const running = new Map<ProviderId, number>();
 const waiting = new Map<ProviderId, (() => void)[]>();
-export const MAX_PARALLEL = 2;
+const MAX_PARALLEL = 2;
 export async function slot<T>(p: ProviderId, fn: () => Promise<T>): Promise<T> {
   while ((running.get(p) ?? 0) >= MAX_PARALLEL) await new Promise<void>((r) => waiting.set(p, [...(waiting.get(p) ?? []), r]));
   running.set(p, (running.get(p) ?? 0) + 1);

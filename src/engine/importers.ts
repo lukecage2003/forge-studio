@@ -4,14 +4,14 @@ import { unzipSync } from 'fflate';
  * Turns whatever the user drops into page images: PDF (every page rendered),
  * CBZ/ZIP comic archives, or plain images. Everything happens locally.
  */
-export interface PageImage { name: string; blob: Blob; source: string; srcIndex: number; srcCount: number; hint?: string }
+interface PageImage { name: string; blob: Blob; source: string; srcIndex: number; srcCount: number; hint?: string }
 
 const natural = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' });
 const IMG = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
 
-export const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
-export const isArchive = (f: File) => /\.(cbz|zip)$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-cbz';
-export const isImage = (f: File) => f.type.startsWith('image/') || IMG.test(f.name);
+const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+const isArchive = (f: File) => /\.(cbz|zip)$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-cbz';
+const isImage = (f: File) => f.type.startsWith('image/') || IMG.test(f.name);
 export const isComicFile = (f: File) => isPdf(f) || isArchive(f) || isImage(f);
 
 let pdfjs: typeof import('pdfjs-dist') | null = null;

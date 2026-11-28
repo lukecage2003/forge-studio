@@ -108,7 +108,6 @@ const cache = new Map<string, TextLine[]>();
 const waiting = new Map<number, (v: TextLine[] | null) => void>();
 
 onRelease('ocr', () => { worker?.terminate(); worker = null; });
-export const paddleState = () => ({ broken });
 
 function base() {
   const b = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';

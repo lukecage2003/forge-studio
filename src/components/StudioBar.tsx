@@ -21,7 +21,8 @@ export function StudioBar() {
   const next = useMemo(() => nextStudio(project), [project]);
   const ready = useMemo(() => Object.fromEntries(STUDIOS.map((s) => [s.id, studioReady(project, s.id)])), [project]);
   const checks = useMemo(() => studioChecks(project, studio), [project, studio]);
-  const cmds = useMemo(() => commands().filter((c) => c.studios?.includes(studio) && (!c.when || c.when())), [studio, project.aroll]);
+  // not memoized: `when()` reads the store, so the list must follow every render
+  const cmds = commands().filter((c) => c.studios?.includes(studio) && (!c.when || c.when()));
 
   useEffect(() => {
     if (!open) return;

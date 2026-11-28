@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 import { X, Pause, Play, Square, RotateCcw, ArrowUp, Download, CheckCircle2, AlertTriangle, Loader2, Clock, Ban, CircleDot, Trash2 } from 'lucide-react';
 import { setUI, useStore } from '../store';
 import type { TaskRecord, TaskState } from '../engine/queue';
@@ -6,7 +6,8 @@ import { budget } from '../engine/resources';
 import { queue } from '../production/orchestrator';
 import { renders } from '../production/kinds';
 import { download } from '../lib/util';
-import { toast } from './Toast';
+import { useQueue } from '../production/useQueue';
+import { toast } from '../lib/toast';
 
 const STATE: Record<TaskState, { label: string; icon: typeof Loader2; tone: string }> = {
   waiting: { label: 'En attente', icon: Clock, tone: 'muted' },
@@ -20,17 +21,6 @@ const STATE: Record<TaskState, { label: string; icon: typeof Loader2; tone: stri
   stale: { label: 'Obsolète', icon: AlertTriangle, tone: 'warn' },
 };
 const MODE: Record<string, string> = { normal: 'Pleine vitesse', interface: 'Priorité à l’interface', economie: 'Économie de batterie', memoire: 'Mémoire limitée' };
-
-let version = 0;
-queue.subscribe(() => { version++; });
-const useQueue = () => useSyncExternalStore((f) => queue.subscribe(f), () => version);
-
-/** number of unfinished tasks of the open project, for the top bar badge */
-export function useActiveTasks() {
-  useQueue();
-  const pid = useStore((s) => s.project.id);
-  return queue.active(pid).length;
-}
 
 export function TasksPanel() {
   useQueue();

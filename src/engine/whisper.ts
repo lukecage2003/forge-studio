@@ -90,7 +90,7 @@ function whisperNow(
   });
 }
 
-export interface WhisperWindow { offset: number; length: number; chunks: { text: string; timestamp: [number, number | null] }[] }
+interface WhisperWindow { offset: number; length: number; chunks: { text: string; timestamp: [number, number | null] }[] }
 /**
  * Words of overlapping 30 s windows, back on one timeline: each window keeps
  * the words that start in its own part (the middle of each overlap is the

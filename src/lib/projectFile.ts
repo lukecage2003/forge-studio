@@ -6,7 +6,7 @@ import { APP_VERSION, ENGINE_VERSIONS, SCHEMA_VERSION } from './schema';
 const MAGIC = 'forge-project@1';
 const MAGIC2 = 'forge-project@2';
 
-export type MediaKind = 'image' | 'audio' | 'video';
+type MediaKind = 'image' | 'audio' | 'video';
 
 /** every media a project points to: comic pages, audio clips, the face-cam rush, overlay pictures and videos */
 export function mediaRefs(p: Project): { id: string; kind: MediaKind }[] {
@@ -27,7 +27,7 @@ export async function loadMediaOf(p: Project) {
 /** a version of the project carried inside a .forge file (same content as in the workspace) */
 export interface CarriedVersion { file: string; text: string }
 /** what a .forge file says about itself (read by any later version of Forge) */
-export interface ForgeManifest { schemaVersion: number; appVersion: string; engineVersions: Record<string, number>; savedAt: string; versions: number; media: number; missing: string[] }
+interface ForgeManifest { schemaVersion: number; appVersion: string; engineVersions: Record<string, number>; savedAt: string; versions: number; media: number; missing: string[] }
 
 /**
  * Self-contained project file (.forge): a zip holding project.json (the project
@@ -37,7 +37,7 @@ export interface ForgeManifest { schemaVersion: number; appVersion: string; engi
  * Media are stored without recompression: images, sound and video already are.
  * The magic stays « @2 »: an older Forge still opens the project (and ignores the versions).
  */
-export interface CarriedHistory { past: Project[]; future: Project[] }
+interface CarriedHistory { past: Project[]; future: Project[] }
 export async function saveProjectFile(p: Project, opts: { versions?: CarriedVersion[]; history?: CarriedHistory } = {}): Promise<Blob> {
   const files: Zippable = {};
   const types: Record<string, string> = {};

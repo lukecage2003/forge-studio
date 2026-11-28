@@ -5,7 +5,7 @@
  * model, local language model, preview resolution, motion-blur samples.
  * The performance check (Réglages) refines it with measured times.
  */
-export interface Hardware {
+interface Hardware {
   cores: number;
   memoryGb: number | null;
   webgpu: boolean;
@@ -42,7 +42,7 @@ export function detectHardware(): Promise<Hardware> {
   return cached;
 }
 
-export interface Advice { whisper: 'tiny' | 'base' | 'small'; llm: string | null; previewScale: number; blurSamples: number; text: string[] }
+interface Advice { whisper: 'tiny' | 'base' | 'small'; llm: string | null; previewScale: number; blurSamples: number; text: string[] }
 
 /** sizes that fit this computer */
 export function advise(h: Hardware): Advice {

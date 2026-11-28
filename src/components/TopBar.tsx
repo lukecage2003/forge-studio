@@ -4,9 +4,9 @@ import { Wordmark } from '../brand/Logo';
 import { FORMATS, type Format } from '../types';
 import { getState, loadProject, newProject, redo, setUI, undo, update, useHistory, useStore } from '../store';
 import { download } from '../lib/util';
-import { toast } from './Toast';
+import { toast } from '../lib/toast';
 import { lazy, Suspense } from 'react';
-const TaskBadge = lazy(() => import('./TasksPanel').then((m) => ({ default: () => { const n = m.useActiveTasks(); return n ? <span className="task-badge">{n}</span> : null; } })));
+const TaskBadge = lazy(() => import('../production/useQueue').then((m) => ({ default: () => { const n = m.useActiveTasks(); return n ? <span className="task-badge">{n}</span> : null; } })));
 
 export function TopBar() {
   const name = useStore((s) => s.project.name);

@@ -13,14 +13,13 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     return commands().filter((c) => (!c.when || c.when()) && words.every((w) => norm(c.label + ' ' + c.group).includes(w)));
   }, [q]);
   useEffect(() => { input.current?.focus(); }, []);
-  useEffect(() => { setI(0); }, [q]);
   const run = (c?: Cmd) => { if (!c) return; onClose(); setTimeout(c.run, 0); };
   return (
     <div className="modal-back palette-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="palette" role="dialog" aria-label="Commandes">
         <div className="palette-search">
           <Search size={16} />
-          <input ref={input} value={q} placeholder="Que veux-tu faire ?" onChange={(e) => setQ(e.target.value)}
+          <input ref={input} value={q} placeholder="Que veux-tu faire ?" onChange={(e) => { setQ(e.target.value); setI(0); }}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') { e.preventDefault(); setI((x) => Math.min(list.length - 1, x + 1)); }
               if (e.key === 'ArrowUp') { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }

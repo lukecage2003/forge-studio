@@ -11,8 +11,8 @@ import type { Page, Project } from '../types';
  * The drawing is never changed: the correction is a filter at render time.
  */
 
-export interface PageTone { brightness: number; contrast: number; saturate: number }
-export interface ToneStats { paper: number; std: number; sat: number; cast: number }
+interface PageTone { brightness: number; contrast: number; saturate: number }
+interface ToneStats { paper: number; std: number; sat: number; cast: number }
 
 /** statistics of RGBA pixels (a small thumbnail is enough) */
 /** `w`: width of the thumbnail; when given, the paper is measured in the outer margin only (the edge of a printed page is paper; inside, greys belong to the drawing) */

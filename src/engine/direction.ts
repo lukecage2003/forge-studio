@@ -149,7 +149,7 @@ export const PROFILE: Record<ProfileId, Profile> = Object.fromEntries(PROFILES.m
 /** which category of transition answers which beat */
 const BEAT_CAT: Partial<Record<Beat, string>> = { action: 'action', cosmic: 'cosmic', date: 'info', compare: 'action', list: 'info', emotion: 'cinematic' };
 
-export interface DirectionReport { profile: ProfileId; accents: number; strong: number; scenes: number; beats: Partial<Record<Beat, number>> }
+interface DirectionReport { profile: ProfileId; accents: number; strong: number; scenes: number; beats: Partial<Record<Beat, number>> }
 
 /** shots in time order with their start time (works with and without a face cam) */
 function timeline(shots: Shot[]): { s: Shot; i: number; t: number }[] {

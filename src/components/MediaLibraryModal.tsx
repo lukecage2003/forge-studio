@@ -4,7 +4,7 @@ import { setUI, useStore } from '../store';
 import { PAGE_KINDS } from '../types';
 import type { LibEntry, LibIndex } from '../lib/mediaLibrary';
 import { duplicates, searchText, clipQuery } from '../lib/mediaLibrary';
-import { toast } from './Toast';
+import { toast } from '../lib/toast';
 
 type Row = { e: LibEntry; score: number };
 
@@ -28,6 +28,7 @@ export function MediaLibraryModal() {
     const { scanLibrary } = await import('../lib/mediaLibrary');
     setData(await scanLibrary(ws));
   };
+  // oxlint-disable-next-line react/set-state-in-effect -- async library scan on open
   useEffect(() => { void load(); const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
 
   const dups = useMemo(() => (data ? duplicates(data.entries) : []), [data]);

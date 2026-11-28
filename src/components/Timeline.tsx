@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Film, Type, Music2, AudioLines, Volume2, ZoomIn, ZoomOut, Maximize2, ScanFace, Sparkles, Layers } from 'lucide-react';
-import { FX_LABEL } from './FxDiagram';
+import { FX_LABEL } from '../lib/labels';
 import { patchFx, patchOverlay, OVERLAY_TRACKS } from '../actions';
 import type { AudioClip, AudioKind, Project, Shot } from '../types';
 import { getState, setUI, update, useStore } from '../store';

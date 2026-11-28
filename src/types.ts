@@ -69,7 +69,7 @@ export type Motion =
   /** page-level camera paths (comic camera engine): glide across the page, panel to panel, reveal from a detail */
   | 'page-glide' | 'panel-nav' | 'reveal';
 
-export type Framing = 'fit' | 'fill';
+type Framing = 'fit' | 'fill';
 
 export type Transition = 'cut' | 'glide' | 'fade' | 'slide' | 'zoom' | 'whip' | 'flash' | 'slash' | 'iris' | 'glitch' | 'dip' | 'blur' | 'burn'
   // GPU transitions (gl-transitions)
@@ -157,11 +157,11 @@ export type DiagramKind = 'timeline' | 'network' | 'versus' | 'ranking'
   // an animated map: the camera travels from place to place, pins drop, the route draws
   | 'map';
 export const DIAGRAM_3D: DiagramKind[] = ['orbit', 'cosmos', 'tiers'];
-export interface DiagramItem { id: string; label: string; sub?: string; pageId?: string; rect?: Rect; /** position on the map (0..1 of the map image), for map diagrams */ x?: number; y?: number }
+interface DiagramItem { id: string; label: string; sub?: string; pageId?: string; rect?: Rect; /** position on the map (0..1 of the map image), for map diagrams */ x?: number; y?: number }
 /** how sure a relation is: shown differently so viewers can tell facts from opinions */
 export type Certainty = 'source' | 'interpretation' | 'hypothese';
 export type LinkKind = 'allie' | 'ennemi' | 'famille' | 'autre';
-export interface DiagramLink { a: number; b: number; label?: string; status?: Certainty; kind?: LinkKind }
+interface DiagramLink { a: number; b: number; label?: string; status?: Certainty; kind?: LinkKind }
 export interface Diagram { kind: DiagramKind; title: string; items: DiagramItem[]; links: DiagramLink[]; /** the map image (a page or a part of one), for map diagrams */ map?: { pageId: string; rect: Rect } }
 
 /** Effects on the face cam (need the person cut-out for the "behind me" ones). */
@@ -238,7 +238,7 @@ export interface AudioClip {
 
 export interface Word { w: string; s: number; e: number; filler?: boolean; conf?: number }
 
-export type CutReason = 'silence' | 'hesitation' | 'filler' | 'retake' | 'manual';
+type CutReason = 'silence' | 'hesitation' | 'filler' | 'retake' | 'manual';
 
 export interface Cut { s: number; e: number; reason: CutReason; on: boolean; label?: string }
 

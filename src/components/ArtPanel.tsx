@@ -1,6 +1,6 @@
 import { update, useStore } from '../store';
 import { COMPONENTS, COMPONENT_FR, STYLE, STYLES, applyArt, resolveArt, type ArtMix, type Component, type StyleId } from '../engine/styles';
-import { toast } from './Toast';
+import { toast } from '../lib/toast';
 
 /**
  * Art direction: one base direction, and any of its nine components taken from

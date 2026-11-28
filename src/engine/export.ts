@@ -15,7 +15,7 @@ import { validateProject } from './validate';
 import { sfxEvents } from './sfx';
 import { loadSegmenter } from './segment';
 
-export interface ExportOpts {
+interface ExportOpts {
   quality: 'high' | 'max';
   fps: number;
   onProgress: (p: number, label: string) => void;
@@ -37,7 +37,7 @@ export interface ExportOpts {
 export interface SyncCheck { video: number; audio: number | null; expected: number; startGap: number; ok: boolean }
 
 /** read the exported MP4 back and compare its tracks (the check a delivery department does) */
-export async function checkSync(buf: ArrayBuffer, expected: number): Promise<SyncCheck> {
+async function checkSync(buf: ArrayBuffer, expected: number): Promise<SyncCheck> {
   const input = new Input({ source: new BufferSource(buf), formats: ALL_FORMATS });
   const vt = await input.getPrimaryVideoTrack();
   const at = await input.getPrimaryAudioTrack();

@@ -23,6 +23,7 @@ export function PageEditor() {
   const sel = useStore((s) => s.ui.selection);
   const rtl = useStore((s) => s.project.readingOrder === 'rtl');
   const stageRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const [fit, setFit] = useState(1);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [draft, setDraft] = useState<Rect | null>(null);
@@ -38,7 +39,9 @@ export function PageEditor() {
     return () => ro.disconnect();
   }, [page]);
 
-  useEffect(() => { setDraft(null); setDrag(null); }, [pageId]);
+  // a new page drops the half-drawn panel (state adjusted during render, no effect pass)
+  const [seenPage, setSeenPage] = useState(pageId);
+  if (seenPage !== pageId) { setSeenPage(pageId); setDraft(null); setDrag(null); }
 
   // arrows move the selected panel by 1 px (Maj: 10 px); Alt+arrows resize it
   const selId = sel?.kind === 'shot' ? sel.id : null;
@@ -76,7 +79,6 @@ export function PageEditor() {
   const asset = getImage(page.mediaId);
   const W = page.width, H = page.height;
   const pageShots = shots.map((s, i) => ({ s, i })).filter((x) => x.s.pageId === page.id);
-  const svgRef = { current: null as SVGSVGElement | null };
 
   const toPage = (e: React.PointerEvent) => {
     const r = (e.currentTarget.closest('svg') as SVGSVGElement).getBoundingClientRect();
@@ -188,7 +190,7 @@ export function PageEditor() {
         <div className="page-wrap" style={{ width: W * fit, height: H * fit }}>
           {asset && <img src={asset.url} alt={page.name} draggable={false} />}
           <svg
-            ref={(el) => { svgRef.current = el; }}
+            ref={svgRef}
             viewBox={`0 0 ${W} ${H}`}
             className={`cut-overlay ${drag ? 'dragging' : ''}`}
             onPointerDown={onDown}

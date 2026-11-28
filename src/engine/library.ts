@@ -53,7 +53,7 @@ export async function deleteTrack(id: string) {
 
 /* ----------------------------------------------------------- choosing and mixing */
 /** which moods suit a creative profile (first = best) */
-export const PROFILE_MOODS: Record<string, Mood[]> = {
+const PROFILE_MOODS: Record<string, Mood[]> = {
   premium: ['calme', 'epique', 'tension'], cosmic: ['epique', 'calme', 'tension'], action: ['energique', 'tension', 'epique'],
   character: ['calme', 'tension', 'epique'], science: ['calme', 'tension'], timeline: ['calme', 'epique'], power: ['epique', 'energique', 'tension'], editorial: ['energique', 'calme', 'tension'],
 };
@@ -64,7 +64,7 @@ export function pickTrack(tracks: Track[], profile: string | undefined, duration
   return [...tracks].sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name))[0];
 }
 
-export const BED_LUFS = -21;
+const BED_LUFS = -21;
 /** clip gain that brings this track to the bed level */
 export const bedGain = (lufs: number) => Math.min(2, Math.max(0.05, Math.pow(10, (BED_LUFS - lufs) / 20)));
 

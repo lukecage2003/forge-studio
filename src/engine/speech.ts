@@ -53,7 +53,7 @@ export function analyse(pcm: Float32Array): Analysis {
 }
 
 /** voiced / unvoiced per frame, with hangover so word-internal dips don't count as silence */
-export function voiceMask(a: Analysis, thresholdDb: number) {
+function voiceMask(a: Analysis, thresholdDb: number) {
   const n = a.db.length;
   // between the room noise and the voice, whatever the recording level
   const thr = Math.min(Math.max(a.floor + thresholdDb, a.speech - 32), a.speech - 6);
@@ -102,7 +102,7 @@ function islands(mask: Uint8Array): Island[] {
 }
 
 /** nudge a time to the quietest frame nearby so the cut sits between sounds */
-export function snapToQuiet(a: Analysis, t: number, radius = 0.04) {
+function snapToQuiet(a: Analysis, t: number, radius = 0.04) {
   const c = Math.round(t / HOP), r = Math.round(radius / HOP);
   let best = c, bv = Infinity;
   for (let i = Math.max(0, c - r); i <= Math.min(a.db.length - 1, c + r); i++) {

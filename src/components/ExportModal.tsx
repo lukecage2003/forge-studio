@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
+import { keywordsOf, keyToken } from '../engine/scriptIntel';
 import { Download, X, Captions, ImageDown, Loader2, CheckCircle2, ListOrdered } from 'lucide-react';
 import { FORMATS } from '../types';
 import { getState, setUI, useStore } from '../store';
 import { download, exportSrt, youtubeChapters } from '../engine/export';
-import { toast } from './Toast';
+import { toast } from '../lib/toast';
 import { checkProject } from '../engine/qc';
 import { update } from '../store';
 import { AlertTriangle, XCircle, CheckCheck } from 'lucide-react';
@@ -228,7 +229,7 @@ export function ExportModal() {
             </button>
             <button className="btn sm ghost" disabled={!project.subtitles.length} title="Sous-titres animés mot à mot (karaoké), mots-clés en couleur : DaVinci, VLC, FFmpeg"
               onClick={async () => {
-                const [{ exportAss }, { keywordsOf, keyToken }] = await Promise.all([import('../engine/export'), import('../engine/scriptIntel')]);
+                const { exportAss } = await import('../engine/export');
                 const pr = getState().project;
                 const keys = pr.subtitleStyle.keywords === false ? undefined : keywordsOf(pr.subtitles.map((x) => x.text), pr.shots.flatMap((x) => x.chars ?? []));
                 download(new Blob([exportAss(pr, keys, keyToken)], { type: 'text/plain' }), `${fileBase}.ass`);

@@ -13,7 +13,7 @@ const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 const N = 1024;
 
 export interface Box extends Rect { s: number }
-export interface PanelDetection { panels: Box[]; bubbles: Box[]; ms: number; device: string }
+interface PanelDetection { panels: Box[]; bubbles: Box[]; ms: number; device: string }
 
 const code = `
 import * as ort from '${ORT}ort.webgpu.min.mjs';
@@ -61,12 +61,12 @@ self.onmessage = async (ev) => {
 let worker: Worker | null = null;
 let seq = 0;
 let broken = false;
-let enabled = true;
+let enabled = (() => { try { return localStorage.getItem('forge.panelAI') !== 'off'; } catch { return true; } })();
 const cache = new Map<string, PanelDetection>();
 const waiting = new Map<number, (v: PanelDetection | null) => void>();
 
 /** the user can turn the AI cut off (Réglages); the classic cut is used then */
-export const setPanelAI = (on: boolean) => { enabled = on; };
+export const setPanelAI = (on: boolean) => { enabled = on; try { localStorage.setItem('forge.panelAI', on ? 'on' : 'off'); } catch { /* storage blocked */ } };
 export const panelAIState = () => ({ enabled, broken });
 
 onRelease('panels', () => { worker?.terminate(); worker = null; });

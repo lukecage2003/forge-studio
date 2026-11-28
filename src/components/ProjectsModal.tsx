@@ -2,13 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { FolderKanban, X, Plus, Copy, Trash2, FolderOpen, History, HardDrive, ListChecks, Film, RotateCcw, Check, Loader2 } from 'lucide-react';
 import { getState, setUI, update, useStore } from '../store';
 import type { Project } from '../types';
-import { toast } from './Toast';
+import { toast } from '../lib/toast';
 import type { ProjectMeta, Template, VersionInfo } from '../lib/workspace';
 import * as S from '../lib/studio';
 import { uid } from '../lib/util';
 
 type Status = NonNullable<Project['production']>['status'];
-export const STATUS: { id: Status; label: string }[] = [
+const STATUS: { id: Status; label: string }[] = [
   { id: 'idee', label: 'Idée' }, { id: 'script', label: 'Script' }, { id: 'tournage', label: 'Tournage' },
   { id: 'montage', label: 'Montage' }, { id: 'finition', label: 'Finition' }, { id: 'publie', label: 'Publié' },
 ];
@@ -285,6 +285,7 @@ function DiskSpace() {
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   // measured on demand only: measuring writes the open project first, which would re-trigger a studio listener
   const measure = useCallback(async () => { setBusy('Mesure…'); try { setU(await S.diskUsage()); } finally { setBusy(null); } }, []);
+  // oxlint-disable-next-line react/set-state-in-effect -- async disk measure on open
   useEffect(() => { void measure(); }, [measure]);
   const run = async (what: string, f: () => Promise<string>) => { setBusy(what); try { toast(await f()); } catch (e) { toast((e as Error).message, 'error'); } setBusy(null); await measure(); };
   if (!u) return <p className="help">{busy ? <><Loader2 size={13} className="spin" /> Mesure de l’espace…</> : 'Aucun espace de projets.'}</p>;

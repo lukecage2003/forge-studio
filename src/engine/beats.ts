@@ -2,7 +2,7 @@
  * Lightweight beat tracker: onset envelope (energy flux) → tempo by
  * autocorrelation (70–180 BPM) → best phase. Good enough to cut on the beat.
  */
-export interface BeatGrid { bpm: number; offset: number; beats: number[]; confidence: number }
+interface BeatGrid { bpm: number; offset: number; beats: number[]; confidence: number }
 
 export function detectBeats(buf: AudioBuffer, from = 0, to = buf.duration): BeatGrid | null {
   const sr = buf.sampleRate;

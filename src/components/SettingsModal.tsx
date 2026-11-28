@@ -5,11 +5,13 @@ import { activeScope, brainAt, brainSummary, canUndoReset, currentScope, onBrain
 import { setUI } from '../store';
 import { hasKey, keyOf, masked, removeKey } from '../ai/vault';
 import { clearJournal, journal } from '../lib/errors';
-import { toast } from './Toast';
+import { toast } from '../lib/toast';
 import { download } from '../lib/util';
 import { APP_VERSION as APP_BUILD } from '../lib/schema';
 import { Gauge } from 'lucide-react';
 import { lastBench, type BenchResult } from '../engine/bench';
+import { panelAIState, setPanelAI } from '../engine/panelAI';
+import { myDAForNewProjects, setMyDAForNewProjects } from '../actions';
 
 export function SettingsModal() {
   const [g, setG] = useState({ ...getGoogle(), apiKey: '' });
@@ -99,6 +101,11 @@ export function SettingsModal() {
 
         <BenchSection />
 
+        <section className="set-section">
+          <h3>Découpage et nouveaux projets</h3>
+          <label className="toggle"><input type="checkbox" checked={panelAIState().enabled} disabled={panelAIState().broken} onChange={(e) => { setPanelAI(e.target.checked); bump((x) => x + 1); }} /><span className="switch" /><span>Détecteur local de cases et de bulles{panelAIState().broken ? ' (indisponible sur cet ordinateur)' : ''} — sinon découpage classique par géométrie</span></label>
+          <label className="toggle"><input type="checkbox" checked={myDAForNewProjects()} onChange={(e) => { setMyDAForNewProjects(e.target.checked); bump((x) => x + 1); }} /><span className="switch" /><span>Appliquer ma DA noir et jaune à chaque nouveau projet</span></label>
+        </section>
         <section className="set-section">
           <h3>Journal des erreurs</h3>
           {journal().length ? (

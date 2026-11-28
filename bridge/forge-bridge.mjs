@@ -139,7 +139,7 @@ const server = http.createServer(async (req, res) => {
     const ra = up.headers.get('retry-after'); if (ra) out['retry-after'] = ra;
     res.writeHead(up.status, out);
     res.end(up.ok ? body : scrub(body.toString('utf8')));
-  } catch (e) {
+  } catch {
     send(res, 502, { error: { message: `Service ${svc} injoignable depuis Forge Bridge.` } });
   } finally { inflight--; }
 });

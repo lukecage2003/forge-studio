@@ -6,9 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "oxlint",
+    "lint": "oxlint --deny-warnings",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage --coverage.include=src/** --coverage.reporter=text-summary",
     "test:visual": "node tests/visual/run.cjs",
     "test:visual:update": "node tests/visual/run.cjs --update"
   },
@@ -33,6 +34,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "@vitest/coverage-v8": "^3.2.4",
     "oxlint": "^1.90.0",
     "playwright": "1.63.0",
     "typescript": "~7.0.2",

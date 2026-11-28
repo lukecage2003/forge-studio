@@ -13,7 +13,6 @@ const listeners = new Set<(n: number, f: Family | null) => void>();
 
 /** a model family tells how to free its memory */
 export function onRelease(f: Family, fn: () => void) { releases.set(f, fn); }
-export function onJobs(fn: (n: number, f: Family | null) => void) { listeners.add(fn); return () => listeners.delete(fn); }
 const emit = () => listeners.forEach((l) => l(pending, current));
 
 export function heavy<T>(family: Family, fn: () => Promise<T>): Promise<T> {
@@ -28,6 +27,5 @@ export function heavy<T>(family: Family, fn: () => Promise<T>): Promise<T> {
   chain = run.catch(() => {});
   return run;
 }
-export const jobsPending = () => pending;
 /** model family currently in memory (the task queue groups heavy work by it) */
 export const loadedFamily = () => current;

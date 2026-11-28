@@ -73,7 +73,7 @@ function make(ctx: BaseAudioContext, kind: Kind): AudioBuffer {
 }
 
 
-export interface SfxEvent { t: number; kind: Kind; gain: number }
+interface SfxEvent { t: number; kind: Kind; gain: number }
 
 export function sfxEvents(p: Project): SfxEvent[] {
   if (!p.autoSfx?.on) return [];

@@ -6,7 +6,7 @@ import { videoDuration } from './timeline';
  * words of an editor: length, shots added / removed / changed (picture,
  * duration, camera, transition), subtitles, sound, storyboard, look.
  */
-export interface DiffLine { kind: 'add' | 'del' | 'mod' | 'same'; text: string }
+interface DiffLine { kind: 'add' | 'del' | 'mod' | 'same'; text: string }
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 

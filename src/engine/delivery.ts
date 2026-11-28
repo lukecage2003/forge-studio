@@ -10,7 +10,7 @@ import { measureLoudness } from './loudness';
  */
 
 export type PlatformId = 'tiktok' | 'shorts' | 'reels';
-export interface Platform {
+interface Platform {
   id: PlatformId; label: string;
   w: number; h: number;
   /** longest video the platform accepts in this format, seconds */

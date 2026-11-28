@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { FX_LABEL } from '../lib/labels';
 import { mapPoints } from '../engine/render';
 import { CATEGORIES, LOOK_EFFECTS, type Category } from '../engine/effects';
 import { ArrowDown, ArrowUp, Plus, Trash2, Type, Image as ImageIcon, Zap, Droplets, Grid3x3, X } from 'lucide-react';
@@ -48,19 +49,15 @@ export function PanelPicker({ onPick, onClose }: { onPick: (pageId: string, rect
 
 /* ------------------------------------------------------------- effects */
 
-export const FX_LABEL: Record<FxKind, string> = {
-  textBehind: 'Texte derrière moi', panelBehind: 'Case derrière moi', callout: 'Mot choc', bgBlur: 'Fond flou', bgHalftone: 'Fond trame', chapter: 'Chapitre',
-};
 
 export function FxAdd() {
-  const items: [FxKind, React.ReactNode][] = [
-    ['textBehind', <Type size={16} />], ['panelBehind', <ImageIcon size={16} />], ['callout', <Zap size={16} />],
-    ['bgBlur', <Droplets size={16} />], ['bgHalftone', <Grid3x3 size={16} />],
+  const items: [FxKind, typeof Type][] = [
+    ['textBehind', Type], ['panelBehind', ImageIcon], ['callout', Zap], ['bgBlur', Droplets], ['bgHalftone', Grid3x3],
   ];
   return (
     <div className="fx-add">
-      {items.map(([k, i]) => (
-        <button key={k} className="tile sm" onClick={() => addFx(k)} title={`Ajouter « ${FX_LABEL[k]} » à la tête de lecture`}>{i}<span>{FX_LABEL[k]}</span></button>
+      {items.map(([k, Icon]) => (
+        <button key={k} className="tile sm" onClick={() => addFx(k)} title={`Ajouter « ${FX_LABEL[k]} » à la tête de lecture`}><Icon size={16} /><span>{FX_LABEL[k]}</span></button>
       ))}
     </div>
   );

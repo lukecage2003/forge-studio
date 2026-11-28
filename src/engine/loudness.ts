@@ -37,7 +37,7 @@ function biquad(x: Float32Array, f: { b: number[]; a: number[] }): Float32Array 
   return y;
 }
 
-export interface Loudness { integrated: number; peak: number; peakDb: number; lra: number }
+interface Loudness { integrated: number; peak: number; peakDb: number; lra: number }
 
 /** integrated loudness (LUFS), sample peak and loudness range of a stereo/mono signal */
 export function measureLoudness(channels: Float32Array[], sr: number): Loudness {
