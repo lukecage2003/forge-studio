@@ -1,5 +1,7 @@
 # État technique de Forge — audit du 27 novembre 2026
 
+Mis à jour le 28 novembre 2026 : 265 tests unitaires, 10 scénarios de bout en bout, lint sans avertissement en CI.
+
 Audit fait dans le code (commit `523d313`) et par l'exécution des contrôles du dépôt : 196 tests unitaires, 104 images de régression visuelle, 8 scénarios de bout en bout, build de production, intégration continue Linux et Windows. Aucun ancien rapport n'a été pris pour preuve.
 
 ## Technologies
@@ -33,29 +35,19 @@ Audit fait dans le code (commit `523d313`) et par l'exécution des contrôles du
 - **Publication web** : anciens fichiers gardés, vérification des références, contrôle du site en ligne (`update.e2e`, `verify-live`).
 
 ## B. Partiellement opérationnel
-- **Format de projet sans numéro de schéma.** `migrate()` complète les champs manquants, mais il n'y a ni `schemaVersion`, ni `appVersion`, ni version des moteurs. Un projet ouvert par une version plus ancienne de Forge n'est pas signalé. Le `.forge` n'emporte pas les versions du projet.
-- **Mémoire (Forge Brain)** : elle apprend des corrections, mais seulement de façon globale. Il n'y a de préférence ni par format ni par projet, et l'effacement est tout ou rien.
-- **Contexte envoyé à l'IA** (`editContext`) : tout le projet est tronqué à des plafonds fixes, quelle que soit la demande. Rien ne choisit ce qui est utile.
-- **Stockage** : les médias du dossier projet ne sont jamais supprimés, ce qui est sûr. En revanche :
-  - aucun écran ne montre la place prise ;
-  - il n'y a aucun moyen de libérer les médias que plus aucun projet ni aucune version n'utilise ;
-  - la copie de cache dans le navigateur n'est libérée qu'après l'écriture d'un projet.
-- **Timeline** : il y a plusieurs pistes (plans, rush, voix et musique, sous-titres, effets), mais une seule piste d'images. Ce n'est pas un montage multipiste libre façon NLE.
-- **Scénario complet** : la production finale de la campagne précédente a été faite par un script hors du dépôt. Aucun test de la CI ne va de la création jusqu'à l'export puis à la réouverture.
+- **Timeline** : une piste d’images principale et trois pistes de superposition (case, image ou vidéo muette), mais pas de montage multipiste libre façon logiciel de montage.
+
+Réglés depuis l’audit du 27 novembre : numéro de schéma et migrations (`lib/schema`), Forge Brain par projet, par format et en général, contexte de l’IA choisi selon la demande (`contextFor`), place disque et corbeille restaurable, scénario complet testé en CI (`production.e2e`).
 
 ## C. Seulement visuel ou simulé
 Aucun trouvé. La recherche de « TODO », « bientôt », « simulé » et « mock » ne donne aucun bouton factice. Les fonctions sans clé ou sans GPU l'affichent déjà.
 
 ## D. Absent
-- **Espaces de travail (« studios »)** : les outils existent, mais ils sont dispersés entre la barre du haut, la palette de commandes et les fenêtres. Rien ne les organise par étape de production, et rien ne dit ce qui reste à faire.
-- **Rapport d'espace disque** et nettoyage sûr avec possibilité de récupération.
-- **FFmpeg** : il n'est pas nécessaire (voir plus haut).
+- **FFmpeg** : il n’est pas nécessaire (voir plus haut). Les studios et le rapport d’espace disque existent maintenant.
 
 ## E. Risques
 - **Licence du détecteur de cases** : YOLOv13n est déclaré Apache-2.0 sur sa page Hugging Face. L'outil d'entraînement Ultralytics, lui, est sous AGPL. C'est acceptable pour un usage personnel, à revérifier avant toute diffusion commerciale.
 - **Dépendance au CDN** : les modèles transformers.js viennent de jsdelivr et de Hugging Face au premier usage. Hors ligne, ils ne fonctionnent qu'une fois en cache.
-- **Projets futurs** : un projet enregistré par une version plus récente puis rouvert par une plus ancienne peut perdre des réglages inconnus sans prévenir. C'est corrigé dans cette campagne.
-- **Place disque** : les médias d'un projet supprimé restent dans le dossier sans que ce soit visible.
 
 ## Licences (vérifiées le 27 novembre 2026)
 | Élément | Licence | Remarque |

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FX_LABEL } from '../lib/labels';
-import { mapPoints } from '../engine/render';
+import { mapPoints } from '../engine/diagramDraw';
 import { CATEGORIES, LOOK_EFFECTS, type Category } from '../engine/effects';
 import { ArrowDown, ArrowUp, Plus, Trash2, Type, Image as ImageIcon, Zap, Droplets, Grid3x3, X } from 'lucide-react';
 import type { Diagram, DiagramKind, FxItem, FxKind, Grade, Look, Rect, Shot , Certainty, LinkKind } from '../types';

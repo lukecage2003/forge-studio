@@ -103,7 +103,7 @@ export function SettingsModal() {
 
         <section className="set-section">
           <h3>Découpage et nouveaux projets</h3>
-          <label className="toggle"><input type="checkbox" checked={panelAIState().enabled} disabled={panelAIState().broken} onChange={(e) => { setPanelAI(e.target.checked); bump((x) => x + 1); }} /><span className="switch" /><span>Détecteur local de cases et de bulles{panelAIState().broken ? ' (indisponible sur cet ordinateur)' : ''} — sinon découpage classique par géométrie</span></label>
+          <label className="toggle"><input type="checkbox" checked={panelAIState().enabled && !panelAIState().broken} disabled={panelAIState().broken} onChange={(e) => { setPanelAI(e.target.checked); bump((x) => x + 1); }} /><span className="switch" /><span>Détecteur local de cases et de bulles{panelAIState().broken ? ' (indisponible sur cet ordinateur)' : ''} — sinon découpage classique par géométrie</span></label>
           <label className="toggle"><input type="checkbox" checked={myDAForNewProjects()} onChange={(e) => { setMyDAForNewProjects(e.target.checked); bump((x) => x + 1); }} /><span className="switch" /><span>Appliquer ma DA noir et jaune à chaque nouveau projet</span></label>
         </section>
         <section className="set-section">

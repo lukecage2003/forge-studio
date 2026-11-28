@@ -21,7 +21,9 @@ async function webllmModels(): Promise<ModelInfo[]> {
   const w = await import('@mlc-ai/web-llm');
   const list = (w.prebuiltAppConfig.model_list as { model_id: string; vram_required_MB?: number; low_resource_required?: boolean }[])
     .filter((m) => /^(Qwen2\.5-(0\.5|1\.5|3|7)B|Llama-3\.[12]-(3|8)B|SmolLM2-360M)-Instruct-q4f16_1-MLC$/.test(m.model_id));
-  return list.map((m) => ({ id: m.model_id, provider: 'webllm', label: `${m.model_id.replace(/-q4f16_1-MLC$/, '')} · ${m.vram_required_MB ? Math.round(m.vram_required_MB / 100) / 10 + ' Go de mémoire vidéo' : ''}`, caps: ['text', 'json'], contextK: 4, price: { input: 0, output: 0 } }));
+  // licence terms the user must see before relying on a model (checked 27 Nov 2026)
+  const terms = (id: string) => (/^Qwen2\.5-3B/.test(id) ? ' · usage non commercial' : /^Llama/.test(id) ? ' · licence Llama, mention requise' : '');
+  return list.map((m) => ({ id: m.model_id, provider: 'webllm', label: `${m.model_id.replace(/-q4f16_1-MLC$/, '')}${m.vram_required_MB ? ' · ' + Math.round(m.vram_required_MB / 100) / 10 + ' Go de mémoire vidéo' : ''}${terms(m.model_id)}`, caps: ['text', 'json'], contextK: 4, price: { input: 0, output: 0 } }));
 }
 
 async function load(model: string): Promise<Engine> {
