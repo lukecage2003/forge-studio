@@ -8,6 +8,7 @@ const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 const MODEL = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
 
 import { GPU_PICK, noteDevice } from './hardware';
+import { guardWorker } from './workerGuard';
 
 const code = `
 import { pipeline, env } from '${LIB}';
@@ -45,9 +46,12 @@ export async function embed(texts: string[], onProgress?: (label: string, p: num
     const id = ++seq;
     const vecs: number[][] = await new Promise((res, rej) => {
       const w = worker!;
+      const g = guardWorker(w, rej, { what: 'Modèle de compréhension', idleMs: 120_000, drop: () => { if (worker === w) worker = null; } });
       const h = (ev: MessageEvent) => {
         const d = ev.data;
+        g.touch();
         if (d.id !== id) return;
+        if (d.type === 'error' || d.type === 'done') g.done();
         if (d.type === 'load') onProgress?.('Chargement du modèle de compréhension…', d.p);
         if (d.type === 'step') onProgress?.('Compréhension du texte…', d.p);
         if (d.type === 'error') { w.removeEventListener('message', h); rej(new Error('Modèle de compréhension : ' + d.message)); }

@@ -84,7 +84,7 @@ function whisperNow(
       if (d.type === 'error') rej(new Error('Whisper : ' + d.message));
       if (d.type === 'done') { if (d.device) noteDevice('Transcription (Whisper)', d.device); res(mergeWindows(d.windows)); }
     };
-    w.onerror = (e) => rej(new Error('Whisper : ' + (e.message || 'le module n’a pas pu se charger (connexion ?)')));
+    w.onerror = (e) => { if (worker === w) worker = null; w.terminate(); rej(new Error('Whisper : ' + (e.message || 'le module n’a pas pu se charger (connexion, ou hors-ligne pas encore préparé)'))); };
     const copy = new Float32Array(pcm);
     w.postMessage({ pcm: copy, model: WHISPER_MODELS[model].id, language: language === 'en' ? 'english' : 'french' }, [copy.buffer]);
   });

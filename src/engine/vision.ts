@@ -1,4 +1,5 @@
 import { heavy, onRelease } from './jobs';
+import { guardWorker } from './workerGuard';
 /**
  * Local vision models in a Web Worker (transformers.js):
  *  - depth (Depth Anything V2 small, Apache-2.0, ~27 MB): 2.5D parallax of the panels
@@ -62,11 +63,14 @@ function runNow(task: 'depth' | 'cutout', blob: Blob, onLoad?: (p: number) => vo
   const id = ++seq;
   return new Promise((res, rej) => {
     const w = worker!;
+    const g = guardWorker(w, rej, { what: task === 'depth' ? 'Relief 2.5D' : 'Détourage', idleMs: 120_000, drop: () => { if (worker === w) worker = null; } });
     const h = (ev: MessageEvent) => {
       const d = ev.data;
+      g.touch();
       if (d.type === 'load' && d.task === task) onLoad?.(d.p);
       if (d.id !== id) return;
       w.removeEventListener('message', h);
+      g.done();
       if (d.type === 'error') rej(new Error(d.message)); else { if (d.device) noteDevice(task === 'depth' ? 'Relief 2.5D (profondeur)' : 'Détourage', d.device); res(d); }
     };
     w.addEventListener('message', h);

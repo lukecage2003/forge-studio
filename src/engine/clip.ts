@@ -1,4 +1,5 @@
 import { heavy, onRelease } from './jobs';
+import { guardWorker } from './workerGuard';
 
 /**
  * Picture ↔ words model (OpenAI CLIP ViT-B/32, MIT licence, Xenova ONNX
@@ -53,9 +54,12 @@ function call(kind: 'image' | 'text', items: (Blob | string)[], onProgress?: (la
   return heavy('clip', () => new Promise<number[][]>((res, rej) => {
     worker ??= new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' });
     const id = ++seq, w = worker;
+    const g = guardWorker(w, rej, { what: 'Modèle image ↔ texte', idleMs: 120_000, drop: () => { if (worker === w) worker = null; } });
     const h = (ev: MessageEvent) => {
       const d = ev.data;
+      g.touch();
       if (d.id !== id) return;
+      if (d.type === 'error' || d.type === 'done') g.done();
       if (d.type === 'load') onProgress?.(`Chargement du modèle image ↔ texte (${d.what})…`, d.p);
       if (d.type === 'step') onProgress?.('Analyse des images…', d.p);
       if (d.type === 'error') { w.removeEventListener('message', h); rej(new Error('Modèle image ↔ texte : ' + d.message)); }
