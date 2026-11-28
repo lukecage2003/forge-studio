@@ -25,6 +25,9 @@ async function ocrWorker(): Promise<TWorker> {
   return worker;
 }
 
+/** downloads the OCR engine and the English and French data now (offline preparation) */
+export async function warmOcr() { await ocrWorker(); }
+
 const inside = (x: number, y: number, r: Rect) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
 /**

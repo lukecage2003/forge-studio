@@ -316,6 +316,27 @@ export function registerKinds(q: TaskQueue) {
     },
   });
 
+  /* ---------------------------------------------------- offline */
+  q.register<{ whisper: 'tiny' | 'base' | 'small' }, { failed: string[]; done: number }>({
+    kind: 'offline.prepare', lane: 'heavy', priority: 5, keepResult: true,
+    label: () => 'Préparation du hors-ligne (modèles locaux)',
+    key: (p) => `offline|${p.whisper}`,
+    run: async (ctx, p) => {
+      const O = await import('../lib/offline');
+      const steps = O.prepSteps(p.whisper);
+      const failed: string[] = [];
+      for (let i = 0; i < steps.length; i++) {
+        ctx.progress(i / steps.length, steps[i].label);
+        // one step that can't download (no network, no graphics card) never stops the others
+        try { await steps[i].run(); } catch { failed.push(steps[i].label); }
+        await ctx.checkpoint();
+      }
+      O.markPrepared(failed);
+      return { failed, done: steps.length - failed.length };
+    },
+    commit: (r) => toast(r.failed.length ? `Hors-ligne prêt pour ${r.done} éléments ; non téléchargés : ${r.failed.join(', ')}` : 'Forge est prêt à fonctionner sans connexion', r.failed.length ? 'error' : 'info'),
+  });
+
   /* ---------------------------------------------------- render */
   q.register<{ name: string; quality: 'high' | 'max'; fps: number; scale: 1 | 2; burn: boolean; format: Project['format'] }, { file: string; size: number; sec: number; saved: boolean; report: import('../engine/delivery').FileReport | null }>({
     kind: 'render', lane: 'render', keepResult: true, priority: 45, maxAttempts: 1,

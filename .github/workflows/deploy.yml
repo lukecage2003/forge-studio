@@ -79,13 +79,13 @@ jobs:
           for i in $(seq 1 90); do curl -s -o /dev/null http://localhost:5199/ && break; sleep 2; done
           # every scenario runs, even after a failure, then the summary decides
           failed=""
-          for t in studio orchestrator delivery storyboard library finish production proxy overlays update; do
+          for t in studio orchestrator delivery storyboard library finish production proxy overlays update offline; do
             echo "::group::$t"
             node tests/e2e/$t.e2e.cjs || failed="$failed $t"
             echo "::endgroup::"
           done
           if [ -n "$failed" ]; then echo "Scénarios en échec :$failed"; exit 1; fi
-          echo "Les 10 scénarios passent."
+          echo "Les 11 scénarios passent."
       - name: Journal du serveur
         if: failure()
         run: tail -n 80 vite.log || true

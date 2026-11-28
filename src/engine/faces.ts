@@ -23,6 +23,9 @@ async function load() {
   return det!;
 }
 
+/** downloads the face detector now (offline preparation) */
+export async function warmFaces() { await load(); }
+
 function seek(v: HTMLVideoElement, t: number) {
   return new Promise<void>((res) => {
     const done = () => { v.removeEventListener('seeked', done); res(); };

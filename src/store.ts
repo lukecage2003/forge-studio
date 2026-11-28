@@ -20,6 +20,7 @@ interface UIState {
   autoOpen: boolean;
   settingsOpen: boolean;
   paletteOpen: boolean;
+  shortcutsOpen?: boolean;
   channelOpen: boolean;
   scriptOpen?: boolean;
   aiOpen?: boolean;

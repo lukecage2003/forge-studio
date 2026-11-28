@@ -19,6 +19,8 @@ export interface BenchResult {
   h264: boolean; h264_4k: boolean; aac: boolean;
   previewFps: number;
   verdict: string[];
+  /** the Forge build that measured (compare two versions on the same computer) */
+  build?: string;
 }
 
 function page(seed: number): HTMLCanvasElement {
@@ -138,10 +140,28 @@ export async function runBench(onStep: (label: string, p: number) => void): Prom
     date: new Date().toISOString(), cores: navigator.hardwareConcurrency || 0, memoryGb: nav.deviceMemory ?? null, webgpu: !!nav.gpu, webgl,
     frame1080, frame4k, frameGl, frame3d, exportFactor, h264, h264_4k, aac, previewFps, verdict,
   };
-  try { localStorage.setItem('forge.bench', JSON.stringify(r)); } catch { /* storage off */ }
+  r.build = import.meta.env.VITE_FORGE_BUILD;
+  try {
+    localStorage.setItem('forge.bench', JSON.stringify(r));
+    localStorage.setItem('forge.benchHistory', JSON.stringify([...benchHistory(), r].slice(-HISTORY)));
+  } catch { /* storage off */ }
   return r;
 }
 
 export function lastBench(): BenchResult | null {
   try { const v = localStorage.getItem('forge.bench'); return v ? (JSON.parse(v) as BenchResult) : null; } catch { return null; }
+}
+
+const HISTORY = 10;
+/** the last measures on this computer, oldest first: a slower Forge version shows up here */
+export function benchHistory(): BenchResult[] {
+  try { const v = localStorage.getItem('forge.benchHistory'); return v ? (JSON.parse(v) as BenchResult[]) : []; } catch { return []; }
+}
+
+/** change of the 1080p frame time and of the export speed against the previous measure, or null */
+export function benchTrend(h: BenchResult[]): { frame: number; exportF: number | null } | null {
+  if (h.length < 2) return null;
+  const [a, b] = [h[h.length - 2], h[h.length - 1]];
+  const rel = (x: number, y: number) => (x > 0 ? (y - x) / x : 0);
+  return { frame: rel(a.frame1080, b.frame1080), exportF: a.exportFactor && b.exportFactor ? rel(a.exportFactor, b.exportFactor) : null };
 }

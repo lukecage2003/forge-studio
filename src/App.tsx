@@ -9,6 +9,7 @@ import { Inspector } from './components/Inspector';
 import { Timeline } from './components/Timeline';
 const ExportModal = lazy(() => import('./components/ExportModal').then((m) => ({ default: m.ExportModal })));
 const AutoModal = lazy(() => import('./components/AutoModal').then((m) => ({ default: m.AutoModal })));
+const ShortcutsModal = lazy(() => import('./components/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal })));
 const SettingsModal = lazy(() => import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })));
 import { CommandPalette } from './components/CommandPalette';
 const ChannelModal = lazy(() => import('./components/ChannelModal').then((m) => ({ default: m.ChannelModal })));
@@ -36,7 +37,9 @@ import { deleteSelection, importAudioFiles, importPages, splitAtPlayhead, trimTo
 import { idb } from './lib/db';
 import { isComicFile } from './engine/importers';
 import { ensureMedia, ensureVideo } from './engine/media';
-import { seek, toggle } from './engine/transport';
+import { pause, play, seek, toggle } from './engine/transport';
+import { cutPoints, nextCut } from './lib/shortcuts';
+import { videoDuration } from './engine/timeline';
 import type { Project } from './types';
 import { Mark } from './brand/Logo';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -48,6 +51,7 @@ export default function App() {
   const autoOpen = useStore((s) => s.ui.autoOpen);
   const settingsOpen = useStore((s) => s.ui.settingsOpen);
   const paletteOpen = useStore((s) => s.ui.paletteOpen);
+  const shortcutsOpen = useStore((s) => !!s.ui.shortcutsOpen);
   const channelOpen = useStore((s) => s.ui.channelOpen);
   const scriptOpen = useStore((s) => !!s.ui.scriptOpen);
   const aiOpen = useStore((s) => !!s.ui.aiOpen);
@@ -107,7 +111,7 @@ export default function App() {
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, select, [contenteditable]')) return;
       const { ui, project } = getState();
-      if (ui.exportOpen || ui.autoOpen || ui.settingsOpen || ui.paletteOpen || ui.channelOpen || ui.scriptOpen || ui.aiOpen || ui.assistantOpen || ui.libraryOpen || ui.liveOpen || ui.reviewOpen || ui.projectsOpen || ui.storyboardOpen || ui.mediaOpen) return;
+      if (ui.exportOpen || ui.autoOpen || ui.settingsOpen || ui.paletteOpen || ui.channelOpen || ui.scriptOpen || ui.aiOpen || ui.assistantOpen || ui.libraryOpen || ui.liveOpen || ui.reviewOpen || ui.projectsOpen || ui.storyboardOpen || ui.mediaOpen || ui.shortcutsOpen) return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setUI({ paletteOpen: true }); return; }
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
@@ -116,6 +120,15 @@ export default function App() {
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelection(); return; }
       if (e.key === 'ArrowLeft') { e.preventDefault(); seek(ui.playhead - (e.shiftKey ? 1 : 1 / project.fps)); return; }
       if (e.key === 'ArrowRight') { e.preventDefault(); seek(ui.playhead + (e.shiftKey ? 1 : 1 / project.fps)); return; }
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); seek(nextCut(cutPoints(project), ui.playhead, e.key === 'ArrowDown' ? 1 : -1)); return; }
+      if (e.key === 'Home') { e.preventDefault(); seek(0); return; }
+      if (e.key === 'End') { e.preventDefault(); seek(videoDuration(project)); return; }
+      if (e.key === '?') { e.preventDefault(); setUI({ shortcutsOpen: true }); return; }
+      // J K L as in every editor (playback runs at normal speed: J steps back instead of playing backwards)
+      if (!mod && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); pause(); return; }
+      if (!mod && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); if (!ui.playing) play(); return; }
+      if (!mod && !e.altKey && e.key.toLowerCase() === 'j') { e.preventDefault(); seek(ui.playhead - 2); return; }
+      if (!mod && !e.altKey && e.key.toLowerCase() === 'b') { e.preventDefault(); splitAtPlayhead(); return; }
       if (e.key === 'Escape') setUI({ selection: null });
       if (e.key.toLowerCase() === 'a' && !mod) setUI({ autoOpen: true });
       // precise editing at the playhead: S cuts the selection in two, [ and ] trim its start or end
@@ -200,6 +213,7 @@ export default function App() {
       {autoOpen && <ErrorBoundary area="fenêtre"><AutoModal onClose={() => setUI({ autoOpen: false })} /></ErrorBoundary>}
       {settingsOpen && <ErrorBoundary area="fenêtre"><SettingsModal /></ErrorBoundary>}
       {paletteOpen && <CommandPalette onClose={() => setUI({ paletteOpen: false })} />}
+      {shortcutsOpen && <ErrorBoundary area="fenêtre"><Suspense fallback={null}><ShortcutsModal /></Suspense></ErrorBoundary>}
       {channelOpen && <ErrorBoundary area="fenêtre"><ChannelModal /></ErrorBoundary>}
       {scriptOpen && <ErrorBoundary area="fenêtre"><ScriptModal /></ErrorBoundary>}
       {aiOpen && <ErrorBoundary area="fenêtre"><AiCenter /></ErrorBoundary>}

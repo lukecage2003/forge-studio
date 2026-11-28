@@ -46,7 +46,8 @@ interface Advice { whisper: 'tiny' | 'base' | 'small'; llm: string | null; previ
 
 /** sizes that fit this computer */
 export function advise(h: Hardware): Advice {
-  const llm = !h.webgpu ? null : h.maxBufferMb >= 4096 && (h.memoryGb ?? 8) >= 16 ? 'Qwen2.5-7B-Instruct-q4f16_1-MLC' : h.maxBufferMb >= 2048 ? 'Qwen2.5-3B-Instruct-q4f16_1-MLC' : 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC';
+  const llm = !h.webgpu ? null : h.maxBufferMb >= 4096 && (h.memoryGb ?? 8) >= 16 ? 'Qwen2.5-7B-Instruct-q4f16_1-MLC' : 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC';
+  // Qwen2.5-3B is never recommended: its licence forbids commercial use (still choosable, labelled)
   const a: Advice = {
     whisper: h.tier === 'high' ? 'small' : h.tier === 'mid' ? 'base' : 'tiny',
     llm,

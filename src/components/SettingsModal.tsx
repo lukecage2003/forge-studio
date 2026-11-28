@@ -9,7 +9,10 @@ import { toast } from '../lib/toast';
 import { download } from '../lib/util';
 import { APP_VERSION as APP_BUILD } from '../lib/schema';
 import { Gauge } from 'lucide-react';
-import { lastBench, type BenchResult } from '../engine/bench';
+import { benchHistory, benchTrend, lastBench, type BenchResult } from '../engine/bench';
+import { offlineState, type OfflineState } from '../lib/offline';
+import { setTheme, themeChoice, type ThemeChoice } from '../lib/theme';
+import { enqueue } from '../production/orchestrator';
 import { panelAIState, setPanelAI } from '../engine/panelAI';
 import { myDAForNewProjects, setMyDAForNewProjects } from '../actions';
 
@@ -100,7 +103,17 @@ export function SettingsModal() {
         </section>
 
         <BenchSection />
+        <OfflineSection />
 
+        <section className="set-section">
+          <h3>Apparence</h3>
+          <div className="seg">
+            {([['auto', 'Automatique'], ['dark', 'Sombre'], ['light', 'Clair']] as [ThemeChoice, string][]).map(([id, label]) => (
+              <button key={id} className={themeChoice() === id ? 'on' : ''} onClick={() => { setTheme(id); bump((x) => x + 1); }}>{label}</button>
+            ))}
+          </div>
+          <p className="help">Concerne l’interface seulement : la vidéo garde son propre style.</p>
+        </section>
         <section className="set-section">
           <h3>Découpage et nouveaux projets</h3>
           <label className="toggle"><input type="checkbox" checked={panelAIState().enabled && !panelAIState().broken} disabled={panelAIState().broken} onChange={(e) => { setPanelAI(e.target.checked); bump((x) => x + 1); }} /><span className="switch" /><span>Détecteur local de cases et de bulles{panelAIState().broken ? ' (indisponible sur cet ordinateur)' : ''} — sinon découpage classique par géométrie</span></label>
@@ -215,9 +228,51 @@ function BenchSection() {
             </tbody>
           </table>
           <p className="muted">Mesuré le {new Date(r.date).toLocaleString('fr-FR')}.</p>
+          <BenchTrend />
           <button className="btn sm ghost" onClick={() => void pcReport(r).then((txt) => { void navigator.clipboard?.writeText(txt).catch(() => {}); download(new Blob([txt], { type: 'text/plain' }), 'forge-diagnostic.txt'); toast('Rapport copié et enregistré (forge-diagnostic.txt) : rien n’est envoyé'); })}>Rapport « mon PC » (copier et enregistrer)</button>
         </>
       )}
+    </section>
+  );
+}
+
+/** the last measures on this computer: a Forge version that got slower is visible at once */
+function BenchTrend() {
+  const h = benchHistory();
+  const t = benchTrend(h);
+  if (!t) return null;
+  const pct = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)} %`;
+  // more milliseconds per frame or a bigger export factor = slower
+  const word = (v: number) => (Math.abs(v) < 0.1 ? 'stable' : v > 0 ? 'plus lent' : 'plus rapide');
+  return (
+    <p className="help">
+      Par rapport à la mesure précédente : image 1080p {pct(t.frame)} ({word(t.frame)})
+      {t.exportF != null && <>, export {pct(t.exportF)} ({word(t.exportF)})</>}. {h.length} mesures gardées sur cet ordinateur.
+    </p>
+  );
+}
+
+function OfflineSection() {
+  const [s, setS] = useState<OfflineState | null>(null);
+  useEffect(() => { void offlineState().then(setS); }, []);
+  const prepare = async () => {
+    const hw = await import('../engine/hardware');
+    enqueue('offline.prepare', { whisper: hw.advise(await hw.detectHardware()).whisper });
+    toast('Préparation du hors-ligne ajoutée à la file de tâches (plusieurs centaines de Mo)');
+  };
+  return (
+    <section className="set-section">
+      <h3>Travailler sans connexion</h3>
+      <p className="help">Forge garde ses fichiers sur cet ordinateur. « Préparer » télécharge une fois tous les modèles locaux (cases, bulles, visage, transcription, relief, recherche visuelle). Les modèles de discussion de l’IA locale restent téléchargés à la demande : plusieurs Go.</p>
+      {s && (
+        <ul className="learned">
+          <li>{!s.supported ? 'Ce navigateur ne permet pas le hors-ligne.' : s.active ? 'Hors-ligne actif : Forge s’ouvre sans connexion.' : import.meta.env.PROD ? 'Hors-ligne en cours d’activation (recharge la page une fois).' : 'Hors-ligne désactivé en développement.'}</li>
+          {s.usedMb != null && <li>Espace utilisé par Forge dans ce navigateur : {s.usedMb} Mo{s.quotaMb ? ` sur ${Math.round(s.quotaMb / 1024)} Go disponibles` : ''}.</li>}
+          <li>{s.persisted ? 'Stockage protégé : le navigateur ne l’effacera pas de lui-même.' : 'Stockage non protégé : le navigateur peut l’effacer s’il manque de place (« Préparer » demande la protection).'}</li>
+          <li>{s.prepared ? `Modèles préparés le ${s.prepared}.` : 'Modèles pas encore préparés.'}</li>
+        </ul>
+      )}
+      <button className="btn sm" disabled={!s?.supported} onClick={() => void prepare()}>Préparer le hors-ligne</button>
     </section>
   );
 }

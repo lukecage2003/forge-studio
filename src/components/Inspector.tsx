@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { SHORTCUTS } from '../lib/shortcuts';
 import {
   Copy, Trash2, ZoomIn, ZoomOut, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Sparkles, Pause as Still, Scissors, Plus, Minus, FileVideo,
   MessageCircle,
@@ -407,13 +408,9 @@ function ProjectPanel() {
       </Section>
       <Section title="Raccourcis">
         <ul className="shortcuts">
-          <li><kbd>Espace</kbd> Lecture / pause</li>
-          <li><kbd>←</kbd><kbd>→</kbd> Image par image</li>
-          <li><kbd>Suppr</kbd> Supprimer la sélection</li>
-          <li><kbd>Ctrl</kbd><kbd>Z</kbd> Annuler</li>
-          <li><kbd>A</kbd> Montage auto</li>
-          <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Rush · Découpe · Aperçu</li>
+          {SHORTCUTS.slice(0, 6).map((k) => <li key={k.label}><span className="kb">{k.keys.map((x) => <kbd key={x}>{x}</kbd>)}</span>{k.label}</li>)}
         </ul>
+        <button className="link-btn" onClick={() => setUI({ shortcutsOpen: true })}>Tous les raccourcis (?)</button>
       </Section>
     </>
   );

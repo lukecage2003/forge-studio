@@ -13,6 +13,8 @@ import { pageStats } from './engine/classify';
 import { cutPageSmart, comicOrder } from './engine/panelAI';
 import { getState } from './store';
 import { checkForUpdate } from './lib/staleVersion';
+import { registerOffline } from './lib/offline';
+import { installTheme } from './lib/theme';
 
 // small hook for automated tests and power users (no effect on the app)
 import { layersFor } from './engine/layers';
@@ -29,3 +31,5 @@ void loadVault().then(migrateGoogleKey).finally(() => {
     </StrictMode>,
   );
 });
+registerOffline();
+installTheme();
