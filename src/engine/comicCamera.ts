@@ -74,7 +74,6 @@ export function overlapsOthers(r: Rect, panels: Rect[]) {
  * a tilted edge. Returns a quadrilateral, or null when the panel is a plain
  * rectangle (or its edges can't be read, e.g. art bleeding off the page).
  */
-/** diagnostics of the last panelShape call (validation tools) */
 
 export function panelShape(img: CanvasImageSource, width: number, height: number, r: Rect): Pt[] | null {
   const S = Math.min(1, 700 / Math.max(width, height));
