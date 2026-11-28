@@ -18,7 +18,7 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   await p.locator('input[type=file][accept*="pdf"]').setInputFiles(imgs.slice(0, 2));
   await settle();
   await p.evaluate(() => import('/src/store.ts').then((s) => s.update((x) => ({ ...x, name: 'Projet A' }))));
-  await p.evaluate(async () => { await S.createProject('Projet B'); });
+  await p.evaluate(async () => { const S = await import('/src/lib/studio.ts'); await S.createProject('Projet B'); });
   await p.locator('input[type=file][accept*="pdf"]').setInputFiles([{ ...imgs[0], name: 'copie-page-01.png' }, imgs[2]]);
   await settle();
   await p.waitForTimeout(3000); // autosave into the workspace
@@ -40,7 +40,7 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   check(dups === 2, `doublon trouvé : la même page importée dans les deux projets, et seulement elle (${dups})`);
 
   await p.locator('.ml-search select').selectOption('image');
-  const before = await p.evaluate(async () => { const st = (await import('/src/store.ts')).getState(); return { pages: st.project.pages.length, media: (await S.workspace().listProjects()).length }; });
+  const before = await p.evaluate(async () => { const S = await import('/src/lib/studio.ts'); const st = (await import('/src/store.ts')).getState(); return { pages: st.project.pages.length, media: (await S.workspace().listProjects()).length }; });
   await p.locator('#ml-q').fill('page-02');
   await p.waitForTimeout(300);
   await p.locator('.ml-grid li input[type=checkbox]').first().check();
@@ -49,7 +49,7 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   // the added page is read like any import: wait until its analysis is over (not just an idle queue)
   await p.waitForFunction(() => { const pr = window.__forge.getState().project; const pg = pr.pages.at(-1); return !pg.analysing && pr.shots.some((s) => s.pageId === pg.id); }, null, { timeout: 180000, polling: 250 });
   const after = await p.evaluate(async () => { const st = (await import('/src/store.ts')).getState(); const pr = st.project; return { pages: pr.pages.length, shotsOnNew: pr.shots.filter((s) => s.pageId === pr.pages.at(-1).id).length, mediaId: pr.pages.at(-1).mediaId }; });
-  const sameFile = await p.evaluate(async (id) => { const r = await S.workspace().readProject((await S.listProjects()).find((m) => m.name === 'Projet A').id); return r.project.pages.some((pg) => pg.mediaId === id); }, after.mediaId);
+  const sameFile = await p.evaluate(async (id) => { const S = await import('/src/lib/studio.ts'); const r = await S.workspace().readProject((await S.listProjects()).find((m) => m.name === 'Projet A').id); return r.project.pages.some((pg) => pg.mediaId === id); }, after.mediaId);
   check(after.pages === before.pages + 1 && after.shotsOnNew > 0, `page ajoutée au projet B et découpée (${after.shotsOnNew} plans)`);
   check(sameFile, 'le projet B réutilise le même fichier que le projet A (aucune copie)');
 
