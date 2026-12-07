@@ -142,7 +142,7 @@ function Recorder() {
       <Square size={16} fill="currentColor" /><span>{t.toFixed(1)} s</span>
     </button>
   ) : (
-    <button className="tile" onClick={start} title="Enregistre ta voix au micro, posée à la tête de lecture">
+    <button className="tile" onClick={() => setUI({ recordOpen: true })} onContextMenu={(e) => { e.preventDefault(); void start(); }} title="Studio voix off : prompteur et nettoyage automatique (clic droit : enregistrement rapide sans prompteur)">
       <Mic size={18} /><span>Enregistrer</span>
     </button>
   );

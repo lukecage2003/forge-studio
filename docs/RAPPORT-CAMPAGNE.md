@@ -160,6 +160,22 @@ Un banc d'essai rend chaque mouvement de caméra, chaque transition (24) et la 2
 - **Un seul bandeau par personnage** : « The Comedian » et « Comedian », ou « Dr Manhattan » et « Manhattan », sont reconnus comme la même personne.
 - **Non testé** : la transcription anglaise sur une vraie voix (pas de voix enregistrée ici).
 
+## Suite : studio voix off au prompteur
+- **Studio voix off** (bouton « Enregistrer » de la barre latérale ; un clic droit garde l'enregistrement rapide sans prompteur) :
+  - le script défile phrase par phrase et passe tout seul à la suivante après une vraie pause (Espace pour avancer à la main) ;
+  - « Reprendre la phrase » (touche R) marque une prise ratée ; si le prompteur était déjà passé à la suite, Forge revient à la phrase précédente ;
+  - un niveau de micro et l'indicateur REC restent visibles.
+- **Nettoyage en parallèle** : chaque phrase terminée part en transcription (dans la langue du projet) pendant que tu continues de lire. À l'arrêt, Forge coupe :
+  - les silences ;
+  - les « uh/um » ;
+  - les sons tenus ;
+  - les débuts répétés ;
+  - les prises marquées au bouton.
+- **Non destructif** : la prise est enregistrée sans perte (son brut, sans le traitement du navigateur), puis posée sur la piste Voix en morceaux qui sont des fenêtres sur l'original. Chaque coupe se rattrape dans la timeline ; tout s'annule avec Ctrl+Z.
+- **Sous-titres** : ils reprennent le texte exact du script, calé sur ta voix.
+- **Testé de bout en bout** avec un faux micro (voix anglaise de synthèse avec un long blanc, un « uhhh » et une phrase reprise) : 25,5 s enregistrées, 9,4 s gardées en 3 morceaux, la prise ratée et le « uhhh » coupés, sous-titres exacts.
+- **Non testé** : un vrai micro et ta voix (la transcription d'une voix naturelle sera meilleure que celle de la voix de synthèse du test).
+
 ## 6. Fichiers importants
 - **Nouveaux :**
   - `src/lib/schema.ts`

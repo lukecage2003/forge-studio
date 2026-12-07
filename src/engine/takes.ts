@@ -1,0 +1,69 @@
+import type { AudioClip, Cut, Word } from '../types';
+
+/**
+ * VOICE-OVER TAKES — recording with the prompter: the marks the speaker leaves while
+ * reading (a sentence starts, « start this sentence again »), the cuts they mean, and
+ * the clean voice laid on the voice track as pieces of the ONE recording (never
+ * re-encoded, never destroyed: each piece is a window on the original, editable).
+ */
+export interface Mark { t: number; i: number; kind: 'start' | 'retry' }
+
+/** the script, one sentence per prompter line */
+export function sentencesOf(script: string): string[] {
+  return (script ?? '').replace(/\s+/g, ' ').split(/(?<=[.!?…])\s+(?=[\p{Lu}«“"(\d])/u).map((s) => s.trim()).filter((s) => s.length > 1);
+}
+
+/**
+ * « start this sentence again »: everything from the last start of that sentence to the
+ * retry is a failed take, cut (the speaker said so: always applied)
+ */
+export function retryCuts(marks: Mark[]): Cut[] {
+  const out: Cut[] = [];
+  const last = new Map<number, number>();
+  for (const m of [...marks].sort((a, b) => a.t - b.t)) {
+    if (m.kind === 'start') { last.set(m.i, m.t); continue; }
+    const s = last.get(m.i);
+    if (s != null && m.t - s > 0.15) out.push({ s, e: m.t, reason: 'retake', on: true, label: 'phrase reprise (bouton)' });
+    last.set(m.i, m.t);
+  }
+  return out;
+}
+
+/** what stays: the recording minus the applied cuts, pieces shorter than `min` dropped */
+export function keptSegments(cuts: Cut[], duration: number, min = 0.12): { s: number; e: number }[] {
+  const on = cuts.filter((c) => c.on).map((c) => [Math.max(0, c.s), Math.min(duration, c.e)] as [number, number]).filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const c of on) { const l = merged[merged.length - 1]; if (l && c[0] <= l[1]) l[1] = Math.max(l[1], c[1]); else merged.push([...c]); }
+  const out: { s: number; e: number }[] = [];
+  let t = 0;
+  for (const [a, b] of merged) { if (a - t >= min) out.push({ s: t, e: a }); t = Math.max(t, b); }
+  if (duration - t >= min) out.push({ s: t, e: duration });
+  return out;
+}
+
+/** the clean voice: one clip per kept piece, back to back from `start`, each with its own words */
+export function clipsFromTake(mediaId: string, name: string, segs: { s: number; e: number }[], start: number, sourceDuration: number, words: Word[], id: (i: number) => string): AudioClip[] {
+  let t = start;
+  return segs.map((g, i) => {
+    const c: AudioClip = {
+      id: id(i), kind: 'voice', name: segs.length > 1 ? `${name} · ${i + 1}/${segs.length}` : name, mediaId, start: +t.toFixed(3), offset: +g.s.toFixed(3),
+      duration: +(g.e - g.s).toFixed(3), sourceDuration, volume: 1, fadeIn: 0.01, fadeOut: 0.02,
+      words: words.filter((w) => w.s >= g.s - 0.02 && w.e <= g.e + 0.02),
+    };
+    t += g.e - g.s;
+    return c;
+  });
+}
+
+/** a short report of what was cut */
+export function cutSummary(cuts: Cut[]): { silence: number; filler: number; retake: number; hesitation: number; seconds: number } {
+  const on = cuts.filter((c) => c.on);
+  const n = (r: Cut['reason']) => on.filter((c) => c.reason === r).length;
+  return { silence: n('silence'), filler: n('filler'), retake: n('retake'), hesitation: n('hesitation'), seconds: on.reduce((a, c) => a + (c.e - c.s), 0) };
+}
+
+/** the prompter moves on by itself: the sentence was spoken long enough, then a real pause */
+export function shouldAdvance(spoken: number, silence: number, sentence: string): boolean {
+  const expected = Math.max(0.8, sentence.split(/\s+/).length * 0.3); // ~200 words per minute, read aloud
+  return spoken >= expected * 0.6 && silence >= 0.7;
+}

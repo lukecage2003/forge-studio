@@ -41,6 +41,8 @@ export interface UIState {
   tasksOpen?: boolean;
   /** storyboard window */
   storyboardOpen?: boolean;
+  /** voice-over studio with the prompter */
+  recordOpen?: boolean;
   /** media library window */
   mediaOpen?: boolean;
   /** where projects are kept: a folder on disk, the browser, a folder waiting for access again, nothing yet */
