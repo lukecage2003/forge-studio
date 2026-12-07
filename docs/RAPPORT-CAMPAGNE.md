@@ -145,6 +145,21 @@ Un banc d'essai rend chaque mouvement de caméra, chaque transition (24) et la 2
   - Les 21 autres transitions ont été vérifiées sans défaut.
 - **Tests visuels** : 4 références mises à jour (trame et tracé de case), après comparaison à l'œil.
 
+## Suite : vidéos faceless en anglais
+- **Langue de la vidéo**, réglée par projet (`project.lang`, `src/engine/lang.ts`). L'application reste en français. Les nouveaux projets prennent la langue de la chaîne, l'anglais par défaut ; les projets d'avant restent en français. La langue s'applique à :
+  - la transcription (Whisper et Google) ;
+  - les chapitres (« THE FIGHT », « THE REVEAL ») ;
+  - l'écran de fin (« Subscribe ») ;
+  - le carton de titre ;
+  - le nom des épisodes ;
+  - les titres de schémas (« Timeline », « Scale », « X vs Y ») ;
+  - le texte de publication (« episode », « Featuring », #comicbooks) ;
+  - les textes que l'IA propose pour la vidéo.
+- **Compréhension du script bilingue** : rôles des phrases (accroche, preuve, exemple, conclusion…), séquences (affrontement, contexte, personnage), émotions, comparaisons, « pendant ce temps », mots vides.
+- **Chaîne faceless** (réglage « Ma chaîne », activé par défaut) : le face caméra est replié dans la barre latérale et la piste « Visage » est masquée tant que le projet n'a pas de rush. Rien n'est supprimé : « Importer un rush quand même » reste à un clic.
+- **Un seul bandeau par personnage** : « The Comedian » et « Comedian », ou « Dr Manhattan » et « Manhattan », sont reconnus comme la même personne.
+- **Non testé** : la transcription anglaise sur une vraie voix (pas de voix enregistrée ici).
+
 ## 6. Fichiers importants
 - **Nouveaux :**
   - `src/lib/schema.ts`

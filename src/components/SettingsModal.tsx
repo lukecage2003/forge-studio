@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Brain, KeyRound, Loader2, Settings2, X, CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import { Brain, KeyRound, Loader2, Settings2, X, CheckCircle2, Eye, EyeOff, Languages } from 'lucide-react';
 import { DEFAULT_MODEL, getGoogle, setGoogle, testGoogle } from '../engine/google';
 import { activeScope, brainAt, brainSummary, canUndoReset, currentScope, onBrain, resetBrain, undoReset, type BrainScope } from '../engine/brain';
-import { setUI } from '../store';
+import { setUI, update, useStore } from '../store';
+import { setChannel, useChannel } from '../lib/channel';
 import { hasKey, keyOf, masked, removeKey } from '../ai/vault';
 import { clearJournal, journal } from '../lib/errors';
 import { toast } from './Toast';
@@ -11,7 +12,32 @@ import { APP_VERSION as APP_BUILD } from '../lib/schema';
 import { Gauge } from 'lucide-react';
 import { lastBench, type BenchResult } from '../engine/bench';
 
+/** the channel's habits (language of the videos, faceless) and this project's language */
+function ChannelSection() {
+  const ch = useChannel();
+  const lang = useStore((s) => s.project.lang ?? 'fr');
+  const seg = (on: boolean) => (on ? 'on' : '');
+  return (
+    <section className="set-section">
+      <h3><Languages size={15} /> Ma chaîne</h3>
+      <p className="help">L’application reste en français ; ce réglage change ce que la vidéo dit et affiche : transcription, sous-titres, chapitres, écran de fin, textes de publication et textes proposés par l’IA.</p>
+      <label className="set-label">Langue des nouvelles vidéos</label>
+      <div className="seg">
+        <button className={seg(ch.lang === 'en')} onClick={() => setChannel({ lang: 'en' })}>Anglais</button>
+        <button className={seg(ch.lang === 'fr')} onClick={() => setChannel({ lang: 'fr' })}>Français</button>
+      </div>
+      <label className="set-label">Langue de ce projet</label>
+      <div className="seg">
+        <button className={seg(lang === 'en')} onClick={() => update((p) => ({ ...p, lang: 'en' }))}>Anglais</button>
+        <button className={seg(lang === 'fr')} onClick={() => update((p) => ({ ...p, lang: 'fr' }))}>Français</button>
+      </div>
+      <label className="toggle-line"><input type="checkbox" checked={ch.faceless} onChange={(e) => setChannel({ faceless: e.target.checked })} /> Chaîne faceless (pas de face caméra : le rush visage est replié, rien n’est supprimé)</label>
+    </section>
+  );
+}
+
 export function SettingsModal() {
+  const projLang = useStore((s) => s.project.lang ?? 'fr');
   const [g, setG] = useState({ ...getGoogle(), apiKey: '' });
   const [show, setShow] = useState(false);
   const [test, setTest] = useState<'idle' | 'busy' | 'ok' | string>('idle');
@@ -49,6 +75,8 @@ export function SettingsModal() {
           <button className="icon-btn ghost" onClick={close} aria-label="Fermer"><X size={18} /></button>
         </header>
 
+        <ChannelSection />
+
         <section className="set-section">
           <h3><KeyRound size={15} /> Google AI (Gemini)</h3>
           <p className="help">
@@ -80,8 +108,9 @@ export function SettingsModal() {
               <input id="gmodel" className="input" value={g.model} onChange={(e) => setG({ ...g, model: e.target.value.trim() || DEFAULT_MODEL })} />
             </div>
             <div className="field">
-              <label htmlFor="glang">Langue des vidéos</label>
-              <select id="glang" className="input" value={g.language} onChange={(e) => setG({ ...g, language: e.target.value })}>
+              <label htmlFor="glang">Langue de ce projet</label>
+              {/* one source: the project's language (« Ma chaîne » above); Google transcribes in it */}
+              <select id="glang" className="input" value={projLang} onChange={(e) => update((p) => ({ ...p, lang: e.target.value === 'en' ? 'en' : 'fr' }))}>
                 <option value="fr">Français</option>
                 <option value="en">Anglais</option>
               </select>

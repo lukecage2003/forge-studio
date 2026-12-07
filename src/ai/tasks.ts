@@ -3,6 +3,7 @@
  * the remote route, and the same job done by Forge itself offline. Results
  * are proposals; nothing is applied without the user.
  */
+import { aiLangLine } from '../engine/lang';
 import { suggestOverlays } from '../engine/overlaySuggest';
 import { parsePrecise } from '../engine/precise';
 import type { Project, Word } from '../types';
@@ -26,7 +27,7 @@ const asArray = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 export async function aiAnalyseScript(p: Project): Promise<{ data: AiAnalysis; via: RunResult }> {
   const script = p.script ?? '';
   const via = await run({
-    kind: 'script.analyse', system: SYSTEM.analyse, prompt: analysePrompt(script), json: true, needs: ['text', 'json', ...(script.length > 40_000 ? ['long' as const] : [])], data: ['texte'], size: script.length,
+    kind: 'script.analyse', system: SYSTEM.analyse, prompt: [analysePrompt(script), aiLangLine(p)].filter(Boolean).join('\n\n'), json: true, needs: ['text', 'json', ...(script.length > 40_000 ? ['long' as const] : [])], data: ['texte'], size: script.length,
     local: async () => {
       const a = analyseScript(p);
       const toType: Record<string, string> = { chronologie: 'chronologie', reseau: 'reseau', versus: 'versus', echelle: 'echelle', citation: 'citation', titre: 'titre', carte: 'reseau' };
@@ -238,7 +239,7 @@ export async function aiAssistant(command: string, p: Project, selected?: string
   const exact = parsePrecise(command, p, selected);
   if (exact?.length) return { resume: `${exact.length} changement${exact.length > 1 ? 's' : ''} précis, lu${exact.length > 1 ? 's' : ''} sans IA.`, proposals: exact, via: { answer: { text: '' }, provider: 'local', model: 'forge-precise', attempts: [], cached: false } as unknown as RunResult, context };
   const via = await run({
-    kind: 'assistant', system: SYSTEM.assistant, prompt: assistantPrompt(command, context.text), json: true, needs: ['text', 'json'], data: ['texte'], fresh: true,
+    kind: 'assistant', system: SYSTEM.assistant, prompt: [assistantPrompt(command, context.text), aiLangLine(p)].filter(Boolean).join('\n\n'), json: true, needs: ['text', 'json'], data: ['texte'], fresh: true,
     local: async () => ({ text: JSON.stringify(localAssistant(command, p)) }),
   });
   const raw = JSON.parse(extractJson(via.answer.text));

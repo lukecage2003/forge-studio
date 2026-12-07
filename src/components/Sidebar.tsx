@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useChannel } from '../lib/channel';
 import { ImagePlus, Mic, Music2, Square, Type, Volume2, AudioLines, Trash2, FileVideo, Eye, EyeOff, Network, Orbit, ScrollText } from 'lucide-react';
 import { getImage } from '../engine/media';
 import { useMediaVersion } from '../lib/hooks';
@@ -150,6 +151,15 @@ function Recorder() {
 function RushCard() {
   const ar = useStore((s) => s.project.aroll);
   const ref = useRef<HTMLInputElement>(null);
+  const { faceless } = useChannel();
+  const [show, setShow] = useState(false);
+  // a faceless channel: the face camera folds away (still one click away, nothing removed)
+  if (faceless && !ar && !show) return (
+    <section className="side-section">
+      <div className="side-head"><h2>Face caméra</h2></div>
+      <p className="help">Chaîne faceless : pas de visage. <button className="linkish" onClick={() => setShow(true)}>Importer un rush quand même</button></p>
+    </section>
+  );
   const kept = ar ? segsDuration(keepSegments(ar)) : 0;
   const fmt = (x: number) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}`;
   return (

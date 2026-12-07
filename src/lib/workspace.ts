@@ -324,7 +324,7 @@ export function metaOf(p: Project, savedAt: string): ProjectMeta {
 }
 
 /** the settings a template keeps: look and sound, never the content (pages, shots, rush, script) */
-const TEMPLATE_KEYS = ['format', 'fps', 'background', 'bgColor', 'readingOrder', 'ducking', 'duckLevel', 'subtitleStyle', 'defaultCaption', 'watermark', 'progressBar', 'accent', 'art', 'titleStyle', 'diagramStyle', 'look', 'brand', 'autoSfx', 'mix', 'holds'] as const;
+const TEMPLATE_KEYS = ['lang', 'format', 'fps', 'background', 'bgColor', 'readingOrder', 'ducking', 'duckLevel', 'subtitleStyle', 'defaultCaption', 'watermark', 'progressBar', 'accent', 'art', 'titleStyle', 'diagramStyle', 'look', 'brand', 'autoSfx', 'mix', 'holds'] as const;
 export function templateFrom(p: Project): Partial<Project> {
   const out: Record<string, unknown> = {};
   for (const k of TEMPLATE_KEYS) if (p[k] !== undefined) out[k] = structuredClone(p[k]);

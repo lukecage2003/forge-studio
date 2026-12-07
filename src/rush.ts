@@ -1,11 +1,12 @@
 import { transcriptQuality } from './engine/transcriptCheck';
+import { langOf } from './engine/lang';
 import type { ARoll, Cut, Word } from './types';
 import { getState, setUI, update } from './store';
 import { getAudio, importVideo, ensureVideo } from './engine/media';
 import { analyse, defaultRoughCut, pausesOf, proposeCuts, toMono16k, keepSegments, segsDuration, voicedSeconds, type Analysis } from './engine/speech';
 import { hesitationBias, observeCutToggle, observeManualCut, retakeBias, tuneRoughCut } from './engine/brain';
 import { whisperTranscribe, type WhisperModel } from './engine/whisper';
-import { geminiTranscribe, getGoogle } from './engine/google';
+import { geminiTranscribe } from './engine/google';
 import { buildSubtitles, timelineWords, STYLES } from './engine/auto';
 import { toast } from './components/Toast';
 import { comicNames, correctNames } from './engine/lexicon';
@@ -93,7 +94,7 @@ export async function computeTranscript(engine: 'whisper' | 'gemini' | 'ai', mod
   if (!ar) throw Object.assign(new Error('Pas de rush dans le projet'), { kind: 'input' });
   const { pcm } = await analysisOf(ar);
   if (signal?.aborted) throw new DOMException('Annulé', 'AbortError');
-  const lang = getGoogle().language === 'en' ? 'en' : 'fr';
+  const lang = langOf(getState().project); // the language of the video, set per project
   if (engine === 'ai') {
     // orchestrator: fast remote Whisper (Groq, Gemini…) when allowed, else Whisper in this browser
     onProgress('Transcription IA…', 0);
@@ -101,7 +102,7 @@ export async function computeTranscript(engine: 'whisper' | 'gemini' | 'ai', mod
     const r = await aiTranscribe(pcm, lang, () => whisperTranscribe(pcm, model, lang, (label, p) => onProgress(label, p)));
     return { words: r.words, via: r.via.provider === 'local' ? 'Whisper (sur ton ordinateur)' : `${r.via.provider} · ${r.via.model}` };
   }
-  if (engine === 'gemini') return { words: await geminiTranscribe(pcm, (p) => onProgress('Transcription Google…', p)), via: 'Google' };
+  if (engine === 'gemini') return { words: await geminiTranscribe(pcm, (p) => onProgress('Transcription Google…', p), undefined, lang), via: 'Google' };
   onProgress('Chargement de Whisper…', -1);
   return { words: await whisperTranscribe(pcm, model, lang, (label, p) => onProgress(label, p)), via: 'Whisper (sur ton ordinateur)' };
 }
@@ -193,8 +194,8 @@ export async function computeClipTranscript(id: string, engine: 'whisper' | 'gem
   if (!c || !buf) throw Object.assign(new Error('Clip audio introuvable'), { kind: 'input' });
   onProgress('Préparation de la voix…', 0);
   const pcm = await toMono16k(buf);
-  const lang = getGoogle().language === 'en' ? 'en' : 'fr';
-  return engine === 'gemini' ? geminiTranscribe(pcm, (p) => onProgress('Transcription Google…', p)) : whisperTranscribe(pcm, model, lang, (label, p) => onProgress(label, p));
+  const lang = langOf(getState().project); // the language of the video, set per project
+  return engine === 'gemini' ? geminiTranscribe(pcm, (p) => onProgress('Transcription Google…', p), undefined, lang) : whisperTranscribe(pcm, model, lang, (label, p) => onProgress(label, p));
 }
 export function applyClipTranscript(id: string, words: Word[]) {
   const fix = correctNames(words, comicNames(getState().project));

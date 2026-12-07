@@ -7,6 +7,7 @@
  * title) built from the user's own panels. It never invents an image, an
  * event or a source: what is missing is asked for, not made up. Local, no API.
  */
+import { tr } from './lang';
 import type { Project } from '../types';
 import { narration, type Sentence } from './narration';
 import { beatOf, type Beat } from './narrative';
@@ -49,7 +50,9 @@ const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,
 const NOT_PEOPLE = new Set(['marvel', 'dc', 'dc comics', 'comics', 'disney', 'star wars', 'netflix', 'youtube', 'tiktok', 'mcu', 'image comics', 'vertigo']);
 const STOP = new Set(['le', 'la', 'les', 'un', 'une', 'des', 'de', 'du', 'il', 'elle', 'ils', 'elles', 'on', 'et', 'mais', 'donc', 'or', 'ni', 'car', 'au', 'aux', 'en', 'dans', 'sur', 'pour', 'par', 'avec', 'sans',
   'ce', 'cet', 'cette', 'ces', 'son', 'sa', 'ses', 'leur', 'leurs', 'qui', 'que', 'quoi', 'dont', 'ou', 'oui', 'non', 'puis', 'alors', 'ensuite', 'enfin', 'bref', 'voila', 'pourtant', 'premier', 'premiere', 'ici',
-  'aujourd', 'tout', 'tous', 'toute', 'toutes', 'quand', 'comment', 'pourquoi', 'parce', 'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'notre', 'votre', 'cela', 'ceci', 'ça', 'ca', 'si', 'meme', 'bon', 'au-dela', 'apres', 'avant', 'abonne', 'abonnez', 'regarde', 'regardez']);
+  'aujourd', 'tout', 'tous', 'toute', 'toutes', 'quand', 'comment', 'pourquoi', 'parce', 'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'notre', 'votre', 'cela', 'ceci', 'ça', 'ca', 'si', 'meme', 'bon', 'au-dela', 'apres', 'avant', 'abonne', 'abonnez', 'regarde', 'regardez',
+  // English
+  'the', 'a', 'an', 'and', 'but', 'or', 'so', 'of', 'to', 'in', 'on', 'at', 'for', 'with', 'by', 'from', 'is', 'are', 'was', 'were', 'be', 'been', 'it', 'its', 'this', 'that', 'these', 'those', 'he', 'she', 'they', 'we', 'you', 'his', 'her', 'their', 'our', 'your', 'not', 'no', 'yes', 'then', 'than', 'there', 'here', 'what', 'who', 'when', 'where', 'why', 'how', 'all', 'some', 'more', 'most', 'just', 'also', 'now', 'first', 'next', 'finally', 'because', 'if', 'even', 'still', 'only', 'very']);
 
 function findEntities(text: string, extra: string[]): Entity[] {
   const t = ' ' + norm(text) + ' ';
@@ -76,11 +79,11 @@ function findEntities(text: string, extra: string[]): Entity[] {
 }
 
 const RX = {
-  conclusion: /\b(en conclusion|au final|finalement|au fond|bref|voila pourquoi|c'est pour ca que|en resume|pour conclure|abonne)/,
-  preuve: /(#\s?\d+|\bnumero\s?\d+|\bissue\b|\bpage\s?\d+|\bla preuve|\bprouve|\bon le voit|\bon voit|\bcomme le montre|\bselon\b|\bd'apres\b|\bofficiellement|\bcanon\b|\bconfirme)/,
-  exemple: /\b(par exemple|comme quand|notamment|prenons|l'exemple|exemple)\b/,
-  transition: /^(mais bon|passons|maintenant|revenons|ensuite|bon,|alors,|du coup)/,
-  argument: /\b(parce que|car|puisque|c'est pour ca|ce qui explique|ce qui veut dire|cela signifie|autrement dit|en effet|donc)\b/,
+  conclusion: /\b(en conclusion|au final|finalement|au fond|bref|voila pourquoi|c'est pour ca que|en resume|pour conclure|abonne|in conclusion|in the end|ultimately|that's why|so that's|to sum up|in short|bottom line|subscribe)/,
+  preuve: /(#\s?\d+|\bnumero\s?\d+|\bissue\b|\bpage\s?\d+|\bla preuve|\bprouve|\bon le voit|\bon voit|\bcomme le montre|\bselon\b|\bd'apres\b|\bofficiellement|\bcanon\b|\bconfirme|\bproof\b|\bas we see|\byou can see|\baccording to|\bofficially|\bconfirmed)/,
+  exemple: /\b(par exemple|comme quand|notamment|prenons|l'exemple|exemple|for example|for instance|like when|such as|take)\b/,
+  transition: /^(mais bon|passons|maintenant|revenons|ensuite|bon,|alors,|du coup|now,|anyway|moving on|so,|next,|let's go back)/,
+  argument: /\b(parce que|car|puisque|c'est pour ca|ce qui explique|ce qui veut dire|cela signifie|autrement dit|en effet|donc|because|since|which means|this means|in other words|this explains|that is why)\b/,
   question: /\?\s*$/,
 };
 
@@ -103,7 +106,7 @@ export function figureValue(s: string): number {
   if (!m) return 0;
   const v = parseFloat(m[1].replace(',', '.'));
   const t = norm(s);
-  return v * (/milliard/.test(t) ? 1e9 : /million/.test(t) ? 1e6 : 1);
+  return v * (/milliard|billion/.test(t) ? 1e9 : /million/.test(t) ? 1e6 : 1);
 }
 
 let sid = 0;
@@ -129,13 +132,13 @@ export function analyseScript(p: Project): ScriptAnalysis {
   // timeline: passages that carry dates
   const dated = passages.filter((ps) => ps.entities.some((e) => e.kind === 'date'));
   if (dated.length >= 2) suggestions.push(mk({
-    kind: 'chronologie', passages: dated.map((d) => d.i), at: dated[0].s, title: 'Chronologie',
+    kind: 'chronologie', passages: dated.map((d) => d.i), at: dated[0].s, title: tr(p, 'timeline'),
     detail: `${dated.length} dates dans le script : une frise les remet dans l'ordre.`,
     items: dated.slice(0, 6).map((d) => ({ label: d.entities.find((e) => e.kind === 'date')!.name, sub: (d.entities.find((e) => e.kind !== 'date')?.name ?? d.text.slice(0, 32)) })),
   }));
   // relation map: the most present characters
   // names next to a character, outside author credits, count as people
-  const credit = /\b(raconte|ecrit|scenariste|dessine|dessinateur|auteur|signe|cree par)\b/;
+  const credit = /\b(raconte|ecrit|scenariste|dessine|dessinateur|auteur|signe|cree par|written|writer|drawn|artist|penciled|created by)\b/;
   const nearPeople = new Set(passages.filter((ps) => !credit.test(norm(ps.text)) && ps.entities.filter((e) => e.kind === 'personnage' || e.kind === 'nom').length >= 2)
     .flatMap((ps) => ps.entities.filter((e) => e.kind === 'nom').map((e) => norm(e.name))));
   const people = of('personnage').concat(of('nom').filter((n) => n.count >= 2 || nearPeople.has(norm(n.name))));
@@ -143,7 +146,7 @@ export function analyseScript(p: Project): ScriptAnalysis {
     const first = passages.find((ps) => ps.entities.some((e) => norm(e.name) === norm(people[0].name)))!;
     suggestions.push(mk({
       kind: 'reseau', passages: passages.filter((ps) => ps.entities.filter((e) => e.kind === 'personnage' || e.kind === 'nom').length >= 2).map((x) => x.i), at: first.s,
-      title: 'Qui est lié à qui', detail: `${Math.min(6, people.length)} personnages reviennent : une carte des relations aide à suivre.`,
+      title: tr(p, 'network'), detail: `${Math.min(6, people.length)} personnages reviennent : une carte des relations aide à suivre.`,
       items: people.slice(0, 6).map((e) => ({ label: e.name })),
     }));
   }
@@ -151,20 +154,20 @@ export function analyseScript(p: Project): ScriptAnalysis {
   for (const ps of passages.filter((x) => x.role === 'comparaison' || x.beat === 'compare')) {
     const names = ps.entities.filter((e) => e.kind === 'personnage' || e.kind === 'nom');
     const figs = ps.entities.filter((e) => e.kind === 'chiffre');
-    if (figs.length >= 2) suggestions.push(mk({ kind: 'echelle', passages: [ps.i], at: ps.s, title: 'Échelle', detail: 'Des chiffres comparés : des barres les rendent lisibles d’un coup d’œil.', items: figs.slice(0, 5).map((f) => ({ label: f.name, sub: String(figureValue(f.name)) })) }));
-    else if (names.length >= 2) suggestions.push(mk({ kind: 'versus', passages: [ps.i], at: ps.s, title: `${names[0].name} contre ${names[1].name}`, detail: 'Une comparaison directe : un duel face à face.', items: names.slice(0, 2).map((e) => ({ label: e.name })) }));
+    if (figs.length >= 2) suggestions.push(mk({ kind: 'echelle', passages: [ps.i], at: ps.s, title: tr(p, 'scale'), detail: 'Des chiffres comparés : des barres les rendent lisibles d’un coup d’œil.', items: figs.slice(0, 5).map((f) => ({ label: f.name, sub: String(figureValue(f.name)) })) }));
+    else if (names.length >= 2) suggestions.push(mk({ kind: 'versus', passages: [ps.i], at: ps.s, title: `${names[0].name} ${tr(p, 'versus')} ${names[1].name}`, detail: 'Une comparaison directe : un duel face à face.', items: names.slice(0, 2).map((e) => ({ label: e.name })) }));
   }
   // quotes from the comics
   for (const ps of passages) {
     const q = ps.text.match(/[«“"]\s*([^»”"]{8,140})\s*[»”"]/);
-    if (q) suggestions.push(mk({ kind: 'citation', passages: [ps.i], at: ps.s, title: 'Citation', detail: 'Une réplique citée : en grand, avec sa source.', items: [{ label: q[1].trim(), sub: ps.entities.find((e) => e.kind === 'personnage')?.name ?? '' }],
+    if (q) suggestions.push(mk({ kind: 'citation', passages: [ps.i], at: ps.s, title: tr(p, 'quote'), detail: 'Une réplique citée : en grand, avec sa source.', items: [{ label: q[1].trim(), sub: ps.entities.find((e) => e.kind === 'personnage')?.name ?? '' }],
       needs: 'Vérifie la source exacte (numéro, page) avant de publier.' }));
   }
   // places: a map needs a real map image from the user
   const places = of('lieu');
   if (places.length >= 2) {
     const first = passages.find((ps) => ps.entities.some((e) => e.kind === 'lieu'))!;
-    suggestions.push(mk({ kind: 'carte', passages: passages.filter((ps) => ps.entities.some((e) => e.kind === 'lieu')).map((x) => x.i), at: first.s, title: 'Les lieux',
+    suggestions.push(mk({ kind: 'carte', passages: passages.filter((ps) => ps.entities.some((e) => e.kind === 'lieu')).map((x) => x.i), at: first.s, title: tr(p, 'places'),
       detail: `${places.length} lieux cités (${places.slice(0, 4).map((x) => x.name).join(', ')}).`, items: places.slice(0, 6).map((e) => ({ label: e.name })),
       needs: 'Importe une case ou une carte tirée des comics pour chaque lieu : Forge n’en invente pas.' }));
   }

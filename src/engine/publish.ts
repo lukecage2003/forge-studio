@@ -1,6 +1,7 @@
 import type { Project } from '../types';
 import { comicNames } from './lexicon';
 import { PLATFORMS, type PlatformId } from './delivery';
+import { langOf, tr } from './lang';
 
 /**
  * PUBLICATION KIT — the text that goes with the video on each platform,
@@ -49,15 +50,15 @@ export function buildPost(p: Project, id: PlatformId): Post {
   const series = seriesOf(p);
   const names = comicNames(p).filter((n) => n.strong).map((n) => n.name).slice(0, 6);
   const hook = hookOf(p);
-  const base = words(p.name && !/^nouveau projet|sans titre/i.test(p.name) ? p.name : hook || series[0] || 'Vidéo comics');
+  const base = words(p.name && !/^nouveau projet|sans titre/i.test(p.name) ? p.name : hook || series[0] || tr(p, 'fallbackTitle'));
   // series mode: the episode number is in the title (once)
-  const title = (p.episode && !/épisode\s*\d+/i.test(base) ? `${base} — épisode ${p.episode}` : base).slice(0, id === 'shorts' ? 100 : 150);
+  const title = (p.episode && !/(é|e)pisode\s*\d+/i.test(base) ? `${base} — ${tr(p, 'episode')} ${p.episode}` : base).slice(0, id === 'shorts' ? 100 : 150);
   sources.push(p.name ? 'titre : nom du projet' : hook ? 'titre : première phrase du script' : 'titre : série importée');
-  const lines = [hook, series.length ? `📚 ${series.slice(0, 2).join(' · ')}` : '', names.length ? `Noms cités : ${names.slice(0, 4).join(', ')}.` : ''].filter(Boolean);
+  const lines = [hook, series.length ? `📚 ${series.slice(0, 2).join(' · ')}` : '', names.length ? `${tr(p, 'featuring')} : ${names.slice(0, 4).join(', ')}.`.replace(' : ', langOf(p) === 'en' ? ': ' : ' : ') : ''].filter(Boolean);
   if (hook) sources.push('description : accroche du script');
   if (series.length) sources.push(`série : nom des fichiers importés (${series[0]})`);
   if (names.length) sources.push(`noms cités : trouvés dans le script et les cases (${names.slice(0, 3).join(', ')})`);
-  const pool = [...series.slice(0, 1).map(tag), ...names.slice(0, 3).map(tag), '#comics', id === 'shorts' ? '#shorts' : id === 'tiktok' ? '#comicstok' : '#bd'];
+  const pool = [...series.slice(0, 1).map(tag), ...names.slice(0, 3).map(tag), '#comics', id === 'shorts' ? '#shorts' : id === 'tiktok' ? '#comicstok' : langOf(p) === 'en' ? '#comicbooks' : '#bd'];
   const hashtags = [...new Set(pool.filter((h) => h.length > 2))].slice(0, pf.hashtagsMax);
   const description = words(lines.join('\n')) ? lines.join('\n') + `\n\n${hashtags.join(' ')}` : hashtags.join(' ');
   return { platform: id, title, description, hashtags, sources };

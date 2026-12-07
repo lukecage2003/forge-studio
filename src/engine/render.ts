@@ -9,6 +9,7 @@ import { faceAt } from './faces';
 import { layersFor, type Layers } from './layers';
 import { emphasisAt } from './emphasis';
 import { brandOf, drawChapter, drawEndScreen, drawIntro } from './brand';
+import { tr } from './lang';
 import { clamp, easeInOutCubic, easeInOutSine, easeOutBack, easeOutCubic, lerp } from '../lib/util';
 import { getImage } from './media';
 import { hashSeed, rng } from './rng';
@@ -1800,7 +1801,7 @@ export function createRenderer(W: number, H: number): Renderer {
         } else if (shot.titleBg === 'intro') {
           drawIntro(ctx, W, H, brandOf(project), local);
         } else if (shot.titleBg === 'outro') {
-          drawEndScreen(ctx, W, H, brandOf(project), local);
+          drawEndScreen(ctx, W, H, brandOf(project), local, tr(project, 'subscribe'));
         } else if (shot.diagram) {
           drawDiagram(ctx, project, W, H, shot.diagram, local, shot.duration);
         } else drawTitleCard(ctx, W, H, shot, local, project.accent, (project.diagramStyle ?? 'encre') === 'encre', project.titleStyle, project.bgColor);

@@ -4,6 +4,7 @@ import { comicNames } from './lexicon';
 import { narrationWords } from './narration';
 import { cachedLines } from './paddleOcr';
 import type { Issue } from './qc';
+import { CHAPTER, langOf } from './lang';
 
 /**
  * PRO FINISH — the touches of a professional edit, on top of the auto edit:
@@ -48,8 +49,8 @@ function withImpacts(p: Project): Project {
 }
 
 /* ---------------------------------------------------------------- 2. rhythm by emotion */
-const ACTION = /\b(combat\w*|bat(?:tent|aille)\w*|frappe\w*|explos\w*|attaqu\w*|fonce\w*|poursui\w*|tir(?:e|ent)\b|guerre|affront\w*|cogne\w*|écrase\w*|détrui\w*|fuit|course)\b/i;
-const EMOTION = /\b(mort|meurt|mourir|deuil|triste\w*|larmes?|pleur\w*|perd\w*|adieu|souvenir\w*|regret\w*|silence|amour|aime)\b/i;
+const ACTION = /\b(combat\w*|bat(?:tent|aille)\w*|frappe\w*|explos\w*|attaqu\w*|fonce\w*|poursui\w*|tir(?:e|ent)\b|guerre|affront\w*|cogne\w*|écrase\w*|détrui\w*|fuit|course|fights?|battle|punch\w*|explod\w*|attack\w*|smash\w*|destroy\w*|chase\w*|war|kill\w*)\b/i;
+const EMOTION = /\b(mort|meurt|mourir|deuil|triste\w*|larmes?|pleur\w*|perd\w*|adieu|souvenir\w*|regret\w*|silence|amour|aime|dies|died|death|dead|grief|tears|cries|cried|lost|alone|memor\w*|regret|love|loves|loved|goodbye)\b/i;
 export type Mood = 'action' | 'emotion' | null;
 export const moodOf = (text: string): Mood => (ACTION.test(text) ? 'action' : EMOTION.test(text) ? 'emotion' : null);
 function withEmotionRhythm(p: Project): Project {
@@ -69,25 +70,27 @@ function withEmotionRhythm(p: Project): Project {
 
 /* ---------------------------------------------------------------- 3. name banner */
 export function withNameBanners(p: Project): Project {
-  const names = comicNames(p).filter((n) => n.strong);
+  // longest first: « The Comedian » is tried before « Comedian »
+  const names = comicNames(p).filter((n) => n.strong).sort((a, b) => b.name.length - a.name.length);
   if (!names.length) return p;
   const words = narrationWords(p);
-  const done = new Set(p.shots.map((s) => s.nameTag?.toLowerCase()).filter(Boolean));
+  const done = new Set(p.shots.map((s) => s.nameTag?.toLowerCase()).filter(Boolean) as string[]);
+  // one character, one banner: « The Comedian » and « Comedian », « Dr Manhattan » and « Manhattan » are the same person
+  const bare = (x: string) => x.toLowerCase().replace(/^(the|le|la|les|l')\s*/, '').trim();
+  const seen = (x: string) => [...done].some((d) => bare(d).includes(bare(x)) || bare(x).includes(bare(d)));
   const re = (a: string) => new RegExp(`\\b${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
   const tags = new Map<string, string>();
   for (const t of layoutShots(p)) {
     const s = t.shot;
     if (s.nameTag || !s.pageId || !untouched(s)) continue;
     const text = said(p, s, t.start, t.end, words);
-    const n = names.find((x) => !done.has(x.name.toLowerCase()) && [x.name, ...x.aliases].some((a) => re(a).test(text)));
+    const n = names.find((x) => !seen(x.name) && [x.name, ...x.aliases].some((a) => re(a).test(text)));
     if (n) { tags.set(s.id, n.name); done.add(n.name.toLowerCase()); }
   }
   return tags.size ? { ...p, shots: p.shots.map((s) => (tags.has(s.id) ? { ...s, nameTag: tags.get(s.id), why: why(s, 'bandeau : première apparition') } : s)) } : p;
 }
 
 /* ---------------------------------------------------------------- 4. chapter cards */
-/** chapter titles a viewer reads (the sequence's story role, not the director's camera treatment) */
-const CHAPTER_FR: Record<string, string> = { introduction: 'Le début', personnage: 'Les personnages', contexte: 'Le contexte', explication: 'Comment ça marche', demonstration: 'La preuve', comparaison: 'Face à face', confrontation: 'L’affrontement', revelation: 'La révélation', conclusion: 'Ce qu’il faut retenir' };
 export function chapterCards(p: Project): FxItem[] {
   const timed = layoutShots(p);
   const total = timed.reduce((m, t) => Math.max(m, t.end), 0);
@@ -97,7 +100,7 @@ export function chapterCards(p: Project): FxItem[] {
     .map((q) => { const id = p.shots[q.from]?.id; const at = timed.find((t) => t.shot.id === id); return { ...q, id, start: at?.start ?? q.start }; });
   const seq: typeof all = [];
   for (const q of all) if (q.start >= 3 && q.start <= total - 4 && (!seq.length || q.start - seq[seq.length - 1].start >= 8)) seq.push(q);
-  return seq.slice(0, 5).map((q, i) => ({ id: `chap_${i}`, kind: 'chapter' as const, start: q.start, anchor: q.id, duration: 1.6, text: `${i + 2}. ${(CHAPTER_FR[q.type] ?? q.type).toUpperCase()}` }));
+  return seq.slice(0, 5).map((q, i) => ({ id: `chap_${i}`, kind: 'chapter' as const, start: q.start, anchor: q.id, duration: 1.6, text: `${i + 2}. ${(CHAPTER[langOf(p)][q.type] ?? q.type).toUpperCase()}` }));
 }
 
 /* ---------------------------------------------------------------- 7. framing variety */

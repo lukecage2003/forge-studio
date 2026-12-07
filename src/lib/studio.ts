@@ -179,7 +179,10 @@ export async function createProject(name: string, template?: Template) {
   await saveCurrent();
   // the channel's black and yellow on every new project (unless switched off), a template's own look wins
   const { myDAForNewProjects, withMyDA } = await import('../actions');
-  const base = freshProject(name, template);
+  const base0 = freshProject(name, template);
+  // the language of the channel's videos (English, French): a template's own wins
+  const { getChannel } = await import('./channel');
+  const base = { ...base0, lang: base0.lang ?? getChannel().lang };
   const p = !template && myDAForNewProjects() ? withMyDA(base) : base;
   loadProject(p);
   await flushSave();

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useChannel } from '../lib/channel';
 import { Film, Type, Music2, AudioLines, Volume2, ZoomIn, ZoomOut, Maximize2, ScanFace, Sparkles, Layers } from 'lucide-react';
 import { FX_LABEL } from './FxDiagram';
 import { patchFx, patchOverlay, OVERLAY_TRACKS } from '../actions';
@@ -26,6 +27,7 @@ const LANES: { kind: 'face' | 'video' | 'overlay' | 'text' | 'fx' | AudioKind; l
 export function Timeline() {
   useMediaVersion();
   const project = useStore((s) => s.project);
+  const showFace = !useChannel().faceless || !!project.aroll;
   const pps = useStore((s) => s.ui.pxPerSec);
   const playhead = useStore((s) => s.ui.playhead);
   const sel = useStore((s) => s.ui.selection);
@@ -171,7 +173,7 @@ export function Timeline() {
       <div className="tl-body">
         <div className="tl-labels">
           <div className="tl-ruler-spacer" />
-          {LANES.map((l) => (
+          {LANES.filter((l) => l.kind !== 'face' || showFace).map((l) => (
             <div key={l.kind} className={`tl-label lane-${l.kind}`}>{l.icon}<span>{l.label}</span></div>
           ))}
         </div>
@@ -186,13 +188,13 @@ export function Timeline() {
               ))}
             </div>
 
-            {/* face-cam lane */}
-            <div className="tl-lane lane-face" onPointerDown={() => setUI({ selection: project.aroll ? { kind: 'aroll' } : null })}>
+            {/* face-cam lane (hidden on a faceless channel while the project has no face-cam rush) */}
+            {showFace && <div className="tl-lane lane-face" onPointerDown={() => setUI({ selection: project.aroll ? { kind: 'aroll' } : null })}>
               {segs.map((g, i) => (
                 <div key={i} className={`face-seg ${sel?.kind === 'aroll' ? 'on' : ''} ${i % 2 ? 'odd' : ''}`} style={{ left: g.t * pps, width: Math.max(1, (g.e - g.s) * pps) }} />
               ))}
               {!project.aroll && <div className="lane-empty">Ton rush face caméra (onglet Rush)</div>}
-            </div>
+            </div>}
 
             {/* video lane */}
             <div className="tl-lane lane-video" onPointerDown={() => setUI({ selection: null })}>

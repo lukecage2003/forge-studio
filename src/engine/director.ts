@@ -125,13 +125,13 @@ export function seqTypeOf(text: string, i: number, n: number): SeqType {
   const t = text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   if (role === 'accroche') return 'introduction';
   if (role === 'conclusion') return 'conclusion';
-  if (/\b(contre|affronte|combat|bataille|se bat|guerre|attaque|duel|face a)\b/.test(t) || beat === 'action') return 'confrontation';
+  if (/\b(contre|affronte|combat|bataille|se bat|guerre|attaque|duel|face a|against|fights?|battle|war|attacks?|duel|versus|vs)\b/.test(t) || beat === 'action') return 'confrontation';
   if (role === 'comparaison') return 'comparaison';
   if (role === 'revelation') return 'revelation';
-  if (/\b(s'appelle|c'est|voici|il est|elle est|ne sous le nom|alias|de son vrai nom)\b/.test(t) && /\p{Lu}\p{L}+/u.test(text.slice(1))) return 'personnage';
+  if (/\b(s'appelle|c'est|voici|il est|elle est|ne sous le nom|alias|de son vrai nom|is called|named|this is|meet|he is|she is|known as|real name)\b/.test(t) && /\p{Lu}\p{L}+/u.test(text.slice(1))) return 'personnage';
   if (role === 'exemple' || role === 'preuve') return 'demonstration';
   if (role === 'argument') return 'explication';
-  if (beat === 'date' || /\b(en|depuis|annees?)\s+\d{2,4}\b|\bsiecle\b|\bguerre mondiale\b/.test(t)) return 'contexte';
+  if (beat === 'date' || /\b(en|depuis|annees?|in|since|back in)\s+\d{2,4}\b|\bsiecle\b|\bcentury\b|\bguerre mondiale\b|\bworld war\b/.test(t)) return 'contexte';
   return 'explication';
 }
 

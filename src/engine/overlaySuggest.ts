@@ -12,9 +12,9 @@ import { layoutShots } from './timeline';
 export interface OverlayProposal { type: 'overlay.add'; at: number; duration: number; pageId: string; rect: Rect; place: OverlayPlace; raison: string }
 
 const CUES: { re: RegExp; kind: 'compare' | 'meanwhile' | 'recall'; why: string }[] = [
-  { re: /\b(alors que|tandis que|contrairement à|face à|comparé à|par rapport à|à l[’']inverse|versus|vs\.?)\b/i, kind: 'compare', why: 'comparaison : les deux côte à côte' },
-  { re: /\b(pendant ce temps|au même moment|en parallèle|simultanément|ailleurs)\b/i, kind: 'meanwhile', why: 'action simultanée : l’autre lieu en incrustation' },
-  { re: /\b(plus tôt|souviens|rappelez-vous|rappel|auparavant|déjà vu|flash-?back)\b/i, kind: 'recall', why: 'rappel : la case d’avant en incrustation' },
+  { re: /\b(alors que|tandis que|contrairement à|face à|comparé à|par rapport à|à l[’']inverse|versus|vs\.?|while|whereas|unlike|compared to|compared with|on the other hand)\b/i, kind: 'compare', why: 'comparaison : les deux côte à côte' },
+  { re: /\b(pendant ce temps|au même moment|en parallèle|simultanément|ailleurs|meanwhile|at the same time|elsewhere)\b/i, kind: 'meanwhile', why: 'action simultanée : l’autre lieu en incrustation' },
+  { re: /\b(plus tôt|souviens|rappelez-vous|rappel|auparavant|déjà vu|flash-?back|earlier|remember|previously|back then)\b/i, kind: 'recall', why: 'rappel : la case d’avant en incrustation' },
 ];
 
 export function suggestOverlays(p: Project): OverlayProposal[] {

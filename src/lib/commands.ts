@@ -77,7 +77,7 @@ export function commands(): Cmd[] {
     { id: 'settings', label: 'Réglages (Google, apprentissage)', group: 'Affichage', run: () => setUI({ settingsOpen: true }) },
     { id: 'channel', studios: ['publishing'], label: 'Ma chaîne : identité, intro, écran de fin', group: 'Chaîne', run: () => setUI({ channelOpen: true }) },
     { id: 'thumb', studios: ['publishing'], label: 'Créer une miniature YouTube', group: 'Chaîne', run: () => setUI({ channelOpen: true }) },
-    { id: 'chapter', studios: ['motion'], label: 'Ajouter un carton de chapitre (charte)', group: 'Ajouter', run: () => { addTitleCard('CHAPITRE'); const st = getState(); const sel = st.ui.selection; if (sel?.kind === 'shot') update((p) => ({ ...p, shots: p.shots.map((x) => (x.id === sel.id ? { ...x, titleBg: 'brand' } : x)) })); } },
+    { id: 'chapter', studios: ['motion'], label: 'Ajouter un carton de chapitre (charte)', group: 'Ajouter', run: () => { addTitleCard(getState().project.lang === 'en' ? 'CHAPTER' : 'CHAPITRE'); const st = getState(); const sel = st.ui.selection; if (sel?.kind === 'shot') update((p) => ({ ...p, shots: p.shots.map((x) => (x.id === sel.id ? { ...x, titleBg: 'brand' } : x)) })); } },
     { id: 'projects', studios: ['production'], label: 'Projets : liste, avancement, versions, espace disque', group: 'Production', run: () => setUI({ projectsOpen: true }) },
     { id: 'tasks', studios: ['production'], label: 'File de tâches : progression, pause, relance', group: 'Production', run: () => setUI({ tasksOpen: true }) },
     { id: 'script-write', studios: ['script'], label: 'Écrire ou coller le script, recherche documentaire', group: 'Script', run: () => setUI({ scriptOpen: true }) },

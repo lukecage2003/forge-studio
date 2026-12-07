@@ -131,8 +131,8 @@ const WORDS_SCHEMA = {
 };
 
 /** Verbatim transcription (with hesitations) in 2-minute chunks. */
-export async function geminiTranscribe(pcm: Float32Array, onProgress: (p: number) => void, signal?: AbortSignal): Promise<Word[]> {
-  const lang = getGoogle().language === 'en' ? 'anglais' : 'français';
+export async function geminiTranscribe(pcm: Float32Array, onProgress: (p: number) => void, signal?: AbortSignal, videoLang?: 'fr' | 'en'): Promise<Word[]> {
+  const lang = (videoLang ?? getGoogle().language) === 'en' ? 'anglais' : 'français';
   const CH = 120 * SR;
   const out: Word[] = [];
   const n = Math.ceil(pcm.length / CH);

@@ -1,4 +1,5 @@
 import type { DiagramKind, FxItem, FxKind } from './types';
+import { tr } from './engine/lang';
 import type { AudioClip, AudioKind, Overlay, OverlaySource, Page, Project, Rect, Shot } from './types';
 import { FORMATS } from './types';
 import { getState, newShot, setUI, update } from './store';
@@ -202,7 +203,7 @@ export function addShotRect(pageId: string, rect: Rect) {
   setUI({ selection: { kind: 'shot', id: shot.id } });
 }
 
-export function addTitleCard(text = 'TITRE DE L’ÉPISODE') {
+export function addTitleCard(text: string = tr(getState().project, 'titleCard')) {
   const p0 = getState().project;
   const shot = newShot(p0, {
     pageId: null, duration: 2.5, transition: 'fade',
@@ -908,7 +909,7 @@ export async function nextEpisode(): Promise<void> {
   const n = (p.episode ?? 1) + 1;
   const { freshProject, openAsNewProject } = await import('./lib/studio');
   const { templateFrom } = await import('./lib/workspace');
-  const next: Project = { ...freshProject(`${name} — épisode ${n}`, { id: 'ep', name, createdAt: new Date().toISOString(), settings: templateFrom(p) }), episode: n };
+  const next: Project = { ...freshProject(`${name} — ${tr(p, 'episode')} ${n}`, { id: 'ep', name, createdAt: new Date().toISOString(), settings: templateFrom(p) }), episode: n };
   if (!p.episode) update((x) => ({ ...x, episode: 1 }));
   await openAsNewProject(next);
   toast(`Épisode ${n} de « ${name} » créé, avec le style de l’épisode précédent.`);

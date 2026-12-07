@@ -77,10 +77,10 @@ export function drawChapter(ctx: CanvasRenderingContext2D, W: number, H: number,
 }
 
 /** end screen (YouTube): call to action + two empty slots for YouTube's end-screen elements */
-export function drawEndScreen(ctx: CanvasRenderingContext2D, W: number, H: number, b: Brand, local: number) {
+export function drawEndScreen(ctx: CanvasRenderingContext2D, W: number, H: number, b: Brand, local: number, subscribe = 'Abonne-toi') {
   ctx.fillStyle = b.bg;
   ctx.fillRect(0, 0, W, H);
-  spacedTitle(ctx, 'Abonne-toi', W / 2, H * 0.16, W * 0.7, Math.min(W, H) * 0.14, b.ink, local);
+  spacedTitle(ctx, subscribe, W / 2, H * 0.16, W * 0.7, Math.min(W, H) * 0.14, b.ink, local);
   const sw = W * 0.36, sh = sw * 9 / 16, y = H * 0.36;
   ctx.save();
   ctx.strokeStyle = b.ink;
