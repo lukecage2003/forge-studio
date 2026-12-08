@@ -318,6 +318,10 @@ export interface Project {
   /** look of diagrams and maps: 'encre' = printed comic (ink, halftone, captions), 'neon' = the earlier dark cards */
   diagramStyle?: 'encre' | 'neon';
   fx: FxItem[];
+  /** the comic each panel comes from shown on screen (« Watchmen #3 »), engine/channelPro */
+  sourceTag?: boolean;
+  /** characters the user named once on a panel; Forge finds them on the other panels (engine/cast) */
+  cast?: { name: string; pageId: string; rect: Rect }[];
   /** language of what the video says and shows (engine/lang); absent = French (projects made before) */
   lang?: 'fr' | 'en';
   /** the last 0.45 s melt into the first frame: the video loops on itself (engine/pro) */

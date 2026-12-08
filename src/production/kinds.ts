@@ -316,6 +316,24 @@ export function registerKinds(q: TaskQueue) {
     },
   });
 
+  /* ---------------------------------------------------- characters found again (gallery) */
+  q.register<{ refs: number }, import('../engine/cast').CastMatch[]>({
+    kind: 'cast.find', lane: 'heavy', family: 'clip', keepResult: true, priority: 26,
+    label: (p) => `Retrouver les personnages nommés (${p.refs} référence${p.refs > 1 ? 's' : ''}, CLIP)`,
+    key: (p) => `${pid()}|${p.refs}|${Date.now()}`,
+    guard: () => { const pr = getState().project; return `${pr.id}|${pr.shots.length}|${(pr.cast ?? []).length}`; },
+    run: async (ctx) => {
+      const { recognizeCast } = await import('../engine/cast');
+      return recognizeCast(getState().project, async (i, n) => { ctx.progress(i / Math.max(1, n), `Case ${i} / ${n}`); await ctx.checkpoint(); });
+    },
+    commit: (m) => {
+      if (!m.length) { toast('Galerie : aucun autre passage de ces personnages reconnu nettement.'); return; }
+      update((pr) => ({ ...pr, shots: pr.shots.map((s) => { const add = m.filter((x) => x.shotId === s.id).map((x) => x.name); return add.length ? { ...s, chars: [...new Set([...(s.chars ?? []), ...add])], why: `${s.why ? s.why + ' · ' : ''}${add.join(', ')} reconnu (IA locale, à vérifier)` } : s; }) }));
+      const names = [...new Set(m.map((x) => x.name))];
+      toast(`Galerie : ${names.join(', ')} retrouvé${m.length > 1 ? 's' : ''} sur ${m.length} case${m.length > 1 ? 's' : ''} (à vérifier ; Ctrl+Z pour annuler).`);
+    },
+  });
+
   /* ---------------------------------------------------- render */
   q.register<{ name: string; quality: 'high' | 'max'; fps: number; scale: 1 | 2; burn: boolean; format: Project['format'] }, { file: string; size: number; sec: number; saved: boolean; report: import('../engine/delivery').FileReport | null }>({
     kind: 'render', lane: 'render', keepResult: true, priority: 45, maxAttempts: 1,

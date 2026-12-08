@@ -920,11 +920,11 @@ export async function nextEpisode(): Promise<void> {
  * named characters and the conclusion, in their order, as a new project (the long
  * one is untouched). Pictures, voice, subtitles and overlays follow the cut.
  */
-export async function makeShortVersion(target = 45): Promise<boolean> {
-  const p = getState().project;
+export async function makeShortVersion(target = 45, o: { p?: Project; ranges?: { s: number; e: number; why: string }[]; name?: string; quiet?: boolean } = {}): Promise<boolean> {
+  const p = o.p ?? getState().project;
   if (p.aroll) { toast('Version courte : pour l’instant, les vidéos en voix off seulement (pas encore avec un rush face caméra).', 'error'); return false; }
   const { shortRanges } = await import('./engine/polish');
-  const ranges = shortRanges(p, target);
+  const ranges = o.ranges ?? shortRanges(p, target);
   if (!ranges.length) { toast('Version courte : il faut une voix off transcrite ou un script calé sur la voix.', 'error'); return false; }
   const timed = layoutShots(p);
   const shots: Shot[] = [], audio: AudioClip[] = [], subtitles: typeof p.subtitles = [], overlays: Overlay[] = [];
@@ -946,8 +946,9 @@ export async function makeShortVersion(target = 45): Promise<boolean> {
   const music = p.audio.find((c) => c.kind === 'music');
   if (music) audio.push({ ...music, id: uid('a_'), start: 0, duration: Math.min(at, music.sourceDuration - music.offset), fadeOut: 1.5 });
   const { openAsNewProject } = await import('./lib/studio');
-  await openAsNewProject({ ...p, name: `${p.name} (version courte)`, shots, audio, subtitles, overlays, fx: [], storyboard: undefined, format: '9:16' });
-  toast(`Version courte : ${at.toFixed(0)} s, ${ranges.length} passages (${[...new Set(ranges.map((r) => r.why))].join(', ')}). La version longue n’est pas modifiée.`);
+  // a Short loops on itself (engine/pro)
+  await openAsNewProject({ ...p, name: o.name ?? `${p.name} (version courte)`, shots, audio, subtitles, overlays, fx: [], storyboard: undefined, format: '9:16', loopEnd: true });
+  if (!o.quiet) toast(`Version courte : ${at.toFixed(0)} s, ${ranges.length} passages (${[...new Set(ranges.map((r) => r.why))].join(', ')}). La version longue n’est pas modifiée.`);
   return true;
 }
 
@@ -975,4 +976,63 @@ export async function applyProFinish() {
   const changed = after.shots.filter((s, i) => s !== before.shots[i]).length;
   const chap = (after.fx ?? []).filter((f) => f.kind === 'chapter').length;
   toast(`Finition pro : ${changed} plan(s) ajusté(s), ${onomatopoeias(after).length} impact(s), ${chap} chapitre(s)${after.musicCurve ? ', musique selon l’histoire' : ''}${after.loopEnd ? ', fin en boucle' : ''} — annulable avec Ctrl+Z.`);
+}
+
+
+/* ---------------------------------------------------------------- channel tools (engine/channelPro, cast) */
+/** a script format that works: its skeleton in the video's language, to fill in (undoable) */
+export async function applyFormat(id: string) {
+  const { FORMATS, formatScript } = await import('./engine/channelPro');
+  const { langOf } = await import('./engine/lang');
+  const f = FORMATS.find((x) => x.id === id);
+  if (!f) return;
+  const p = getState().project, text = formatScript(f, langOf(p));
+  update((x) => ({ ...x, script: x.script?.trim() ? `${x.script.trim()}\n\n${text}` : text }));
+  toast(`Modèle « ${f.label} » (${f.seconds}) ${p.script?.trim() ? 'ajouté à la fin de ton script' : 'posé dans le script'} : remplace les [CROCHETS], puis enregistre ta voix au prompteur.`);
+  setUI({ scriptOpen: true });
+}
+
+/** a long video → n Shorts that stand alone, each a new project (the long one is untouched) */
+export async function makeShorts(n = 3) {
+  const p = getState().project;
+  const { shortClips } = await import('./engine/polish');
+  const clips = shortClips(p, n);
+  if (!clips.length) { toast('Shorts : il faut une voix off transcrite ou un script calé sur la voix, d’au moins 40 s.', 'error'); return; }
+  for (let k = 0; k < clips.length; k++) await makeShortVersion(45, { p, ranges: [clips[k]], name: `${p.name} (Short ${k + 1})`, quiet: true });
+  toast(`${clips.length} Shorts créés (${clips.map((c) => `${(c.e - c.s).toFixed(0)} s`).join(', ')}), chacun en projet à part, fin en boucle. La vidéo longue n’est pas modifiée.`);
+}
+
+/** the selected panel's character, named once: Forge finds them on the other panels (a task, CLIP) */
+export async function nameCharacter() {
+  const st = getState(), sel = st.ui.selection;
+  const shot = sel?.kind === 'shot' ? st.project.shots.find((s) => s.id === sel.id) : null;
+  if (!shot?.pageId) { toast('Galerie : sélectionne d’abord une case où le personnage se voit bien.', 'error'); return; }
+  const name = window.prompt('Nom du personnage sur cette case (ex. Rorschach) :', shot.chars?.[0] ?? '')?.trim();
+  if (!name) return;
+  update((x) => ({ ...x, cast: [...(x.cast ?? []).filter((c) => !(c.name === name && c.pageId === shot.pageId)), { name, pageId: shot.pageId!, rect: shot.rect }], shots: x.shots.map((s) => (s.id === shot.id ? { ...s, chars: [...new Set([...(s.chars ?? []), name])] } : s)) }));
+  const K = await import('./production/kinds');
+  await K.runTask('cast.find', { refs: (getState().project.cast ?? []).length }, true);
+  toast(`${name} ajouté à la galerie : Forge le cherche sur les autres cases (file de tâches).`);
+}
+
+export function toggleSourceTag() {
+  const on = !getState().project.sourceTag;
+  update((x) => ({ ...x, sourceTag: on }));
+  toast(on ? 'Source affichée sur les cases (« Watchmen #3 »).' : 'Source masquée.');
+}
+
+/** a French project in English: the script translated (names kept), a new project ready for the English voice */
+export async function translateProject() {
+  const p = getState().project;
+  if (!p.script?.trim()) { toast('Traduction : ce projet n’a pas de script.', 'error'); return; }
+  let text = '';
+  try {
+    const { run } = await import('./ai/orchestrator');
+    const r = await run({ kind: 'script.translate', system: 'Tu traduis des scripts de vidéos YouTube et TikTok sur les comics, du français vers un anglais oral naturel (américain). Garde exactement le même nombre de phrases, les noms officiels anglais des personnages et des équipes (Le Comédien → The Comedian), le ton et les chiffres. Réponds uniquement avec le texte traduit.', prompt: p.script, needs: ['text'], data: ['texte'], size: p.script.length });
+    text = r.answer.text.trim();
+  } catch { /* no AI allowed or reachable: the user pastes the translation */ }
+  const { openAsNewProject } = await import('./lib/studio');
+  await openAsNewProject({ ...p, name: `${p.name} (EN)`, lang: 'en', script: text || p.script, subtitles: [], audio: p.audio.filter((c) => c.kind !== 'voice'), storyboard: undefined });
+  toast(text ? 'Projet anglais créé : script traduit (relis-le), montage et style gardés. Enregistre ta voix au prompteur.' : 'Projet anglais créé, montage gardé. Aucune IA disponible pour traduire : colle ta traduction dans le script, puis enregistre ta voix.', text ? 'info' : 'error');
+  setUI({ recordOpen: true });
 }

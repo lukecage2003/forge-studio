@@ -10,7 +10,7 @@ import { plan, testProvider } from '../ai/orchestrator';
 import type { Mode, ProviderId, TaskKind } from '../ai/types';
 
 const TASK_FR: Record<TaskKind, string> = {
-  'script.analyse': 'Analyse du script', 'script.review': 'Deuxième lecture éditoriale', 'audio.transcribe': 'Transcription',
+  'script.analyse': 'Analyse du script', 'script.review': 'Deuxième lecture éditoriale', 'script.translate': 'Traduction du script', 'audio.transcribe': 'Transcription',
   'captions.punctuate': 'Ponctuation des sous-titres', assistant: 'Assistant de montage', classify: 'Classification légère',
   'connection.test': 'Test', 'gemini.feature': 'Fonctions Gemini de Forge',
 };

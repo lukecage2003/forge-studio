@@ -1075,3 +1075,7 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .rv-takes .chip.on { border-color: #FFD400; color: #FFD400; }
 .pace { font-weight: 700; }
 .pace.ok { color: #3ecf6b; } .pace.slow, .pace.fast { color: #ffb347; }
+.batch-modal { width: min(760px, 94vw); }
+.batch-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; scrollbar-width: thin; }
+.batch-row { display: flex; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 8px; background: #141416; font-size: 13px; }
+.batch-row.ok svg { color: #3ecf6b; } .batch-row.error svg { color: #ff5a3c; } .batch-row .dot { width: 8px; height: 8px; border-radius: 50%; background: #444; }

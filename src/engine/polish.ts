@@ -94,6 +94,36 @@ export function balloonTimes(p: Project, shotId: string, start: number, dur: num
   return r;
 }
 
+/* ---------------------------------------------------------------- several shorts */
+/**
+ * a long video cut into n Shorts that stand alone: n windows of consecutive sentences
+ * (never overlapping), each centred on a strong sentence (a revelation, a question, a
+ * name) and opening on a sentence that starts a thought; best windows first
+ */
+export function shortClips(p: Project, n = 3, target = 45): { s: number; e: number; why: string }[] {
+  const words = narrationWords(p);
+  if (!words.length) return [];
+  const sents: { s: number; e: number; text: string }[] = [];
+  let cur: { s: number; e: number; text: string } | null = null;
+  for (const w of words) { if (!cur) cur = { s: w.s, e: w.e, text: '' }; cur.text += (cur.text ? ' ' : '') + w.w; cur.e = w.e; if (/[.!?…]$/.test(w.w)) { sents.push(cur); cur = null; } }
+  if (cur) sents.push(cur);
+  const names = comicNames(p).filter((x) => x.strong).map((x) => fold(x.name));
+  const score = (s: { text: string }) => (/[?!]$/.test(s.text) ? 2 : 0) + (names.some((x) => fold(s.text).includes(x)) ? 2 : 0) + (/\b(never|nobody|secret|truth|killed|died|strongest|jamais|personne|secret|vérité|tué|mort|plus puissant)\b/i.test(s.text) ? 3 : 0);
+  const windows: { a: number; b: number; s: number; e: number; v: number }[] = [];
+  for (let a = 0; a < sents.length; a++) {
+    let b = a, v = 0;
+    while (b < sents.length && sents[b].e - sents[a].s <= target) { v += score(sents[b]); b++; }
+    if (b - a >= 2 && sents[b - 1].e - sents[a].s >= Math.min(20, target * 0.5)) windows.push({ a, b: b - 1, s: sents[a].s, e: sents[b - 1].e, v: v / Math.sqrt(b - a) });
+  }
+  const out: typeof windows = [];
+  for (const w of windows.sort((x, y) => y.v - x.v || x.a - y.a)) {
+    if (out.some((o) => w.a <= o.b && w.b >= o.a)) continue;
+    out.push(w);
+    if (out.length >= n) break;
+  }
+  return out.map((w, k) => ({ s: Math.max(0, w.s - 0.1), e: w.e + 0.2, why: `Short ${k + 1} : phrases ${w.a + 1} à ${w.b + 1}` }));
+}
+
 /* ---------------------------------------------------------------- short version */
 /**
  * the passages of a long video worth a Short (≤ target seconds): the hook (first

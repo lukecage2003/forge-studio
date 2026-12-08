@@ -12,6 +12,7 @@ import { narration } from './narration';
 import { buildSubtitles, timelineWords } from './auto';
 import { applyNameFixes, hookCandidate, nameFixes, openWith, repeatedPanels } from './polish';
 import { firstSecondIssues } from './pro';
+import { dullMoments, fairUseIssues, scanIssues } from './channelPro';
 import { hookAdvice } from './voiceCoach';
 import { sentencesOf } from './takes';
 
@@ -249,6 +250,8 @@ export function checkProject(p: Project): Issue[] {
   if (names.length) out.push({ level: 'warn', text: `Noms mal orthographiés dans les sous-titres : ${names.slice(0, 4).map((f) => `« ${f.from} » → « ${f.to} »`).join(', ')}.`, fix: { label: 'Corriger les noms', apply: (x) => ({ ...x, subtitles: applyNameFixes(x.subtitles, nameFixes(x)) }) } });
   // the first second decides whether a viewer stays (engine/pro)
   out.push(...firstSecondIssues(p));
+  // the channel's checks: dull moments, the fair use balance, scans too small (engine/channelPro)
+  out.push(...dullMoments(p), ...fairUseIssues(p), ...scanIssues(p));
   // the opening line of the script (said in the first seconds): short, strong information first
   if (p.script?.trim()) { const h = hookAdvice(sentencesOf(p.script)); if (h.tips.length) out.push({ level: 'warn', at: 0, text: `Accroche du script : ${h.tips.join(' ')}` }); }
   if (p.format === '9:16' && !p.loopEnd && !p.aroll && dur > 8) out.push({ level: 'warn', text: 'Fin : la vidéo ne boucle pas ; sur TikTok, une fin qui retombe sur la première image se revoit en boucle.', fix: { label: 'Fin en boucle', apply: (x) => ({ ...x, loopEnd: true }) } });

@@ -10,6 +10,7 @@ import { layersFor, type Layers } from './layers';
 import { emphasisAt } from './emphasis';
 import { brandOf, drawChapter, drawEndScreen, drawIntro } from './brand';
 import { tr } from './lang';
+import { sourceLabel } from './channelPro';
 import { clamp, easeInOutCubic, easeInOutSine, easeOutBack, easeOutCubic, lerp } from '../lib/util';
 import { getImage } from './media';
 import { hashSeed, rng } from './rng';
@@ -1663,6 +1664,22 @@ function drawChapterCard(ctx: Ctx, W: number, H: number, f: FxItem, local: numbe
   ctx.restore();
 }
 
+/** the comic a panel comes from, small, top-right below the platform's top bar (channel's black and yellow) */
+function drawSourceTag(ctx: Ctx, W: number, H: number, text: string, local: number, project: Project) {
+  if (!text) return;
+  const a = clamp(local / 0.3, 0, 1);
+  const size = Math.min(W, H) * 0.026;
+  ctx.save();
+  ctx.globalAlpha = 0.92 * a;
+  ctx.font = `700 ${size}px ${FONT_STACK.grotesk}`;
+  const tw = ctx.measureText(text).width, pad = size * 0.5;
+  const x = W - tw - pad * 2 - W * 0.04, y = H > W ? H * 0.1 : H * 0.05;
+  ctx.fillStyle = project.brand?.bg ?? '#0B0B0B'; ctx.fillRect(x, y, tw + pad * 2, size * 1.7);
+  ctx.fillStyle = project.brand?.ink ?? '#FFD400'; ctx.fillRect(x, y + size * 1.7 - size * 0.14, tw + pad * 2, size * 0.14);
+  ctx.textBaseline = 'middle'; ctx.fillText(text, x + pad, y + size * 0.85);
+  ctx.restore();
+}
+
 function drawWatermark(ctx: Ctx, W: number, H: number, text: string) {
   if (!text?.trim()) return;
   const size = Math.min(W, H) * 0.028;
@@ -1974,6 +1991,10 @@ export function createRenderer(W: number, H: number): Renderer {
     // overlay tracks (B-roll) above the main track, under the look and the subtitles
     if (project.overlays?.length) drawOverlays(ctx, project, t, W, H, curOverlayVideo);
     drawLook(ctx, project, W, H, t);
+    if (project.sourceTag && st.kind === 'shot' && st.ts.shot.pageId) {
+      const pg = project.pages.find((x) => x.id === st.ts.shot.pageId);
+      if (pg) drawSourceTag(ctx, W, H, sourceLabel(project, pg), t - st.ts.start, project);
+    }
     for (const f of project.fx ?? []) {
       if (f.kind === 'callout' && t >= f.start && t < f.start + f.duration) bigText(ctx, W, H, f, t - f.start, project.accent, false);
       if (f.kind === 'chapter') { const s0 = f.anchor ? layoutShots(project).find((x) => x.shot.id === f.anchor)?.start ?? f.start : f.start; if (t >= s0 && t < s0 + f.duration) drawChapterCard(ctx, W, H, f, t - s0, project); }
@@ -2039,7 +2060,7 @@ export function createRenderer(W: number, H: number): Renderer {
         let sub = splitBufs.get(key);
         if (!sub) { const c = makeBuf(bw, bh); sub = { r: createRenderer(bw, bh), c, ctx: c.getContext('2d')! }; splitBufs.set(key, sub); }
         // drawn once on the whole frame afterwards: overlays, subtitles, look, callouts, progress bar
-        const inner: Project = { ...project, overlays: [], fx: (project.fx ?? []).filter((f) => f.kind !== 'callout' && f.kind !== 'chapter'), subtitleStyle: { ...project.subtitleStyle, on: false }, progressBar: false, watermark: '', look: { ...project.look, vignette: 0, grain: 0 } };
+        const inner: Project = { ...project, sourceTag: false, overlays: [], fx: (project.fx ?? []).filter((f) => f.kind !== 'callout' && f.kind !== 'chapter'), subtitleStyle: { ...project.subtitleStyle, on: false }, progressBar: false, watermark: '', look: { ...project.look, vignette: 0, grain: 0 } };
         splitDepth++;
         try { sub.r.draw(sub.ctx, inner, t, face, overlayVideo); } finally { splitDepth--; }
         ctx.fillStyle = '#0B0B0D'; ctx.fillRect(0, 0, W, H);

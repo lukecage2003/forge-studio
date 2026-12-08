@@ -35,6 +35,7 @@ const P = (enabled: boolean, billing: Billing, extra: Partial<ProviderSettings> 
 export const DEFAULT_ROUTES: Record<TaskKind, ProviderId[]> = {
   'script.analyse': ['gemini', 'agnes', 'openrouter', 'groq', 'webllm', 'ollama', 'lmstudio', 'local'],
   'script.review': ['agnes', 'openrouter', 'gemini', 'groq', 'webllm', 'ollama', 'lmstudio', 'local'],
+  'script.translate': ['gemini', 'agnes', 'openrouter', 'groq', 'webllm', 'ollama', 'lmstudio'],
   'audio.transcribe': ['groq', 'gemini', 'local'],
   'captions.punctuate': ['groq', 'openrouter', 'gemini', 'webllm', 'ollama', 'lmstudio', 'local'],
   assistant: ['gemini', 'agnes', 'openrouter', 'groq', 'webllm', 'ollama', 'lmstudio', 'local'],

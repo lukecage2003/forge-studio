@@ -194,6 +194,17 @@ Le studio voix off se déroule en trois temps.
 - **Testé de bout en bout** avec un faux micro : la prise ratée est attribuée à la bonne phrase même quand le prompteur était déjà passé à la suivante. Une phrase a été réenregistrée et l'intro gardée (8,97 s).
 - **Non testé** : un vrai micro et ta voix.
 
+## Suite : outils de chaîne (`src/engine/channelPro.ts`, `cast.ts`, `BatchModal`)
+- **Modèles de format** (palette, studio Script) : « Who is X? », « Top 5 », « Expliqué en 60 secondes », « Le moment le plus puissant ». Le squelette du script est posé dans la langue de la vidéo, avec des [CROCHETS] à remplir ; un script existant n'est jamais écrasé (le modèle s'ajoute à la fin).
+- **Moments ennuyeux** (revue qualité) : image fixe de plus de 3,5 s, plan de plus de 7 s sans mouvement, blanc de plus de 1,6 s dans la voix. Chaque point propose une correction.
+- **3 Shorts autonomes** depuis une vidéo longue : fenêtres de phrases sans chevauchement, chacune centrée sur une phrase forte, en projets séparés avec fin en boucle.
+- **Galerie de personnages** : tu nommes un personnage sur une case et une tâche CLIP le cherche sur les autres (fenêtres carrées, pour que la forme de la case ne pèse pas). La règle a été calibrée sur de vraies mesures Watchmen : les cases sans rapport se ressemblent entre 0,84 et 0,88. Une case n'est donc retenue qu'au-dessus de 0,90 et à au moins 0,06 au-dessus de la médiane. Sur le test, aucune fausse détection. **Non mesuré** : le taux de bonnes détections (il faudrait des pages où le personnage revient souvent).
+- **Source à l'écran** : « Watchmen #3 », tirée du fichier, en noir et jaune en haut à droite.
+- **Usage raisonnable** (revue qualité) : page entière montrée plus de 6 s, voix sur moins de 55 % de la vidéo ou absente, plus de 30 % d'un numéro montré.
+- **Scans trop petits** : pages de moins de 1500 px de large signalées. Forge n'invente jamais de détails.
+- **Production en série** : coche des projets ; Forge monte ceux qui ne l'ont jamais été, vérifie, rend et range dans « exports », avec un rapport. L'écran est gardé allumé. Testé de bout en bout sur un projet.
+- **Traduire un projet en anglais** : nouveau projet en anglais, montage et style gardés ; script traduit par l'IA autorisée, sinon tu colles la traduction ; prompteur ouvert. **Non testé** avec une vraie IA (aucune clé ici).
+
 ## 6. Fichiers importants
 - **Nouveaux :**
   - `src/lib/schema.ts`
