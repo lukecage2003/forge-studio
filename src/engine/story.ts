@@ -9,7 +9,7 @@ import { geminiMatchStory, hasGoogle, type SchemaIdea } from './google';
  * (theories, cosmology, recaps, translations); the local matcher uses names,
  * numbers and shared words with a reading-order alignment.
  */
-export interface StoryPlan { assign: (Assignment & { more: string[] })[]; schemas: SchemaIdea[]; engine: 'local' | 'google' }
+export interface StoryPlan { assign: (Assignment & { more: string[] })[]; schemas: SchemaIdea[]; engine: 'local' | 'google'; /** why Google was not used when it was asked for (refused by the cost mode, quota, network…) */ fallback?: string }
 
 /** semantic similarity sentence × panel with the local multilingual model (null if unavailable) */
 async function semantic(sentences: Sentence[], docs: Doc[], onProgress?: (l: string, p: number) => void): Promise<Float32Array[] | undefined> {
@@ -35,7 +35,8 @@ export async function planStory(p: Project, panels: Shot[], sentences: Sentence[
     } catch { /* offline: names in the script and the order of the story still guide the match */ }
   }
   const useGoogle = engine === 'google' || (engine === 'auto' && hasGoogle());
-  if (useGoogle) {
+  let fallback: string | undefined;
+  if (useGoogle) try {
     // short aliases keep the request small: P1, P2…
     const alias = new Map(panels.map((s, i) => [`P${i + 1}`, s.id]));
     const catalog = panels.map((s, i) => {
@@ -62,8 +63,11 @@ export async function planStory(p: Project, panels: Shot[], sentences: Sentence[
     for (const l of local) if (!assign.some((a) => a.sentence === l.sentence)) assign.push({ ...l, conf: Math.min(l.conf, 0.4), more: [] });
     for (const a of assign) a.alts = local[a.sentence]?.alts.filter((x) => x !== a.shotId) ?? [];
     return { assign: assign.sort((a, b) => a.sentence - b.sentence), schemas, engine: 'google' };
+  } catch (e) {
+    // Google refused or unreachable (cost mode, budget, quota, network): the edit goes on with the local matcher, and says why
+    fallback = (e as Error).message;
   }
   const docs = panelDocs(p, panels);
   const sim = await semantic(sentences, docs, onProgress);
-  return { assign: matchLocal(sentences, docs, sim).map((a) => ({ ...a, more: [] })), schemas: [], engine: 'local' };
+  return { assign: matchLocal(sentences, docs, sim).map((a) => ({ ...a, more: [] })), schemas: [], engine: 'local', fallback };
 }

@@ -11,10 +11,10 @@ import type { Mode, ProviderId, TaskKind } from '../ai/types';
 
 const TASK_FR: Record<TaskKind, string> = {
   'script.analyse': 'Analyse du script', 'script.review': 'Deuxième lecture éditoriale', 'script.translate': 'Traduction du script', 'audio.transcribe': 'Transcription',
-  'captions.punctuate': 'Ponctuation des sous-titres', assistant: 'Assistant de montage', classify: 'Classification légère',
+  'captions.punctuate': 'Ponctuation des sous-titres', 'captions.stress': 'Mots forts du lettrage', 'captions.place': 'Placement des encadrés', assistant: 'Assistant de montage', classify: 'Classification légère',
   'connection.test': 'Test', 'gemini.feature': 'Fonctions Gemini de Forge',
 };
-const TASKS: TaskKind[] = ['script.analyse', 'script.review', 'audio.transcribe', 'captions.punctuate', 'assistant', 'classify'];
+const TASKS: TaskKind[] = ['script.analyse', 'script.review', 'audio.transcribe', 'captions.punctuate', 'captions.stress', 'captions.place', 'assistant', 'classify'];
 const MODE: Record<Mode, { l: string; d: string }> = {
   zero: { l: 'Zéro coût', d: 'IA locale, offres gratuites et modèles au prix 0 vérifié uniquement. Tout appel payant est refusé avant l’envoi.' },
   balanced: { l: 'Équilibré', d: 'Le gratuit d’abord ; les crédits d’essai et le payant seulement sous ton plafond mensuel.' },

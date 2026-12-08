@@ -273,3 +273,40 @@ describe('fonctions Google directes et coût', () => {
     fetchSpy.mockRestore();
   });
 });
+
+import { aiStress, aiPlace } from '../src/ai/tasks';
+
+describe('IA du lettrage (optionnelle)', () => {
+  const sub = (s: number, text: string) => { const ws = text.split(' '); return { s, e: s + ws.length * 0.3, text, words: ws.map((w, i) => ({ w, s: s + i * 0.3, e: s + (i + 1) * 0.3 })) }; };
+  const proj = () => ({ ...newProject(), subtitles: [sub(0, 'Galactus ate billions of worlds.'), sub(3, 'Nobody could stop him.')] });
+  it('mots forts : un mot absent de la phrase est refusé, les phrases retouchées ne sont pas envoyées', async () => {
+    setConfig((c) => ({ ...c, routes: { 'captions.stress': ['groq', 'local'] } }));
+    let sent = '';
+    setAdapter('groq', fake('groq', (t) => { sent = t.prompt ?? ''; return JSON.stringify({ phrases: [{ i: 0, mots: ['Hulk'] }, { i: 0, mots: ['Nobody'] }] }); }));
+    const p = proj();
+    p.subtitleStyle = { ...p.subtitleStyle, stress: { '0': ['worlds'] } };
+    const r = await aiStress(p);
+    expect(sent).not.toContain('Galactus');
+    expect(r.refused).toBe(1);
+    expect(r.stress).toEqual({ '3000': ['nobody'] });
+  });
+  it('mots forts sans IA autorisée : aucun changement', async () => {
+    setConfig({ localOnly: true });
+    const r = await aiStress(proj());
+    expect(r.via.provider).toBe('local');
+    expect(r.filled).toBe(0);
+  });
+  it('placement : seules les cases sans place choisie sont demandées, zone inconnue ignorée', async () => {
+    setConfig((c) => ({ ...c, routes: { 'captions.place': ['gemini', 'local'] } }));
+    setCatalogue('gemini', [{ id: 'g-vision', provider: 'gemini', caps: ['text', 'json', 'vision'], price: null }]);
+    let n = 0;
+    setAdapter('gemini', fake('gemini', (t) => { n = t.images?.length ?? 0; return JSON.stringify({ plans: [{ i: 0, zones: ['middle', 'br'] }, { i: 1, zones: ['zz'] }] }); }));
+    const p = proj();
+    p.pages = [{ id: 'pg', mediaId: 'm', name: 'p', panels: [] } as never];
+    p.shots = [newShot(p, { pageId: 'pg', duration: 2 }), newShot(p, { pageId: 'pg', duration: 2 }), newShot(p, { pageId: 'pg', duration: 2, letterSpot: 'tl' })];
+    const r = await aiPlace(p, async () => 'data:image/jpeg;base64,AAAA');
+    expect(n).toBe(2);
+    expect(r.asked).toBe(2);
+    expect(r.spots).toEqual({ [p.shots[0].id]: 'br' });
+  });
+});

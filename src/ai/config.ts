@@ -38,6 +38,9 @@ export const DEFAULT_ROUTES: Record<TaskKind, ProviderId[]> = {
   'script.translate': ['gemini', 'agnes', 'openrouter', 'groq', 'webllm', 'ollama', 'lmstudio'],
   'audio.transcribe': ['groq', 'gemini', 'local'],
   'captions.punctuate': ['groq', 'openrouter', 'gemini', 'webllm', 'ollama', 'lmstudio', 'local'],
+  // lettering: which words of a caption box are stressed (text), where the box sits on the frame (vision)
+  'captions.stress': ['groq', 'openrouter', 'gemini', 'agnes', 'webllm', 'ollama', 'lmstudio', 'local'],
+  'captions.place': ['gemini', 'openrouter', 'ollama', 'lmstudio', 'local'],
   assistant: ['gemini', 'agnes', 'openrouter', 'groq', 'webllm', 'ollama', 'lmstudio', 'local'],
   classify: ['cloudflare', 'groq', 'openrouter', 'webllm', 'ollama', 'lmstudio', 'local'],
   'connection.test': ['local'],

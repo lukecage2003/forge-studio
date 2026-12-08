@@ -370,3 +370,31 @@ Voir le [README](../README.md) : « Lancer en local », « Compiler et vérifier
 **Utilisable en production personnelle.** La chaîne complète, du projet vide à la vidéo exportée puis au projet rouvert, est validée automatiquement à chaque publication, sur Linux et Windows.
 
 **Pas une release « professionnelle » complète.** Il manque la timeline multipiste libre et les proxies, et le test sur ta machine reste à faire.
+
+## 17. Lettreur : les sous-titres deviennent du lettrage de comic
+**Le constat.** Les sous-titres mot à mot en Anton, le fond flou derrière la page et l'aplat rouge des moments sombres faisaient « montage automatique ».
+
+**Ce qui change.**
+- **Encadré récitatif** (`src/engine/lettering.ts`) : la phrase entière dans une case jaune encrée, comme la narration d'un comic.
+  - Les phrases sont coupées au sens : par phrase, puis à la virgule ou à la pause la plus équilibrée, jamais un mot seul.
+  - Lignes équilibrées, en Comic Neue capitales.
+  - Mots forts en gras italique (chiffres, mots d'intensité, noms) : au plus 2 par phrase, un nom reste entier, une liste de noms n'est pas appuyée.
+  - Placement loin des bulles, des lignes de texte et des visages, dans la zone sûre de TikTok. La place reste la même d'une phrase à l'autre tant qu'elle est libre.
+- **Défauts :** un nouveau projet démarre en Lettreur sur fond Papier. Un ancien projet garde le style Mot à mot (migration).
+- **Rouge et noir :** deux encres imprimées (le noir reste de l'encre, le papier reste clair) au lieu d'un écran rouge uni.
+- **Contrôle à la main :**
+  - les mots forts se choisissent phrase par phrase, au clic ;
+  - la place de l'encadré se choisit case par case. Forge déplace quand même l'encadré s'il cachait une bulle ou un visage.
+
+**IA optionnelle** (centre de contrôle IA, Zéro coût par défaut) :
+- « Mots forts par l'IA » envoie le texte des phrases. Un mot absent de la phrase est refusé. Les phrases que tu as retouchées ne sont pas envoyées.
+- « Placement par l'IA » envoie une petite image par case, sans sous-titres, à une IA qui lit les images. Seules les cases sans place choisie changent.
+- Sans IA autorisée, rien ne change.
+- Choix des cases par Google : si Google refuse (Zéro coût, quota, réseau), le montage continue avec les associations locales et la note dit pourquoi. Avant, le montage échouait.
+
+**Vérifié :**
+- tests unitaires du lettrage et des deux tâches IA avec un fournisseur simulé ;
+- 11 images rendues sur 6 pages d'Ultimates ;
+- inspecteur à 1896×870.
+
+**Non testé :** les deux tâches IA avec une vraie clé (aucune clé dans ce conteneur).

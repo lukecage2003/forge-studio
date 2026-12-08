@@ -18,6 +18,7 @@ import { TRANSITION, tp } from './effects';
 import { EASE, spring } from './motion';
 import { evalPath } from './camerapath';
 import { cachedLines } from './paddleOcr';
+import { drawLetterBox, layoutPhrase, phraseAt, phrasesOf, pickSpot, spotRect, stressWords, type Phrase, type Spot } from './lettering';
 import { arrowHead, balloon, benDay, boil, bowPath, brush, caption, feltCircle, inkBox, INK, LETTER, PAPER_CARD, CAPTION, paperBackground, panelFrame, paperTexture, TITLE } from './ink';
 import { drawGlTransition, sharpenFrame } from './gl';
 import { draw3D, itemValues } from './scene3d';
@@ -51,6 +52,7 @@ export async function loadFonts() {
     document.fonts.load(`700 80px ${FONT_STACK.inter}`),
     document.fonts.load(`700 80px ${FONT_STACK.grotesk}`),
     document.fonts.load(`700 80px "Comic Neue"`),
+    document.fonts.load(`italic 700 80px "Comic Neue"`),
   ]).catch(() => {});
 }
 
@@ -1930,6 +1932,64 @@ export function createRenderer(W: number, H: number): Renderer {
     return best;
   }
 
+  /* « Lettreur »: the voice lettered phrase by phrase in a comic caption box (engine/lettering) */
+  const phraseMemo = new WeakMap<Subtitle[], Phrase[]>();
+  const spotMemo = new WeakMap<Project, Map<string, Spot>>();
+  /** what must stay readable on screen during [a, b] of a shot (page px → screen): balloons and lettering, and the drawn faces */
+  function readables(project: Project, ts: TimedShot, a: number, b: number): { boxes: Rect[]; faces: Rect[] } {
+    const shot = ts.shot;
+    const pg = shot.pageId ? project.pages.find((x) => x.id === shot.pageId) : null;
+    if (!pg) return { boxes: [], faces: [] };
+    const lines = cachedLines(pg.mediaId) ?? [];
+    const src = [...(shot.balloons ?? []), ...lines];
+    const boxes: Rect[] = [], faces: Rect[] = [];
+    for (const tt of [a, (a + b) / 2, b]) {
+      const at = clamp(tt - ts.start, 0, shot.duration);
+      const v = cameraAt(shot, at / Math.max(0.01, shot.duration), W / H, project.readingOrder === 'rtl');
+      const k = W / v.vw;
+      const map = (r: Rect) => ({ x: W / 2 + (r.x - v.cx) * k, y: H / 2 + (r.y - v.cy) * k, w: r.w * k, h: r.h * k });
+      const on = (r: Rect) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H;
+      for (const r of src) { const m = map(r); if (on(m)) boxes.push(m); }
+      for (const f of pg.faces ?? []) { const m = map(f); if (on(m)) faces.push(m); }
+    }
+    return { boxes, faces };
+  }
+  function phrasesFor(project: Project) {
+    let ph = phraseMemo.get(project.subtitles);
+    if (!ph) { ph = phrasesOf(project.subtitles); phraseMemo.set(project.subtitles, ph); }
+    return ph;
+  }
+  function letterSpotFor(project: Project, ts: TimedShot | null, ph: Phrase, w: number, h: number, keep: Spot | null, lit: Rect | null): Spot {
+    let memo = spotMemo.get(project);
+    if (!memo) { memo = new Map(); spotMemo.set(project, memo); }
+    const key = `${ts?.shot.id ?? '-'}|${Math.round(ph.s * 1000)}|${Math.round(w)}x${Math.round(h)}|${keep ?? ''}|${lit ? 'S' : ''}`;
+    const had = memo.get(key);
+    if (had) return had;
+    const lay = ts && ts.shot.pageId ? effectiveLayout(ts.shot, !!project.aroll) : null;
+    const r = ts && lay === 'full' ? readables(project, ts, Math.max(ph.s, ts.start), Math.min(ph.e, ts.end)) : { boxes: [], faces: [] };
+    const sp = pickSpot(w, h, W, H, lit ? [...r.boxes, lit] : r.boxes, r.faces, ts?.shot.letterSpot ?? null, keep);
+    memo.set(key, sp);
+    return sp;
+  }
+  function drawLettreur(ctx: Ctx, project: Project, t: number, ts: TimedShot | null, lit: Rect | null) {
+    const ph = phrasesFor(project);
+    const cur = phraseAt(ph, t);
+    if (!cur) return;
+    const keys = subtitleKeys(project);
+    const lay = (p: Phrase) => layoutPhrase(ctx, stressWords(p.text, keys, project.subtitleStyle.stress?.[String(Math.round(p.s * 1000))]), W, H, project.subtitleStyle.size ?? 1);
+    const L = lay(cur.p);
+    // the previous phrase's place is kept while it stays free (no ping-pong between corners)
+    const prev = cur.i > 0 ? ph[cur.i - 1] : null;
+    const prevTs = prev ? shotAt(layoutShots(project), prev.s, overlayMode(project)) : null;
+    let keep: Spot | null = null;
+    if (prev && prevTs && ts && prevTs.shot.id === ts.shot.id) { const Lp = lay(prev); keep = letterSpotFor(project, prevTs, prev, Lp.w, Lp.h, null, null); }
+    const sp = letterSpotFor(project, ts, cur.p, L.w, L.h, keep, lit);
+    const r = spotRect(sp, L.w, L.h, W, H);
+    // a quick stamp in, a short fade out: no slide, no blur
+    const a = Math.min(easeOutCubic(clamp((t - cur.t0) / 0.14, 0, 1)), clamp((cur.t1 - t) / 0.1, 0, 1));
+    drawLetterBox(ctx, L, r.x, r.y, a, hashSeed(String(Math.round(cur.p.s * 1000))) % 997);
+  }
+
   /** the shot before this one is a page reveal (whole page, then the dive into this panel) */
   function prevWasPage(project: Project, ts: TimedShot) {
     const i = project.shots.findIndex((x) => x.id === ts.shot.id);
@@ -2151,7 +2211,10 @@ export function createRenderer(W: number, H: number): Renderer {
       const a = Math.min(clamp((t - f.start) / 0.15, 0, 1), clamp((f.start + f.duration - t) / 0.2, 0, 1));
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = a;
       ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, W, H);
-      ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#d0151b'; ctx.fillRect(0, 0, W, H);
+      // two inks, as printed: the hue of the red on the picture's own lightness (ink stays black, paper stays light),
+      // then a light multiply so the highlights are warm paper, never a flat red screen
+      ctx.globalCompositeOperation = 'color'; ctx.fillStyle = '#c8161d'; ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#f4d6c8'; ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
     // the balloon the voice quotes: it stays lit, the rest of the frame dims a little (a view effect)
@@ -2190,7 +2253,10 @@ export function createRenderer(W: number, H: number): Renderer {
       if (f.kind === 'chapter') { const s0 = f.anchor ? layoutShots(project).find((x) => x.shot.id === f.anchor)?.start ?? f.start : f.start; if (t >= s0 && t < s0 + f.duration) drawChapterCard(ctx, W, H, f, t - s0, project); }
     }
     // subtitles from the transcript
-    if (project.subtitleStyle.on && project.subtitles.length) {
+    if (project.subtitleStyle.on && project.subtitles.length && project.subtitleStyle.mode === 'lettreur') {
+      const ts = st.kind === 'shot' ? st.ts : null;
+      if (!(ts && ts.shot.caption.text.trim())) drawLettreur(ctx, project, t, ts, spotBox);
+    } else if (project.subtitleStyle.on && project.subtitles.length) {
       const sub = project.subtitles.find((s) => t >= s.s && t < s.e);
       if (sub) {
         const lay = st.kind === 'shot' && st.ts.shot.pageId ? effectiveLayout(st.ts.shot, !!project.aroll) : null;

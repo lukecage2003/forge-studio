@@ -153,6 +153,8 @@ export interface Shot {
   auto?: { duration: number; layout: Layout; motion: Motion; style: string };
   /** sound of this shot: automatic (transitions, impacts), none, or forced (storyboard / by hand) */
   sfx?: 'auto' | 'none' | 'impact' | 'whoosh';
+  /** where the « lettreur » caption box sits on this shot (chosen by hand or by the optional AI look at the picture) */
+  letterSpot?: 'tl' | 'tr' | 'bl' | 'br' | 'ml' | 'mr';
 }
 
 export type DiagramKind = 'timeline' | 'network' | 'versus' | 'ranking'
@@ -312,7 +314,7 @@ export interface Project {
   audio: AudioClip[];
   aroll: ARoll | null;
   subtitles: Subtitle[];
-  subtitleStyle: Omit<Caption, 'text'> & { on: boolean; maxWords: number; /** names, concepts and figures in the accent colour */ keywords?: boolean; /** two sizes: the key word big, the rest small (engine/render drawTierCaption) */ tier?: boolean };
+  subtitleStyle: Omit<Caption, 'text'> & { on: boolean; maxWords: number; /** names, concepts and figures in the accent colour */ keywords?: boolean; /** two sizes: the key word big, the rest small (engine/render drawTierCaption) */ tier?: boolean; /** « lettreur »: the voice lettered in a comic caption box, phrase by phrase (engine/lettering) */ mode?: 'classic' | 'lettreur'; /** stressed words chosen by hand or by the optional AI pass, per phrase start (ms) */ stress?: Record<string, string[]> };
   defaultCaption: Omit<Caption, 'text'>;
   watermark: string;
   progressBar: boolean;

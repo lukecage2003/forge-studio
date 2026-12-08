@@ -644,7 +644,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     total = T;
     const words = narr.sentences.flatMap((x) => x.words);
     if (o.subtitles && words.length) proj = { ...proj, subtitles: buildSubtitles(words, st.maxWords), subtitleStyle: { ...proj.subtitleStyle, on: true, preset: st.preset, anim: 'words', maxWords: st.maxWords } };
-    notes.push(`Narration suivie (${narr.source === 'script' ? 'script, durées estimées' : 'voix'}) · associations ${plan.engine === 'google' ? 'Google' : 'locales'} · ${used.size} cases retenues sur ${panels.length}${reviewN ? ` · ${reviewN} à vérifier` : ''}.`);
+    notes.push(`Narration suivie (${narr.source === 'script' ? 'script, durées estimées' : 'voix'}) · associations ${plan.engine === 'google' ? 'Google' : 'locales'}${'fallback' in plan && plan.fallback ? ` (Google non utilisé : ${plan.fallback})` : ''} · ${used.size} cases retenues sur ${panels.length}${reviewN ? ` · ${reviewN} à vérifier` : ''}.`);
   } else if (hasFace) {
     /* ============================ face cam + comics ============================ */
     const ar = proj.aroll!;

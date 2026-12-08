@@ -8,7 +8,7 @@ import { suggestOverlays } from '../engine/overlaySuggest';
 import { parsePrecise } from '../engine/precise';
 import type { Project, Word } from '../types';
 import { run, extractJson, type RunResult } from './orchestrator';
-import { SYSTEM, analysePrompt, assistantPrompt, punctuatePrompt, reviewPrompt } from './prompts';
+import { SYSTEM, analysePrompt, assistantPrompt, placePrompt, punctuatePrompt, reviewPrompt, stressPrompt } from './prompts';
 import { wav } from './providers/http';
 import { analyseScript, ROLE_FR, type Role } from '../engine/scriptIntel';
 import { layoutShots, videoDuration } from '../engine/timeline';
@@ -84,6 +84,79 @@ export async function aiPunctuate(lines: string[]): Promise<{ lines: string[]; c
     return g;
   });
   return { lines: out, changed, refused, via };
+}
+
+/* ------------------------------------------------------------- lettering */
+
+const tokenOf = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}'’-]/gu, '');
+
+/**
+ * Stressed words of the caption boxes, chosen by a text model. Only phrases
+ * the user never touched are filled; every word must exist in its phrase
+ * (nothing is rewritten), at most 2 per phrase. Offline: no change, Forge's
+ * own rules keep choosing.
+ */
+export async function aiStress(p: Project): Promise<{ stress: Record<string, string[]>; filled: number; refused: number; via: RunResult }> {
+  const { phrasesOf } = await import('../engine/lettering');
+  const ph = phrasesOf(p.subtitles);
+  const mine = p.subtitleStyle.stress ?? {};
+  const todo = ph.map((x, i) => ({ i, k: String(Math.round(x.s * 1000)), text: x.text })).filter((x) => !(x.k in mine));
+  const via = await run({
+    kind: 'captions.stress', system: SYSTEM.stress, prompt: stressPrompt(todo.map((x) => x.text)), json: true, needs: ['text', 'json'], data: ['texte'], size: todo.reduce((a, x) => a + x.text.length, 0),
+    local: async () => ({ text: JSON.stringify({ phrases: [] }) }),
+  });
+  const got = asArray<{ i?: unknown; mots?: unknown }>(JSON.parse(extractJson(via.answer.text)).phrases);
+  const stress: Record<string, string[]> = {};
+  let filled = 0, refused = 0;
+  for (const g of got) {
+    const row = typeof g.i === 'number' ? todo[g.i] : undefined;
+    if (!row || row.k in stress) continue;
+    const have = new Set(row.text.split(/\s+/).map(tokenOf));
+    const words = asArray<string>(g.mots).filter((w) => typeof w === 'string').flatMap((w) => w.split(/\s+/)).map(tokenOf).filter(Boolean);
+    if (!words.length) continue;
+    if (!words.every((w) => have.has(w)) || words.length > 4) { refused++; continue; }
+    stress[row.k] = words;
+    filled++;
+  }
+  return { stress, filled, refused, via };
+}
+
+const SPOTS = ['tl', 'tr', 'ml', 'mr', 'bl', 'br'] as const;
+type SpotId = (typeof SPOTS)[number];
+
+/**
+ * Where the caption box sits on each comic shot, judged by a vision model on
+ * a small frame of the shot (rendered without subtitles). Only shots without
+ * a chosen place get one, and the renderer still moves the box off a balloon
+ * or a face it would cover. Offline: no change.
+ */
+export async function aiPlace(p: Project, frameOf: (t: number) => Promise<string | null>, onProgress?: (done: number, total: number) => void): Promise<{ spots: Record<string, SpotId>; asked: number; via: RunResult | null }> {
+  const timed = layoutShots(p).filter((t) => t.shot.pageId && !t.shot.letterSpot && (t.shot.layout ?? 'full') === 'full');
+  const spots: Record<string, SpotId> = {};
+  let via: RunResult | null = null;
+  for (let b = 0; b < timed.length; b += 6) {
+    const batch = timed.slice(b, b + 6);
+    const images: string[] = [];
+    const ids: number[] = [];
+    for (let i = 0; i < batch.length; i++) {
+      const img = await frameOf((batch[i].start + batch[i].end) / 2);
+      if (img) { images.push(img); ids.push(i); }
+    }
+    onProgress?.(Math.min(timed.length, b + 6), timed.length);
+    if (!images.length) continue;
+    const r = await run({
+      kind: 'captions.place', system: SYSTEM.place, prompt: placePrompt(ids.map((_, j) => j)), images, json: true, needs: ['vision', 'json'], data: ['images'], size: 200,
+      local: async () => ({ text: JSON.stringify({ plans: [] }) }),
+    });
+    via = r;
+    if (r.provider === 'local') break; // no vision model allowed: nothing more to ask
+    for (const g of asArray<{ i?: unknown; zones?: unknown }>(JSON.parse(extractJson(r.answer.text)).plans)) {
+      const j = typeof g.i === 'number' ? ids[g.i] : undefined;
+      const first = asArray<string>(g.zones).find((z): z is SpotId => (SPOTS as readonly string[]).includes(z));
+      if (j != null && first) spots[batch[j].shot.id] = first;
+    }
+  }
+  return { spots, asked: timed.length, via };
 }
 
 /** transcription: fast remote Whisper when allowed, else Whisper in the browser */

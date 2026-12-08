@@ -3,6 +3,7 @@ import {
   Copy, Trash2, ZoomIn, ZoomOut, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Sparkles, Pause as Still, Scissors, Plus, Minus, FileVideo,
   MessageCircle,
 } from 'lucide-react';
+import { FORMATS } from '../types';
 import type { AudioClip, CaptionAnim, CaptionPreset, Layout, Motion, Shot, Transition, Background, ARoll } from '../types';
 import { getState, patchCaption, patchShot, setUI, update, useStore } from '../store';
 import { LAYOUT_FR } from '../engine/brain';
@@ -124,6 +125,7 @@ function ShotPanel({ shot }: { shot: Shot }) {
   const vlen = useStore((s) => videoDuration(s.project));
   const k = (f: string) => `${shot.id}-${f}`;
   const isTitle = shot.pageId == null;
+  const lettreur = useStore((s) => s.project.subtitleStyle.on && s.project.subtitleStyle.mode === 'lettreur' && s.project.subtitles.length > 0);
   return (
     <>
       <div className="insp-title">
@@ -166,6 +168,7 @@ function ShotPanel({ shot }: { shot: Shot }) {
           <input className="input" placeholder="Nom à l’écran (ex. : Bruce Wayne)" value={shot.nameTag ?? ''} onChange={(e) => patchShot(shot.id, { nameTag: e.target.value }, k('tag'))} />
         </Section>
       )}
+      {!isTitle && lettreur && <LetterSpotPicker shot={shot} />}
 
       <Section title="Durée">
         {overlay && (
@@ -364,13 +367,27 @@ function ProjectPanel() {
           <span>Barre de progression<small>Aide la rétention sur TikTok et Shorts</small></span>
         </label>
       </Section>
-      {p.aroll && (
-        <Section title="Sous-titres auto" aside={<button className="link-btn" onClick={rebuildSubtitles}>Régénérer</button>}>
+      {(p.aroll || p.subtitles.length > 0) && (
+        <Section title="Sous-titres auto" aside={p.aroll ? <button className="link-btn" onClick={rebuildSubtitles}>Régénérer</button> : undefined}>
           <label className="toggle">
             <input type="checkbox" checked={p.subtitleStyle.on} onChange={(e) => set({ subtitleStyle: { ...p.subtitleStyle, on: e.target.checked } })} />
             <span className="switch" />
             <span>Afficher les sous-titres<small>{p.subtitles.length ? `${p.subtitles.length} lignes, issues de la transcription` : 'Transcris le rush pour les générer'}</small></span>
           </label>
+          <div className="seg" role="radiogroup" aria-label="Style des sous-titres">
+            <button className={p.subtitleStyle.mode === 'lettreur' ? 'on' : ''} title="Ta voix lettrée comme le récitatif d’un comic : phrase entière dans un encadré jaune, mots forts en gras italique, placée loin des bulles et des visages"
+              onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'lettreur' }, ...(p.background === 'blur' ? { background: 'paper' as Background } : {}) })}>Lettreur</button>
+            <button className={p.subtitleStyle.mode !== 'lettreur' ? 'on' : ''} title="Sous-titres mot à mot (l’ancien style)" onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'classic' } })}>Mot à mot</button>
+          </div>
+          {p.subtitleStyle.mode === 'lettreur' ? (
+            <>
+              <Slider label="Taille" value={p.subtitleStyle.size} min={0.7} max={1.4} step={0.05}
+                fmt={(v) => Math.round(v * 100) + ' %'} onChange={(v) => set({ subtitleStyle: { ...p.subtitleStyle, size: v } }, 'subs')} />
+              {p.background === 'blur' && <p className="hint">Conseil : le fond « Papier » va avec l’encadré (Fond ci-dessus) ; le flou fait « montage automatique ».</p>}
+              {p.subtitles.length > 0 && <StressEditor />}
+              {p.subtitles.length > 0 && <LetterAI />}
+            </>
+          ) : <>
           <div className="preset-grid">
             {PRESETS.map((x) => (
               <button key={x.v} className={`preset p-${x.v} ${p.subtitleStyle.preset === x.v ? 'on' : ''}`} onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, preset: x.v } })}>
@@ -388,6 +405,7 @@ function ProjectPanel() {
             <input type="checkbox" checked={p.subtitleStyle.keywords !== false} onChange={(e) => set({ subtitleStyle: { ...p.subtitleStyle, keywords: e.target.checked } })} />
             <span className="switch" /><span>Mots importants en couleur<small>Noms, lieux, concepts et chiffres, dans la couleur d’accent</small></span>
           </label>
+          </>}
           {p.subtitles.length > 0 && <SubtitleEditor />}
         </Section>
       )}
@@ -522,6 +540,110 @@ function ReviewList() {
 }
 
 /** correct the subtitles line by line; the timing of each word is kept when the word count is unchanged */
+/** « Lettreur »: each phrase as the viewer reads it; a click on a word stresses it (bold italic) or not */
+const SPOT_FR: Record<NonNullable<Shot['letterSpot']>, string> = { tl: 'Haut gauche', tr: 'Haut droite', ml: 'Milieu gauche', mr: 'Milieu droite', bl: 'Bas gauche', br: 'Bas droite' };
+
+/** where the caption box sits on this shot: automatic (away from balloons and faces) or a chosen corner */
+function LetterSpotPicker({ shot }: { shot: Shot }) {
+  const spots = ['tl', 'tr', 'ml', 'mr', 'bl', 'br'] as const;
+  return (
+    <Section title="Place de l’encadré">
+      <div className="spot-grid" role="radiogroup" aria-label="Place de l’encadré">
+        {spots.map((s) => (
+          <button key={s} className={shot.letterSpot === s ? 'on' : ''} title={SPOT_FR[s]} aria-label={SPOT_FR[s]} onClick={() => patchShot(shot.id, { letterSpot: s })}>
+            <span className={`spot-mark s-${s}`} />
+          </button>
+        ))}
+      </div>
+      {shot.letterSpot && <button className="btn sm ghost block" onClick={() => patchShot(shot.id, { letterSpot: undefined })}>Revenir à l’automatique</button>}
+      <p className="help">{shot.letterSpot ? 'Si cette place cache une bulle ou un visage, Forge pose l’encadré ailleurs.' : 'Automatique : loin des bulles et des visages. Clique une place pour la choisir.'}</p>
+    </Section>
+  );
+}
+
+/** the optional AI passes of the lettering: stressed words (text) and box places (frames of the video) */
+function LetterAI() {
+  const [busy, setBusy] = useState<string | null>(null);
+  const stress = async () => {
+    setBusy('Mots forts…');
+    try {
+      const { aiStress } = await import('../ai/tasks');
+      const r = await aiStress(getState().project);
+      if (r.via.provider === 'local') toast('Aucune IA texte autorisée : Forge garde ses propres choix (centre de contrôle IA).');
+      else if (!r.filled) toast(`L’IA n’a rien changé${r.refused ? ` (${r.refused} réponse(s) refusée(s) : mots absents de la phrase)` : ''}.`);
+      else {
+        update((p) => ({ ...p, subtitleStyle: { ...p.subtitleStyle, stress: { ...r.stress, ...(p.subtitleStyle.stress ?? {}) } } }), 'aistress');
+        toast(`Mots forts choisis par ${r.via.provider} sur ${r.filled} phrase(s)${r.refused ? `, ${r.refused} refusée(s)` : ''} · tes choix sont gardés · Ctrl+Z pour annuler`);
+      }
+    } catch (e) { toast((e as Error).message, 'error'); }
+    setBusy(null);
+  };
+  const place = async () => {
+    setBusy('Placement…');
+    try {
+      const [{ aiPlace }, { createRenderer }] = await Promise.all([import('../ai/tasks'), import('../engine/render')]);
+      const p0 = getState().project;
+      const { w, h } = FORMATS[p0.format];
+      const k = 384 / Math.max(w, h);
+      const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+      const rd = createRenderer(c.width, c.height);
+      const bare = { ...p0, subtitleStyle: { ...p0.subtitleStyle, on: false } };
+      const r = await aiPlace(p0, async (t) => { rd.draw(c.getContext('2d')!, bare, t); return c.toDataURL('image/jpeg', 0.7); }, (d, n) => setBusy(`Placement ${d}/${n}…`));
+      const n = Object.keys(r.spots).length;
+      if (!r.asked) toast('Toutes les cases ont déjà une place choisie.');
+      else if (!r.via || r.via.provider === 'local') toast('Aucune IA qui lit les images n’est autorisée : le placement automatique de Forge reste en place.');
+      else if (!n) toast('L’IA n’a proposé aucune place exploitable.');
+      else {
+        update((p) => ({ ...p, shots: p.shots.map((s) => (r.spots[s.id] && !s.letterSpot ? { ...s, letterSpot: r.spots[s.id] } : s)) }), 'aiplace');
+        toast(`Place de l’encadré choisie par ${r.via.provider} sur ${n} case(s) · les bulles et visages restent protégés · Ctrl+Z pour annuler`);
+      }
+    } catch (e) { toast((e as Error).message, 'error'); }
+    setBusy(null);
+  };
+  return (
+    <div className="letter-ai">
+      <div className="row-btns gap">
+        <button className="btn sm" disabled={!!busy} onClick={() => void stress()} title="Envoie le texte des phrases (pas d’image). Seules les phrases que tu n’as pas retouchées changent.">Mots forts par l’IA</button>
+        <button className="btn sm" disabled={!!busy} onClick={() => void place()} title="Envoie une petite image par case (sans sous-titres) à une IA qui lit les images. Seules les cases sans place choisie changent.">Placement par l’IA</button>
+      </div>
+      <p className="help">{busy ?? 'Optionnel. Suit le mode et le budget du centre de contrôle IA (Zéro coût : rien n’est envoyé sans ton accord).'}</p>
+    </div>
+  );
+}
+
+function StressEditor() {
+  const subs = useStore((s) => s.project.subtitles);
+  const style = useStore((s) => s.project.subtitleStyle);
+  const chars = useStore((s) => s.project.shots);
+  const [open, setOpen] = useState(false);
+  const [mods, setMods] = useState<typeof import('../engine/lettering') | null>(null);
+  const [keysOf, setKeysOf] = useState<((t: string[], e: string[]) => Set<string>) | null>(null);
+  if (!open) return <button className="btn sm ghost block" onClick={() => { setOpen(true); void import('../engine/lettering').then(setMods); void import('../engine/scriptIntel').then((m) => setKeysOf(() => m.keywordsOf)); }}>Mots forts, phrase par phrase</button>;
+  if (!mods || !keysOf) return null;
+  const keys = keysOf(subs.map((x) => x.text), chars.flatMap((x) => x.chars ?? []));
+  const phrases = mods.phrasesOf(subs);
+  const toggle = (k: string, words: { w: string; em: boolean }[], i: number) => {
+    const next = words.map((w, j) => (j === i ? !w.em : w.em));
+    const list = words.filter((_, j) => next[j]).map((w) => w.w.replace(/[^\p{L}\p{N}'’-]/gu, ''));
+    update((p) => ({ ...p, subtitleStyle: { ...p.subtitleStyle, stress: { ...(p.subtitleStyle.stress ?? {}), [k]: list } } }), 'stress' + k);
+  };
+  return (
+    <div className="stress-editor">
+      <p className="hint">Clique un mot pour le mettre en gras italique, ou l’enlever. Forge choisit seul tant que tu n’y touches pas.</p>
+      {phrases.map((ph) => {
+        const k = String(Math.round(ph.s * 1000));
+        const words = mods.stressWords(ph.text, keys, style.stress?.[k]);
+        return (
+          <div key={k} className="stress-row">
+            <button className="link-btn" onClick={() => seek(ph.s)} title="Aller à cette phrase">{ph.s.toFixed(1)} s</button>
+            <span className="stress-words">{words.map((w, i) => <button key={i} className={w.em ? 'em' : ''} onClick={() => toggle(k, words, i)}>{w.w.toUpperCase()}</button>)}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function SubtitleEditor() {
   const subs = useStore((s) => s.project.subtitles);
   const [open, setOpen] = useState(false);

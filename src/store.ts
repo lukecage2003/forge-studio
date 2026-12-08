@@ -70,7 +70,7 @@ export function newProject(): Project {
     name: 'Sans titre',
     format: '9:16',
     fps: 30,
-    background: 'blur',
+    background: 'paper',
     bgColor: '#0B0B0D',
     readingOrder: 'ltr',
     ducking: true,
@@ -82,7 +82,8 @@ export function newProject(): Project {
     watermark: '',
     aroll: null,
     subtitles: [],
-    subtitleStyle: { ...defaultCaption(), anim: 'words', y: 0.72, on: true, maxWords: 3 },
+    // new projects: the voice lettered in a comic caption box (the old word-by-word style stays one click away)
+    subtitleStyle: { ...defaultCaption(), anim: 'words', y: 0.72, on: true, maxWords: 3, mode: 'lettreur' },
     progressBar: false,
     accent: '#FF5A1F',
     fx: [],
@@ -99,7 +100,8 @@ export function migrate(p: Project): Project {
   return {
     ...base,
     ...p,
-    subtitleStyle: { ...base.subtitleStyle, ...(p.subtitleStyle ?? {}) },
+    // a project saved before the « lettreur » style keeps its word-by-word subtitles
+    subtitleStyle: { ...base.subtitleStyle, mode: 'classic', ...(p.subtitleStyle ?? {}) },
     shots: (p.shots ?? []).map((s) => ({ ...s, layout: s.layout ?? 'full' })),
     aroll: p.aroll ?? null,
     subtitles: p.subtitles ?? [],

@@ -25,7 +25,7 @@ export interface ModelInfo {
 }
 
 export type TaskKind =
-  | 'script.analyse' | 'script.review' | 'script.translate' | 'audio.transcribe' | 'captions.punctuate' | 'assistant' | 'classify' | 'connection.test'
+  | 'script.analyse' | 'script.review' | 'script.translate' | 'audio.transcribe' | 'captions.punctuate' | 'captions.stress' | 'captions.place' | 'assistant' | 'classify' | 'connection.test'
   /** the historical Gemini features of Forge (panel reading, matching, research…) */
   | 'gemini.feature';
 

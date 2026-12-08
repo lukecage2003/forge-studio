@@ -11,6 +11,8 @@ export const SYSTEM = {
   analyse: `Tu es monteur et script-doctor pour des vidéos explicatives sur les comics Marvel et DC (TikTok, Shorts, YouTube). ${RULES}`,
   review: `Tu es éditeur pour des vidéos explicatives sur les comics. Tu relis un script pour l'améliorer sans le réécrire. ${RULES}`,
   punctuate: `Tu corriges la ponctuation et les majuscules de sous-titres français. Tu ne changes, n'ajoutes ni ne retires aucun mot. Réponds en JSON.`,
+  stress: `Tu es lettreur de comics. Dans chaque encadré de narration, tu choisis les mots que l'auteur appuierait à l'oral (gras italique). Tu ne changes aucun mot. Réponds en JSON.`,
+  place: `Tu es lettreur de comics. Tu regardes des images d'une vidéo verticale et tu dis où poser un encadré de narration sans cacher un visage, une bulle ou l'action. Réponds en JSON.`,
   assistant: `Tu es l'assistant de montage de Forge. Tu proposes des modifications précises que l'utilisateur validera une par une. Tu n'utilises que les actions autorisées, avec des identifiants et des temps qui existent dans le contexte. ${RULES}`,
 };
 
@@ -37,6 +39,18 @@ export function punctuatePrompt(lines: string[]) {
   return `Corrige la ponctuation et les majuscules de chaque ligne (noms propres des comics compris). Même nombre de lignes, mêmes mots dans le même ordre.
 Renvoie {"lignes":["…"]}.
 ${JSON.stringify(lines)}`;
+}
+
+export function stressPrompt(phrases: string[]) {
+  return `Pour chaque encadré, choisis 0 à 2 mots à appuyer : le mot qui porte le sens ou l'émotion (un chiffre, un nom clé, un verbe fort), jamais un mot outil (the, a, of, de, le…). Un nom propre de plusieurs mots compte pour un. Recopie les mots exactement comme écrits.
+Renvoie {"phrases":[{"i":numéro,"mots":["…"]}]}.
+${phrases.map((t, i) => `${i}. ${t}`).join('\n')}`;
+}
+
+export function placePrompt(ids: number[]) {
+  return `Images ${ids.join(', ')} (dans l'ordre). Pour chacune, classe les zones libres où un encadré de texte ne cache ni visage, ni bulle, ni l'action principale, de la meilleure à la moins bonne.
+Zones : tl (haut gauche), tr (haut droite), ml (milieu gauche), mr (milieu droite), bl (bas gauche), br (bas droite).
+Renvoie {"plans":[{"i":numéro de l'image,"zones":["tl",…]}]}.`;
 }
 
 export function assistantPrompt(command: string, context: string) {
