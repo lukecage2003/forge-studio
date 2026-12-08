@@ -41,7 +41,9 @@ export function registerKinds(q: TaskQueue) {
       const a = getImage(p.mediaId);
       if (!a) throw Object.assign(new Error('Image de la page introuvable'), { kind: 'input' });
       ctx.progress(0.2);
-      return { pageId: p.pageId, cut: await cutPageSmart(p.mediaId, a.img, a.width, a.height, p.rtl) };
+      // the same page seen before (another project, a re-import): its panels come back at once
+      const { cachedAnalysis, pageSignature } = await import('../lib/analysisCache');
+      return { pageId: p.pageId, cut: await cachedAnalysis('detect', pageSignature(a.img, a.width, a.height), p.rtl ? 'rtl' : '', () => cutPageSmart(p.mediaId, a.img, a.width, a.height, p.rtl)) };
     },
   });
 
@@ -61,7 +63,8 @@ export function registerKinds(q: TaskQueue) {
       try {
         const { pageText } = await import('../engine/understand');
         const { readPageText } = await import('../engine/classify');
-        const r = await pageText(a.img, a.width, a.height);
+        const { cachedAnalysis, pageSignature } = await import('../lib/analysisCache');
+        const r = await cachedAnalysis('text', pageSignature(a.img, a.width, a.height), '', () => pageText(a.img, a.width, a.height));
         return { pageId: p.pageId, text: readPageText(r.text, r.words) };
       } catch (e) {
         // the text only refines the page kind: after one retry, classify from the picture alone
@@ -349,7 +352,9 @@ export function registerKinds(q: TaskQueue) {
         await ensureMedia(pg.mediaId, 'image');
         const a = getImage(pg.mediaId);
         // no model here (offline, blocked): the camera simply keeps its usual aim
-        try { if (a) out.push({ pageId: id, faces: await detectPageFaces(a.img as HTMLImageElement) }); } catch { return out; }
+        try {
+          if (a) { const { cachedAnalysis, pageSignature } = await import('../lib/analysisCache'); out.push({ pageId: id, faces: await cachedAnalysis('faces', pageSignature(a.img, a.width, a.height), '', () => detectPageFaces(a.img as HTMLImageElement)) }); }
+        } catch { return out; }
         ctx.progress((i + 1) / p.pageIds.length, `Page ${i + 1} / ${p.pageIds.length}`);
         await ctx.checkpoint();
       }
@@ -365,7 +370,7 @@ export function registerKinds(q: TaskQueue) {
   });
 
   /* ---------------------------------------------------- render */
-  q.register<{ name: string; quality: 'high' | 'max'; fps: number; scale: 1 | 2; burn: boolean; format: Project['format']; codec?: import('../engine/export').CodecPref }, { file: string; size: number; sec: number; saved: boolean; report: import('../engine/delivery').FileReport | null }>({
+  q.register<{ name: string; quality: 'publish' | 'high' | 'max'; fps: number; scale: 1 | 2; burn: boolean; format: Project['format']; codec?: import('../engine/export').CodecPref }, { file: string; size: number; sec: number; saved: boolean; report: import('../engine/delivery').FileReport | null }>({
     kind: 'render', lane: 'render', keepResult: true, priority: 45, maxAttempts: 1,
     label: (p) => `Rendu ${p.format} · ${p.name}`,
     key: (p) => `${pid()}|${p.name}|${Date.now()}`,
@@ -510,7 +515,7 @@ export async function trackFace() {
   return ar ? enqueue('rush.face', { mediaId: ar.mediaId }, { group: 'rush', force: true, priority: 80 }) : null;
 }
 
-export async function renderVideo(o: { name: string; quality: 'high' | 'max'; fps: number; scale: 1 | 2; burn: boolean; format?: Project['format']; codec?: import('../engine/export').CodecPref }) {
+export async function renderVideo(o: { name: string; quality: 'publish' | 'high' | 'max'; fps: number; scale: 1 | 2; burn: boolean; format?: Project['format']; codec?: import('../engine/export').CodecPref }) {
   await startOrchestrator();
   // the quality review of the project as it is rendered, kept with the render in the queue
   const qc = enqueue('qc', { at: Date.now() }, { group: 'render', priority: 90 });
@@ -520,7 +525,7 @@ export async function renderVideo(o: { name: string; quality: 'high' | 'max'; fp
 export const scriptHash = () => hashOf(getState().project.script ?? '');
 
 /** render once (the three platforms share 1080×1920), then one kit with the text and checks of each platform */
-export async function deliver(o: { name: string; quality: 'high' | 'max'; fps: number; burn: boolean; platforms: import('../engine/delivery').PlatformId[] }) {
+export async function deliver(o: { name: string; quality: 'publish' | 'high' | 'max'; fps: number; burn: boolean; platforms: import('../engine/delivery').PlatformId[] }) {
   const r = await renderVideo({ name: o.name, quality: o.quality, fps: o.fps, scale: 1, burn: o.burn, format: '9:16' });
   return { render: r, kit: enqueue('deliver', { platforms: o.platforms, name: o.name }, { group: 'render', after: [r.id] }) };
 }

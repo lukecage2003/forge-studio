@@ -42,12 +42,12 @@ export async function ensureLayers(p: Project, s: Shot, onLoad?: (pr: number) =>
     let L: Layers | null = null;
     if (p.look?.parallaxCut !== 'depth' && (p.look?.parallaxCut === 'cutout' || await hasWebGPU())) {
       const cut = (await storedDepth('cut:' + k)) ?? (await cutoutOf(a.img, s.rect, onLoad).then((c) => { const m = alphaToGrey(c); void storeDepth('cut:' + k, m); return m; }).catch(() => null));
-      if (cut) L = build(a.img, s.rect, cut, s.balloons ?? [], true);
+      if (cut) L = await build(a.img, s.rect, cut, s.balloons ?? [], true);
     }
     if (!L) {
       const depth = (await storedDepth(k)) ?? (await depthOf(a.img, s.rect, onLoad).then((d) => { if (d) void storeDepth(k, d); return d; }));
       if (!depth) { cache.set(k, 'none'); return; }
-      L = build(a.img, s.rect, depth, s.balloons ?? []);
+      L = await build(a.img, s.rect, depth, s.balloons ?? []);
     }
     cache.set(k, L ?? 'none');
     if (L) notifyMedia();
@@ -146,7 +146,9 @@ function alphaToGrey(c: HTMLCanvasElement): HTMLCanvasElement {
   return m;
 }
 
-function build(img: CanvasImageSource, r: Rect, depth: HTMLCanvasElement, balloons: Rect[] = [], silhouette = false): Layers | null {
+async function build(img: CanvasImageSource, r: Rect, depth: HTMLCanvasElement, balloons: Rect[] = [], silhouette = false): Promise<Layers | null> {
+  // long pixel passes: the interface gets a frame between each (preview and live view stay fluid)
+  const { yieldToUI } = await import('./resources');
   // full resolution of the panel (up to 2400 px): a zoomed 2.5D shot is as sharp as the plain one
   const k = Math.min(1, 2400 / Math.max(r.w, r.h));
   const W = Math.max(8, Math.round(r.w * k)), H = Math.max(8, Math.round(r.h * k));
@@ -174,6 +176,7 @@ function build(img: CanvasImageSource, r: Rect, depth: HTMLCanvasElement, balloo
     const x1 = Math.min(W, Math.ceil((b.x + b.w - r.x) * k) + 3), y1 = Math.min(H, Math.ceil((b.y + b.h - r.y) * k) + 3);
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * W + x) * 4 + 3; if (id.data[i] > 127) fgN--; id.data[i] = 0; }
   }
+  await yieldToUI();
   const share = fgN / (W * H);
   // a clear subject only (not a flat panel, not half the picture): otherwise no parallax at all
   if (share < 0.1 || share > 0.55) return null;
@@ -197,7 +200,9 @@ function build(img: CanvasImageSource, r: Rect, depth: HTMLCanvasElement, balloo
   wx.drawImage(mask, 0, 0);
   // the hole is rebuilt from the scenery AROUND the subject only (push-pull inpainting), so the
   // subject's own colours never bleed into a dark halo when it drifts
+  await yieldToUI();
   const fill = inpaint(img, r, wide, W, H);
+  await yieldToUI();
   const fl = fill.getContext('2d')!;
   fl.globalCompositeOperation = 'destination-in';
   fl.drawImage(wide, 0, 0);

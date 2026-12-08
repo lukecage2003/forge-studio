@@ -1,4 +1,4 @@
-import type { FxItem, Motion, Project, Rect, Shot, Transition } from '../types';
+import type { FxItem, Motion, Page, Project, Rect, Shot, Transition } from '../types';
 import { layoutShots } from './timeline';
 import { comicNames } from './lexicon';
 import { narrationWords } from './narration';
@@ -292,6 +292,30 @@ export function cutPoints(a: number, b: number, n: number, words: { s: number; e
   return out;
 }
 
+/**
+ * close-ups inside one panel, on what matters: the drawn faces first, then the point of interest,
+ * then the balloons; never three crops of empty corners. Each crop keeps 55 % of the panel and stays inside it.
+ */
+export function interestCrops(s: Shot, faces?: Page['faces']): Rect[] {
+  const r = s.rect, w = r.w * 0.55, h = r.h * 0.55;
+  const inR = (x: number, y: number) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
+  const pts: { x: number; y: number }[] = [
+    ...(faces ?? []).filter((q) => inR(q.x + q.w / 2, q.y + q.h / 2)).sort((a, b) => b.w * b.h - a.w * a.h).map((q) => ({ x: q.x + q.w / 2, y: q.y + q.h * 0.55 })),
+    ...(s.focus ? [{ x: r.x + s.focus.x * r.w, y: r.y + s.focus.y * r.h }] : []),
+    ...(s.balloons ?? []).filter((b) => inR(b.x + b.w / 2, b.y + b.h / 2)).map((b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })),
+  ];
+  const out: Rect[] = [];
+  for (const q of pts) {
+    const c = { x: Math.min(r.x + r.w - w, Math.max(r.x, q.x - w / 2)), y: Math.min(r.y + r.h - h, Math.max(r.y, q.y - h / 2)), w, h };
+    // two crops showing nearly the same thing are one
+    if (out.every((o) => Math.abs(o.x - c.x) > w * 0.35 || Math.abs(o.y - c.y) > h * 0.35)) out.push(c);
+  }
+  // nothing known in the panel: the old thirds (left, right, top)
+  for (const c of [{ x: r.x, y: r.y + (r.h - h) / 2, w, h }, { x: r.x + r.w - w, y: r.y + (r.h - h) / 2, w, h }, { x: r.x + (r.w - w) / 2, y: r.y, w, h }])
+    if (out.length < 3 && out.every((o) => Math.abs(o.x - c.x) > w * 0.35 || Math.abs(o.y - c.y) > h * 0.35)) out.push(c);
+  return out;
+}
+
 export function withQuickCuts(p: Project): Project {
   const shots: Shot[] = [];
   const startOf = new Map(layoutShots(p).map((t) => [t.shot.id, t.start]));
@@ -324,8 +348,7 @@ export function withQuickCuts(p: Project): Project {
     const n = tense ? 3 : Math.min(4, Math.max(2, Math.round(s.duration / 2.3)));
     // not enough neighbours on the page: close-ups on other parts of the same panel fill in (left, right, top)
     if (near.length < n - 1 && s.duration > 4.6) {
-      const r = s.rect, w = r.w * 0.55, h = r.h * 0.55;
-      const crops: Rect[] = [{ x: r.x, y: r.y + (r.h - h) / 2, w, h }, { x: r.x + r.w - w, y: r.y + (r.h - h) / 2, w, h }, { x: r.x + (r.w - w) / 2, y: r.y, w, h }];
+      const crops = interestCrops(s, pg?.faces);
       while (near.length < n - 1 && crops.length) near.push(crops.shift()!);
     }
     if (near.length >= n - 1) {
@@ -337,12 +360,14 @@ export function withQuickCuts(p: Project): Project {
       shots.push({ ...s, duration: d, auto: { ...s.auto!, duration: d } });
       for (let k = 1; k < n; k++) {
         const dk = dur(k);
-        shots.push({ ...s, id: `${s.id}_cu${k > 1 ? k : ''}`, rect: near[k - 1], focus: undefined, balloons: undefined, path: undefined, shape: undefined, duration: dk, transition: 'cut', transitionDur: 0, motion: k % 2 ? 'zoom-in' : 'pan-right', intensity: 0.35, shake: 0, nameTag: undefined, sfx: 'none', auto: { ...s.auto!, duration: dk, motion: k % 2 ? 'zoom-in' : 'pan-right' }, why: why(s, 'rythme : case voisine de la même page') });
+        const ff = faceFocus(near[k - 1], pg?.faces);
+        shots.push({ ...s, id: `${s.id}_cu${k > 1 ? k : ''}`, rect: near[k - 1], focus: ff ? { x: ff.x, y: ff.y } : undefined, balloons: undefined, path: undefined, shape: undefined, duration: dk, transition: 'cut', transitionDur: 0, motion: k % 2 ? 'zoom-in' : 'pan-right', intensity: 0.35, shake: 0, nameTag: undefined, sfx: 'none', auto: { ...s.auto!, duration: dk, motion: k % 2 ? 'zoom-in' : 'pan-right' }, why: why(s, 'rythme : case voisine de la même page') });
       }
       continue;
     }
     if (s.motion === 'tour') { shots.push(s); continue; }
-    const f = s.focus ?? { x: 0.5, y: 0.42 };
+    const face = faceFocus(s.rect, p.pages.find((x) => x.id === s.pageId)?.faces);
+    const f = face ? { x: face.x, y: face.y } : s.focus ?? { x: 0.5, y: 0.42 };
     const w = s.rect.w * 0.6, h = s.rect.h * 0.6;
     const x = Math.min(s.rect.x + s.rect.w - w, Math.max(s.rect.x, s.rect.x + f.x * s.rect.w - w / 2));
     const y = Math.min(s.rect.y + s.rect.h - h, Math.max(s.rect.y, s.rect.y + f.y * s.rect.h - h / 2));

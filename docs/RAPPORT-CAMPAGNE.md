@@ -283,6 +283,30 @@ Les dix propositions, plus le montage visible en direct. Tout est activé par d�
 
 **Montage en direct**. La fenêtre montre la vraie image du montage, rendue par le même moteur que l'export, pendant que chaque plan se pose avec sa raison. Une bande d'images défile, et une étape « Finition » liste les touches ajoutées.
 
+
+## Outils plus rapides et finitions (12 améliorations)
+Mesuré dans le conteneur de test (4 cœurs, rendu logiciel sans GPU) sur de vraies pages de The Ultimates. Ce qui n'a pas pu être mesuré ici est marqué « non testé ».
+
+**Vitesse**
+1. **Import** : les analyses (cases, texte, visages) sont gardées par signature d'image, d'un projet à l'autre (`lib/analysisCache.ts`). Six pages : 55,4 s la première fois, 0,7 s quand on les réimporte dans un nouveau projet. Sur un PC d'au moins 8 cœurs et 8 Go, deux analyses lourdes tournent en parallèle (non testé ici : 4 cœurs).
+2. **Interface fluide** : les calculs longs (calques 2.5D, visages) rendent la main à l'interface entre deux étapes, et la vue en direct ne redessine plus la planche à chaque image.
+3. **Export** : nouvelle qualité « Publication » (8 Mb/s en 1080p). Sur 15 s de vidéo, le fichier passe de 29,5 Mo à 15,3 Mo. Le temps d'export dépend du rendu : 82 ms par image ici, sans carte graphique. Chrome dessine déjà sur la carte graphique quand il en a une, donc il n'y a rien de plus à activer. L'accélération réelle sur ton PC : non testé.
+4. **Aperçu** : pendant la lecture, le filtrage des images est allégé (environ deux fois moins de calcul mesuré ici ; l'export reste en qualité maximale). Le début du plan suivant est préparé une seconde avant la coupe.
+
+**Qualité**
+5. **Sous-titres** : ils évitent toutes les bulles et tout le texte lu à l'écran, et pas seulement la bulle mise en lumière.
+6. **Bulles** : chaque bulle fait un petit « pop » quand la voix l'atteint, sans tache floue. L'ancien style, qui cache les bulles avant leur tour, reste disponible en option.
+7. **Gros plans du rythme** : ils visent les visages dessinés, puis le point d'intérêt, puis les bulles. Les tiers de la case ne servent plus qu'en secours.
+8. **Son sans voix** : une vidéo sans voix ni musique n'est plus remontée au volume d'une vidéo parlée. Seuls ses pics sont limités.
+
+**Outils**
+9. **Cases à la main** (Découpe) : en plus des poignées qui existaient déjà, « Fusionner ▶ » réunit une case et la suivante, en additionnant les durées pour que la suite reste calée sur la voix. « Couper » sépare une case en deux le long de la gouttière trouvée dans le dessin.
+10. **Timeline** : la durée d'un plan s'aimante au début des mots de ta voix (Maj : sans aimant). Avec Alt, seule la coupe bouge et le reste de la vidéo reste calé sur la voix. Raccourcis J, K et L : relire 2 s, pause, lecture ; avec Maj, image par image.
+11. **Remplacer une case** : sélectionne une case et fais glisser « ⠿ Glisser sur un plan » sur un plan de la timeline. Le plan montre la nouvelle case, et son mouvement, sa durée, sa transition et son texte restent.
+
+**Hors ligne**
+12. Réglages, « Modèles hors ligne » : téléchargement avec progression des modèles de cases et bulles, lecture du texte (PaddleOCR et Tesseract), visages, détourage, bruitages et Whisper. Ils restent en cache sur le PC (`public/sw-models.js`), qui ne garde que les fichiers des modèles, jamais ceux de l'application. Vérifié avec internet coupé : une page s'importe, ses cases sont détectées par l'IA, ses visages sont trouvés, et aucune requête ne part. La transcription Whisper hors ligne : non testé.
+
 ## 6. Fichiers importants
 - **Nouveaux :**
   - `src/lib/schema.ts`

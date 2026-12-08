@@ -9,7 +9,7 @@ import { clearJournal, journal } from '../lib/errors';
 import { toast } from './Toast';
 import { download } from '../lib/util';
 import { APP_VERSION as APP_BUILD } from '../lib/schema';
-import { Gauge } from 'lucide-react';
+import { Download, Gauge } from 'lucide-react';
 import { lastBench, type BenchResult } from '../engine/bench';
 
 /** the channel's habits (language of the videos, faceless) and this project's language */
@@ -126,6 +126,7 @@ export function SettingsModal() {
           {test !== 'idle' && test !== 'ok' && test !== 'busy' && <p className="error-box">{test}</p>}
         </section>
 
+        <OfflineSection />
         <BenchSection />
 
         <section className="set-section">
@@ -198,6 +199,54 @@ async function pcReport(r: BenchResult): Promise<string> {
     `- Export vidéo : encodeur ${r.h264 ? 'H.264 disponible' : 'H.264 absent'} (l’encodeur de la carte graphique est demandé en priorité)`, '', 'Conseils :', ...r.verdict.map((v) => `- ${v}`), '',
     'Ce rapport reste sur ton ordinateur : Forge n’envoie rien.',
   ].join('\n');
+}
+
+function OfflineSection() {
+  const [st, setSt] = useState<Awaited<ReturnType<typeof import('../lib/offlineModels').offlineStatus>> | null>(null);
+  const [run, setRun] = useState<{ label: string; done: number; total: number } | null>(null);
+  const [packs, setPacks] = useState<import('../lib/offlineModels').ModelPack[]>([]);
+  const [pick, setPick] = useState<Set<string>>(new Set());
+  const refresh = () => void import('../lib/offlineModels').then(async (m) => { setPacks(m.MODEL_PACKS); setSt(await m.offlineStatus()); });
+  useEffect(() => { void import('../lib/offlineModels').then((m) => { setPacks(m.MODEL_PACKS); setPick(new Set(m.MODEL_PACKS.map((x) => x.id))); }); refresh(); }, []);
+  const mo = (b: number) => `${(b / 1048576).toFixed(b > 10485760 ? 0 : 1).replace('.', ',')} Mo`;
+  const total = packs.filter((x) => pick.has(x.id)).reduce((a, x) => a + x.mb, 0);
+  const start = async () => {
+    const m = await import('../lib/offlineModels');
+    setRun({ label: 'Préparation…', done: 0, total: pick.size });
+    const r = await m.prefetchModels([...pick], (label, done, n) => setRun({ label, done, total: n }));
+    setRun(null);
+    refresh();
+    if (!r.cached) toast('Modèles chargés, mais ce navigateur ne permet pas de les garder hors ligne.', 'error');
+    else if (r.failed.length) toast(`Téléchargés : ${r.ok.length}. Impossible ici : ${r.failed.map((id) => packs.find((x) => x.id === id)?.label).join(', ')}.`, 'error');
+    else toast(`${r.ok.length} modèles gardés sur cet ordinateur : Forge marche hors ligne`);
+  };
+  return (
+    <section className="set-section">
+      <h3><Download size={15} /> Modèles hors ligne</h3>
+      <p className="help">Les outils d’IA de Forge tournent sur ton ordinateur. Télécharge-les une fois : ils restent en cache et marchent sans connexion. Rien n’est envoyé.</p>
+      <ul className="offline-packs">
+        {packs.map((x) => (
+          <li key={x.id}>
+            <label className="toggle-line"><input type="checkbox" checked={pick.has(x.id)} disabled={!!run}
+              onChange={(e) => setPick((s) => { const n = new Set(s); if (e.target.checked) n.add(x.id); else n.delete(x.id); return n; })} />
+              <b>{x.label}</b> <span className="muted">· {x.what} · ~{x.mb} Mo</span></label>
+          </li>
+        ))}
+      </ul>
+      {run ? (
+        <div className="progress-wrap">
+          <div className="progress"><div style={{ width: `${(run.done / Math.max(1, run.total)) * 100}%` }} /></div>
+          <div className="progress-label"><Loader2 size={15} className="spin" /><span>{run.label ? `${run.label} (${run.done + 1}/${run.total})` : 'Terminé'}</span></div>
+        </div>
+      ) : <button className="btn sm" disabled={!pick.size} onClick={() => void start()}>Télécharger ({pick.size} · ~{total} Mo)</button>}
+      {st && (
+        <p className="muted">
+          Gardé ici : {mo(st.models.bytes + st.hf.bytes)} ({st.models.files + st.hf.files} fichiers){st.persisted ? ' · conservé par le navigateur' : ''}{st.active ? '' : ' · cache pas encore actif (recharge la page une fois)'}
+          {' '}<button className="link-btn" disabled={!!run} onClick={() => void import('../lib/offlineModels').then(async (m) => { await m.clearModelCache(); refresh(); toast('Cache des modèles vidé : ils seront retéléchargés au besoin'); })}>Vider</button>
+        </p>
+      )}
+    </section>
+  );
 }
 
 function BenchSection() {

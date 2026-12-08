@@ -37,7 +37,7 @@ import { deleteSelection, importAudioFiles, importPages, splitAtPlayhead, trimTo
 import { idb } from './lib/db';
 import { isComicFile } from './engine/importers';
 import { ensureMedia, ensureVideo } from './engine/media';
-import { seek, toggle } from './engine/transport';
+import { pause, play, seek, toggle } from './engine/transport';
 import type { Project } from './types';
 import { Mark } from './brand/Logo';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -119,6 +119,10 @@ export default function App() {
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelection(); return; }
       if (e.key === 'ArrowLeft') { e.preventDefault(); seek(ui.playhead - (e.shiftKey ? 1 : 1 / project.fps)); return; }
       if (e.key === 'ArrowRight') { e.preventDefault(); seek(ui.playhead + (e.shiftKey ? 1 : 1 / project.fps)); return; }
+      // J / K / L: back 2 s and play, pause, play (Maj+J / Maj+L: one frame)
+      if (!mod && e.key.toLowerCase() === 'k') { e.preventDefault(); pause(); return; }
+      if (!mod && e.key.toLowerCase() === 'l') { e.preventDefault(); if (e.shiftKey) { pause(); seek(ui.playhead + 1 / project.fps); } else if (!ui.playing) play(); return; }
+      if (!mod && e.key.toLowerCase() === 'j') { e.preventDefault(); if (e.shiftKey) { pause(); seek(ui.playhead - 1 / project.fps); } else { pause(); seek(ui.playhead - 2); play(); } return; }
       if (e.key === 'Escape') setUI({ selection: null });
       if (e.key.toLowerCase() === 'a' && !mod) setUI({ autoOpen: true });
       // precise editing at the playhead: S cuts the selection in two, [ and ] trim its start or end

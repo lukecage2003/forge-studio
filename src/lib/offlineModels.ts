@@ -1,0 +1,96 @@
+/**
+ * Local AI models available offline.
+ *
+ * `public/sw-models.js` keeps every model and library file it serves (CDN
+ * libraries, MediaPipe models, Forge's own models in /models and sounds in
+ * /sfx) in the browser cache. Here: register it, download every pack ahead of
+ * time by running each engine once on a tiny blank picture (so exactly the
+ * files it needs are fetched), report what is stored, and ask the browser to
+ * keep it. transformers.js models (Whisper, text similarity) keep themselves
+ * in their own cache ('transformers-cache').
+ */
+const CACHE = 'forge-models-v1';
+const HF_CACHE = 'transformers-cache';
+
+const baseUrl = () => (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+
+/** register the model cache worker (no effect where service workers are unavailable) */
+export function registerModelCache(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !/^https?:/.test(location.protocol)) return Promise.resolve(null);
+  return navigator.serviceWorker.register(baseUrl() + 'sw-models.js', { scope: baseUrl() }).catch(() => null);
+}
+
+/** the page is served through the model cache (needed for a download to be kept) */
+async function controlled(timeoutMs = 8000): Promise<boolean> {
+  if (!('serviceWorker' in navigator)) return false;
+  if (navigator.serviceWorker.controller) return true;
+  await registerModelCache();
+  return new Promise((res) => {
+    const t = setTimeout(() => res(!!navigator.serviceWorker.controller), timeoutMs);
+    navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(t); res(true); }, { once: true });
+  });
+}
+
+const blank = () => { const c = document.createElement('canvas'); c.width = 96; c.height = 96; const x = c.getContext('2d'); if (x) { x.fillStyle = '#fff'; x.fillRect(0, 0, 96, 96); } return c; };
+
+export interface ModelPack { id: string; label: string; what: string; mb: number; warm: () => Promise<unknown> }
+
+export const MODEL_PACKS: ModelPack[] = [
+  { id: 'panels', label: 'Cases et bulles', what: 'découpage des planches (modèle Forge)', mb: 22,
+    warm: async () => (await import('../engine/panelAI')).detectWithAI('__warm', blank(), 96, 96) },
+  { id: 'ocr', label: 'Lecture du texte', what: 'lignes des bulles (PaddleOCR)', mb: 24,
+    warm: async () => (await import('../engine/paddleOcr')).readLines('__warm', blank(), 96, 96) },
+  { id: 'tesseract', label: 'Lecture de secours', what: 'texte des pages (Tesseract)', mb: 15,
+    warm: async () => (await import('../engine/understand')).pageText(blank(), 96, 96) },
+  { id: 'faces', label: 'Visages dessinés', what: 'où la caméra vise (MediaPipe)', mb: 10,
+    warm: async () => (await import('../engine/faces')).faceDetector() },
+  { id: 'cutout', label: 'Détourage', what: 'personne devant les effets (MediaPipe)', mb: 10,
+    warm: async () => (await import('../engine/segment')).loadSegmenter() },
+  { id: 'sfx', label: 'Bruitages', what: 'sons enregistrés du montage', mb: 1,
+    warm: () => Promise.all(['impact', 'punch', 'whoosh', 'boom', 'swish'].map((n) => fetch(baseUrl() + `sfx/${n}.mp3`).then((r) => r.arrayBuffer()))) },
+  { id: 'whisper', label: 'Transcription de ta voix', what: 'Whisper base, en local', mb: 80,
+    warm: async () => (await import('../engine/whisper')).whisperTranscribe(new Float32Array(16000), 'base', 'en', () => {}) },
+];
+
+/** download the packs one by one; a pack that fails is reported, the others go on */
+export async function prefetchModels(ids: string[], onStep: (label: string, done: number, total: number) => void): Promise<{ ok: string[]; failed: string[]; cached: boolean }> {
+  const cached = await controlled();
+  const packs = MODEL_PACKS.filter((p) => ids.includes(p.id));
+  const ok: string[] = [], failed: string[] = [];
+  for (let i = 0; i < packs.length; i++) {
+    onStep(packs[i].label, i, packs.length);
+    try { await packs[i].warm(); ok.push(packs[i].id); } catch { failed.push(packs[i].id); }
+  }
+  onStep('', packs.length, packs.length);
+  // ask the browser not to clear the cache when space runs low
+  try { await navigator.storage?.persist?.(); } catch { /* not offered */ }
+  return { ok, failed, cached };
+}
+
+async function cacheSize(name: string): Promise<{ files: number; bytes: number }> {
+  if (typeof caches === 'undefined' || !(await caches.has(name))) return { files: 0, bytes: 0 };
+  const c = await caches.open(name);
+  const keys = await c.keys();
+  let bytes = 0;
+  for (const k of keys) {
+    const r = await c.match(k);
+    const len = Number(r?.headers.get('content-length'));
+    bytes += len > 0 ? len : (await r?.blob())?.size ?? 0;
+  }
+  return { files: keys.length, bytes };
+}
+
+/** what is kept on this computer: files and size of each cache, and whether the browser keeps it for good */
+export async function offlineStatus() {
+  const [models, hf] = await Promise.all([cacheSize(CACHE), cacheSize(HF_CACHE)]);
+  let persisted = false;
+  try { persisted = !!(await navigator.storage?.persisted?.()); } catch { /* unknown */ }
+  return { models, hf, persisted, active: !!navigator.serviceWorker?.controller };
+}
+
+/** forget every downloaded model (they come back on next use) */
+export async function clearModelCache() {
+  if (typeof caches === 'undefined') return;
+  await caches.delete(CACHE);
+  await caches.delete(HF_CACHE);
+}

@@ -13,6 +13,10 @@ import { pageStats } from './engine/classify';
 import { cutPageSmart, comicOrder } from './engine/panelAI';
 import { getState } from './store';
 import { checkForUpdate } from './lib/staleVersion';
+import { registerModelCache } from './lib/offlineModels';
+
+// local AI models stay on this computer once downloaded (model and library files only, never the app's own files)
+void registerModelCache();
 
 // small hook for automated tests and power users (no effect on the app)
 import { layersFor } from './engine/layers';

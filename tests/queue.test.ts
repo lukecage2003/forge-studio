@@ -176,7 +176,10 @@ describe('gouverneur de ressources', () => {
   const calm = { heap: 0.2, lagMs: 0, idleMs: 60_000, hidden: false, battery: null };
   it('laisse travailler en parallèle quand le PC est libre', () => {
     const b = computeBudget(pc, calm);
-    expect(b.mode).toBe('normal'); expect(b.slots.light).toBe(2); expect(b.slots.heavy).toBe(1); expect(b.yieldMs).toBe(0);
+    expect(b.mode).toBe('normal'); expect(b.slots.light).toBe(2); expect(b.slots.heavy).toBe(2); expect(b.yieldMs).toBe(0);
+    // a smaller PC, or the user at work: one heavy model at a time
+    expect(computeBudget({ cores: 4, memoryGb: 8, webgpu: false, tier: 'mid' }, calm).slots.heavy).toBe(1);
+    expect(computeBudget(pc, { ...calm, idleMs: 300 }).slots.heavy).toBe(1);
   });
   it('cède la place quand tu travailles dans Forge', () => {
     const b = computeBudget(pc, { ...calm, idleMs: 300 });

@@ -26,21 +26,29 @@ export function describeShot(p: Project, s: Shot): string {
 
 function PageCut({ p, pageId, order, progress }: { p: Project; pageId: string; order: Shot[]; progress: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  // the page itself, shrunk once: each animation frame only copies it (the full scan is never redrawn per frame)
+  const base = useRef<{ id: string; dim: HTMLCanvasElement; full: HTMLCanvasElement } | null>(null);
   useEffect(() => {
     const c = ref.current, pg = p.pages.find((x) => x.id === pageId), a = pg && getImage(pg.mediaId);
     if (!c || !pg || !a) return;
     const H = 360, W = Math.round((H * pg.width) / pg.height);
-    c.width = W; c.height = H;
+    if (base.current?.id !== pageId) {
+      const full = document.createElement('canvas'); full.width = W; full.height = H;
+      const fx = full.getContext('2d')!; fx.imageSmoothingQuality = 'high'; fx.drawImage(a.img, 0, 0, W, H);
+      const dim = document.createElement('canvas'); dim.width = W; dim.height = H;
+      const dx = dim.getContext('2d')!; dx.drawImage(full, 0, 0); dx.fillStyle = 'rgba(0,0,0,0.35)'; dx.fillRect(0, 0, W, H);
+      base.current = { id: pageId, dim, full };
+    }
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
     const x = c.getContext('2d')!;
     const k = H / pg.height;
-    x.drawImage(a.img, 0, 0, W, H);
-    x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(0, 0, W, H);
+    x.drawImage(base.current.dim, 0, 0);
     const n = Math.floor(progress * order.length + 0.001);
     order.slice(0, n + 1).forEach((s, i) => {
       const r = s.rect, f = i < n ? 1 : (progress * order.length) % 1;
       x.save();
       x.globalAlpha = Math.min(1, f * 2);
-      x.drawImage(a.img, r.x, r.y, r.w, r.h, r.x * k, r.y * k, r.w * k, r.h * k);
+      x.drawImage(base.current!.full, r.x * k, r.y * k, r.w * k, r.h * k, r.x * k, r.y * k, r.w * k, r.h * k);
       x.strokeStyle = '#FFE500'; x.lineWidth = 3;
       x.strokeRect(r.x * k, r.y * k, r.w * k * Math.min(1, f * 1.5), r.h * k * Math.min(1, f * 1.5));
       x.fillStyle = '#FFE500'; x.beginPath(); x.arc(r.x * k + 14, r.y * k + 14, 11, 0, Math.PI * 2); x.fill();

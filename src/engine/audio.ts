@@ -201,8 +201,11 @@ export async function masterMix(p: Project, duration: number, sampleRate = 48000
   const raw = await renderMix(p, duration, sampleRate);
   const { measureLoudness, normalize } = await import('./loudness');
   const chans = [raw.getChannelData(0), raw.getChannelData(1)];
-  const target = p.mix?.target ?? null;
+  // only sound effects (no voice, no music): they keep their own level, never raised to a loudness target
+  const bedOnly = !p.aroll && !p.audio.some((c) => c.kind === 'voice' || c.kind === 'music');
+  const target = bedOnly ? null : p.mix?.target ?? null;
   if (target == null) {
+    if (bedOnly) { const m0 = measureLoudness(chans, sampleRate); if (m0.peakDb > -1.5) { const g = Math.pow(10, (-1.5 - m0.peakDb) / 20); for (const c of chans) for (let i = 0; i < c.length; i++) c[i] *= g; } }
     const m = measureLoudness(chans, sampleRate);
     return { buffer: raw, info: { before: m.integrated, after: m.integrated, peakDb: m.peakDb, lra: m.lra, gainDb: 0, target } };
   }

@@ -42,11 +42,13 @@ export function faceFocus(rect: Rect, faces: PageFace[] | undefined): { x: numbe
 export async function detectPageFaces(img: CanvasImageSource & { width: number; height: number }): Promise<PageFace[]> {
   const { faceDetector } = await import('./faces');
   const d = await faceDetector();
+  const { yieldToUI } = await import('./resources');
   const W = img.width, H = img.height, boxes: Box[] = [];
   for (const g of [1, 2, 3, 4]) {
     const tw = g === 1 ? W : (W / g) * 1.25, th = g === 1 ? H : (H / g) * 1.25;
     const stx = g === 1 ? 0 : (W - tw) / (g - 1), sty = g === 1 ? 0 : (H - th) / (g - 1);
     for (let i = 0; i < g; i++) for (let j = 0; j < g; j++) {
+      await yieldToUI();
       const x0 = i * stx, y0 = j * sty, k = 640 / Math.max(tw, th);
       const c = document.createElement('canvas');
       c.width = Math.round(tw * k); c.height = Math.round(th * k);

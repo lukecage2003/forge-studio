@@ -17,7 +17,7 @@ import { FileCheck2, Clapperboard } from 'lucide-react';
 
 export function ExportModal() {
   const project = useStore((s) => s.project);
-  const [quality, setQuality] = useState<'high' | 'max'>('high');
+  const [quality, setQuality] = useState<'publish' | 'high' | 'max'>('high');
   const [fps, setFps] = useState(30);
   const [scale, setScale] = useState<1 | 2>(1);
   const [codec, setCodec] = useState<CodecPref>('avc');
@@ -120,6 +120,7 @@ export function ExportModal() {
             <div className="field">
               <label>Qualité</label>
               <div className="seg full">
+                <button className={quality === 'publish' ? 'on' : ''} onClick={() => setQuality('publish')} disabled={busy}>Publication · {videoBitrate(size.W, size.H, fps, 'publish')} Mb/s, fichier léger</button>
                 <button className={quality === 'high' ? 'on' : ''} onClick={() => setQuality('high')} disabled={busy}>Haute · {videoBitrate(size.W, size.H, fps, 'high')} Mb/s</button>
                 <button className={quality === 'max' ? 'on' : ''} onClick={() => setQuality('max')} disabled={busy}>Maximale · {videoBitrate(size.W, size.H, fps, 'max')} Mb/s, sans perte visible</button>
               </div>

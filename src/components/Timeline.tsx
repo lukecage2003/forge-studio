@@ -3,14 +3,15 @@ import { useChannel } from '../lib/channel';
 import { Film, Type, Music2, AudioLines, Volume2, ZoomIn, ZoomOut, Maximize2, ScanFace, Sparkles, Layers } from 'lucide-react';
 import { FX_LABEL } from './FxDiagram';
 import { patchFx, patchOverlay, OVERLAY_TRACKS } from '../actions';
-import type { AudioClip, AudioKind, Project, Shot } from '../types';
+import type { AudioClip, AudioKind, Project, Rect, Shot } from '../types';
 import { getState, setUI, update, useStore } from '../store';
-import { layoutShots, segmentsOf, videoDuration } from '../engine/timeline';
+import { layoutShots, rollCut, segmentsOf, videoDuration, voiceWordTimes } from '../engine/timeline';
 import { getImage } from '../engine/media';
 import { peaks } from '../engine/audio';
 import { seek } from '../engine/transport';
 import { useMediaVersion } from '../lib/hooks';
-import { moveShot } from '../actions';
+import { moveShot, replacePanel } from '../actions';
+import { PANEL_MIME } from '../engine/panelEdit';
 import { clamp, fmtShort, fmtTime } from '../lib/util';
 
 const LANES: { kind: 'face' | 'video' | 'overlay' | 'text' | 'fx' | AudioKind; label: string; icon: React.ReactNode }[] = [
@@ -79,12 +80,30 @@ export function Timeline() {
     if (e.button !== 0) return;
     setUI({ selection: { kind: 'shot', id: s.id }, activePageId: s.pageId ?? getState().ui.activePageId });
     const x0 = e.clientX, d0 = s.duration, s0 = s.start ?? 0;
+    // the next shot's length when the drag started (a roll changes it, a plain resize puts it back)
+    const nextShot = getState().project.shots[getState().project.shots.findIndex((x) => x.id === s.id) + 1];
+    const nextId = nextShot?.id, nextD0 = nextShot?.duration;
     let moved = false;
     let target = index;
     const mv = (ev: PointerEvent) => {
       const dx = ev.clientX - x0;
       if (mode === 'resize') {
-        update((p) => ({ ...p, shots: p.shots.map((x) => (x.id === s.id ? { ...x, duration: Math.round(clamp(d0 + dx / pps, 0.4, 30) * project.fps) / project.fps } : x)) }), 'tl-dur-' + s.id);
+        // the cut snaps to the start of a spoken word, a shot cut or the playhead (Maj: free)
+        const st0 = timed.find((x) => x.shot.id === s.id)?.start ?? 0;
+        let end = st0 + clamp(d0 + dx / pps, 0.4, 30);
+        if (!ev.shiftKey) {
+          const pr = getState().project;
+          const pts = [...voiceWordTimes(pr).map((w) => w - 0.04), getState().ui.playhead, ...segs.map((g) => g.t)];
+          let best = 8 / pps;
+          for (const q of pts) if (Math.abs(q - end) < best && q - st0 >= 0.4) { best = Math.abs(q - end); end = q; }
+        }
+        const dur = Math.round((end - st0) * project.fps) / project.fps;
+        if (ev.altKey && !overlay) {
+          // roll: the next shot gives or takes the time, every later cut stays on the voice
+          update((p) => { const i = p.shots.findIndex((x) => x.id === s.id); const base = p.shots.map((x) => (x.id === s.id ? { ...x, duration: d0 } : x)); const nx = p.shots[i + 1]; const restored = nx ? base.map((x, k) => (k === i + 1 ? { ...x, duration: nextD0 ?? x.duration } : x)) : base; return { ...p, shots: rollCut(restored, i, dur - d0) }; }, 'tl-dur-' + s.id);
+        } else {
+          update((p) => ({ ...p, shots: p.shots.map((x) => (x.id === s.id ? { ...x, duration: dur } : nextD0 != null && x.id === nextId ? { ...x, duration: nextD0 } : x)) }), 'tl-dur-' + s.id);
+        }
         return;
       }
       if (!moved && Math.abs(dx) < 5) return;
@@ -296,6 +315,7 @@ function ShotBlock({ shot, project, left, width, on, index, onMove, onResize }: 
   shot: Shot; project: Project; left: number; width: number; on: boolean; index: number;
   onMove: (e: React.PointerEvent) => void; onResize: (e: React.PointerEvent) => void;
 }) {
+  const [over, setOver] = useState(false);
   const page = project.pages.find((p) => p.id === shot.pageId);
   const a = page && getImage(page.mediaId);
   const H = 52;
@@ -314,13 +334,16 @@ function ShotBlock({ shot, project, left, width, on, index, onMove, onResize }: 
     tiles = Array.from({ length: n }, (_, i) => <div key={i} className="film-tile" style={style} />);
   }
   return (
-    <div className={`shot-block ${on ? 'on' : ''} ${page ? '' : 'title'}`} style={{ left, width }} onPointerDown={onMove}>
+    <div className={`shot-block ${on ? 'on' : ''} ${page ? '' : 'title'} ${over ? 'drop-over' : ''}`} style={{ left, width }} onPointerDown={onMove}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes(PANEL_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(true); } }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { setOver(false); const d = e.dataTransfer.getData(PANEL_MIME); if (!d) return; e.preventDefault(); try { const v = JSON.parse(d) as { pageId: string; rect: Rect }; replacePanel(shot.id, v.pageId, v.rect); } catch { /* not a panel */ } }}>
       <div className="shot-film">{tiles}{!page && <span className="title-label">{shot.diagram ? `Schéma · ${shot.diagram.title}` : shot.caption.text || 'Titre'}</span>}</div>
       <span className="shot-idx">{index + 1}</span>
       {width > 54 && <span className="shot-dur">{shot.duration.toFixed(1)}s</span>}
       {index > 0 && shot.transition !== 'cut' && <span className="tr-mark" title={`Transition : ${shot.transition}`} />}
       {shot.match && shot.match.conf < 0.5 && <span className="review-dot" title={`À vérifier : « ${shot.match.sentence} »`} />}
-      <div className="resize-h" onPointerDown={onResize} title="Glisser pour changer la durée" />
+      <div className="resize-h" onPointerDown={onResize} title="Glisser pour changer la durée (s’aimante au début des mots de la voix ; Maj : libre ; Alt : déplace seulement la coupe, la suite reste calée sur la voix)" />
     </div>
   );
 }

@@ -28,27 +28,28 @@ export interface Budget { slots: Record<Lane, number>; mode: Mode; /** pause add
 /** pure: the budget for a profile and the live signals (tested) */
 export function computeBudget(pf: Profile, s: Signals): Budget {
   const base = Math.max(1, Math.min(3, Math.floor(pf.cores / 4)));
-  const slots: Record<Lane, number> = { light: base, heavy: 1, network: 3, render: 1 };
+  // two heavy models side by side (panels and text reading of the next page) on a PC with room for both
+  const slots: Record<Lane, number> = { light: base, heavy: pf.cores >= 8 && (pf.memoryGb ?? 8) >= 8 ? 2 : 1, network: 3, render: 1 };
   let mode: Mode = 'normal';
   const why: string[] = [`${pf.cores} cœurs`];
   // memory first: a laptop with little RAM or a page close to its limit runs one thing at a time
   if ((pf.memoryGb ?? 8) <= 4 || (s.heap ?? 0) > 0.7) {
-    mode = 'memoire'; slots.light = 1; slots.network = 2;
+    mode = 'memoire'; slots.light = 1; slots.heavy = Math.min(slots.heavy, 1); slots.network = 2;
     why.push((s.heap ?? 0) > 0.7 ? `mémoire de la page à ${Math.round((s.heap ?? 0) * 100)} %` : 'peu de mémoire');
     // nearly full: no new heavy model until memory comes back
     if ((s.heap ?? 0) > 0.88) { slots.heavy = 0; slots.render = 0; why.push('nouveaux traitements lourds suspendus'); }
   }
   if (s.battery && !s.battery.charging && s.battery.level < 0.2) {
     if (mode === 'normal') mode = 'economie';
-    slots.light = 1; why.push(`batterie ${Math.round(s.battery.level * 100)} %`);
+    slots.light = 1; slots.heavy = Math.min(slots.heavy, 1); why.push(`batterie ${Math.round(s.battery.level * 100)} %`);
   }
   // the user is working in the window: background work gives way
   const working = !s.hidden && s.idleMs < 2000;
   if (working) {
     if (mode === 'normal') mode = 'interface';
-    slots.light = Math.min(slots.light, 1); why.push('tu travailles dans Forge');
+    slots.light = Math.min(slots.light, 1); slots.heavy = Math.min(slots.heavy, 1); why.push('tu travailles dans Forge');
   }
-  if (!s.hidden && s.lagMs > 120) { slots.light = Math.min(slots.light, 1); why.push(`interface en retard (${Math.round(s.lagMs)} ms)`); }
+  if (!s.hidden && s.lagMs > 120) { slots.light = Math.min(slots.light, 1); slots.heavy = Math.min(slots.heavy, 1); why.push(`interface en retard (${Math.round(s.lagMs)} ms)`); }
   const yieldMs = s.hidden ? 0 : working ? Math.min(60, 16 + s.lagMs / 3) : s.lagMs > 120 ? 16 : 0;
   return { slots, mode, yieldMs, reason: why.join(' · ') };
 }

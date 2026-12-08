@@ -144,7 +144,12 @@ export function LookSection() {
                 <input type="checkbox" checked={e.key === 'balloonPop' ? !!look[e.key] : look[e.key] !== false} onChange={(ev) => set({ [e.key]: ev.target.checked } as Partial<Look>)} />
                 <span className="switch" /><span>{e.label}<small>{e.desc}</small></span>
               </label>
-            ))}
+            )).flatMap((el, i) => items[i].key === 'balloonPop' && look.balloonPop ? [el, (
+              <label key="balloonMode" className="toggle sub">
+                <input type="checkbox" checked={look.balloonMode === 'reveal'} onChange={(ev) => set({ balloonMode: ev.target.checked ? 'reveal' : 'accent' })} />
+                <span className="switch" /><span>Cacher les bulles avant leur tour<small>Ancien style : un flou couvre la bulle jusqu’à ce que la voix l’atteigne.</small></span>
+              </label>
+            )] : [el])}
           </div>
         );
       })}

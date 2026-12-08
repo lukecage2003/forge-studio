@@ -220,7 +220,7 @@ export interface Overlay {
 }
 
 export type Grade = 'natural' | 'cinema' | 'warm' | 'punch' | 'noir';
-export interface Look { grade: Grade; vignette: number; grain: number; cutout: boolean; handheld?: number; speedLines?: boolean; motionBlur?: boolean; chroma?: boolean; paper?: number; parallax?: boolean; /** what lifts the character for the 2.5D: 'cutout' (BiRefNet silhouette, default with a graphics card) or 'depth' */ parallaxCut?: 'cutout' | 'depth'; balloonPop?: boolean; /** contrast-adaptive sharpening of comic frames, 0..1 (default 0.45) */ sharpen?: number }
+export interface Look { grade: Grade; vignette: number; grain: number; cutout: boolean; handheld?: number; speedLines?: boolean; motionBlur?: boolean; chroma?: boolean; paper?: number; parallax?: boolean; /** what lifts the character for the 2.5D: 'cutout' (BiRefNet silhouette, default with a graphics card) or 'depth' */ parallaxCut?: 'cutout' | 'depth'; balloonPop?: boolean; /** 'accent' (default): balloons always visible, a pop on their turn; 'reveal': hidden until their turn */ balloonMode?: 'accent' | 'reveal'; /** contrast-adaptive sharpening of comic frames, 0..1 (default 0.45) */ sharpen?: number }
 
 export type AudioKind = 'music' | 'voice' | 'sfx';
 

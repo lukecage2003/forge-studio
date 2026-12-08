@@ -3,7 +3,8 @@ import { Eraser, Maximize, ScanSearch, MousePointerSquareDashed, Sparkles } from
 import { getImage } from '../engine/media';
 import { useMediaVersion } from '../lib/hooks';
 import { patchShot, setUI, update, useStore } from '../store';
-import { addShotRect, aiRecut, clearPage, movePanel, redetect, redetectClassic, togglePageLock, wholePage } from '../actions';
+import { PANEL_MIME } from '../engine/panelEdit';
+import { addShotRect, aiRecut, clearPage, mergeWithNext, movePanel, redetect, redetectClassic, splitPanel, togglePageLock, wholePage } from '../actions';
 import type { Rect } from '../types';
 import { clamp } from '../lib/util';
 
@@ -169,6 +170,22 @@ export function PageEditor() {
             <button onClick={() => movePanel(sel.id, 1)} title="Cette case est lue plus tard">plus tard ▶</button>
           </span>
         )}
+        {sel?.kind === 'shot' && pageShots.some(({ s: q }) => q.id === sel.id) && (
+          <span className="seg sm" aria-label="Corriger la case">
+            <button onClick={() => mergeWithNext(sel.id)} title="Réunit cette case et la suivante de la planche en une seule (mouvement gardé, durées additionnées)">Fusionner ▶</button>
+            <button onClick={() => splitPanel(sel.id)} title="Coupe la case en deux le long de la gouttière trouvée dans le dessin (durée partagée)">Couper</button>
+            <button onClick={() => splitPanel(sel.id, 'h')} title="Coupe en haut / bas">⬒</button>
+            <button onClick={() => splitPanel(sel.id, 'v')} title="Coupe en gauche / droite">◧</button>
+          </span>
+        )}
+        {sel?.kind === 'shot' && (() => {
+          const q = pageShots.find(({ s: x }) => x.id === sel.id)?.s;
+          return q ? (
+            <span className="drag-chip" draggable
+              onDragStart={(e) => { e.dataTransfer.setData(PANEL_MIME, JSON.stringify({ pageId: page.id, rect: q.rect })); e.dataTransfer.effectAllowed = 'copy'; }}
+              title="Glisse cette case sur un plan de la timeline : le plan montre cette case, son mouvement et sa durée restent">⠿ Glisser sur un plan</span>
+          ) : null;
+        })()}
         <div className="toolbar-spacer" />
         <div className="seg sm" role="radiogroup" aria-label="Sens de lecture">
           <button className={!rtl ? 'on' : ''} onClick={() => update((p) => ({ ...p, readingOrder: 'ltr' }))} title="Lecture occidentale">BD →</button>

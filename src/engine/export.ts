@@ -18,7 +18,7 @@ import { loadSegmenter } from './segment';
 /** the video codec asked for: H.264 (plays everywhere, the default), H.265 or AV1 (same picture in a smaller file, by the graphics card when it can) */
 export type CodecPref = 'avc' | 'hevc' | 'av1';
 export interface ExportOpts {
-  quality: 'high' | 'max';
+  quality: 'publish' | 'high' | 'max';
   fps: number;
   codec?: CodecPref;
   onProgress: (p: number, label: string) => void;
@@ -53,8 +53,10 @@ export async function checkSync(buf: ArrayBuffer, expected: number): Promise<Syn
 }
 
 /** video bitrate (Mb/s): « high » 16 at 1080p30, « max » 30 (visually lossless); scaled by pixels and frame rate */
-export function videoBitrate(W: number, H: number, fps: number, q: 'high' | 'max'): number {
-  const base = q === 'max' ? 30 : 16;
+export function videoBitrate(W: number, H: number, fps: number, q: 'publish' | 'high' | 'max'): number {
+  // 'publish': what TikTok, Shorts and YouTube keep after their own re-encoding (about 8 Mb/s in 1080p),
+  // half the file of 'high' with no visible difference once uploaded
+  const base = q === 'max' ? 30 : q === 'publish' ? 8 : 16;
   const px = (W * H) / (1920 * 1080);
   return Math.round(base * Math.pow(px, 0.85) * (fps > 30 ? 1.5 : fps < 30 ? 0.85 : 1));
 }

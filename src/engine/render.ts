@@ -17,6 +17,7 @@ import { hashSeed, rng } from './rng';
 import { TRANSITION, tp } from './effects';
 import { EASE, spring } from './motion';
 import { evalPath } from './camerapath';
+import { cachedLines } from './paddleOcr';
 import { arrowHead, balloon, benDay, boil, bowPath, brush, caption, feltCircle, inkBox, INK, LETTER, PAPER_CARD, CAPTION, paperBackground, panelFrame, paperTexture, TITLE } from './ink';
 import { drawGlTransition, sharpenFrame } from './gl';
 import { draw3D, itemValues } from './scene3d';
@@ -251,7 +252,7 @@ export function pageBlur(ctx: Ctx, project: Project, box: Box, pageId?: string |
   const ox = clamp(box.x + box.w / 2 - cx, box.x + box.w - dw, box.x);
   const oy = clamp(box.y + box.h / 2 - cy, box.y + box.h - dh, box.y);
   ctx.save();
-  ctx.imageSmoothingQuality = 'high';
+  ctx.imageSmoothingQuality = SMOOTH;
   ctx.drawImage(b, ox, oy, dw, dh);
   const g = ctx.createLinearGradient(0, box.y, 0, box.y + box.h);
   g.addColorStop(0, 'rgba(8,8,10,0.5)');
@@ -377,7 +378,7 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
   if (opts.shape?.length) { opts.shape.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.closePath(); }
   else ctx.rect(clip.x, clip.y, clip.w, clip.h);
   ctx.clip();
-  ctx.imageSmoothingQuality = 'high';
+  ctx.imageSmoothingQuality = SMOOTH;
   // the scan's colour harmonisation (quality review, applied by the user)
   if (page?.tone) ctx.filter = toneFilter(page.tone);
   if (opts.layers) {
@@ -412,9 +413,9 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
 
 /* -------------------------------------------- balloons popping in order */
 
-interface BalloonAnim { rects: Rect[]; local: number; dur: number; /** the camera reads them: each pops as the camera arrives */ follow?: boolean; /** when the voice says it: seconds into the shot, one per balloon */ times?: number[] | null }
+interface BalloonAnim { rects: Rect[]; local: number; dur: number; /** 'accent' (default): always visible, a short pop when its turn comes; 'reveal': hidden until then */ mode?: 'accent' | 'reveal'; /** the camera reads them: each pops as the camera arrives */ follow?: boolean; /** when the voice says it: seconds into the shot, one per balloon */ times?: number[] | null }
 
-/** before its turn a balloon is hidden under a soft patch of its surroundings, then it pops in */
+/** each balloon pops when the voice reaches it; in 'reveal' mode it is hidden under a soft patch of its surroundings before that */
 function drawBalloons(ctx: Ctx, asset: { img: CanvasImageSource; blur: HTMLCanvasElement; width: number; height: number }, b: BalloonAnim) {
   const n = b.rects.length;
   if (!n) return;
@@ -423,6 +424,19 @@ function drawBalloons(ctx: Ctx, asset: { img: CanvasImageSource; blur: HTMLCanva
   b.rects.forEach((r, i) => {
     // following camera: it reaches balloon i at i/(n-1) of the shot; pop a beat before
     const t0 = !b.follow && b.times ? b.times[i] : b.follow && n > 1 ? Math.max(0.08, (i / (n - 1)) * b.dur - (b.dur / (n - 1)) * 0.3) : 0.12 + (i * span) / n;
+    if (b.mode !== 'reveal') {
+      // the balloon never disappears (it is the art): it only swells a little and settles when its turn comes
+      const k = (b.local - t0) / 0.36;
+      if (k <= 0 || k >= 1) return;
+      const sc = 1 + 0.075 * Math.sin(Math.PI * k) * (1 - k * 0.35);
+      ctx.save();
+      ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
+      ctx.scale(sc, sc);
+      ctx.shadowColor = 'rgba(0,0,0,0.28)'; ctx.shadowBlur = Math.max(r.w, r.h) * 0.05 * Math.sin(Math.PI * k);
+      ctx.drawImage(asset.img, r.x, r.y, r.w, r.h, -r.w / 2, -r.h / 2, r.w, r.h);
+      ctx.restore();
+      return;
+    }
     const a = clamp((b.local - t0) / 0.28, 0, 1);
     if (a >= 1) return; // fully shown: it's already in the art
     const pad = Math.max(r.w, r.h) * 0.06;
@@ -492,7 +506,7 @@ function drawFace(ctx: Ctx, project: Project, box: Box, face: FaceSource, segs: 
   const pl = placeFace(project, box, face, segs, t);
   if (!pl || pl.dw < box.w - 1 || pl.dh < box.h - 1) pageBlur(ctx, project, box);
   if (pl) {
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = SMOOTH;
     const g = GRADE[project.look?.grade ?? 'natural'];
     if (g !== 'none') ctx.filter = g;
     ctx.drawImage(pl.img, pl.ox, pl.oy, pl.dw, pl.dh);
@@ -584,7 +598,7 @@ function drawFaceWithFx(ctx: Ctx, project: Project, W: number, H: number, face: 
     p.drawImage(pl.img, pl.ox, pl.oy, pl.dw, pl.dh);
     p.filter = 'none';
     p.globalCompositeOperation = 'destination-in';
-    p.imageSmoothingQuality = 'high';
+    p.imageSmoothingQuality = SMOOTH;
     p.drawImage(mask, pl.ox, pl.oy, pl.dw, pl.dh);
     p.globalCompositeOperation = 'source-over';
     ctx.drawImage(personBuf, 0, 0);
@@ -1794,7 +1808,12 @@ export interface Renderer {
   /** true when the frame moves fast (transitions, impacts): export renders it with motion blur */
   fast(project: Project, t: number): boolean;
   draw(ctx: Ctx, project: Project, t: number, face?: FaceSource, overlayVideo?: OverlayVideoSource): void;
+  /** preview while playing: cheaper image filtering (medium); the export always draws at 'high' */
+  live?: boolean;
 }
+
+/** image filtering quality of the frame being drawn (set per draw by the renderer) */
+let SMOOTH: ImageSmoothingQuality = 'high';
 
 function makeBuf(W: number, H: number) {
   const c = document.createElement('canvas');
@@ -1851,8 +1870,9 @@ let loopDepth = 0;
 export const LOOP_S = 0.45;
 function withLoop(r: Renderer, W: number, H: number): Renderer {
   let sub: { r: Renderer; c: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
-  return { W: r.W, H: r.H, fast: (p, t) => r.fast(p, t), draw(ctx, project, t, face, overlayVideo) {
-    r.draw(ctx, project, t, face, overlayVideo);
+  const self: Renderer = { W: r.W, H: r.H, live: false, fast: (p, t) => r.fast(p, t), draw(ctx, project, t, face, overlayVideo) {
+    if (!loopDepth) SMOOTH = self.live ? 'medium' : 'high';
+    try { r.draw(ctx, project, t, face, overlayVideo); } finally { if (!loopDepth) SMOOTH = 'high'; }
     if (!project.loopEnd || project.aroll || loopDepth || splitDepth) return;
     const total = layoutShots(project).reduce((m, x) => Math.max(m, x.end), 0);
     const k = (t - (total - LOOP_S)) / LOOP_S;
@@ -1862,6 +1882,7 @@ function withLoop(r: Renderer, W: number, H: number): Renderer {
     try { sub.r.draw(sub.ctx, project, 0, face); } finally { loopDepth--; }
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = easeInOutCubic(clamp(k, 0, 1)); ctx.drawImage(sub.c, 0, 0); ctx.restore();
   } };
+  return self;
 }
 
 export function createRenderer(W: number, H: number): Renderer {
@@ -1874,6 +1895,40 @@ export function createRenderer(W: number, H: number): Renderer {
   const splitBufs = new Map<string, { r: Renderer; c: HTMLCanvasElement; ctx: CanvasRenderingContext2D }>();
   // the view of the full-screen shot last drawn (the quoted-balloon spotlight maps page px to the screen with it)
   let lastFull: { id: string; view: View } | null = null;
+
+  const capMemo = new WeakMap<Project, Map<string, number>>();
+  /**
+   * the subtitle's height, moved off the balloons and captions of the panel on screen: the camera view at
+   * the subtitle's start gives where the lettering is; the nearest free band wins, the usual place when free
+   */
+  function clearOfLettering(project: Project, ts: TimedShot, sub: Subtitle, y0: number): number {
+    const shot = ts.shot;
+    if (!shot.pageId) return y0;
+    let memo = capMemo.get(project);
+    if (!memo) { memo = new Map(); capMemo.set(project, memo); }
+    const key = `${shot.id}|${sub.s}|${y0}`;
+    const had = memo.get(key);
+    if (had != null) return had;
+    const pg = project.pages.find((x) => x.id === shot.pageId);
+    const at = Math.max(sub.s, ts.start) - ts.start;
+    const v = cameraAt(shot, at / Math.max(0.01, shot.duration), W / H, project.readingOrder === 'rtl');
+    const k = W / v.vw;
+    const lines = (pg && cachedLines(pg.mediaId)) ?? [];
+    const boxes = [...(shot.balloons ?? []), ...lines].map((r) => ({ x: W / 2 + (r.x - v.cx) * k, y: H / 2 + (r.y - v.cy) * k, w: r.w * k, h: r.h * k }))
+      .filter((r) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H);
+    const band = H * (project.subtitleStyle.tier ? 0.11 : 0.085), x0 = W * 0.1, x1 = W * 0.9;
+    const cover = (y: number) => boxes.reduce((a, r) => {
+      const ox = Math.max(0, Math.min(x1, r.x + r.w) - Math.max(x0, r.x)), oy = Math.max(0, Math.min(y * H + band / 2, r.y + r.h) - Math.max(y * H - band / 2, r.y));
+      return a + ox * oy;
+    }, 0);
+    const tall = H > W;
+    const cands = [y0, ...(tall ? [0.62, 0.5, 0.7, 0.4, 0.3, 0.76, 0.2, 0.14] : [0.86, 0.14, 0.75, 0.25])].map((c) => (tall ? Math.min(0.78, Math.max(0.12, c)) : c));
+    const base = cover(y0);
+    let best = y0, bestScore = base;
+    if (base > 0) for (const c of cands) { const sc = cover(c) + Math.abs(c - y0) * W * band * 0.15; if (sc < bestScore) { best = c; bestScore = sc; } }
+    memo.set(key, best);
+    return best;
+  }
 
   /** the shot before this one is a page reveal (whole page, then the dive into this panel) */
   function prevWasPage(project: Project, ts: TimedShot) {
@@ -1939,7 +1994,7 @@ export function createRenderer(W: number, H: number): Renderer {
         }
         // balloons pop on the words the voice says over the shot (engine/polish), else at a fixed rhythm
         // right after a page reveal the balloons were just read on the page: they stay, no pop-in again
-        const balloons = !override && project.look?.balloonPop && shot.balloons?.length && !ts.shot.why?.includes('planche entière') && !prevWasPage(project, ts) ? { rects: shot.balloons, local, dur: shot.duration, follow: resolveMotion(shot, W / H, rtl).motion === 'read', times: balloonTimes(project, shot.id, ts.start, shot.duration, shot.balloons.length) } : undefined;
+        const balloons = !override && project.look?.balloonPop && shot.balloons?.length && !ts.shot.why?.includes('planche entière') && !prevWasPage(project, ts) ? { rects: shot.balloons, local, dur: shot.duration, follow: resolveMotion(shot, W / H, rtl).motion === 'read', times: balloonTimes(project, shot.id, ts.start, shot.duration, shot.balloons.length), mode: project.look?.balloonMode ?? 'accent' } : undefined;
         // shared composition: filmed inside the whole page, the neighbouring art stays
         const pg = shot.shared ? project.pages.find((x) => x.id === shot.pageId) : null;
         const clipR = override?.clip ?? (pg ? { x: 0, y: 0, w: pg.width, h: pg.height } : shot.rect);
@@ -2144,6 +2199,8 @@ export function createRenderer(W: number, H: number): Renderer {
           // vertical videos: never under the TikTok / Shorts buttons and description
           const y0 = lay === 'split' && vertical ? 0.56 : project.subtitleStyle.y;
           let y = project.format === '9:16' ? Math.min(0.78, Math.max(0.12, y0)) : y0;
+          // never over the lettering: the subtitle takes the free band nearest its place (chosen once per subtitle and shot)
+          if (st.kind === 'shot' && lay === 'full') y = clearOfLettering(project, st.ts, sub, y);
           // never over the lit balloon: the subtitle moves just above it, or below when there is no room
           if (spotBox && y * H > spotBox.y - H * 0.07 && y * H < spotBox.y + spotBox.h + H * 0.07) {
             const above = (spotBox.y - H * 0.06) / H, below = (spotBox.y + spotBox.h + H * 0.06) / H;

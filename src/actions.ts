@@ -12,6 +12,7 @@ import { filesToPages } from './engine/importers';
 import { classifyPage, hashDistance, kindFromText, medianAspect, pageHash, trimBottomToArt, type PageText } from './engine/classify';
 import { comicOrder, cutPageSmart, detectWithAI } from './engine/panelAI';
 import { panelShape } from './engine/comicCamera';
+import { gutterAt, mergeShots, reframe, splitAxis, splitRect } from './engine/panelEdit';
 import type { PageCut } from './engine/detect';
 import { PAGE_KINDS, type PageKind } from './types';
 import { uid } from './lib/util';
@@ -692,6 +693,71 @@ export function movePanel(shotId: string, dir: -1 | 1) {
     // the order is now the user's: no more doubt on this page
     return { ...p, shots, pages: p.pages.map((x) => (x.id === pageId ? { ...x, orderDoubt: undefined } : x)) };
   }, 'order');
+}
+
+/* ---------------------------------------------------- manual panel corrections */
+
+/** merge the selected panel with the next panel of the same page (reading order) */
+export function mergeWithNext(shotId: string) {
+  const p0 = getState().project;
+  const i = p0.shots.findIndex((s) => s.id === shotId);
+  const a = p0.shots[i];
+  if (!a?.pageId) return;
+  let j = i + 1;
+  while (j < p0.shots.length && p0.shots[j].pageId !== a.pageId) j++;
+  const b = p0.shots[j];
+  if (!b) { toast('Pas de case suivante sur cette planche.', 'error'); return; }
+  update((p) => ({ ...p, shots: p.shots.filter((s) => s.id !== b.id).map((s) => (s.id === a.id ? mergeShots(a, b) : s)) }), 'merge');
+  setUI({ selection: { kind: 'shot', id: a.id } });
+  toast('Cases fusionnées (mouvement et durée conservés)');
+}
+
+/** split the selected panel in two along the gutter found in the artwork */
+export function splitPanel(shotId: string, axis?: 'h' | 'v') {
+  const p0 = getState().project;
+  const s = p0.shots.find((x) => x.id === shotId);
+  const pg = s?.pageId ? p0.pages.find((x) => x.id === s.pageId) : null;
+  if (!s || !pg) return;
+  if (s.rect.w < 60 || s.rect.h < 60) { toast('Case trop petite pour être coupée.', 'error'); return; }
+  const ax = axis ?? splitAxis(s.rect);
+  const a = getImage(pg.mediaId);
+  let grey: Parameters<typeof gutterAt>[2];
+  if (a) {
+    // greyscale copy of the page at about 600 px: enough to see gutters, cheap to read
+    const scale = Math.min(1, 600 / Math.max(a.width, a.height));
+    const w = Math.max(1, Math.round(a.width * scale)), h = Math.max(1, Math.round(a.height * scale));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    if (x) {
+      x.drawImage(a.img, 0, 0, w, h);
+      const d = x.getImageData(0, 0, w, h).data, g = new Uint8ClampedArray(w * h);
+      for (let k = 0; k < w * h; k++) g[k] = (d[k * 4] * 299 + d[k * 4 + 1] * 587 + d[k * 4 + 2] * 114) / 1000;
+      grey = { data: g, w, h, scale };
+    }
+  }
+  const [r1, r2] = splitRect(s.rect, ax, gutterAt(s.rect, ax, grey));
+  const half = +(s.duration / 2).toFixed(2);
+  const first = { ...reframe(s, r1), duration: half };
+  const second = { ...reframe(s, r2), id: newShot(p0, {}).id, duration: +(s.duration - half).toFixed(2), caption: { ...s.caption, text: '' }, transition: 'glide' as const };
+  update((p) => ({ ...p, shots: p.shots.flatMap((x) => (x.id === s.id ? [first, second] : [x])) }), 'split');
+  setUI({ selection: { kind: 'shot', id: s.id } });
+  toast(ax === 'h' ? 'Case coupée en haut / bas' : 'Case coupée en gauche / droite');
+}
+
+/**
+ * One gesture: the shot now shows another panel (from any page). Its motion,
+ * duration, transition, caption and sound stay; only the frame changes.
+ */
+export function replacePanel(shotId: string, pageId: string, rect: Rect) {
+  const p0 = getState().project;
+  const s = p0.shots.find((x) => x.id === shotId);
+  const pg = p0.pages.find((x) => x.id === pageId);
+  if (!s || !pg) return;
+  // balloons of the new panel: those detected on its page that fall inside it
+  const pool = p0.shots.filter((x) => x.pageId === pageId).flatMap((x) => x.balloons ?? []);
+  update((p) => ({ ...p, shots: p.shots.map((x) => (x.id === shotId ? { ...reframe(x, rect, pool), pageId, zone: undefined } : x)) }), 'replace-' + shotId);
+  setUI({ selection: { kind: 'shot', id: shotId } });
+  toast('Case remplacée (mouvement et durée conservés)');
 }
 
 /**

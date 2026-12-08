@@ -61,3 +61,32 @@ export function shotAt(timed: TimedShot[], t: number, overlay = false): TimedSho
   if (hit || overlay) return hit;
   return timed[timed.length - 1];
 }
+
+/**
+ * Timeline times where a spoken word starts in the voice-over clips (a cut
+ * lands best just before a word). Words outside the used part of a clip are
+ * skipped; fillers too. Sorted, no duplicates closer than 1 ms.
+ */
+export function voiceWordTimes(p: Project): number[] {
+  const out: number[] = [];
+  for (const c of p.audio) {
+    if (c.kind !== 'voice' || !c.words?.length) continue;
+    for (const w of c.words) {
+      if (w.filler || w.s < c.offset || w.s > c.offset + c.duration) continue;
+      out.push(+(c.start + w.s - c.offset).toFixed(3));
+    }
+  }
+  out.sort((a, b) => a - b);
+  return out.filter((t, i) => i === 0 || t - out[i - 1] > 0.001);
+}
+
+/**
+ * Roll edit between shot `i` and the next: the cut moves by `dt`, the next
+ * shot gives (or takes) the same time, so every later cut stays on the voice.
+ */
+export function rollCut(shots: Shot[], i: number, dt: number, min = 0.4): Shot[] {
+  const a = shots[i], b = shots[i + 1];
+  if (!a || !b) return shots;
+  const d = Math.max(min - a.duration, Math.min(b.duration - min, dt));
+  return shots.map((s, k) => (k === i ? { ...s, duration: +(s.duration + d).toFixed(3) } : k === i + 1 ? { ...s, duration: +(s.duration - d).toFixed(3) } : s));
+}

@@ -1087,3 +1087,8 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .batch-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; scrollbar-width: thin; }
 .batch-row { display: flex; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 8px; background: #141416; font-size: 13px; }
 .batch-row.ok svg { color: #3ecf6b; } .batch-row.error svg { color: #ff5a3c; } .batch-row .dot { width: 8px; height: 8px; border-radius: 50%; background: #444; }
+/* page panel dragged onto a timeline shot (replace the panel, keep motion and duration) */
+.drag-chip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 6px; border: 1px dashed var(--ember); color: var(--ember); font-size: 12px; cursor: grab; user-select: none; white-space: nowrap; }
+.drag-chip:active { cursor: grabbing; }
+.shot-block.drop-over { outline: 2px solid var(--ember); outline-offset: -2px; box-shadow: 0 0 0 3px rgba(0,0,0,0.4), 0 0 14px var(--ember); }
+.offline-packs { list-style: none; margin: 6px 0 10px; padding: 0; display: grid; gap: 2px; }

@@ -97,7 +97,7 @@ export interface LookDef { key: keyof Look; label: string; category: Category; d
 export const LOOK_EFFECTS: LookDef[] = [
   { key: 'sharpen', label: 'Netteté des traits', category: 'comic', desc: 'Raffermit l’encre des scans agrandis, sans halo. Seulement avec une vraie carte graphique (sinon désactivée pour garder l’export rapide).', kind: 'amount', def: 0.45 },
   { key: 'paper', label: 'Papier imprimé', category: 'comic', desc: 'Fibres et trame d’un comics papier.', kind: 'amount' },
-  { key: 'balloonPop', label: 'Bulles animées', category: 'comic', desc: 'Les bulles apparaissent l’une après l’autre.', kind: 'toggle' },
+  { key: 'balloonPop', label: 'Bulles animées', category: 'comic', desc: 'Chaque bulle fait un petit « pop » quand la voix l’atteint (option : les cacher avant leur tour).', kind: 'toggle' },
   { key: 'parallax', label: 'Relief 2.5D', category: 'comic', desc: 'Les personnages se détachent du décor.', kind: 'toggle' },
   { key: 'vignette', label: 'Vignette', category: 'cinematic', desc: 'Bords assombris qui guident le regard.', kind: 'amount' },
   { key: 'grain', label: 'Grain', category: 'cinematic', desc: 'Grain de pellicule, stable d’une exportation à l’autre.', kind: 'amount' },

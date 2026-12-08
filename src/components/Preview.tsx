@@ -20,6 +20,8 @@ import { shotAt } from '../engine/timeline';
 
 /** preview resolution: set from this computer's profile, lowered on the fly while playing if frames come too slowly */
 let baseScale = 0.5;
+/** off-screen canvas for warming up the next shot */
+let warmCanvas: HTMLCanvasElement | undefined;
 void detectHardware().then((h) => { baseScale = advise(h).previewScale; });
 
 export function Preview() {
@@ -81,6 +83,7 @@ export function Preview() {
     // video overlays: only those on screen play
     const ovIds = new Set((project.overlays ?? []).filter((o) => o.source.kind === 'video' && t >= o.start && t < o.start + o.duration).map((o) => (o.source as { mediaId: string }).mediaId));
     overlayVideos.pauseExcept(ovIds);
+    renderer.live = playing;
     renderer.draw(ctx, project, t, face, ovIds.size ? (id, src) => overlayVideos.frame(id, src, playing) : undefined);
     if (playing) {
       // keep playback fluid: average draw time over 12 frames, step the resolution down (never below 35 %)
@@ -99,6 +102,27 @@ export function Preview() {
     const i = cur ? tl.indexOf(cur) : -1;
     for (const ts of [cur, tl[i + 1]]) if (ts?.shot.pageId && !ts.shot.zone && ts.shot.layout === 'full') void ensureLayers(project, ts.shot);
   }, [project, Math.floor(t)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // while playing, the start of the next shot is drawn once off screen a second before the cut:
+  // its page is uploaded and the renderer's caches are filled, so the cut itself does not stutter
+  const warmed = useRef('');
+  useEffect(() => {
+    if (!playing) { warmed.current = ''; return; }
+    const tl = layoutShots(project);
+    const nx = tl.find((x) => x.start > t && x.start - t < 1.2);
+    if (!nx || warmed.current === nx.shot.id) return;
+    warmed.current = nx.shot.id;
+    const run = () => {
+      const c = (warmCanvas ??= document.createElement('canvas'));
+      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+      const x = c.getContext('2d', { alpha: false });
+      if (!x) return;
+      renderer.live = true;
+      try { renderer.draw(x, project, nx.start + 0.02); } catch { /* a warm-up never breaks playback */ }
+    };
+    const ric = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (ric) ric(run, { timeout: 400 }); else setTimeout(run, 0);
+  }, [playing, project, Math.floor(t * 4), renderer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const timed = layoutShots(project);
   const idx = timed.findIndex((x) => t >= x.start && t < x.end);

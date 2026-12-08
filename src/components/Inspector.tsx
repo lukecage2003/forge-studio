@@ -409,6 +409,9 @@ function ProjectPanel() {
         <ul className="shortcuts">
           <li><kbd>Espace</kbd> Lecture / pause</li>
           <li><kbd>←</kbd><kbd>→</kbd> Image par image</li>
+          <li><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> Relire 2 s · pause · lecture (Maj : image par image)</li>
+          <li><kbd>S</kbd> Couper au curseur · <kbd>[</kbd><kbd>]</kbd> raccourcir</li>
+          <li><kbd>Alt</kbd> en tirant un plan : la suite reste calée sur la voix</li>
           <li><kbd>Suppr</kbd> Supprimer la sélection</li>
           <li><kbd>Ctrl</kbd><kbd>Z</kbd> Annuler</li>
           <li><kbd>A</kbd> Montage auto</li>
