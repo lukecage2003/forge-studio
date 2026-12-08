@@ -351,6 +351,8 @@ export function registerKinds(q: TaskQueue) {
         step: async () => { await ctx.checkpoint(); await yieldToUI(); },
       });
       renders.set(ctx.task.id, blob);
+      // the edit's numbers, kept to compare the channel's videos (rhythm, voice share)
+      void import('../actions').then((m) => m.saveStats(snapshot));
       const sec = (performance.now() - t0) / 1000;
       // the file itself is checked, not the project: format, cadence, black frames, loudness, true peak, clipping
       ctx.progress(0.99, 'Vérification technique du fichier…');

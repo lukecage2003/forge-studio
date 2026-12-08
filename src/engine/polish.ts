@@ -157,3 +157,23 @@ export function shortRanges(p: Project, target = 45): { s: number; e: number; wh
   }
   return keep.sort((a, b) => a.i - b.i).map((s) => ({ s: Math.max(0, s.s - 0.1), e: s.e + 0.15, why: s.i === 0 ? 'accroche' : s.score >= 6 ? 'révélation' : s.score >= 4 ? 'conclusion' : 'personnage nommé' }));
 }
+
+/* ---------------------------------------------------------------- spelling against the script */
+/**
+ * words of the subtitles that are a word of the script misheard (« Wakandaa », « Galactis »): the
+ * script is the reference spelling (offline, no dictionary needed); long words only, one letter or
+ * two off, same first letter
+ */
+export function scriptFixes(p: Project): { from: string; to: string; n: number }[] {
+  const vocab = new Map<string, string>();
+  for (const w of (p.script ?? '').split(/[\s,.!?;:«»"“”()—–-]+/)) if (w.length >= 5) vocab.set(fold(w), w);
+  if (!vocab.size) return [];
+  const out = new Map<string, { to: string; n: number }>();
+  for (const s of p.subtitles) for (const w of s.text.split(/[\s,.!?;:«»"“”()]+/)) {
+    if (w.length < 5 || vocab.has(fold(w))) continue;
+    let best: string | null = null, bd = 9;
+    for (const [k, orig] of vocab) { if (k[0] !== fold(w)[0] || Math.abs(k.length - w.length) > 2) continue; const d = lev(fold(w), k); if (d < bd) { bd = d; best = orig; } }
+    if (best && bd <= (w.length >= 8 ? 2 : 1)) { const o = out.get(w) ?? { to: best, n: 0 }; o.n++; out.set(w, o); }
+  }
+  return [...out.entries()].map(([from, v]) => ({ from, to: v.to, n: v.n }));
+}

@@ -240,6 +240,28 @@ Analyse des 4 vidéos de référence : 63, 43, 14 et 14 coupes pour 60 à 87 s. 
 - **Pas de fond noir imposé** (ton choix) : l'image pleine garde ton fond habituel.
 - **Limite** : des crédits imprimés en tout petit directement sur le dessin ne sont pas toujours lus par l'OCR, donc pas masqués. Il faut alors exclure la page ou la case.
 
+## Suite : son de la voix enregistrée et montage plus fin
+**Voix enregistrée.** Mesurée sur une prise « home studio » : voix trop basse, bruit de pièce, ronflement 50 Hz et son harmonique 150 Hz.
+- **Anti-ronflement** : le 50 ou le 60 Hz est cherché dans les pauses seulement (jamais dans les graves de la voix), avec un vrai niveau minimal. La fondamentale et 2 harmoniques sont coupées par des filtres étroits. Résultat : 150 Hz de -49 à -79 dB, 50 Hz de -58 à -91 dB. Aucun faux ronflement sur une prise propre.
+- **Expandeur doux entre les mots**, mesuré sur l'énergie : il redescend le bruit que la compression avait remonté, sans toucher la voix (écart inférieur à 0,5 dB).
+- **Niveau final** : le limiteur fait jusqu'à 6 passes, soit -14,6 LUFS au lieu de -15,1 (cible -14). Rapport voix/bruit final : 35,2 dB, contre 33,8.
+- **Profil de micro** : le test du micro mesure le bruit de la pièce et règle la force du débruitage, la même pour toute la chaîne. Les nouveaux projets partent en traitement « radio » à -14 LUFS.
+
+**Montage.**
+- **Raccord de regard** : sur une coupe franche, le point d'intérêt de la case suivante arrive là où était l'œil.
+- **Accélération avant une révélation** : coupes de 50 %, 30 % puis 20 % du plan, puis l'image se pose.
+- **Pleines pages qui respirent** : léger recul, sans découpage, jusqu'à 6 s.
+- **Musique** : elle retient son souffle (15 %) une demi-seconde avant la révélation.
+- **Voisines manquantes** : quand une page n'a pas assez de cases, des gros plans sur d'autres zones de la case complètent le rythme.
+
+**Qualité et publication.**
+- **Moments faibles** à revoir un par un (commande).
+- **Orthographe des sous-titres corrigée d'après le script**, hors ligne.
+- **Texte de publication** avec les mots-clés que le script répète, et #marvel ou #dccomics selon le contenu.
+- **Statistiques de chaque export** (une image toutes les X s, coupes par minute, part de voix), comparées aux vidéos précédentes.
+
+**Non fait.** Le panoramique qui suit la direction de l'action dessinée : il demanderait de reconnaître le mouvement dans le dessin. La caméra suit le sens de lecture et le regard.
+
 ## 6. Fichiers importants
 - **Nouveaux :**
   - `src/lib/schema.ts`

@@ -126,3 +126,68 @@ export function polishVoice(ch: Float32Array[], sr: number, preset: VoicePreset)
     },
   };
 }
+
+
+/* ---------------------------------------------------------------- mains hum */
+/** level (dB) of one frequency in a signal (Goertzel) */
+function tone(x: Float32Array, sr: number, f: number): number {
+  const k = 2 * Math.cos((2 * Math.PI * f) / sr);
+  let s1 = 0, s2 = 0;
+  const step = Math.max(1, Math.floor(x.length / (sr * 20))); // at most ~20 s read
+  for (let i = 0; i < x.length; i += step) { const s0 = x[i] + k * s1 - s2; s2 = s1; s1 = s0; }
+  const n = Math.ceil(x.length / step);
+  return 20 * Math.log10(Math.sqrt(Math.max(0, s1 * s1 + s2 * s2 - k * s1 * s2)) / n + 1e-12);
+}
+/**
+ * mains hum (50 Hz in Europe, 60 Hz in America) and its first harmonics, found by comparing each
+ * with the frequencies next to it; returns the base frequency or null when there is none
+ */
+export function findHum(x: Float32Array, sr: number): 50 | 60 | null {
+  // listened for in the pauses only (the voice's own low notes are not hum), and it must be really there
+  const fr = Math.round(sr * 0.02), rms: number[] = [];
+  for (let i = 0; i + fr <= x.length; i += fr) { let e = 0; for (let k = i; k < i + fr; k++) e += x[k] * x[k]; rms.push(10 * Math.log10(e / fr + 1e-12)); }
+  const sorted = [...rms].sort((a, b) => a - b), loud = sorted[Math.floor(sorted.length * 0.9)] ?? -120;
+  const quietIdx = rms.map((v, i) => [v, i] as const).filter(([v]) => v < loud - 20 && v > -100).map(([, i]) => i).slice(0, Math.round(10 / 0.02));
+  if (quietIdx.length * 0.02 < 0.5) return null;
+  const q = new Float32Array(quietIdx.length * fr);
+  quietIdx.forEach((i, k) => q.set(x.subarray(i * fr, i * fr + fr), k * fr));
+  // the clearest of the base and its first harmonics above the frequencies next to it (an absent harmonic does not cancel the others)
+  const score = (f: number) => Math.max(...[1, 2, 3].map((h) => tone(q, sr, f * h) - (tone(q, sr, f * h - 7) + tone(q, sr, f * h + 7)) / 2));
+  const s50 = score(50), s60 = score(60);
+  const best = s50 >= s60 ? 50 : 60;
+  return Math.max(s50, s60) > 8 && Math.max(...[1, 2, 3].map((h) => tone(q, sr, best * h))) > -85 ? best : null;
+}
+/** narrow notches on the hum and its 2 first harmonics (Q 30; higher ones would brush the voice's own harmonics) */
+export function removeHum(x: Float32Array, sr: number): { x: Float32Array; hz: 50 | 60 | null } {
+  const hz = findHum(x, sr);
+  if (!hz) return { x, hz };
+  let y = x;
+  for (let h = 1; h <= 3; h++) {
+    const f = hz * h, w = (2 * Math.PI * f) / sr, q = 30, al = Math.sin(w) / (2 * q), a0 = 1 + al;
+    y = filter(y, { b0: 1 / a0, b1: (-2 * Math.cos(w)) / a0, b2: 1 / a0, a1: (-2 * Math.cos(w)) / a0, a2: (1 - al) / a0 });
+  }
+  return { x: y, hz };
+}
+
+/* ---------------------------------------------------------------- gentle expander */
+/**
+ * the room between words, brought down (never gated to silence): below the noise floor + 8 dB the
+ * level falls 2:1, at most 12 dB, with a fast opening (5 ms) and a slow closing (120 ms) so words
+ * are never clipped; the compression of the voice had raised that room
+ */
+export function expandPauses(x: Float32Array, sr: number, noiseDb: number): Float32Array {
+  const thr = noiseDb + 8, win = Math.max(1, Math.round(sr * 0.01));
+  const y = new Float32Array(x.length);
+  const att = Math.exp(-1 / (sr * 0.005)), rel = Math.exp(-1 / (sr * 0.12));
+  // the level as energy over ~10 ms (the noise floor is measured that way too, not on peaks)
+  let pw = 0, g = 1;
+  const k = 1 / win;
+  for (let i = 0; i < x.length; i++) {
+    pw += (x[i] * x[i] - pw) * k;
+    const lvl = 10 * Math.log10(pw + 1e-12);
+    const target = lvl >= thr ? 1 : Math.pow(10, Math.max(-12, (lvl - thr) * 1) / 20);
+    g = target > g ? target + (g - target) * att : target + (g - target) * rel;
+    y[i] = x[i] * g;
+  }
+  return y;
+}

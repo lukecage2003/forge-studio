@@ -5,7 +5,7 @@ import type { VideoLang } from '../engine/lang';
  * videos and whether the channel shows a face. Kept in this browser; the user
  * changes them in the settings. Faceless hides the face camera, it removes nothing.
  */
-export interface Channel { lang: VideoLang; faceless: boolean }
+export interface Channel { lang: VideoLang; faceless: boolean; /** the speaker's mic and room, measured by the mic check: the same cleaning on every take */ mic?: { floor: number; speech: number; denoise: 'light' | 'auto' | 'strong'; at: string } }
 const KEY = 'forge.channel';
 const DEFAULT: Channel = { lang: 'en', faceless: true };
 const subs = new Set<() => void>();
@@ -48,3 +48,6 @@ export async function seriesVoiceBlob(k: SeriesPart): Promise<Blob | null> {
   const { idb } = await import('./db');
   return (await idb.get<Blob>('media', 'channel:' + k)) ?? null;
 }
+
+/** the cleaning a room needs, from its noise floor (dBFS, measured in the pauses of the mic check) */
+export const denoiseFor = (floor: number): 'light' | 'auto' | 'strong' => (floor > -52 ? 'strong' : floor < -66 ? 'light' : 'auto');

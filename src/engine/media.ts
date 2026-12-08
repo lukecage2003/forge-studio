@@ -287,9 +287,14 @@ export function ensureClean(id: string, v: VoiceProcessing): Promise<NoiseReport
     const [{ cleanVoice }, { polishVoice }] = await Promise.all([import('./denoise'), import('./voicepro')]);
     let ch: Float32Array[] = Array.from({ length: src.numberOfChannels }, (_, i) => src.getChannelData(i) as Float32Array);
     let report: NoiseReport | null = null;
+    const { removeHum, expandPauses } = await import('./voicepro');
+    // mains hum first (a steady tone would fool the noise estimate), then noise, then the radio polish
+    if (v.denoise !== 'off') ch = ch.map((c) => removeHum(c, src.sampleRate).x);
     if (v.denoise !== 'off') { const r = cleanVoice(ch, src.sampleRate, v.denoise); ch = r.channels; report = r.report; }
     let voice: VoiceReport | null = null;
     if (v.preset === 'radio') { const r = polishVoice(ch, src.sampleRate, 'radio'); ch = r.channels; voice = r.report; }
+    // the compression raised the room between words: brought back down, gently
+    if (v.preset === 'radio' && v.denoise !== 'off') { const { analyseNoise } = await import('./denoise'); const n = analyseNoise(ch[0], src.sampleRate); ch = ch.map((c) => expandPauses(c, src.sampleRate, n.noiseDb)); }
     const buf = new AudioBuffer({ length: src.length, numberOfChannels: src.numberOfChannels, sampleRate: src.sampleRate });
     ch.forEach((c, i) => buf.copyToChannel(c as Float32Array<ArrayBuffer>, i));
     cleaned.set(key, { buf, report, voice });

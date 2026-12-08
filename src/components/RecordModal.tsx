@@ -154,6 +154,11 @@ export function RecordModal() {
     rec.stop();
     const m = measureMic(rec.pcm(), rec.sr);
     setMic({ m, tips: micAdvice(m).tips });
+    // 6. the mic profile: the room's noise sets the cleaning, the same on every take of the channel
+    const { setChannel, denoiseFor } = await import('../lib/channel');
+    const dn = denoiseFor(m.floor);
+    setChannel({ mic: { floor: m.floor, speech: m.speech, denoise: dn, at: new Date().toISOString() } });
+    update((x) => ({ ...x, mix: { ...x.mix, voiceClean: x.mix?.voiceClean ?? true, denoise: dn, voice: x.mix?.voice ?? 'radio', target: x.mix?.target ?? -14 } }));
     setPhase('ready');
   };
 

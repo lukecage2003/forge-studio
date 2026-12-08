@@ -184,7 +184,9 @@ export async function createProject(name: string, template?: Template) {
   const base0 = freshProject(name, template ?? (best ? { id: 'best', name: 'Ma vidéo réussie', createdAt: '', settings: best } : undefined));
   // the language of the channel's videos (English, French): a template's own wins
   const { getChannel } = await import('./channel');
-  const base = { ...base0, lang: base0.lang ?? getChannel().lang };
+  const ch = getChannel();
+  // the channel's mic profile sets the voice cleaning; the export aims at -14 LUFS (TikTok, Shorts, YouTube)
+  const base = { ...base0, lang: base0.lang ?? ch.lang, mix: { ...base0.mix, voiceClean: base0.mix?.voiceClean ?? true, voice: base0.mix?.voice ?? 'radio', denoise: base0.mix?.denoise ?? ch.mic?.denoise ?? 'auto', target: base0.mix?.target ?? -14 } };
   const p = !template && myDAForNewProjects() ? withMyDA(base) : base;
   loadProject(p);
   await flushSave();

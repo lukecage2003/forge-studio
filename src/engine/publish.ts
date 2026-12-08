@@ -58,7 +58,14 @@ export function buildPost(p: Project, id: PlatformId): Post {
   if (hook) sources.push('description : accroche du script');
   if (series.length) sources.push(`série : nom des fichiers importés (${series[0]})`);
   if (names.length) sources.push(`noms cités : trouvés dans le script et les cases (${names.slice(0, 3).join(', ')})`);
-  const pool = [...series.slice(0, 1).map(tag), ...names.slice(0, 3).map(tag), '#comics', id === 'shorts' ? '#shorts' : id === 'tiktok' ? '#comicstok' : langOf(p) === 'en' ? '#comicbooks' : '#bd'];
+  // the words the script repeats (names, the event) make the search keywords
+  const counts = new Map<string, number>();
+  for (const w of (p.script ?? '').match(/\b\p{Lu}[\p{L}'’-]{3,}\b/gu) ?? []) if (!/^(The|This|That|They|But|And|When|What|Who|His|Her|Their|There|Then|Most|Nobody|Number|Which|Here|Les|Des|Une|Mais|Dans|Pour|Quand)$/.test(w)) counts.set(w, (counts.get(w) ?? 0) + 1);
+  const topics = [...counts.entries()].filter(([w]) => !names.includes(w)).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w]) => w);
+  const text = `${p.script ?? ''} ${series.join(' ')}`.toLowerCase();
+  const pub = /\b(marvel|avengers|x-men|spider|galactus|wakanda|ultimates)\b/.test(text) ? '#marvel' : /\b(dc|batman|superman|watchmen|justice league|gotham)\b/.test(text) ? '#dccomics' : '';
+  const pool = [...series.slice(0, 1).map(tag), ...names.slice(0, 3).map(tag), ...topics.map(tag), ...(pub ? [pub] : []), '#comics', id === 'shorts' ? '#shorts' : id === 'tiktok' ? '#comicstok' : langOf(p) === 'en' ? '#comicbooks' : '#bd'];
+  if (topics.length) sources.push(`mots-clés : répétés dans le script (${topics.join(', ')})`);
   const hashtags = [...new Set(pool.filter((h) => h.length > 2))].slice(0, pf.hashtagsMax);
   const description = words(lines.join('\n')) ? lines.join('\n') + `\n\n${hashtags.join(' ')}` : hashtags.join(' ');
   return { platform: id, title, description, hashtags, sources };

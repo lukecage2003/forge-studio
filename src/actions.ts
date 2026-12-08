@@ -1067,3 +1067,35 @@ export async function markBest() {
 export function bestSettings(): Partial<Project> | null {
   try { return JSON.parse(localStorage.getItem('forge.bestTemplate') ?? 'null'); } catch { return null; }
 }
+
+/** 7. the weakest moments of the edit, one after the other (playhead on each, what to fix said) */
+let weakAt = 0;
+export async function nextWeakMoment() {
+  const { checkProject } = await import('./engine/qc');
+  const p = getState().project;
+  const list = checkProject(p).filter((i) => i.at != null).sort((a, b) => (a.level === b.level ? a.at! - b.at! : a.level === 'error' ? -1 : 1)).slice(0, 5);
+  if (!list.length) { toast('Aucun moment faible repéré : la vidéo tient d’un bout à l’autre.'); return; }
+  const i = weakAt++ % list.length;
+  setUI({ playhead: list[i].at!, mode: 'preview' });
+  toast(`Moment faible ${i + 1}/${list.length} (${list[i].at!.toFixed(1)} s) : ${list[i].text}${list[i].fix ? ` — correction possible : « ${list[i].fix!.label} » (revue qualité)` : ''}`);
+}
+
+/** 10. the edit's numbers, saved at each export, compared with the channel's previous videos */
+export function editStats(p: Project) {
+  const timed = layoutShots(p);
+  const dur = timed.reduce((m, t) => Math.max(m, t.end), 0);
+  const pics = timed.filter((t) => t.shot.pageId);
+  const voiced = p.subtitles.reduce((a, s) => a + Math.max(0, s.e - s.s), 0);
+  return { at: new Date().toISOString(), name: p.name, duration: +dur.toFixed(1), shots: timed.length, perShot: pics.length ? +(dur / pics.length).toFixed(2) : 0, cutsPerMin: dur ? +((timed.length / dur) * 60).toFixed(1) : 0, voice: dur ? Math.round((voiced / dur) * 100) : 0 };
+}
+export function saveStats(p: Project) {
+  try { const all = JSON.parse(localStorage.getItem('forge.stats') ?? '[]'); all.push(editStats(p)); localStorage.setItem('forge.stats', JSON.stringify(all.slice(-50))); } catch { /* storage blocked */ }
+}
+export function showStats() {
+  const now = editStats(getState().project);
+  let prev: ReturnType<typeof editStats>[] = [];
+  try { prev = JSON.parse(localStorage.getItem('forge.stats') ?? '[]'); } catch { /* none */ }
+  const avg = (k: 'perShot' | 'cutsPerMin' | 'voice') => (prev.length ? prev.reduce((a, s) => a + s[k], 0) / prev.length : null);
+  const cmp = (k: 'perShot' | 'cutsPerMin' | 'voice', unit: string) => { const a = avg(k); return `${now[k]}${unit}${a != null ? ` (moyenne de tes ${prev.length} vidéos : ${a.toFixed(1)}${unit})` : ''}`; };
+  toast(`Cette vidéo : ${now.duration} s · une image toutes les ${cmp('perShot', ' s')} · ${cmp('cutsPerMin', ' coupes/min')} · voix sur ${cmp('voice', ' %')}.`);
+}

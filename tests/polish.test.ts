@@ -61,3 +61,10 @@ describe('zoom sur le personnage nommé (décision)', () => {
     expect(path![1]).toMatchObject({ cx: 300, cy: 150 });
   });
 });
+import { scriptFixes } from '../src/engine/polish';
+describe('orthographe des sous-titres d’après le script', () => {
+  it('un mot du script mal transcrit est corrigé à son orthographe', () => {
+    const p = proj({ script: 'The Ultimates went to Wakanda to fix Galactus.', subtitles: [{ s: 0, e: 1, text: 'they went to Wakandaa', words: [] }, { s: 1, e: 2, text: 'to fix Galactis', words: [] }] });
+    expect(scriptFixes(p).map((f) => [f.from, f.to])).toEqual([['Wakandaa', 'Wakanda'], ['Galactis', 'Galactus.']].map(([a, b]) => [a, b.replace('.', '')]));
+  });
+});

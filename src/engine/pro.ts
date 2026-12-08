@@ -1,4 +1,4 @@
-import type { FxItem, Motion, Project, Shot, Transition } from '../types';
+import type { FxItem, Motion, Project, Rect, Shot, Transition } from '../types';
 import { layoutShots } from './timeline';
 import { comicNames } from './lexicon';
 import { narrationWords } from './narration';
@@ -199,7 +199,14 @@ export function musicCurve(p: Project): [number, number][] {
     const prev = k.length ? k[k.length - 1][1] : g;
     k.push([Math.max(0, q.start - 0.6), prev], [q.start, g]);
   }
-  return k;
+  // the music holds its breath just before a revelation (down to 15 % for half a second), then comes back
+  const out: [number, number][] = [...k];
+  for (const q of seq.filter((x) => x.type === 'revelation' && x.start > 1)) {
+    const at = (t: number) => { let v = 1; for (const [kt, kv] of out) if (kt <= t) v = kv; return v; };
+    const g = at(q.start + 0.05);
+    out.push([q.start - 0.65, at(q.start - 0.65)], [q.start - 0.5, 0.15], [q.start - 0.02, 0.15], [q.start + 0.08, g]);
+  }
+  return out.sort((a, b) => a[0] - b[0]);
 }
 
 /* ---------------------------------------------------------------- 9. TikTok cover */
@@ -266,12 +273,14 @@ export function withImmersion(p: Project): Project {
  * pure: where to cut a shot [a, b) in n pieces — on the voice's breaths (gaps between words),
  * near the even split, never under 0.8 s; the even split when the voice gives nothing near
  */
-export function cutPoints(a: number, b: number, n: number, words: { s: number; e: number }[]): number[] {
+export function cutPoints(a: number, b: number, n: number, words: { s: number; e: number }[], weights?: number[]): number[] {
   const gaps = [] as number[];
   for (let i = 1; i < words.length; i++) if (words[i].s - words[i - 1].e >= 0.08) gaps.push((words[i].s + words[i - 1].e) / 2);
   const out: number[] = [];
   for (let k = 1; k < n; k++) {
-    const target = a + ((b - a) * k) / n;
+    // even pieces, or the given shares (an accelerating build-up: 0.5, 0.3, 0.2)
+    const share = weights ? weights.slice(0, k).reduce((x, y) => x + y, 0) / weights.reduce((x, y) => x + y, 0) : k / n;
+    const target = a + (b - a) * share;
     const lo = (out[out.length - 1] ?? a) + 0.8, hi = b - 0.8 * (n - k);
     const near = (c: number[]) => c.filter((t) => t >= lo && t <= hi && Math.abs(t - target) <= 0.7).sort((x, y) => Math.abs(x - target) - Math.abs(y - target))[0];
     // a breath first, else the end of a word (never in the middle of one), else the even split
@@ -285,6 +294,10 @@ export function withQuickCuts(p: Project): Project {
   const shots: Shot[] = [];
   const startOf = new Map(layoutShots(p).map((t) => [t.shot.id, t.start]));
   const words = spokenWords(p);
+  // 3. the moments a revelation lands: cuts speed up in the seconds before it
+  const reveals = [...(p.direction?.sequences ?? []).filter((q) => q.type === 'revelation').map((q) => q.start), ...darkMoments(p).map((f) => f.start)];
+  const beforeReveal = (s: Shot) => { const e = (startOf.get(s.id) ?? 0) + s.duration; return reveals.some((r) => r - e >= -0.2 && r - e < 2.5); };
+  const page = (s: Shot) => p.pages.find((x) => x.id === s.pageId);
   for (const s of p.shots) {
     // a long camera journey (page glide, pan): cut in the middle of the move, the camera goes on after the cut
     if (s.pageId && !s.diagram && s.path && s.path.length >= 2 && untouched(s) && s.duration > 4.5) {
@@ -296,17 +309,27 @@ export function withQuickCuts(p: Project): Project {
       shots.push({ ...s, id: s.id + '_cu', path: b, duration: d2, transition: 'cut', transitionDur: 0, shake: 0, nameTag: undefined, sfx: 'none', auto: { ...s.auto!, duration: d2 }, why: why(s, 'rythme : coupe dans le mouvement') });
       continue;
     }
+    // 4. a full page or a double page breathes: a slow pull-back, held (up to 6 s), not cut up
+    const big = page(s)?.kind === 'splash' || page(s)?.kind === 'spread' || s.zone === 'splash';
+    if (big && untouched(s) && !s.path?.length && s.duration <= 6) { shots.push({ ...s, motion: 'zoom-out', intensity: Math.min(s.intensity, 0.25), auto: { ...s.auto!, motion: 'zoom-out' }, why: why(s, 'pleine page : on la laisse respirer') }); continue; }
     if (!s.pageId || s.diagram || s.path?.length || !untouched(s) || s.layout !== 'full' || s.duration <= 3.4) { shots.push(s); continue; }
     // the neighbours on the same page, in reading order: a long shot becomes several pictures (2–2.5 s each)
     const pg = p.pages.find((x) => x.id === s.pageId);
     const all = pg?.panels ?? [];
     const at = all.findIndex((r) => Math.abs(r.x - s.rect.x) < 6 && Math.abs(r.y - s.rect.y) < 6);
     const near = at >= 0 ? [...all.slice(at + 1), ...all.slice(0, at).reverse()].filter((r) => r.w * r.h > 0.02 * (pg!.width * pg!.height)) : [];
-    const n = Math.min(4, Math.max(2, Math.round(s.duration / 2.3)));
+    const tense = beforeReveal(s);
+    const n = tense ? 3 : Math.min(4, Math.max(2, Math.round(s.duration / 2.3)));
+    // not enough neighbours on the page: close-ups on other parts of the same panel fill in (left, right, top)
+    if (near.length < n - 1 && s.duration > 4.6) {
+      const r = s.rect, w = r.w * 0.55, h = r.h * 0.55;
+      const crops: Rect[] = [{ x: r.x, y: r.y + (r.h - h) / 2, w, h }, { x: r.x + r.w - w, y: r.y + (r.h - h) / 2, w, h }, { x: r.x + (r.w - w) / 2, y: r.y, w, h }];
+      while (near.length < n - 1 && crops.length) near.push(crops.shift()!);
+    }
     if (near.length >= n - 1) {
       // the cuts fall where the voice breathes (between words), not in the middle of a word
       const t0 = startOf.get(s.id) ?? 0;
-      const cuts = [t0, ...cutPoints(t0, t0 + s.duration, n, words), t0 + s.duration];
+      const cuts = [t0, ...cutPoints(t0, t0 + s.duration, n, words, tense ? [0.5, 0.3, 0.2] : undefined), t0 + s.duration];
       const dur = (k: number) => +(cuts[k + 1] - cuts[k]).toFixed(3);
       const d = dur(0);
       shots.push({ ...s, duration: d, auto: { ...s.auto!, duration: d } });
@@ -383,6 +406,26 @@ export function withColdOpen(p: Project): Project {
   return { ...p, shots: [...p.shots.slice(0, i), open, rest, ...p.shots.slice(i + 1)] };
 }
 
+/**
+ * eye trace (the editors' rule): across a hard cut, the next panel's point of interest lands where
+ * the eye already is (the previous panel's point of interest), so the eye does not jump across
+ * the screen; the camera then settles on the panel — views only, the drawing is untouched
+ */
+export function withEyeTrace(p: Project): Project {
+  const timed = layoutShots(p).map((t) => t.shot);
+  const next = new Map<string, Shot>();
+  for (let i = 1; i < timed.length; i++) {
+    const a = timed[i - 1], b = timed[i];
+    if (!a.pageId || !b.pageId || !a.focus || !b.focus || b.path?.length || !untouched(b) || b.transition !== 'cut' || b.layout !== 'full') continue;
+    if (Math.abs(a.focus.x - b.focus.x) < 0.22) continue;
+    const vw = b.rect.w, cy = b.rect.y + b.rect.h / 2;
+    const fx = b.rect.x + b.focus.x * b.rect.w;
+    const cx0 = Math.min(b.rect.x + b.rect.w * 0.75, Math.max(b.rect.x + b.rect.w * 0.25, fx - (a.focus.x - 0.5) * vw));
+    next.set(b.id, { ...b, path: [{ t: 0, cx: cx0, cy, vw: vw * 0.92, ease: 'out' as const }, { t: 1, cx: b.rect.x + b.rect.w / 2, cy, vw: vw * 1.02, ease: 'smooth' as const }], why: why(b, 'raccord de regard : le point d’intérêt reste où l’œil était') });
+  }
+  return next.size ? { ...p, shots: p.shots.map((s) => next.get(s.id) ?? s) } : p;
+}
+
 /** the opening title over the first picture (the hook written big, as on the covers of the best channels) */
 export function hookTitle(p: Project): FxItem | null {
   const name = (p.name ?? '').trim();
@@ -406,6 +449,7 @@ export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
   const chapters = o.chapters ? chapterCards(x) : [];
   if (o.coldOpen) x = withColdOpen(x);
   if (o.quickCuts) x = withQuickCuts(x);
+  x = withEyeTrace(x);
   if (o.immersion) x = withImmersion(x);
   const fx = (x.fx ?? []).filter((f) => !f.id.startsWith('chap_') && f.id !== 'hook_auto' && !/^(punch|duo)_/.test(f.id));
   const hook = o.hook ? hookTitle(x) : null;

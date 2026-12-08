@@ -88,7 +88,8 @@ export function normalize(channels: Float32Array[], sr: number, target = -14, ce
   // the limiter takes energy off the peaks: correct and try again (3 passes at most)
   let gainDb = target - before.integrated;
   let best = { channels, gainDb: 0, after: before };
-  for (let pass = 0; pass < 3; pass++) {
+  // up to 6 passes: a loud take whose peaks the limiter keeps flattening still reaches the target
+  for (let pass = 0; pass < 6; pass++) {
     gainDb = Math.max(-30, Math.min(30, gainDb));
     const out = limit(channels, sr, gainDb, ceilingDb);
     const after = measureLoudness(out, sr);

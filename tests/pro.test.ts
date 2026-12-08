@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newProject, newShot } from '../src/store';
-import { PRO_ALL, cutPoints, withContinuity, chapterCards, coverPicks, firstSecondIssues, moodOf, musicCurve, onomatopoeias, untouched, withFramingVariety, withProFinish } from '../src/engine/pro';
+import { PRO_ALL, cutPoints, withEyeTrace, withContinuity, chapterCards, coverPicks, firstSecondIssues, moodOf, musicCurve, onomatopoeias, untouched, withFramingVariety, withProFinish } from '../src/engine/pro';
 import { compact } from '../src/ai/orchestrator';
 import type { Motion, Project } from '../src/types';
 
@@ -110,15 +110,14 @@ describe('continuité de caméra', () => {
   });
 });
 describe('montage façon chaînes qui marchent', () => {
-  it('rythme : un plan long devient la case puis un gros plan dedans, durée totale gardée', () => {
+  it('rythme : un plan long devient la case puis des gros plans dedans, durée totale gardée', () => {
     const p = proj();
     const long = { ...p, shots: p.shots.map((s) => ({ ...s, duration: 6, auto: { ...(s.auto ?? { layout: 'full' as const, motion: s.motion, style: 'x' }), duration: 6, motion: s.motion } })) };
     const f = withProFinish(long, { ...PRO_ALL, coldOpen: false });
-    const a = f.shots.filter((s) => s.id === 'a' || s.id === 'a_cu');
-    expect(a).toHaveLength(2);
-    expect(a[0].duration + a[1].duration).toBeCloseTo(6, 3);
-    expect(a[1].transition).toBe('cut');
-    expect(a[1].rect.w).toBeLessThan(a[0].rect.w);
+    const a = f.shots.filter((s) => /^a(_cu\d*)?$/.test(s.id));
+    expect(a.length).toBeGreaterThanOrEqual(2); // the panel, then close-ups inside it (no neighbours on this page)
+    expect(a.reduce((t, x) => t + x.duration, 0)).toBeCloseTo(6, 3);
+    for (const x of a.slice(1)) { expect(x.transition).toBe('cut'); expect(x.rect.w).toBeLessThan(a[0].rect.w); }
   });
   it('immersion : cases dans leur page, fond de l’utilisateur gardé, sous-titres plus gros et plus hauts ; titre d’accroche', () => {
     const f = withProFinish({ ...proj(), name: 'Who killed the Comedian' }, { ...PRO_ALL, hook: true });
@@ -135,5 +134,24 @@ describe('finitions des moments forts', () => {
     expect(cutPoints(0, 4.4, 2, words)).toEqual([2]); // no breath near: the end of a word, never mid-word
     expect(cutPoints(0, 2.4, 2, words)).toEqual([1.15]); // a breath near the middle
     expect(cutPoints(0, 6, 3, [])).toEqual([2, 4]);
+  });
+});
+describe('montage plus fin', () => {
+  it('la musique retient son souffle juste avant une révélation', () => {
+    const p = { ...proj(), direction: { profile: 'x', sequences: [{ type: 'introduction', treatment: '', label: '', from: 0, to: 0, start: 0 }, { type: 'revelation', treatment: '', label: '', from: 1, to: 1, start: 4 }] } };
+    const c = musicCurve(p);
+    expect(c.some(([t, g]) => t > 3.3 && t < 4 && g <= 0.15)).toBe(true);
+    expect(c[c.length - 1][1]).toBeGreaterThan(1);
+  });
+  it('accélération : coupes de plus en plus courtes (0,5 / 0,3 / 0,2)', () => {
+    const c = cutPoints(0, 10, 3, [], [0.5, 0.3, 0.2]);
+    expect(c).toEqual([5, 8]);
+  });
+  it('raccord de regard : le point d’intérêt de la case suivante arrive où était l’œil', () => {
+    const p = proj();
+    const q = { ...p, shots: [{ ...p.shots[0], focus: { x: 0.85, y: 0.5 } }, { ...p.shots[1], transition: 'cut' as const, focus: { x: 0.15, y: 0.5 } }] };
+    const b = withEyeTrace(q).shots[1];
+    expect(b.path).toHaveLength(2);
+    expect(b.path![0].cx).toBeLessThan(b.rect.x + b.rect.w / 2); // the camera starts left of centre: the focus sits on the right, where the eye was
   });
 });
