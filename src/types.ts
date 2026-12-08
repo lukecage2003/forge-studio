@@ -23,6 +23,8 @@ export interface Page {
   /** file it came from (PDF/CBZ), its position and page count there */
   source?: string;
   srcIndex?: number;
+  /** every panel of the page in reading order (kept by the auto edit: the finish cuts between neighbours) */
+  panels?: Rect[];
   srcCount?: number;
   /** AI reading of the page (Gemini) */
   summary?: string;

@@ -153,7 +153,8 @@ export function checkProject(p: Project): Issue[] {
   const voiced = !!p.aroll || p.audio.some((c) => c.kind === 'voice');
   const seqAt = (t: number) => p.direction?.sequences?.filter((q) => q.start <= t + 1e-3).pop()?.type as SeqType | undefined;
   const holds = timed.filter((t) => t.shot.pageId && !t.shot.diagram).map((t) => ({ t, h: holdFor(t.shot, { seq: seqAt(t.start), ranges: p.holds, pace: voiced ? 0.6 : 0.75, narrated: voiced }) }));
-  const brief = holds.filter(({ t, h }) => t.shot.duration < h.min * 0.6 && (h.kind !== 'simple' || t.shot.duration < 1));
+  // the rhythm cuts of the finish (a panel, then its neighbours or a close-up) are short on purpose
+  const brief = holds.filter(({ t, h }) => t.shot.duration < h.min * 0.6 && (h.kind !== 'simple' || t.shot.duration < 1) && !/rythme :/.test(t.shot.why ?? '') && !/_cu\d*$/.test(t.shot.id));
   if (brief.length) {
     const ex = brief[0];
     out.push({ level: 'warn', at: ex.t.start,

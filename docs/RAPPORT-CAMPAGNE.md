@@ -215,6 +215,12 @@ Analyse des 4 vidéos de référence : 63, 43, 14 et 14 coupes pour 60 à 87 s. 
   - la durée totale ne change pas, donc la voix reste calée.
 - **Pas de chapitres ni de titre d'accroche** dans les vidéos (ton choix) : désactivés par défaut, comme le carton de titre que le montage automatique posait devant une couverture nommée. Le code reste disponible en option.
 
+## Suite : testé sur d'autres comics que Watchmen (The Ultimates 2016 #1)
+- **Rythme entre cases voisines** : le montage automatique garde la liste des cases de chaque page (`page.panels`, dans l'ordre de lecture). Un plan fixe long devient 2 à 4 images d'environ 2,3 s : sa case, puis les cases suivantes de la même page. Le gros plan dans la case ne sert plus que de secours, quand il n'y a pas assez de voisines. Durée totale gardée.
+- **Bandeaux de nom plus justes** : un personnage n'est reconnu que sur son nom complet, ou sur un dernier mot distinctif. « Marvel » (aussi dans « Marvel universe »), « Man », « America » ou « Panther » ne suffisent plus.
+- **Revue qualité** : les coupes de rythme ne sont plus signalées comme « images qui disparaissent avant d'être comprises ». Sans voix off, la correction « allonger » ne les recolle plus.
+- **Constat** : sur The Ultimates, la vidéo passe de plans de 9 à 12 s à une image toutes les 2 à 3 s, en plein écran.
+
 ## 6. Fichiers importants
 - **Nouveaux :**
   - `src/lib/schema.ts`

@@ -99,7 +99,7 @@ export function chapterCards(p: Project): FxItem[] {
   const all = (p.direction?.sequences ?? []).filter((q, i, a) => i > 0 && q.type !== a[i - 1].type)
     // snapped to the first cut at or after the sequence start (a card never lands in the middle of a shot)
     // the director's indices count its own shots: the close-ups added by the quick cuts are not among them
-    .map((q) => { const id = p.shots.filter((x) => !x.id.endsWith('_cu'))[q.from]?.id; const at = timed.find((t) => t.shot.id === id); return { ...q, id, start: at?.start ?? q.start }; });
+    .map((q) => { const id = p.shots.filter((x) => !/_cu\d*$/.test(x.id))[q.from]?.id; const at = timed.find((t) => t.shot.id === id); return { ...q, id, start: at?.start ?? q.start }; });
   const seq: typeof all = [];
   for (const q of all) if (q.start >= 3 && q.start <= total - 4 && (!seq.length || q.start - seq[seq.length - 1].start >= 8)) seq.push(q);
   return seq.slice(0, 5).map((q, i) => ({ id: `chap_${i}`, kind: 'chapter' as const, start: q.start, anchor: q.id, duration: 1.6, text: `${i + 2}. ${(CHAPTER[langOf(p)][q.type] ?? q.type).toUpperCase()}` }));
@@ -274,7 +274,23 @@ export function withQuickCuts(p: Project): Project {
       shots.push({ ...s, id: s.id + '_cu', path: b, duration: d2, transition: 'cut', transitionDur: 0, shake: 0, nameTag: undefined, sfx: 'none', auto: { ...s.auto!, duration: d2 }, why: why(s, 'rythme : coupe dans le mouvement') });
       continue;
     }
-    if (!s.pageId || s.diagram || s.path?.length || !untouched(s) || s.layout !== 'full' || s.duration <= 3.4 || s.motion === 'tour') { shots.push(s); continue; }
+    if (!s.pageId || s.diagram || s.path?.length || !untouched(s) || s.layout !== 'full' || s.duration <= 3.4) { shots.push(s); continue; }
+    // the neighbours on the same page, in reading order: a long shot becomes several pictures (2–2.5 s each)
+    const pg = p.pages.find((x) => x.id === s.pageId);
+    const all = pg?.panels ?? [];
+    const at = all.findIndex((r) => Math.abs(r.x - s.rect.x) < 6 && Math.abs(r.y - s.rect.y) < 6);
+    const near = at >= 0 ? [...all.slice(at + 1), ...all.slice(0, at).reverse()].filter((r) => r.w * r.h > 0.02 * (pg!.width * pg!.height)) : [];
+    const n = Math.min(4, Math.max(2, Math.round(s.duration / 2.3)));
+    if (near.length >= n - 1) {
+      const d = +(s.duration / n).toFixed(3);
+      shots.push({ ...s, duration: d, auto: { ...s.auto!, duration: d } });
+      for (let k = 1; k < n; k++) {
+        const dk = k === n - 1 ? +(s.duration - d * (n - 1)).toFixed(3) : d;
+        shots.push({ ...s, id: `${s.id}_cu${k > 1 ? k : ''}`, rect: near[k - 1], focus: undefined, balloons: undefined, path: undefined, shape: undefined, duration: dk, transition: 'cut', transitionDur: 0, motion: k % 2 ? 'zoom-in' : 'pan-right', intensity: 0.35, shake: 0, nameTag: undefined, sfx: 'none', auto: { ...s.auto!, duration: dk, motion: k % 2 ? 'zoom-in' : 'pan-right' }, why: why(s, 'rythme : case voisine de la même page') });
+      }
+      continue;
+    }
+    if (s.motion === 'tour') { shots.push(s); continue; }
     const f = s.focus ?? { x: 0.5, y: 0.42 };
     const w = s.rect.w * 0.6, h = s.rect.h * 0.6;
     const x = Math.min(s.rect.x + s.rect.w - w, Math.max(s.rect.x, s.rect.x + f.x * s.rect.w - w / 2));

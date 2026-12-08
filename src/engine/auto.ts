@@ -398,6 +398,9 @@ export function buildSubtitles(words: Word[], maxWords: number): Subtitle[] {
 
 interface Panel { shot: Shot; w: number; area: number; pan: boolean; splash: boolean; cover?: string; /** balloons + captions inside (AI detector), -1 unknown */ bubbles: number }
 
+/** words that end many heroes' names and also mean other things: never enough alone to name someone */
+const GENERIC_NAME = new Set(['marvel', 'man', 'woman', 'girl', 'boy', 'america', 'americain', 'american', 'panther', 'lantern', 'king', 'queen', 'lord', 'master', 'doctor', 'docteur', 'captain', 'capitaine', 'black', 'blue', 'red', 'green', 'iron', 'thing', 'universe', 'hulk', 'force', 'squad', 'league', 'men']);
+
 export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project: Project; report: AutoReport }> {
   // an art direction on the project dresses the creative profile (transitions, rhythm, composition, sound)
   const art = p.art ? resolveArt(p.art as ArtMix) : null;
@@ -589,7 +592,10 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         let nameTag = shot.nameTag;
         for (const c of pn.shot.chars ?? []) {
           const key = c.toLowerCase();
-          if (!named.has(key) && se.text.toLowerCase().includes(key.split(' ').pop() ?? key)) { nameTag = c; named.add(key); break; }
+          // the full name, or its last word when that word is distinctive (« Marvel » also says « Marvel universe »)
+          const last = key.split(' ').pop() ?? key;
+          const said = new RegExp(`\\b${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(se.text.toLowerCase()) || (!GENERIC_NAME.has(last) && last.length >= 4 && new RegExp(`\\b${last.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(se.text.toLowerCase()));
+          if (!named.has(key) && said) { nameTag = c; named.add(key); break; }
         }
         const conf = k === 0 ? a.conf : Math.max(0.3, a.conf - 0.15);
         if (conf < 0.5) reviewN++;
@@ -1047,7 +1053,9 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
   // the finished auto edit is the reference of « untouched »: later steps (voice timing, director)
   // changed durations and moves after the first stamp; without this every shot looked edited by hand,
   // so the pro finish skipped them and Forge Brain learned corrections the user never made
-  proj = { ...proj, shots: proj.shots.map((s) => (s.auto ? { ...s, auto: { ...s.auto, duration: s.duration, layout: s.layout, motion: s.motion } } : s)) };
+  proj = { ...proj, shots: proj.shots.map((s) => (s.auto ? { ...s, auto: { ...s.auto, duration: s.duration, layout: s.layout, motion: s.motion } } : s)),
+    // every panel of each page, in reading order (the finish cuts between neighbours of a long shot)
+    pages: proj.pages.map((pg) => { const panels = p.shots.filter((s) => s.pageId === pg.id && !s.diagram).map((s) => s.rect); return panels.length ? { ...pg, panels } : pg; }) };
   // camera and sound chosen in the storyboard win over the director's choice (stamped after: they are the user's)
   if (o.board) proj = { ...proj, shots: applyBoardChoices(proj.shots, o.board) };
   o.onProgress?.('Contrôle final…', 0.97);
