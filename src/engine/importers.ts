@@ -104,7 +104,8 @@ export async function filesToPages(files: File[], progress: (label: string) => v
         if (!p.length) errors.push(`${f.name} : aucune image dans l’archive.`);
         pages.push(...p);
       } else if (isImage(f)) {
-        pages.push({ name: f.name.replace(/\.[^.]+$/, ''), blob: f, source: 'images', srcIndex: 0, srcCount: 1 });
+        // loose pictures are pages the user picked, in order: none is taken for a cover because it comes first
+        pages.push({ name: f.name.replace(/\.[^.]+$/, ''), blob: f, source: 'images', srcIndex: 1 + pages.filter((x) => x.source === 'images').length, srcCount: 1 + files.filter((x) => isImage(x)).length });
       }
     } catch (e) {
       errors.push((e as Error).message);

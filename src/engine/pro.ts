@@ -99,7 +99,7 @@ export function chapterCards(p: Project): FxItem[] {
   const all = (p.direction?.sequences ?? []).filter((q, i, a) => i > 0 && q.type !== a[i - 1].type)
     // snapped to the first cut at or after the sequence start (a card never lands in the middle of a shot)
     // the director's indices count its own shots: the close-ups added by the quick cuts are not among them
-    .map((q) => { const id = p.shots.filter((x) => !/_cu\d*$/.test(x.id))[q.from]?.id; const at = timed.find((t) => t.shot.id === id); return { ...q, id, start: at?.start ?? q.start }; });
+    .map((q) => { const id = p.shots.filter((x) => !/_(cu\d*|open)$/.test(x.id))[q.from]?.id; const at = timed.find((t) => t.shot.id === id); return { ...q, id, start: at?.start ?? q.start }; });
   const seq: typeof all = [];
   for (const q of all) if (q.start >= 3 && q.start <= total - 4 && (!seq.length || q.start - seq[seq.length - 1].start >= 8)) seq.push(q);
   return seq.slice(0, 5).map((q, i) => ({ id: `chap_${i}`, kind: 'chapter' as const, start: q.start, anchor: q.id, duration: 1.6, text: `${i + 2}. ${(CHAPTER[langOf(p)][q.type] ?? q.type).toUpperCase()}` }));
@@ -244,14 +244,15 @@ export function firstSecondIssues(p: Project): Issue[] {
 /* ---------------------------------------------------------------- immersion (the reference edits) */
 /**
  * the picture fills the screen: every panel filmed inside its page (the neighbours stay
- * around it, never a blurred copy), black beyond the page; subtitles bigger and higher,
+ * around it), the user's own background beyond the page; subtitles bigger and higher,
  * where the eye is (TikTok's buttons cover the bottom)
  */
 export function withImmersion(p: Project): Project {
   const vertical = p.format === '9:16' || p.format === '4:5';
   return {
-    ...p, background: 'color', bgColor: '#0B0B0B',
-    subtitleStyle: vertical ? { ...p.subtitleStyle, size: Math.max(p.subtitleStyle.size ?? 1, 1.3), y: Math.min(p.subtitleStyle.y ?? 0.78, 0.62) } : p.subtitleStyle,
+    // the background stays the user's own (never forced to black: the user's choice)
+    ...p,
+    subtitleStyle: vertical ? { ...p.subtitleStyle, size: Math.max(p.subtitleStyle.size ?? 1, 1.3), y: Math.min(p.subtitleStyle.y ?? 0.78, 0.62), tier: p.subtitleStyle.tier ?? true } : p.subtitleStyle,
     shots: p.shots.map((s) => (s.pageId && !s.diagram && untouched(s) && s.layout === 'full' && !s.shared ? { ...s, shared: true } : s)),
   };
 }
@@ -261,8 +262,29 @@ export function withImmersion(p: Project): Project {
  * same panel on its point of interest (a hard cut), the total length unchanged — the voice
  * stays in sync; about one picture every 1.5–2.5 s, as in the edits that hold
  */
+/**
+ * pure: where to cut a shot [a, b) in n pieces — on the voice's breaths (gaps between words),
+ * near the even split, never under 0.8 s; the even split when the voice gives nothing near
+ */
+export function cutPoints(a: number, b: number, n: number, words: { s: number; e: number }[]): number[] {
+  const gaps = [] as number[];
+  for (let i = 1; i < words.length; i++) if (words[i].s - words[i - 1].e >= 0.08) gaps.push((words[i].s + words[i - 1].e) / 2);
+  const out: number[] = [];
+  for (let k = 1; k < n; k++) {
+    const target = a + ((b - a) * k) / n;
+    const lo = (out[out.length - 1] ?? a) + 0.8, hi = b - 0.8 * (n - k);
+    const near = (c: number[]) => c.filter((t) => t >= lo && t <= hi && Math.abs(t - target) <= 0.7).sort((x, y) => Math.abs(x - target) - Math.abs(y - target))[0];
+    // a breath first, else the end of a word (never in the middle of one), else the even split
+    const g = near(gaps) ?? near(words.map((w) => w.e));
+    out.push(+(g ?? Math.min(hi, Math.max(lo, target))).toFixed(3));
+  }
+  return out;
+}
+
 export function withQuickCuts(p: Project): Project {
   const shots: Shot[] = [];
+  const startOf = new Map(layoutShots(p).map((t) => [t.shot.id, t.start]));
+  const words = spokenWords(p);
   for (const s of p.shots) {
     // a long camera journey (page glide, pan): cut in the middle of the move, the camera goes on after the cut
     if (s.pageId && !s.diagram && s.path && s.path.length >= 2 && untouched(s) && s.duration > 4.5) {
@@ -282,10 +304,14 @@ export function withQuickCuts(p: Project): Project {
     const near = at >= 0 ? [...all.slice(at + 1), ...all.slice(0, at).reverse()].filter((r) => r.w * r.h > 0.02 * (pg!.width * pg!.height)) : [];
     const n = Math.min(4, Math.max(2, Math.round(s.duration / 2.3)));
     if (near.length >= n - 1) {
-      const d = +(s.duration / n).toFixed(3);
+      // the cuts fall where the voice breathes (between words), not in the middle of a word
+      const t0 = startOf.get(s.id) ?? 0;
+      const cuts = [t0, ...cutPoints(t0, t0 + s.duration, n, words), t0 + s.duration];
+      const dur = (k: number) => +(cuts[k + 1] - cuts[k]).toFixed(3);
+      const d = dur(0);
       shots.push({ ...s, duration: d, auto: { ...s.auto!, duration: d } });
       for (let k = 1; k < n; k++) {
-        const dk = k === n - 1 ? +(s.duration - d * (n - 1)).toFixed(3) : d;
+        const dk = dur(k);
         shots.push({ ...s, id: `${s.id}_cu${k > 1 ? k : ''}`, rect: near[k - 1], focus: undefined, balloons: undefined, path: undefined, shape: undefined, duration: dk, transition: 'cut', transitionDur: 0, motion: k % 2 ? 'zoom-in' : 'pan-right', intensity: 0.35, shake: 0, nameTag: undefined, sfx: 'none', auto: { ...s.auto!, duration: dk, motion: k % 2 ? 'zoom-in' : 'pan-right' }, why: why(s, 'rythme : case voisine de la même page') });
       }
       continue;
@@ -302,6 +328,61 @@ export function withQuickCuts(p: Project): Project {
   return { ...p, shots };
 }
 
+/** the words said, on the timeline: the voice's, else the subtitles' (a script laid on an estimated timing) */
+const spokenWords = (p: Project) => { const w = narrationWords(p); return w.length ? w : p.subtitles.flatMap((x) => x.words); };
+const SHOCK = /^(killed|kill|kills|dead|died|dies|death|destroyed|destroy|never|nobody|forever|everything|exploded|murdered|tué|tue|mort|morte|meurt|détruit|détruite|jamais|personne|toujours|explosé|assassiné)$/i;
+const DARK = /\b(die|died|dies|death|dead|killed|murdered|truth|secret|betray\w*|cancer|mort|meurt|tué|vérité|secret|trahi\w*)\b/i;
+/**
+ * the shock words of the voice (« killed », « never »…): a short punch of the picture with a
+ * flash, at most one every 6 s, never in the first second; impact sound with it (engine/sfx)
+ */
+export function punches(p: Project): FxItem[] {
+  const out: FxItem[] = [];
+  for (const w of spokenWords(p)) {
+    const word = w.w.replace(/[^\p{L}']/gu, '');
+    if (!SHOCK.test(word) || w.s < 1 || (out.length && w.s - out[out.length - 1].start < 6)) continue;
+    out.push({ id: `punch_${out.length}`, kind: 'punch', start: +w.s.toFixed(3), duration: 0.35 });
+  }
+  return out;
+}
+/**
+ * the darkest moments (a death, a betrayal, the truth): the picture turns red and black for the
+ * sentence — a filter over the frame, the drawing itself untouched; at most one every 20 s
+ */
+export function darkMoments(p: Project): FxItem[] {
+  const words = spokenWords(p);
+  const out: FxItem[] = [];
+  let s0 = 0, text = '';
+  words.forEach((w, i) => {
+    if (!text) s0 = w.s;
+    text += ' ' + w.w;
+    if (/[.!?…]$/.test(w.w) || i === words.length - 1) {
+      const e = w.e;
+      if (DARK.test(text) && s0 > 2 && (!out.length || s0 - out[out.length - 1].start > 20)) out.push({ id: `duo_${out.length}`, kind: 'duo', start: +s0.toFixed(3), duration: +Math.min(2.2, Math.max(1, e - s0)).toFixed(3) });
+      text = '';
+    }
+  });
+  return out;
+}
+/**
+ * cold open: the strongest image of the edit (a splash, the biggest panel) for the first 1.4 s,
+ * then the first shot as planned — the voice is not touched (the first shot is split)
+ */
+export function withColdOpen(p: Project): Project {
+  const first = layoutShots(p)[0]?.shot;
+  if (!first?.pageId || !untouched(first) || first.duration < 2.6) return p;
+  // only story art: never a cover, a title / credits page, nor a page whose credits are masked
+  const pool = p.shots.filter((s) => { const pg = p.pages.find((x) => x.id === s.pageId); return s.pageId && !s.diagram && s.id !== first.id && !!pg && !pg.skip && (pg.kind === 'story' || pg.kind === 'splash' || pg.kind === 'spread') && !pg.hide?.length; });
+  const area = (s: Shot) => s.rect.w * s.rect.h;
+  const best = pool.find((s) => s.zone === 'splash' || p.pages.find((x) => x.id === s.pageId)?.kind === 'splash') ?? [...pool].sort((a, b) => area(b) - area(a))[0];
+  if (!best || area(best) < 1.4 * area(first)) return p;
+  const d = 1.4;
+  const open: Shot = { ...first, id: first.id + '_open', pageId: best.pageId, rect: best.rect, shape: best.shape, focus: best.focus, balloons: undefined, path: undefined, duration: d, motion: 'zoom-out', intensity: 0.5, shake: 0.35, transition: 'cut', transitionDur: 0, auto: { ...first.auto!, duration: d, motion: 'zoom-out' }, why: 'ouverture : l’image la plus forte d’abord (1,4 s)' };
+  const rest: Shot = { ...first, duration: +(first.duration - d).toFixed(3), transition: 'cut', transitionDur: 0, auto: { ...first.auto!, duration: +(first.duration - d).toFixed(3) } };
+  const i = p.shots.findIndex((s) => s.id === first.id);
+  return { ...p, shots: [...p.shots.slice(0, i), open, rest, ...p.shots.slice(i + 1)] };
+}
+
 /** the opening title over the first picture (the hook written big, as on the covers of the best channels) */
 export function hookTitle(p: Project): FxItem | null {
   const name = (p.name ?? '').trim();
@@ -309,9 +390,9 @@ export function hookTitle(p: Project): FxItem | null {
   return { id: 'hook_auto', kind: 'hook', start: 0, duration: 2.4, text: name.replace(/\s*\((?:EN|version courte|Short \d+)\)$/i, '').toUpperCase() };
 }
 
-export interface ProOptions { impacts: boolean; emotion: boolean; names: boolean; chapters: boolean; variety: boolean; music: boolean; loop: boolean; immersion?: boolean; quickCuts?: boolean; hook?: boolean }
+export interface ProOptions { impacts: boolean; emotion: boolean; names: boolean; chapters: boolean; variety: boolean; music: boolean; loop: boolean; immersion?: boolean; quickCuts?: boolean; hook?: boolean; punches?: boolean; dark?: boolean; coldOpen?: boolean }
 // no chapter cards and no opening title: the channel's videos have none (the user's choice); both stay available as options
-export const PRO_ALL: ProOptions = { impacts: true, emotion: true, names: false, chapters: false, variety: true, music: true, loop: true, immersion: true, quickCuts: true, hook: false };
+export const PRO_ALL: ProOptions = { impacts: true, emotion: true, names: false, chapters: false, variety: true, music: true, loop: true, immersion: true, quickCuts: true, hook: false, punches: true, dark: true, coldOpen: true };
 
 export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
   let x = p;
@@ -323,11 +404,12 @@ export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
   if (o.names) x = withNameBanners(x);
   // chapters read the director's shot indices: before the quick cuts split shots (anchored by id, kept by the first half)
   const chapters = o.chapters ? chapterCards(x) : [];
+  if (o.coldOpen) x = withColdOpen(x);
   if (o.quickCuts) x = withQuickCuts(x);
   if (o.immersion) x = withImmersion(x);
-  const fx = (x.fx ?? []).filter((f) => !f.id.startsWith('chap_') && f.id !== 'hook_auto');
+  const fx = (x.fx ?? []).filter((f) => !f.id.startsWith('chap_') && f.id !== 'hook_auto' && !/^(punch|duo)_/.test(f.id));
   const hook = o.hook ? hookTitle(x) : null;
-  x = { ...x, fx: [...fx, ...chapters, ...(hook ? [hook] : [])] };
+  x = { ...x, fx: [...fx, ...chapters, ...(hook ? [hook] : []), ...(o.punches ? punches(x) : []), ...(o.dark ? darkMoments(x) : [])] };
   if (o.music) { const c = musicCurve(x); x = { ...x, musicCurve: c.length ? c : undefined }; }
   // a short vertical video loops on itself: its last frame melts into the first
   if (o.loop && x.format !== '16:9') x = { ...x, loopEnd: true };

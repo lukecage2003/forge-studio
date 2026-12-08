@@ -49,7 +49,7 @@ export function PanelPicker({ onPick, onClose }: { onPick: (pageId: string, rect
 /* ------------------------------------------------------------- effects */
 
 export const FX_LABEL: Record<FxKind, string> = {
-  textBehind: 'Texte derrière moi', panelBehind: 'Case derrière moi', callout: 'Mot choc', bgBlur: 'Fond flou', bgHalftone: 'Fond trame', chapter: 'Chapitre', hook: 'Titre d’accroche',
+  textBehind: 'Texte derrière moi', panelBehind: 'Case derrière moi', callout: 'Mot choc', bgBlur: 'Fond flou', bgHalftone: 'Fond trame', chapter: 'Chapitre', hook: 'Titre d’accroche', punch: 'Coup sur un mot', duo: 'Rouge et noir',
 };
 
 export function FxAdd() {

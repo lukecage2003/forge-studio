@@ -23,6 +23,8 @@ export interface Page {
   /** file it came from (PDF/CBZ), its position and page count there */
   source?: string;
   srcIndex?: number;
+  /** parts of the page never shown, even when the camera films the whole page (a credits block): masks */
+  hide?: Rect[];
   /** every panel of the page in reading order (kept by the auto edit: the finish cuts between neighbours) */
   panels?: Rect[];
   srcCount?: number;
@@ -167,7 +169,7 @@ export interface DiagramLink { a: number; b: number; label?: string; status?: Ce
 export interface Diagram { kind: DiagramKind; title: string; items: DiagramItem[]; links: DiagramLink[]; /** the map image (a page or a part of one), for map diagrams */ map?: { pageId: string; rect: Rect } }
 
 /** Effects on the face cam (need the person cut-out for the "behind me" ones). */
-export type FxKind = 'textBehind' | 'panelBehind' | 'callout' | 'bgBlur' | 'bgHalftone' | 'chapter' | 'hook';
+export type FxKind = 'textBehind' | 'panelBehind' | 'callout' | 'bgBlur' | 'bgHalftone' | 'chapter' | 'hook' | 'punch' | 'duo';
 export interface FxItem {
   id: string; kind: FxKind; start: number; duration: number;
   text?: string; color?: string; y?: number; size?: number;
@@ -308,7 +310,7 @@ export interface Project {
   audio: AudioClip[];
   aroll: ARoll | null;
   subtitles: Subtitle[];
-  subtitleStyle: Omit<Caption, 'text'> & { on: boolean; maxWords: number; /** names, concepts and figures in the accent colour */ keywords?: boolean };
+  subtitleStyle: Omit<Caption, 'text'> & { on: boolean; maxWords: number; /** names, concepts and figures in the accent colour */ keywords?: boolean; /** two sizes: the key word big, the rest small (engine/render drawTierCaption) */ tier?: boolean };
   defaultCaption: Omit<Caption, 'text'>;
   watermark: string;
   progressBar: boolean;

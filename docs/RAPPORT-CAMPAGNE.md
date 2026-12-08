@@ -224,6 +224,22 @@ Analyse des 4 vidéos de référence : 63, 43, 14 et 14 coupes pour 60 à 87 s. 
 ## Suite : plus de bandeaux de nom
 - Les bandeaux de nom des personnages (« THE COMEDIAN ») ne sont plus posés automatiquement, ni par le montage ni par la finition pro (ton choix). Ils restent possibles en option (`brand.nameTags`).
 
+## Suite : 10 finitions (testées sur The Ultimates 2016 #1)
+1. **Pages inutiles écartées.** Les images importées une à une ne passent plus toutes pour des couvertures : elles gardent leur ordre. La page de titre et crédits est maintenant reconnue et écartée. Sur une planche d'ouverture, le bloc de crédits et chaque ligne de crédits lue sont masqués par un flou fort, même quand la caméra filme la page.
+2. **Coupes calées sur la voix.** Dans les respirations, sinon en fin de mot, jamais au milieu d'un mot.
+3. **Sous-titres en deux tailles.**
+   - Mot-clé en grand et en jaune, sinon mot fort de 5 lettres ou plus en grand blanc, le reste en petit.
+   - Sans mot fort, une seule taille : jamais un « BUT » en grand.
+4. **Rouge et noir sur les moments sombres** (mort, trahison, vérité) : un filtre sur l'image, qui ne modifie pas le dessin, au plus une fois toutes les 20 s, annoncé par un whoosh.
+5. **Coup et flash sur les mots-chocs** (« killed », « never », « forever »…) : au plus un toutes les 6 s, avec un son d'impact.
+6. **Sons** : les impacts et whooshes de synthèse existants suivent ces effets. Pas de nappe ajoutée : un fond sonore synthétique aurait fait bon marché.
+7. **Ouverture sur l'image la plus forte** (1,4 s), seulement une vraie planche : jamais une couverture, une page de crédits ni une page à crédits masqués.
+8. **Changer la case d'un plan** (commande) : la case suivante parmi les candidates du découpage, l'ancienne revient dans la liste.
+9. **Export TikTok, Shorts et Reels en un clic**, avec les 3 kits de publication.
+10. **« Marquer cette vidéo comme réussie »** : ses réglages servent de point de départ aux nouveaux projets.
+- **Pas de fond noir imposé** (ton choix) : l'image pleine garde ton fond habituel.
+- **Limite** : des crédits imprimés en tout petit directement sur le dessin ne sont pas toujours lus par l'OCR, donc pas masqués. Il faut alors exclure la page ou la case.
+
 ## 6. Fichiers importants
 - **Nouveaux :**
   - `src/lib/schema.ts`

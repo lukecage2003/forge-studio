@@ -1,4 +1,4 @@
-import { DIAGRAM_3D, FORMATS, type Caption, type Diagram, type FxItem, type Grade, type Layout, type Project, type Rect, type Shot } from '../types';
+import { DIAGRAM_3D, FORMATS, type Caption, type Diagram, type FxItem, type Grade, type Layout, type Project, type Rect, type Shot, type Subtitle } from '../types';
 import { toneFilter } from './color';
 import { drawOverlays, otherHalf, splitAt, type OverlayVideoSource } from './overlays';
 import { balloonTimes } from './polish';
@@ -335,7 +335,7 @@ export function justifiedBoxes(aspects: number[], area: { x: number; y: number; 
 let lastMag = 0;
 
 /** Draw a panel of a page inside `box`, seen through `view`, clipped to `clip`. */
-function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { bg?: boolean; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
+function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { hide?: Rect[]; bg?: boolean; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
   const page = project.pages.find((p) => p.id === pageId);
   const asset = page && getImage(page.mediaId);
   ctx.save();
@@ -390,6 +390,11 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
     ctx.drawImage(L.fg, clip.x + clip.w / 2 - fw / 2 + dx * 0.65, clip.y + clip.h / 2 - fh / 2 + dy * 0.65, fw, fh);
   } else ctx.drawImage(asset.img, 0, 0);
   if (page?.tone) ctx.filter = 'none';
+  // parts of the page never shown (a credits block): a strong blur of that area, so it cannot be read
+  if (opts.hide?.length) for (const r of opts.hide) {
+    ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+    ctx.filter = `blur(${Math.max(8, Math.min(r.w, r.h) * 0.12)}px)`; ctx.drawImage(asset.img, 0, 0); ctx.restore();
+  }
   if (opts.balloons) drawBalloons(ctx, asset, opts.balloons);
   ctx.restore();
   if (paper) {
@@ -1644,6 +1649,59 @@ function drawNameTag(ctx: Ctx, W: number, H: number, text: string, local: number
   ctx.restore();
 }
 
+/**
+ * two-size captions (as in the edits that hold): the key word of the line big, in the channel's
+ * ink; the other words small, white, above or below it; each word appears when it is said
+ */
+function drawTierCaption(ctx: Ctx, W: number, H: number, sub: Subtitle, t: number, y: number, project: Project, keys: Set<string>) {
+  const words = sub.words.length ? sub.words : sub.text.split(/\s+/).map((w, i, a) => ({ w, s: sub.s + ((sub.e - sub.s) * i) / a.length, e: sub.e }));
+  if (!words.length) return;
+  // the key word: a name / concept of the script (in the ink colour), else the longest real word
+  // of 5 letters or more (white); without one, a single line at one size — never « BUT » in big
+  const letters = (w: { w: string }) => w.w.replace(/[^\p{L}\p{N}]/gu, '').length;
+  let k = words.findIndex((w) => keys.has(keyToken(w.w)));
+  const isKey = k >= 0;
+  if (k < 0) { const l = words.reduce((b, w, i) => (letters(w) > letters(words[b]) ? i : b), 0); if (letters(words[l]) >= 5) k = l; }
+  if (k < 0) {
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const sz = Math.min(W, H) * 0.075 * (project.subtitleStyle.size ?? 1);
+    ctx.font = `900 ${sz}px ${FONT_STACK.grotesk}`;
+    const text = words.filter((w) => t >= w.s - 0.02).map((w) => w.w.toUpperCase()).join(' ');
+    ctx.lineJoin = 'round'; ctx.lineWidth = sz * 0.2; ctx.strokeStyle = '#000'; ctx.strokeText(text, W / 2, H * y, W * 0.9);
+    ctx.fillStyle = '#fff'; ctx.fillText(text, W / 2, H * y, W * 0.9); ctx.restore();
+    return;
+  }
+  const big = words[k], before = words.slice(0, k), after = words.slice(k + 1);
+  const scale = project.subtitleStyle.size ?? 1;
+  const bs = Math.min(W, H) * 0.1 * scale, ss = bs * 0.45;
+  const ink = project.brand?.ink ?? project.accent ?? '#FFD400';
+  const said = (w: { s: number }) => t >= w.s - 0.02;
+  const line = (ws: { w: string; s: number }[], size: number, cy: number, color: string) => {
+    if (!ws.length) return;
+    ctx.font = `900 ${size}px ${FONT_STACK.grotesk}`;
+    const text = ws.map((w) => w.w.toUpperCase()).join(' ');
+    let w = ctx.measureText(text).width, sz = size;
+    if (w > W * 0.9) { sz = (size * W * 0.9) / w; ctx.font = `900 ${sz}px ${FONT_STACK.grotesk}`; w = ctx.measureText(text).width; }
+    let x = W / 2 - w / 2;
+    for (const it of ws) {
+      const s = it.w.toUpperCase(), ww = ctx.measureText(s + ' ').width;
+      if (said(it)) {
+        const pop = easeOutBack(clamp((t - it.s) / 0.18, 0, 1));
+        ctx.save(); ctx.translate(x + ctx.measureText(s).width / 2, cy); ctx.scale(0.8 + 0.2 * pop, 0.8 + 0.2 * pop);
+        ctx.lineJoin = 'round'; ctx.lineWidth = sz * 0.2; ctx.strokeStyle = '#000'; ctx.strokeText(s, 0, 0);
+        ctx.fillStyle = color; ctx.fillText(s, 0, 0); ctx.restore();
+      }
+      x += ww;
+    }
+  };
+  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const cy = H * y;
+  line(before, ss, cy - bs * 0.78, '#fff');
+  line([big], bs, cy, isKey ? ink : '#fff');
+  line(after, ss, cy + bs * 0.78, '#fff');
+  ctx.restore();
+}
+
 /** the opening title: big, in the channel's ink with a hard black outline and offset shadow, words popping in */
 function drawHookTitle(ctx: Ctx, W: number, H: number, f: FxItem, local: number, project: Project) {
   const text = (f.text ?? '').trim();
@@ -1875,7 +1933,7 @@ export function createRenderer(W: number, H: number): Renderer {
         // shared composition: filmed inside the whole page, the neighbouring art stays
         const pg = shot.shared ? project.pages.find((x) => x.id === shot.pageId) : null;
         const clipR = override?.clip ?? (pg ? { x: 0, y: 0, w: pg.width, h: pg.height } : shot.rect);
-        drawPanelIn(ctx, project, shot.pageId!, full, view, clipR, { dimPage: project.background === 'page' ? 0.72 : 0, layers: shot.shared || shot.path?.length ? undefined : layers, balloons, shape: override || shot.shared ? undefined : shot.shape });
+        drawPanelIn(ctx, project, shot.pageId!, full, view, clipR, { hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, dimPage: project.background === 'page' ? 0.72 : 0, layers: shot.shared || shot.path?.length ? undefined : layers, balloons, shape: override || shot.shared ? undefined : shot.shape });
         break;
       }
       case 'pip': {
@@ -2023,6 +2081,23 @@ export function createRenderer(W: number, H: number): Renderer {
     }
     // overlay tracks (B-roll) above the main track, under the look and the subtitles
     if (project.overlays?.length) drawOverlays(ctx, project, t, W, H, curOverlayVideo);
+    // the darkest moments: red and black over the picture (a filter; the drawing itself is untouched)
+    for (const f of project.fx ?? []) if (f.kind === 'duo' && t >= f.start && t < f.start + f.duration) {
+      const a = Math.min(clamp((t - f.start) / 0.15, 0, 1), clamp((f.start + f.duration - t) / 0.2, 0, 1));
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = a;
+      ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#d0151b'; ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+    // a shock word of the voice: the picture punches in, with a short flash
+    for (const f of project.fx ?? []) if (f.kind === 'punch' && t >= f.start && t < f.start + f.duration) {
+      const k = (t - f.start) / f.duration, sc = 1 + 0.045 * Math.sin(Math.PI * Math.min(1, k * 1.6)) * (1 - k);
+      actx.setTransform(1, 0, 0, 1, 0, 0); actx.clearRect(0, 0, W, H); actx.drawImage(ctx.canvas, 0, 0);
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.translate(W / 2, H / 2); ctx.scale(sc, sc); ctx.drawImage(A, -W / 2, -H / 2);
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.32 * Math.max(0, 1 - k * 3); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
     drawLook(ctx, project, W, H, t);
     if (project.sourceTag && st.kind === 'shot' && st.ts.shot.pageId) {
       const pg = project.pages.find((x) => x.id === st.ts.shot.pageId);
@@ -2044,7 +2119,8 @@ export function createRenderer(W: number, H: number): Renderer {
           const y0 = lay === 'split' && vertical ? 0.56 : project.subtitleStyle.y;
           const y = project.format === '9:16' ? Math.min(0.78, Math.max(0.12, y0)) : y0;
           const cap: Caption = { ...project.subtitleStyle, text: sub.text, y };
-          drawCaption(ctx, W, H, cap, t - sub.s, sub.e - sub.s, false, sub.words.map((w) => w.s - sub.s), project.accent, project.subtitleStyle.keywords === false ? undefined : subtitleKeys(project));
+          if (project.subtitleStyle.tier) drawTierCaption(ctx, W, H, sub, t, y, project, subtitleKeys(project));
+          else drawCaption(ctx, W, H, cap, t - sub.s, sub.e - sub.s, false, sub.words.map((w) => w.s - sub.s), project.accent, project.subtitleStyle.keywords === false ? undefined : subtitleKeys(project));
         }
       }
     }

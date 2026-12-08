@@ -178,8 +178,10 @@ export function freshProject(name = 'Nouveau projet', template?: Template): Proj
 export async function createProject(name: string, template?: Template) {
   await saveCurrent();
   // the channel's black and yellow on every new project (unless switched off), a template's own look wins
-  const { myDAForNewProjects, withMyDA } = await import('../actions');
-  const base0 = freshProject(name, template);
+  const { myDAForNewProjects, withMyDA, bestSettings } = await import('../actions');
+  // no template chosen: the settings of the video marked « réussie » (when there is one)
+  const best = !template ? bestSettings() : null;
+  const base0 = freshProject(name, template ?? (best ? { id: 'best', name: 'Ma vidéo réussie', createdAt: '', settings: best } : undefined));
   // the language of the channel's videos (English, French): a template's own wins
   const { getChannel } = await import('./channel');
   const base = { ...base0, lang: base0.lang ?? getChannel().lang };

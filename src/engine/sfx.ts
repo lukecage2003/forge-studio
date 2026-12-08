@@ -91,6 +91,8 @@ export function sfxEvents(p: Project): SfxEvent[] {
     if (s.shake > 0.3 || s.transition === 'flash') ev.push({ t: ts.start, kind: 'impact', gain: 0.5 + 0.5 * Math.min(1, s.shake) });
   }
   for (const f of p.fx ?? []) if (f.kind === 'callout') ev.push({ t: f.start, kind: 'impact', gain: 0.6 });
+  // the punches on shock words hit; a dark moment is announced by a rising whoosh just before
+  for (const f of p.fx ?? []) if (f.kind === 'punch') ev.push({ t: f.start, kind: 'impact', gain: 0.55 }); else if (f.kind === 'duo') ev.push({ t: Math.max(0, f.start - 0.5), kind: 'whoosh', gain: 0.5 });
   return budget(ev.filter((e) => e.t >= 0).sort((a, b) => a.t - b.t), p.autoSfx.perMin);
 }
 

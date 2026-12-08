@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newProject, newShot } from '../src/store';
-import { PRO_ALL, withContinuity, chapterCards, coverPicks, firstSecondIssues, moodOf, musicCurve, onomatopoeias, untouched, withFramingVariety, withProFinish } from '../src/engine/pro';
+import { PRO_ALL, cutPoints, withContinuity, chapterCards, coverPicks, firstSecondIssues, moodOf, musicCurve, onomatopoeias, untouched, withFramingVariety, withProFinish } from '../src/engine/pro';
 import { compact } from '../src/ai/orchestrator';
 import type { Motion, Project } from '../src/types';
 
@@ -56,7 +56,7 @@ describe('finition pro', () => {
     expect(ch.map((f) => [f.start, f.anchor])).toEqual([[6, 'b'], [18, 'd']]);
     const c = musicCurve(p);
     expect(c.find(([t]) => t === 4)?.[1]).toBeGreaterThan(c.find(([t]) => t === 2)![1]);
-    const all = { ...PRO_ALL, chapters: true, hook: true };
+    const all = { ...PRO_ALL, chapters: true, hook: true, coldOpen: false };
     const f = withProFinish(p, all);
     expect(f.loopEnd).toBe(true);
     expect(withProFinish(f, all).fx.filter((x) => x.kind === 'chapter')).toHaveLength(2); // re-run: no duplicate
@@ -113,18 +113,27 @@ describe('montage façon chaînes qui marchent', () => {
   it('rythme : un plan long devient la case puis un gros plan dedans, durée totale gardée', () => {
     const p = proj();
     const long = { ...p, shots: p.shots.map((s) => ({ ...s, duration: 6, auto: { ...(s.auto ?? { layout: 'full' as const, motion: s.motion, style: 'x' }), duration: 6, motion: s.motion } })) };
-    const f = withProFinish(long);
+    const f = withProFinish(long, { ...PRO_ALL, coldOpen: false });
     const a = f.shots.filter((s) => s.id === 'a' || s.id === 'a_cu');
     expect(a).toHaveLength(2);
     expect(a[0].duration + a[1].duration).toBeCloseTo(6, 3);
     expect(a[1].transition).toBe('cut');
     expect(a[1].rect.w).toBeLessThan(a[0].rect.w);
   });
-  it('immersion : cases dans leur page, fond noir, sous-titres plus gros et plus hauts ; titre d’accroche', () => {
+  it('immersion : cases dans leur page, fond de l’utilisateur gardé, sous-titres plus gros et plus hauts ; titre d’accroche', () => {
     const f = withProFinish({ ...proj(), name: 'Who killed the Comedian' }, { ...PRO_ALL, hook: true });
-    expect(f.background).toBe('color');
+    expect(f.background).toBe(proj().background); // the user's own background, never forced black
     expect(f.shots.filter((s) => s.pageId && s.auto).every((s) => s.shared)).toBe(true); // a shot set by hand (no auto) keeps its own framing
     expect(f.subtitleStyle.size).toBeGreaterThanOrEqual(1.3);
     expect(f.fx.find((x) => x.kind === 'hook')?.text).toBe('WHO KILLED THE COMEDIAN');
+  });
+});
+
+describe('finitions des moments forts', () => {
+  it('coupure sur la respiration la plus proche de la coupe régulière', () => {
+    const words = [{ s: 0, e: 1.0 }, { s: 1.3, e: 2.0 }, { s: 2.05, e: 3.0 }, { s: 3.4, e: 4.0 }];
+    expect(cutPoints(0, 4.4, 2, words)).toEqual([2]); // no breath near: the end of a word, never mid-word
+    expect(cutPoints(0, 2.4, 2, words)).toEqual([1.15]); // a breath near the middle
+    expect(cutPoints(0, 6, 3, [])).toEqual([2, 4]);
   });
 });

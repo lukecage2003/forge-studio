@@ -100,6 +100,8 @@ export function applyPageAnalysis(pageIds: string[], cuts: Map<string, PageCut &
       else if (!byText && pt && (pg.srcIndex ?? 9) <= 5 && cut.bubbles === 0 && pt.words >= 20 && cls.kind === 'story') { cls.kind = 'text'; cls.why = `page de présentation (${pt.words} mots, aucune bulle, début du numéro)`; }
       // opening page: panels that sit on the credits block are not story
       if (byText?.dropCredits) cut.rects = cut.rects.map((r) => trimBottomToArt(a.img, a.width, a.height, r));
+      // the credits stay hidden when the camera films the page (immersion): masks on the block and on every credit line
+      if (byText?.dropCredits) pg.hide = [...(pt?.creditsBox ? [pt.creditsBox] : []), ...(pt?.creditLines ?? [])];
       if (byText?.dropCredits && pt?.creditsBox) {
         const cb = pt.creditsBox;
         const over = (r: Rect) => { const w = Math.min(r.x + r.w, cb.x + cb.w) - Math.max(r.x, cb.x), h = Math.min(r.y + r.h, cb.y + cb.h) - Math.max(r.y, cb.y); return w > 0 && h > 0 ? (w * h) / (r.w * r.h) : 0; };
@@ -1035,4 +1037,33 @@ export async function translateProject() {
   await openAsNewProject({ ...p, name: `${p.name} (EN)`, lang: 'en', script: text || p.script, subtitles: [], audio: p.audio.filter((c) => c.kind !== 'voice'), storyboard: undefined });
   toast(text ? 'Projet anglais créé : script traduit (relis-le), montage et style gardés. Enregistre ta voix au prompteur.' : 'Projet anglais créé, montage gardé. Aucune IA disponible pour traduire : colle ta traduction dans le script, puis enregistre ta voix.', text ? 'info' : 'error');
   setUI({ recordOpen: true });
+}
+
+/** the selected shot takes its next alternative panel (the matcher's other candidates; the one it had goes back to the list) */
+export function swapAlternative() {
+  const st = getState(), sel = st.ui.selection;
+  const shot = sel?.kind === 'shot' ? st.project.shots.find((s) => s.id === sel.id) : null;
+  const alts = shot?.match?.altPanels ?? [];
+  if (!shot?.pageId || !alts.length) { toast('Pas d’autre case proposée pour ce plan : choisis-en une dans la planche.', 'error'); return; }
+  const [next, ...rest] = alts;
+  update((p) => ({ ...p, shots: p.shots.map((s) => (s.id === shot.id ? { ...s, pageId: next.pageId, rect: next.rect, shape: undefined, path: undefined, balloons: undefined, focus: undefined, match: { ...s.match!, altPanels: [...rest, { pageId: s.pageId!, rect: s.rect, why: 'case d’avant' }] }, why: `case changée à la main (${next.why})` } : s)) }));
+  toast(`Case changée (${alts.length - 1 + 1} autre${alts.length > 1 ? 's' : ''} possible${alts.length > 1 ? 's' : ''} : relance la commande pour la suivante). Ctrl+Z annule.`);
+}
+
+/** one render, checked for TikTok, YouTube Shorts and Instagram Reels, with the publication kit of each */
+export async function deliverAll() {
+  const p = getState().project;
+  const K = await import('./production/kinds');
+  await K.deliver({ name: `${(p.name || 'video').replace(/[\\/:*?"<>|]/g, '_')}.mp4`, quality: 'high', fps: 30, burn: true, platforms: ['tiktok', 'shorts', 'reels'] });
+  toast('Export lancé pour TikTok, Shorts et Reels (file de tâches) : la vidéo et les 3 kits de publication arrivent dans « exports ».');
+}
+
+/** this video worked: its settings (look, rhythm, captions, sound, language) start every new project */
+export async function markBest() {
+  const { templateFrom } = await import('./lib/workspace');
+  try { localStorage.setItem('forge.bestTemplate', JSON.stringify(templateFrom(getState().project))); } catch { toast('Réglages non gardés : stockage du navigateur bloqué.', 'error'); return; }
+  toast('Vidéo marquée « réussie » : ses réglages (style, rythme, sous-titres, son, langue) serviront aux nouveaux projets.');
+}
+export function bestSettings(): Partial<Project> | null {
+  try { return JSON.parse(localStorage.getItem('forge.bestTemplate') ?? 'null'); } catch { return null; }
 }

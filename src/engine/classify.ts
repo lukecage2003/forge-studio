@@ -158,7 +158,7 @@ const CREDIT_ROLES: [string, RegExp][] = [
 const AD_WORDS = /\b(subscribe|available|on sale|in stores|order now|pre-?order|buy|shop|download|www\.|\.com|abonnez|disponible|en vente|chez votre libraire|commandez|offre|prix|€|\$\d|app store|google play)\b/i;
 const LEGAL = /(©|®|™|all rights reserved|tous droits réservés|printed in|imprimé en|published by|publié par)/i;
 
-export interface PageText { roles: string[]; ad: number; legal: boolean; words: number; /** where the credits are printed (page px), when known */ creditsBox?: { x: number; y: number; w: number; h: number } }
+export interface PageText { roles: string[]; ad: number; legal: boolean; words: number; /** where the credits are printed (page px), when known */ creditsBox?: { x: number; y: number; w: number; h: number }; /** every line of credits read on the page (roles, « NAME & NAME », legal), page px */ creditLines?: { x: number; y: number; w: number; h: number }[] }
 
 /** read the OCR text of a page: which credit roles, how much advertising, how much prose */
 export function readPageText(text: string, boxes?: { t: string; x: number; y: number; w: number; h: number }[]): PageText {
@@ -182,7 +182,10 @@ export function readPageText(text: string, boxes?: { t: string; x: number; y: nu
       creditsBox = { x: x0 - lh, y: y0 - lh * 0.5, w: x1 - x0 + lh * 2, h: y1 - y0 + lh * 1.5 };
     }
   }
-  return { roles, ad, legal: LEGAL.test(t), words, creditsBox };
+  // each line that reads as credits, wherever it is printed (a column of cover artists, a legal line)
+  const creditLines = (boxes ?? []).filter((b) => CREDIT_ROLES.some(([, re]) => re.test(b.t)) || LEGAL.test(b.t) || /^[\p{Lu}][\p{Lu}.'’-]+(\s+[\p{Lu}][\p{Lu}.'’-]+)*\s*&\s*[\p{Lu}][\p{Lu}.'’-]+/u.test(b.t.trim()))
+    .map((b) => ({ x: b.x - b.h * 0.4, y: b.y - b.h * 0.3, w: b.w + b.h * 0.8, h: b.h * 1.6 }));
+  return { roles, ad, legal: LEGAL.test(t), words, creditsBox, creditLines: roles.length ? creditLines : [] };
 }
 
 /**
