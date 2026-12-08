@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipsFromTake, cutSummary, keptSegments, retryCuts, sentencesOf, shouldAdvance } from '../src/engine/takes';
+import { clipsFromTake, cutSummary, keptSegments, retryCuts, sentencesOf, shouldAdvance, takesFromMarks } from '../src/engine/takes';
 
 describe('voix off au prompteur', () => {
   it('le script devient une phrase par ligne', () => {
@@ -25,5 +25,11 @@ describe('voix off au prompteur', () => {
     expect(shouldAdvance(0.5, 1, s)).toBe(false);
     expect(shouldAdvance(2.2, 0.3, s)).toBe(false);
     expect(shouldAdvance(2.2, 0.8, s)).toBe(true);
+  });
+});
+describe('prises tirées des marques', () => {
+  it('« Reprendre » après que le prompteur est passé à la suite : la prise de la phrase reprise échoue, le « uh » d’après est jeté', () => {
+    const t = takesFromMarks([{ t: 0, i: 0, kind: 'start' }, { t: 5.2, i: 1, kind: 'start' }, { t: 9.5, i: 2, kind: 'start' }, { t: 10.7, i: 1, kind: 'retry' }, { t: 14.7, i: 2, kind: 'start' }], 25);
+    expect(t.map((x) => [x.i, x.s, x.e, x.failed])).toEqual([[0, 0, 5.2, false], [1, 5.2, 9.5, true], [1, 10.7, 14.7, false], [2, 14.7, 25, false]]);
   });
 });

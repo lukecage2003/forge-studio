@@ -176,6 +176,24 @@ Un banc d'essai rend chaque mouvement de caméra, chaque transition (24) et la 2
 - **Testé de bout en bout** avec un faux micro (voix anglaise de synthèse avec un long blanc, un « uhhh » et une phrase reprise) : 25,5 s enregistrées, 9,4 s gardées en 3 morceaux, la prise ratée et le « uhhh » coupés, sous-titres exacts.
 - **Non testé** : un vrai micro et ta voix (la transcription d'une voix naturelle sera meilleure que celle de la voix de synthèse du test).
 
+## Suite : coach de voix off (ta voix uniquement, aucune voix de synthèse)
+Le studio voix off se déroule en trois temps.
+- **Avant d'enregistrer :**
+  - **Test du micro** (5 s) : bruit de la pièce, niveau de la voix, saturation, avec un conseil concret.
+  - **Script préparé pour la voix** : phrases trop longues à dire d'une traite, avec « Couper en deux » à la virgule du milieu ; noms et mots difficiles soulignés dans le prompteur.
+  - **Accroche** : première phrase de plus de 3 s ou qui commence mollement (« Today… »), avec une phrase plus forte proposée et le bouton « Mettre en premier ». Le conseil figure aussi dans la revue qualité.
+  - **Mon intro** et **Ma conclusion** : un clic les ajoute au projet si elles ont été gardées.
+- **Pendant l'enregistrement :** le rythme s'affiche en mots par minute (anglais : 150 à 185 visés) et le prompteur avance à ta vitesse, mesurée sur les phrases déjà lues.
+- **Après, l'écran de relecture :**
+  - chaque phrase avec ses prises ; la meilleure est choisie (la dernière, sauf si une précédente est nettement meilleure) et chacune s'écoute ;
+  - **les mots que la transcription n'a pas compris sont surlignés**, là où la prononciation accroche ;
+  - **« Réenregistrer »** refait une seule phrase, qui remplace l'ancienne (les anciennes prises restent au choix ; une prise sans voix ne remplace jamais une bonne) ;
+  - **les respirations sont adoucies** (volume à 30 %), pas coupées ;
+  - **« Monter maintenant sur ma voix »** lance le montage (une case par phrase) et la finition pro ;
+  - **« Garder comme intro / conclusion de série »** assemble les morceaux choisis en un seul fichier, gardé à part de tout projet.
+- **Testé de bout en bout** avec un faux micro : la prise ratée est attribuée à la bonne phrase même quand le prompteur était déjà passé à la suivante. Une phrase a été réenregistrée et l'intro gardée (8,97 s).
+- **Non testé** : un vrai micro et ta voix.
+
 ## 6. Fichiers importants
 - **Nouveaux :**
   - `src/lib/schema.ts`

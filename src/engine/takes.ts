@@ -63,7 +63,27 @@ export function cutSummary(cuts: Cut[]): { silence: number; filler: number; reta
 }
 
 /** the prompter moves on by itself: the sentence was spoken long enough, then a real pause */
-export function shouldAdvance(spoken: number, silence: number, sentence: string): boolean {
-  const expected = Math.max(0.8, sentence.split(/\s+/).length * 0.3); // ~200 words per minute, read aloud
+export function shouldAdvance(spoken: number, silence: number, sentence: string, secPerWord = 0.3): boolean {
+  // expected length at the speaker's own pace (measured on the sentences already read; ~200 words/min at first)
+  const expected = Math.max(0.8, sentence.split(/\s+/).length * secPerWord);
   return spoken >= expected * 0.6 && silence >= 0.7;
+}
+
+/**
+ * the takes left by the marks: each mark opens a take of its sentence, closed by the next
+ * mark. « Reprendre » on sentence j: the last take of j failed, and whatever was opened
+ * after it (the prompter had moved on: a « uh », a breath) is thrown away.
+ */
+export function takesFromMarks(marks: Mark[], end: number): { i: number; s: number; e: number; failed: boolean }[] {
+  const ms = [...marks].sort((a, b) => a.t - b.t);
+  let out: { i: number; s: number; e: number; failed: boolean }[] = [];
+  ms.forEach((m, k) => {
+    if (m.kind === 'retry') {
+      const last = [...out].reverse().find((x) => x.i === m.i);
+      if (last) { last.failed = true; out = out.filter((x) => x === last || x.s <= last.s); }
+    }
+    const e = ms[k + 1]?.t ?? end;
+    if (e - m.t >= 0.2) out.push({ i: m.i, s: m.t, e, failed: false });
+  });
+  return out;
 }

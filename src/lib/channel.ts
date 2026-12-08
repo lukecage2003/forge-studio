@@ -25,3 +25,26 @@ let snap: Channel | null = null;
 const read = () => (snap ??= getChannel());
 onChannel(() => { snap = null; });
 export const useChannel = () => useSyncExternalStore(onChannel, read, read);
+
+/* ---------------------------------------------------------------- series intro / outro (voice) */
+/**
+ * the series' spoken intro and outro, recorded once and laid on every episode: the
+ * recording is kept apart from any project (cleaning a project never removes it),
+ * with the pieces kept after the cut
+ */
+export type SeriesPart = 'intro' | 'outro';
+export interface SeriesVoice { pieces: { offset: number; duration: number; volume: number }[]; text: string; seconds: number }
+const PART = (k: SeriesPart) => `forge.series.${k}`;
+export function seriesVoice(k: SeriesPart): SeriesVoice | null {
+  try { return JSON.parse(localStorage.getItem(PART(k)) ?? 'null'); } catch { return null; }
+}
+export async function saveSeriesVoice(k: SeriesPart, blob: Blob, v: SeriesVoice) {
+  const { idb } = await import('./db');
+  await idb.put('media', 'channel:' + k, blob);
+  try { localStorage.setItem(PART(k), JSON.stringify(v)); } catch { /* storage blocked */ }
+  subs.forEach((f) => f());
+}
+export async function seriesVoiceBlob(k: SeriesPart): Promise<Blob | null> {
+  const { idb } = await import('./db');
+  return (await idb.get<Blob>('media', 'channel:' + k)) ?? null;
+}

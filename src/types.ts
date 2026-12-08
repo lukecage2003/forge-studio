@@ -232,6 +232,9 @@ export interface AudioClip {
   fadeOut: number;
   /** transcript of a voice-over clip, times relative to the source file */
   words?: Word[];
+  /** voice-over studio: the recording session and the script sentence this piece belongs to */
+  rec?: string;
+  sentence?: number;
 }
 
 /* ------------------------------------------------------- face-cam rush */

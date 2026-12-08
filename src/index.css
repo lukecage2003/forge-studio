@@ -1053,3 +1053,25 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .rec-meter div { height: 100%; background: linear-gradient(90deg, #3ecf6b, #FFD400 75%, #ff5a3c); transition: width .08s; }
 .rec-foot { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; font-size: 12px; }
 .rec-foot .muted svg { vertical-align: -2px; }
+.rec-coach { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
+.rec-coach .warn, .rec-hook { color: #ffb347; }
+.rec-coach .ok { color: #3ecf6b; }
+.rec-hook { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12.5px; padding: 8px 10px; border: 1px solid #5a4318; border-radius: 8px; background: #1d170a; }
+.pline p { margin: 0; }
+.pline { margin-bottom: 0.55em; }
+.pline.now p { color: #FFD400; }
+.pline.past p { color: #777; opacity: .55; }
+.pline.next p { color: #e8e8e8; opacity: .8; }
+.pline u { text-decoration-color: #ff9f43; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.pnote { display: block; font-size: 12px; font-weight: 500; color: #ffb347; margin-top: 2px; }
+.rec-review { max-height: 52vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; scrollbar-width: thin; }
+.rv-line { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; background: #141416; }
+.rv-line.warn { box-shadow: inset 3px 0 0 #ffb347; }
+.rv-line p { margin: 0; font-size: 14px; }
+.rv-line mark { background: #5a2a0a; color: #ffcf9a; border-radius: 3px; padding: 0 2px; }
+.rv-n { font-weight: 800; color: #FFD400; text-align: center; }
+.rv-takes { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.rv-takes .chip { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid #333; background: none; color: inherit; cursor: pointer; display: inline-flex; gap: 3px; align-items: center; }
+.rv-takes .chip.on { border-color: #FFD400; color: #FFD400; }
+.pace { font-weight: 700; }
+.pace.ok { color: #3ecf6b; } .pace.slow, .pace.fast { color: #ffb347; }
