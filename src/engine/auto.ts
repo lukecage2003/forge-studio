@@ -482,7 +482,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     if (s.zone === 'zones' && layout !== 'split' && layout !== 'pip') layout = 'page';
     // covers: the whole cover, slow reveal, the issue name when several issues are edited together
     if (pn.cover !== undefined) {
-      return { ...s, layout: layout === 'pip' ? 'pip' : 'full', motion: 'zoom-out', framing: 'fit', intensity: 0.55, shake: 0, nameTag: pn.cover || s.nameTag,
+      return { ...s, layout: layout === 'pip' ? 'pip' : 'full', motion: 'zoom-out', framing: 'fit', intensity: 0.55, shake: 0, nameTag: p.brand?.nameTags ? pn.cover || s.nameTag : s.nameTag,
         caption: o.captionStyle ? { ...s.caption, preset: st.preset, anim: st.anim } : s.caption };
     }
     let motion: Motion = 'auto';
@@ -595,7 +595,8 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
           // the full name, or its last word when that word is distinctive (« Marvel » also says « Marvel universe »)
           const last = key.split(' ').pop() ?? key;
           const said = new RegExp(`\\b${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(se.text.toLowerCase()) || (!GENERIC_NAME.has(last) && last.length >= 4 && new RegExp(`\\b${last.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(se.text.toLowerCase()));
-          if (!named.has(key) && said) { nameTag = c; named.add(key); break; }
+          // name banners only when the channel asks for them (off: the user's videos have none)
+          if (proj.brand?.nameTags && !named.has(key) && said) { nameTag = c; named.add(key); break; }
         }
         const conf = k === 0 ? a.conf : Math.max(0.3, a.conf - 0.15);
         if (conf < 0.5) reviewN++;

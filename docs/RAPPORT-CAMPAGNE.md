@@ -221,6 +221,9 @@ Analyse des 4 vidéos de référence : 63, 43, 14 et 14 coupes pour 60 à 87 s. 
 - **Revue qualité** : les coupes de rythme ne sont plus signalées comme « images qui disparaissent avant d'être comprises ». Sans voix off, la correction « allonger » ne les recolle plus.
 - **Constat** : sur The Ultimates, la vidéo passe de plans de 9 à 12 s à une image toutes les 2 à 3 s, en plein écran.
 
+## Suite : plus de bandeaux de nom
+- Les bandeaux de nom des personnages (« THE COMEDIAN ») ne sont plus posés automatiquement, ni par le montage ni par la finition pro (ton choix). Ils restent possibles en option (`brand.nameTags`).
+
 ## 6. Fichiers importants
 - **Nouveaux :**
   - `src/lib/schema.ts`

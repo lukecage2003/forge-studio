@@ -311,7 +311,7 @@ export function hookTitle(p: Project): FxItem | null {
 
 export interface ProOptions { impacts: boolean; emotion: boolean; names: boolean; chapters: boolean; variety: boolean; music: boolean; loop: boolean; immersion?: boolean; quickCuts?: boolean; hook?: boolean }
 // no chapter cards and no opening title: the channel's videos have none (the user's choice); both stay available as options
-export const PRO_ALL: ProOptions = { impacts: true, emotion: true, names: true, chapters: false, variety: true, music: true, loop: true, immersion: true, quickCuts: true, hook: false };
+export const PRO_ALL: ProOptions = { impacts: true, emotion: true, names: false, chapters: false, variety: true, music: true, loop: true, immersion: true, quickCuts: true, hook: false };
 
 export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
   let x = p;
