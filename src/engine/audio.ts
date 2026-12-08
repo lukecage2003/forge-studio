@@ -7,7 +7,7 @@ export function voiceOf(p: Project): VoiceProcessing {
   return { denoise: p.mix?.denoise ?? 'auto', preset };
 }
 import { segmentsOf } from './timeline';
-import { scheduleSfx } from './sfx';
+import { loadSfxPack, scheduleSfx } from './sfx';
 
 type KF = [number, number];
 
@@ -158,6 +158,8 @@ export function startPreviewAudio(p: Project, t0: number) {
   stopPreviewAudio();
   const ctx = audioCtx();
   if (ctx.state === 'suspended') void ctx.resume();
+  // the recorded sounds load in the background; until then the synth plays
+  if (p.autoSfx?.on) void loadSfxPack(ctx.sampleRate);
   master = ctx.createGain();
   master.connect(ctx.destination);
   const T0 = ctx.currentTime + 0.05;
@@ -176,7 +178,8 @@ export function stopPreviewAudio() {
 }
 
 /** clean every voice of the project (rush and voice-overs) before mixing */
-export async function prepareVoices(p: Project) {
+export async function prepareVoices(p: Project, sampleRate = 48000) {
+  if (p.autoSfx?.on) await loadSfxPack(sampleRate);
   const v = voiceOf(p);
   const ids = [...(p.aroll ? [p.aroll.mediaId] : []), ...p.audio.filter((c) => c.kind === 'voice').map((c) => c.mediaId)];
   return Promise.all(ids.map((id) => ensureClean(id, v)));
@@ -184,7 +187,7 @@ export async function prepareVoices(p: Project) {
 
 /** Mix the full soundtrack offline. */
 export async function renderMix(p: Project, duration: number, sampleRate = 48000) {
-  await prepareVoices(p);
+  await prepareVoices(p, sampleRate);
   const len = Math.max(1, Math.ceil(duration * sampleRate));
   const ctx = new OfflineAudioContext(2, len, sampleRate);
   schedule(ctx, ctx.destination, p, 0, 0, duration);

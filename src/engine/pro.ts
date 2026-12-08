@@ -6,6 +6,8 @@ import { cachedLines } from './paddleOcr';
 import type { Issue } from './qc';
 import { CHAPTER, langOf } from './lang';
 import { evalPath, type CamKey } from './camerapath';
+import { faceFocus } from './pageFaces';
+import { cameraAt } from './render';
 
 /**
  * PRO FINISH — the touches of a professional edit, on top of the auto edit:
@@ -391,16 +393,19 @@ export function darkMoments(p: Project): FxItem[] {
  * cold open: the strongest image of the edit (a splash, the biggest panel) for the first 1.4 s,
  * then the first shot as planned — the voice is not touched (the first shot is split)
  */
-export function withColdOpen(p: Project): Project {
+export function withColdOpen(p: Project, rank = 0): Project {
   const first = layoutShots(p)[0]?.shot;
   if (!first?.pageId || !untouched(first) || first.duration < 2.6) return p;
   // only story art: never a cover, a title / credits page, nor a page whose credits are masked
   const pool = p.shots.filter((s) => { const pg = p.pages.find((x) => x.id === s.pageId); return s.pageId && !s.diagram && s.id !== first.id && !!pg && !pg.skip && (pg.kind === 'story' || pg.kind === 'splash' || pg.kind === 'spread') && !pg.hide?.length; });
   const area = (s: Shot) => s.rect.w * s.rect.h;
-  const best = pool.find((s) => s.zone === 'splash' || p.pages.find((x) => x.id === s.pageId)?.kind === 'splash') ?? [...pool].sort((a, b) => area(b) - area(a))[0];
+  const splash = pool.filter((s) => s.zone === 'splash' || p.pages.find((x) => x.id === s.pageId)?.kind === 'splash');
+  const ranked = [...splash, ...[...pool].filter((s) => !splash.includes(s)).sort((a, b) => area(b) - area(a))];
+  // rank 1, 2…: the next strongest images (the hook variants B, C of an A/B test)
+  const best = ranked.filter((s, i) => ranked.findIndex((x) => x.pageId === s.pageId) === i || rank === 0)[rank];
   if (!best || area(best) < 1.4 * area(first)) return p;
   const d = 1.4;
-  const open: Shot = { ...first, id: first.id + '_open', pageId: best.pageId, rect: best.rect, shape: best.shape, focus: best.focus, balloons: undefined, path: undefined, duration: d, motion: 'zoom-out', intensity: 0.5, shake: 0.35, transition: 'cut', transitionDur: 0, auto: { ...first.auto!, duration: d, motion: 'zoom-out' }, why: 'ouverture : l’image la plus forte d’abord (1,4 s)' };
+  const open: Shot = { ...first, id: first.id + '_open', pageId: best.pageId, rect: best.rect, shape: best.shape, focus: best.focus, balloons: undefined, path: undefined, duration: d, motion: 'zoom-out', intensity: 0.5, shake: 0.35, transition: 'cut', transitionDur: 0, auto: { ...first.auto!, duration: d, motion: 'zoom-out' }, why: rank ? `ouverture variante ${String.fromCharCode(65 + rank)} : autre image forte d’abord (1,4 s)` : 'ouverture : l’image la plus forte d’abord (1,4 s)' };
   const rest: Shot = { ...first, duration: +(first.duration - d).toFixed(3), transition: 'cut', transitionDur: 0, auto: { ...first.auto!, duration: +(first.duration - d).toFixed(3) } };
   const i = p.shots.findIndex((s) => s.id === first.id);
   return { ...p, shots: [...p.shots.slice(0, i), open, rest, ...p.shots.slice(i + 1)] };
@@ -433,9 +438,125 @@ export function hookTitle(p: Project): FxItem | null {
   return { id: 'hook_auto', kind: 'hook', start: 0, duration: 2.4, text: name.replace(/\s*\((?:EN|version courte|Short \d+)\)$/i, '').toUpperCase() };
 }
 
-export interface ProOptions { impacts: boolean; emotion: boolean; names: boolean; chapters: boolean; variety: boolean; music: boolean; loop: boolean; immersion?: boolean; quickCuts?: boolean; hook?: boolean; punches?: boolean; dark?: boolean; coldOpen?: boolean }
+
+/* ---------------------------------------------------------------- faces, page reveal, quoted balloon */
+/**
+ * the camera aims at the drawn faces (engine/pageFaces, found locally on the pages): zooms and
+ * close-ups land on the eyes instead of the panel's centre — the aim only, the drawing is untouched
+ */
+export function withFaceAim(p: Project): Project {
+  let n = 0;
+  const shots = p.shots.map((s) => {
+    const pg = s.pageId ? p.pages.find((x) => x.id === s.pageId) : undefined;
+    if (!pg?.faces?.length || s.diagram || s.path?.length || !untouched(s)) return s;
+    const f = faceFocus(s.rect, pg.faces);
+    if (!f) return s;
+    n++;
+    return { ...s, focus: { x: f.x, y: f.y }, why: why(s, 'la caméra vise le visage') };
+  });
+  return n ? { ...p, shots } : p;
+}
+
+const aspectOf = (f: Project['format']) => { const [a, b] = f.split(':').map(Number); return a / b; };
+/**
+ * page reveal: when the story moves to a new page, the whole page shows for a moment, then the
+ * camera dives into the panel (one camera path, then the shot as planned; the voice is untouched);
+ * at most one every 20 s, never on the first shot, only on story pages of 3 panels or more
+ */
+export function withPageReveal(p: Project, every = 20): Project {
+  const timed = layoutShots(p);
+  const A = aspectOf(p.format), add = new Map<string, Shot[]>();
+  let last = -1e9, prevPage: string | undefined;
+  for (const [i, ts] of timed.entries()) {
+    const s = ts.shot, pg = s.pageId ? p.pages.find((x) => x.id === s.pageId) : undefined;
+    const fresh = !!s.pageId && s.pageId !== prevPage;
+    prevPage = s.pageId ?? prevPage;
+    if (!fresh || i === 0 || !pg || pg.kind !== 'story' || (pg.panels?.length ?? 0) < 3 || pg.hide?.length) continue;
+    if (!untouched(s) || s.layout !== 'full' || s.duration < 3 || s.diagram || ts.start - last < every || /_(cu\d*|open)$/.test(s.id)) continue;
+    const d = 1.3;
+    const page = { x: 0, y: 0, w: pg.width, h: pg.height };
+    const rest: Shot = { ...s, duration: +(s.duration - d).toFixed(3), transition: 'cut', transitionDur: 0, auto: { ...s.auto!, duration: +(s.duration - d).toFixed(3) } };
+    // the dive lands exactly where the shot's own camera starts: no jump at the cut
+    const v0 = Math.max(pg.width, pg.height * A) * 1.02, v1 = cameraAt(rest, 0, A, p.readingOrder === 'rtl');
+    // the panel is nearly the whole view of the page: nothing to dive into (a full-width strip still dives down to its place)
+    if (v1.vw > v0 * 0.92 && Math.abs(v1.cy - pg.height / 2) < pg.height * 0.12) continue;
+    const reveal: Shot = { ...s, id: s.id + '_page', rect: page, shape: undefined, shared: true, balloons: undefined, focus: undefined, duration: d, motion: 'zoom-in', transition: s.transition, transitionDur: s.transitionDur, auto: { ...s.auto!, duration: d },
+      path: [{ t: 0, cx: pg.width / 2, cy: pg.height / 2, vw: v0, hold: 0.35, ease: 'smooth' }, { t: 1, cx: v1.cx, cy: v1.cy, vw: v1.vw, ease: 'in' }],
+      why: 'nouvelle page : la planche entière, puis plongée dans la case' };
+    add.set(s.id, [reveal, rest]);
+    last = ts.start;
+  }
+  return add.size ? { ...p, shots: p.shots.flatMap((s) => add.get(s.id) ?? [s]) } : p;
+}
+
+const tokens = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^a-z0-9']+/).filter((w) => w.length >= 3);
+/**
+ * the balloon the voice is quoting: when the narration says the words of a balloon of the panel on
+ * screen, that balloon is lit and the rest of the frame dims a little while it is said (a view
+ * effect, the drawing is untouched); at most one every 4 s
+ */
+export function spotlights(p: Project): FxItem[] {
+  const words = spokenWords(p), out: FxItem[] = [];
+  for (const ts of layoutShots(p)) {
+    const s = ts.shot, pg = s.pageId ? p.pages.find((x) => x.id === s.pageId) : undefined;
+    if (!pg || s.diagram || s.layout !== 'full') continue;
+    const lines = cachedLines(pg.mediaId) ?? [];
+    const groups = (s.balloons?.length ? s.balloons : []).map((b) => ({ rect: b, text: lines.filter((l) => l.x + l.w / 2 > b.x && l.x + l.w / 2 < b.x + b.w && l.y + l.h / 2 > b.y && l.y + l.h / 2 < b.y + b.h).map((l) => l.text).join(' ') }));
+    const said = words.filter((w) => w.s >= ts.start && w.s < ts.end);
+    let best: { rect: Rect; a: number; b: number; n: number } | null = null;
+    for (const g of groups) {
+      const set = new Set(tokens(g.text));
+      if (set.size < 3) continue;
+      const hit = said.filter((w) => tokens(w.w).some((x) => set.has(x)));
+      if (hit.length < Math.max(3, set.size * 0.5)) continue;
+      if (!best || hit.length > best.n) best = { rect: g.rect, a: hit[0].s, b: hit[hit.length - 1].e, n: hit.length };
+    }
+    if (!best || (out.length && best.a - out[out.length - 1].start < 4)) continue;
+    out.push({ id: `spot_${out.length}`, kind: 'spot', start: +Math.max(ts.start, best.a - 0.1).toFixed(3), duration: +Math.min(ts.end - Math.max(ts.start, best.a - 0.1), best.b - best.a + 0.4).toFixed(3), pageId: pg.id, rect: best.rect, anchor: s.id });
+  }
+  return out;
+}
+
+/**
+ * hook A/B: the same edit with another opening image (the next strongest one); the cold open
+ * already there is undone first (its 1.4 s go back to the first shot); null when no other image fits
+ */
+export function withHookVariant(p: Project, rank: number): Project | null {
+  const open = p.shots.find((s) => s.id.endsWith('_open'));
+  let base = p;
+  if (open) {
+    const id = open.id.slice(0, -5);
+    base = { ...p, shots: p.shots.filter((s) => s !== open).map((s) => (s.id === id ? { ...s, duration: +(s.duration + open.duration).toFixed(3), transition: open.transition, transitionDur: open.transitionDur, auto: s.auto && { ...s.auto, duration: +(s.auto.duration + open.duration).toFixed(3) } } : s)) };
+  }
+  const v = withColdOpen(base, rank);
+  return v === base ? null : v;
+}
+
+/**
+ * the camera goes to the quoted balloon while it is said (the shot was filming another part of the
+ * panel): a smooth move from the shot's own start to the balloon, held while it is lit
+ */
+export function withSpotCamera(p: Project, spots: FxItem[]): Project {
+  const timed = layoutShots(p), A = aspectOf(p.format), next = new Map<string, Shot>();
+  for (const f of spots) {
+    const ts = timed.find((x) => x.shot.id === f.anchor), b = f.rect;
+    if (!ts || !b || !untouched(ts.shot) || next.has(ts.shot.id)) continue;
+    const s = ts.shot, d = ts.end - ts.start, r = s.rect;
+    const v0 = cameraAt(s, 0, A, p.readingOrder === 'rtl');
+    // close enough to read the balloon, with air around it, never past the panel nor « sharp »
+    const vw = Math.min(Math.max(r.w, r.h * A), Math.max(b.w * 1.7, b.h * 1.7 * A, (A < 1 ? 1080 : 1920) / 1.8));
+    const vh = vw / A;
+    const cx = Math.min(Math.max(b.x + b.w / 2, r.x + Math.min(vw, r.w) / 2), r.x + r.w - Math.min(vw, r.w) / 2);
+    const cy = Math.min(Math.max(b.y + b.h / 2, r.y + Math.min(vh, r.h) / 2), r.y + r.h - Math.min(vh, r.h) / 2);
+    const a = Math.min(0.8, Math.max(0.12, (f.start - ts.start) / d));
+    next.set(s.id, { ...s, path: [{ t: 0, cx: v0.cx, cy: v0.cy, vw: v0.vw, ease: 'smooth' }, { t: a, cx, cy, vw, ease: 'smooth' }, { t: 1, cx, cy, vw: vw * 0.97, ease: 'linear' }], why: why(s, 'la caméra va vers la bulle citée par la voix') });
+  }
+  return next.size ? { ...p, shots: p.shots.map((s) => next.get(s.id) ?? s) } : p;
+}
+
+export interface ProOptions { impacts: boolean; emotion: boolean; names: boolean; chapters: boolean; variety: boolean; music: boolean; loop: boolean; immersion?: boolean; quickCuts?: boolean; hook?: boolean; punches?: boolean; dark?: boolean; coldOpen?: boolean; faces?: boolean; pageReveal?: boolean; spotlight?: boolean; hookVariant?: number }
 // no chapter cards and no opening title: the channel's videos have none (the user's choice); both stay available as options
-export const PRO_ALL: ProOptions = { impacts: true, emotion: true, names: false, chapters: false, variety: true, music: true, loop: true, immersion: true, quickCuts: true, hook: false, punches: true, dark: true, coldOpen: true };
+export const PRO_ALL: ProOptions = { impacts: true, emotion: true, names: false, chapters: false, variety: true, music: true, loop: true, immersion: true, quickCuts: true, hook: false, punches: true, dark: true, coldOpen: true, faces: true, pageReveal: true, spotlight: true };
 
 export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
   let x = p;
@@ -447,13 +568,17 @@ export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
   if (o.names) x = withNameBanners(x);
   // chapters read the director's shot indices: before the quick cuts split shots (anchored by id, kept by the first half)
   const chapters = o.chapters ? chapterCards(x) : [];
-  if (o.coldOpen) x = withColdOpen(x);
+  if (o.faces !== false) x = withFaceAim(x);
+  if (o.pageReveal) x = withPageReveal(x);
+  if (o.coldOpen) x = withColdOpen(x, o.hookVariant ?? 0);
   if (o.quickCuts) x = withQuickCuts(x);
   x = withEyeTrace(x);
   if (o.immersion) x = withImmersion(x);
-  const fx = (x.fx ?? []).filter((f) => !f.id.startsWith('chap_') && f.id !== 'hook_auto' && !/^(punch|duo)_/.test(f.id));
+  const fx = (x.fx ?? []).filter((f) => !f.id.startsWith('chap_') && f.id !== 'hook_auto' && !/^(punch|duo|spot)_/.test(f.id));
   const hook = o.hook ? hookTitle(x) : null;
-  x = { ...x, fx: [...fx, ...chapters, ...(hook ? [hook] : []), ...(o.punches ? punches(x) : []), ...(o.dark ? darkMoments(x) : [])] };
+  const spots = o.spotlight ? spotlights(x) : [];
+  if (spots.length) x = withSpotCamera(x, spots);
+  x = { ...x, fx: [...fx, ...chapters, ...(hook ? [hook] : []), ...(o.punches ? punches(x) : []), ...(o.dark ? darkMoments(x) : []), ...spots] };
   if (o.music) { const c = musicCurve(x); x = { ...x, musicCurve: c.length ? c : undefined }; }
   // a short vertical video loops on itself: its last frame melts into the first
   if (o.loop && x.format !== '16:9') x = { ...x, loopEnd: true };

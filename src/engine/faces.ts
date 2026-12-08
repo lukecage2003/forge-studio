@@ -13,6 +13,7 @@ const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_detector/bla
 type Detector = { detect: (img: CanvasImageSource) => { detections: { boundingBox?: { originX: number; originY: number; width: number; height: number }; categories?: { score: number }[] }[] } };
 let det: Detector | null = null;
 
+export async function faceDetector() { return load(); }
 async function load() {
   if (det) return det;
   const v = await import(/* @vite-ignore */ LIB);

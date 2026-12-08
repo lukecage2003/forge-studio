@@ -1,0 +1,61 @@
+/**
+ * Drawn faces on comic pages (Google MediaPipe face detector, local, free).
+ * The page is scanned at several scales; a face is kept when it is found at
+ * two scales or with high confidence (drawn emblems and masks rarely are).
+ * The result only moves the camera's aim (`shot.focus`): the art is untouched.
+ */
+import type { Rect } from '../types';
+
+export interface PageFace extends Rect { s: number; n: number }
+type Box = Rect & { s: number };
+
+const iou = (a: Rect, b: Rect) => {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  if (w <= 0 || h <= 0) return 0;
+  const i = w * h;
+  return i / (a.w * a.h + b.w * b.h - i);
+};
+const contains = (a: Rect, b: Rect) => { const cx = b.x + b.w / 2, cy = b.y + b.h / 2; return cx > a.x && cx < a.x + a.w && cy > a.y && cy < a.y + a.h; };
+
+/** clusters raw detections from every scale; keeps confirmed faces only */
+export function mergeFaces(boxes: Box[], minScore = 0.6, sure = 0.85): PageFace[] {
+  const sorted = [...boxes].sort((a, b) => b.s - a.s), out: PageFace[] = [];
+  for (const b of sorted) {
+    const c = out.find((f) => iou(f, b) > 0.3 || (contains(f, b) && b.w < f.w * 1.6 && f.w < b.w * 1.6));
+    if (c) { c.n++; continue; }
+    out.push({ x: b.x, y: b.y, w: b.w, h: b.h, s: b.s, n: 1 });
+  }
+  return out.filter((f) => f.s >= minScore && (f.n >= 2 || f.s >= sure));
+}
+
+/** where the camera aims inside `rect` (0..1): the biggest confident face, slightly above its centre (eyes) */
+export function faceFocus(rect: Rect, faces: PageFace[] | undefined): { x: number; y: number; face: PageFace } | null {
+  const inside = (faces ?? []).filter((f) => contains(rect, f) && f.w < rect.w * 0.9);
+  if (!inside.length) return null;
+  const f = inside.sort((a, b) => b.w * b.h * (0.5 + b.s) - a.w * a.h * (0.5 + a.s))[0];
+  const x = (f.x + f.w / 2 - rect.x) / rect.w, y = (f.y + f.h * 0.42 - rect.y) / rect.h;
+  const cl = (v: number) => Math.min(0.92, Math.max(0.08, v));
+  return { x: +cl(x).toFixed(3), y: +cl(y).toFixed(3), face: f };
+}
+
+/** browser side: tiles the page at 1×1 to 4×4 (with overlap) so small drawn faces reach the model's size */
+export async function detectPageFaces(img: CanvasImageSource & { width: number; height: number }): Promise<PageFace[]> {
+  const { faceDetector } = await import('./faces');
+  const d = await faceDetector();
+  const W = img.width, H = img.height, boxes: Box[] = [];
+  for (const g of [1, 2, 3, 4]) {
+    const tw = g === 1 ? W : (W / g) * 1.25, th = g === 1 ? H : (H / g) * 1.25;
+    const stx = g === 1 ? 0 : (W - tw) / (g - 1), sty = g === 1 ? 0 : (H - th) / (g - 1);
+    for (let i = 0; i < g; i++) for (let j = 0; j < g; j++) {
+      const x0 = i * stx, y0 = j * sty, k = 640 / Math.max(tw, th);
+      const c = document.createElement('canvas');
+      c.width = Math.round(tw * k); c.height = Math.round(th * k);
+      c.getContext('2d')!.drawImage(img, x0, y0, tw, th, 0, 0, c.width, c.height);
+      for (const x of d.detect(c).detections) {
+        const bb = x.boundingBox;
+        if (bb) boxes.push({ x: x0 + bb.originX / k, y: y0 + bb.originY / k, w: bb.width / k, h: bb.height / k, s: x.categories?.[0]?.score ?? 0 });
+      }
+    }
+  }
+  return mergeFaces(boxes).map((f) => ({ ...f, x: Math.round(f.x), y: Math.round(f.y), w: Math.round(f.w), h: Math.round(f.h), s: +f.s.toFixed(2) }));
+}

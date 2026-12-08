@@ -138,3 +138,32 @@ export function hookAdvice(sentences: string[], secPerWord = 0.36): { tips: stri
   if ((tips.length || !STRONG.test(first)) && better >= 0) tips.push(`Accroche plus forte possible : « ${sentences[better + 1]} »`);
   return { tips, better: better >= 0 ? better + 1 : undefined };
 }
+
+/* ---------------------------------------------------------------- open loops and their payoff */
+const OPENER = /\?\s*$|\b(but (what|why|how|who)|here'?s (why|how|what)|the reason|nobody (knew|expected|saw)|no one (knew|expected|saw)|what happened next|you'?ll (see|find out|understand)|secret|mystery|stay (till|until) the end|wait (until|for)|mais (pourquoi|comment|qui)|personne ne (savait|s'attendait|voyait)|la raison|le secret|myst[èe]re|vous allez (voir|comprendre)|restez jusqu)/i;
+const PAYOFF = /\b(because|the answer|turns out|that'?s why|the truth|in fact|finally|revealed|parce que|la r[ée]ponse|en fait|c'est pour [çc]a|la v[ée]rit[ée]|finalement|r[ée]v[ée]l)/i;
+const STOP = new Set('about after again against because before being below between could doesn didn during every having other their there these those through under until where which while would should'.split(' '));
+const keysOf = (s: string) => [...new Set(s.split(/[^\p{L}']+/u).filter((w, i) => (w.length >= 5 && !STOP.has(w.toLowerCase())) || (i > 0 && /^\p{Lu}/u.test(w) && w.length >= 3)).map((w) => w.toLowerCase()))];
+/**
+ * the open loops of a script (a question, « here's why », « nobody knew »…) and whether each is
+ * paid off later (a later sentence takes its words back with an answer); the first one's place
+ */
+export function openLoops(sentences: string[]): { opened: { i: number; text: string }[]; unpaid: { i: number; text: string }[]; first: number | null } {
+  const opened: { i: number; text: string }[] = [], unpaid: { i: number; text: string }[] = [];
+  sentences.forEach((s, i) => {
+    if (!OPENER.test(s)) return;
+    opened.push({ i, text: s });
+    const keys = keysOf(s);
+    const paid = sentences.slice(i + 1).some((t) => { const n = keysOf(t).filter((k) => keys.includes(k)).length; return n >= 2 || (n >= 1 && PAYOFF.test(t)); });
+    if (!paid) unpaid.push({ i, text: s });
+  });
+  return { opened, unpaid, first: opened[0]?.i ?? null };
+}
+/** advice on the loops: one that is never closed, or none at the start to keep people watching */
+export function loopAdvice(sentences: string[]): string[] {
+  const L = openLoops(sentences), tips: string[] = [];
+  const short = (t: string) => (t.length > 70 ? t.slice(0, 68) + '…' : t);
+  for (const u of L.unpaid.filter((u) => u.i < sentences.length - 1).slice(0, 2)) tips.push(`Boucle ouverte jamais refermée : « ${short(u.text)} ». Donne la réponse avant la fin, sinon le spectateur se sent floué.`);
+  if (sentences.length >= 8 && (L.first == null || L.first > Math.max(2, sentences.length * 0.2))) tips.push('Aucune question ouverte au début : annonce tôt ce qu’on va découvrir (« Here’s why… », « Nobody knew… ») pour retenir jusqu’au bout.');
+  return tips;
+}

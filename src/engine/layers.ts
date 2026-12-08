@@ -1,6 +1,6 @@
 import type { Project, Rect, Shot } from '../types';
 import { getImage, notifyMedia } from './media';
-import { depthOf } from './vision';
+import { cutoutOf, depthOf, hasWebGPU } from './vision';
 import { idb } from '../lib/db';
 
 /**
@@ -37,9 +37,18 @@ export async function ensureLayers(p: Project, s: Shot, onLoad?: (pr: number) =>
   if (cache.has(k)) return;
   cache.set(k, 'pending');
   try {
-    const depth = (await storedDepth(k)) ?? (await depthOf(a.img, s.rect, onLoad).then((d) => { if (d) void storeDepth(k, d); return d; }));
-    if (!depth) { cache.set(k, 'none'); return; }
-    const L = build(a.img, s.rect, depth, s.balloons ?? []);
+    // with a graphics card: the character's real silhouette (BiRefNet cut-out) is the front layer,
+    // sharper than a depth threshold; otherwise (or if it finds no clear figure) the depth map
+    let L: Layers | null = null;
+    if (p.look?.parallaxCut !== 'depth' && (p.look?.parallaxCut === 'cutout' || await hasWebGPU())) {
+      const cut = (await storedDepth('cut:' + k)) ?? (await cutoutOf(a.img, s.rect, onLoad).then((c) => { const m = alphaToGrey(c); void storeDepth('cut:' + k, m); return m; }).catch(() => null));
+      if (cut) L = build(a.img, s.rect, cut, s.balloons ?? [], true);
+    }
+    if (!L) {
+      const depth = (await storedDepth(k)) ?? (await depthOf(a.img, s.rect, onLoad).then((d) => { if (d) void storeDepth(k, d); return d; }));
+      if (!depth) { cache.set(k, 'none'); return; }
+      L = build(a.img, s.rect, depth, s.balloons ?? []);
+    }
     cache.set(k, L ?? 'none');
     if (L) notifyMedia();
   } catch {
@@ -128,7 +137,16 @@ function inpaint(img: CanvasImageSource, r: Rect, hole: HTMLCanvasElement, W: nu
   return out;
 }
 
-function build(img: CanvasImageSource, r: Rect, depth: HTMLCanvasElement, balloons: Rect[] = []): Layers | null {
+/** a cut-out (transparent background) as a grey mask: white = the character */
+function alphaToGrey(c: HTMLCanvasElement): HTMLCanvasElement {
+  const x = c.getContext('2d', { willReadFrequently: true })!, id = x.getImageData(0, 0, c.width, c.height);
+  for (let i = 0; i < id.data.length; i += 4) { const a = id.data[i + 3]; id.data[i] = id.data[i + 1] = id.data[i + 2] = a; id.data[i + 3] = 255; }
+  const m = document.createElement('canvas'); m.width = c.width; m.height = c.height;
+  m.getContext('2d')!.putImageData(id, 0, 0);
+  return m;
+}
+
+function build(img: CanvasImageSource, r: Rect, depth: HTMLCanvasElement, balloons: Rect[] = [], silhouette = false): Layers | null {
   // full resolution of the panel (up to 2400 px): a zoomed 2.5D shot is as sharp as the plain one
   const k = Math.min(1, 2400 / Math.max(r.w, r.h));
   const W = Math.max(8, Math.round(r.w * k)), H = Math.max(8, Math.round(r.h * k));
@@ -140,7 +158,8 @@ function build(img: CanvasImageSource, r: Rect, depth: HTMLCanvasElement, balloo
   const vals: number[] = [];
   for (let i = 0; i < W * H; i += 7) vals.push(id.data[i * 4]);
   vals.sort((a, b) => a - b);
-  const thr = vals[Math.floor(vals.length * 0.65)];
+  // a silhouette is already black and white: its own edge, not the closest 35 %
+  const thr = silhouette ? 128 : vals[Math.floor(vals.length * 0.65)];
   const lo = thr - 12, hi = thr + 12;
   let fgN = 0;
   for (let i = 0; i < W * H; i++) {

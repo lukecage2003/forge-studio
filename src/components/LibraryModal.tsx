@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Music2, X, Play, Square, Trash2, Plus, Loader2, Wand2 } from 'lucide-react';
 import { getState, setUI, update, useStore } from '../store';
-import { analyseTrack, deleteTrack, listTracks, MOOD_FR, pickTrack, saveTrack, withMusic, type Mood, type Track } from '../engine/library';
+import { analyseTrack, deleteTrack, listTracks, MOOD_FR, pickTrack, saveTrack, storyMood, withMusic, type Mood, type Track } from '../engine/library';
 import { importAudio, mediaBlob } from '../engine/media';
 import { videoDuration } from '../engine/timeline';
 import { uid } from '../lib/util';
@@ -65,7 +65,7 @@ export function LibraryModal() {
         <input ref={input} type="file" accept="audio/*" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ''; }} />
         <div className="row-btns gap">
           <button className="btn sm primary" onClick={() => input.current?.click()} disabled={!!busy}><Plus size={14} /> Ajouter des musiques</button>
-          <button className="btn sm" disabled={!tracks?.length || !!busy} onClick={() => { const t = pickTrack(tracks!, profile, videoDuration(getState().project)); if (t) use(t); }}><Wand2 size={14} /> Choisir pour ce montage</button>
+          <button className="btn sm" disabled={!tracks?.length || !!busy} onClick={() => { const pr = getState().project; const t = pickTrack(tracks!, profile, videoDuration(pr), storyMood(`${pr.script ?? ''} ${pr.subtitles.map((x) => x.text).join(' ')}`)); if (t) use(t); }}><Wand2 size={14} /> Choisir pour ce montage</button>
           {busy && <span className="muted"><Loader2 size={13} className="spin" /> {busy}</span>}
         </div>
         {!tracks ? <p className="muted">Chargement…</p> : !tracks.length ? <p className="muted">Aucune musique : ajoute tes fichiers (MP3, WAV, M4A, OGG). Utilise des musiques dont tu as les droits (bibliothèque de la plateforme, libres de droits).</p> : (

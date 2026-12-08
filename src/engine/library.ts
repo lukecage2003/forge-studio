@@ -57,10 +57,23 @@ export const PROFILE_MOODS: Record<string, Mood[]> = {
   premium: ['calme', 'epique', 'tension'], cosmic: ['epique', 'calme', 'tension'], action: ['energique', 'tension', 'epique'],
   character: ['calme', 'tension', 'epique'], science: ['calme', 'tension'], timeline: ['calme', 'epique'], power: ['epique', 'energique', 'tension'], editorial: ['energique', 'calme', 'tension'],
 };
-export function pickTrack(tracks: Track[], profile: string | undefined, duration: number): Track | null {
+const MOOD_WORDS: Record<Mood, RegExp> = {
+  tension: /\b(die[sd]?|death|dead|kill\w*|murder\w*|secret|truth|betray\w*|fear|afraid|dark\w*|threat|hunt\w*|nightmare|blood|mort\w*|tu[ée]\w*|secret|v[ée]rit[ée]|trahi\w*|peur|sombre|menace|sang)\b/gi,
+  epique: /\b(war|battle|army|universe|cosmic|god\w*|legend\w*|power\w*|empire|destiny|hero\w*|planet\w*|guerre|bataille|arm[ée]e|univers|dieu\w*|l[ée]gende\w*|pouvoir|destin|h[ée]ros|plan[èe]te\w*)\b/gi,
+  energique: /\b(fight\w*|punch\w*|explo\w*|run\w*|chase\w*|attack\w*|smash\w*|fast|crash\w*|combat\w*|frapp\w*|attaqu\w*|poursuite|course|vite)\b/gi,
+  calme: /\b(love\w*|remember\w*|memor\w*|lost|alone|sad\w*|quiet|home|family|dream\w*|amour|souvenir\w*|m[ée]moire|perdu|seul\w*|triste|famille|r[êe]v\w*)\b/gi,
+};
+/** the mood the story itself calls for (words of the script or the voice); null when nothing stands out */
+export function storyMood(text: string): Mood | null {
+  const n = (m: Mood) => (text.match(MOOD_WORDS[m]) ?? []).length;
+  const ranked = (Object.keys(MOOD_WORDS) as Mood[]).map((m) => [m, n(m)] as const).sort((a, b) => b[1] - a[1]);
+  return ranked[0][1] >= 2 && ranked[0][1] > ranked[1][1] ? ranked[0][0] : null;
+}
+export function pickTrack(tracks: Track[], profile: string | undefined, duration: number, mood?: Mood | null): Track | null {
   if (!tracks.length) return null;
   const moods = PROFILE_MOODS[profile ?? 'premium'] ?? ['calme'];
-  const score = (t: Track) => (moods.includes(t.mood) ? 10 - moods.indexOf(t.mood) * 3 : 0) + (t.duration >= duration ? 2 : 0) + (t.bpm ? 1 : 0);
+  // the story's own mood first, then the creative profile's, then a track long enough
+  const score = (t: Track) => (mood && t.mood === mood ? 12 : 0) + (moods.includes(t.mood) ? 10 - moods.indexOf(t.mood) * 3 : 0) + (t.duration >= duration ? 2 : 0) + (t.bpm ? 1 : 0);
   return [...tracks].sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name))[0];
 }
 

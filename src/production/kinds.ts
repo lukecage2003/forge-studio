@@ -334,8 +334,38 @@ export function registerKinds(q: TaskQueue) {
     },
   });
 
+  /* ---------------------------------------------------- drawn faces (the camera aims at them) */
+  q.register<{ pageIds: string[] }, { pageId: string; faces: NonNullable<Project['pages'][number]['faces']> }[]>({
+    kind: 'pages.faces', lane: 'heavy', family: 'faces', keepResult: true, priority: 22, maxAttempts: 2,
+    label: (p) => `Visages dessinés (${p.pageIds.length} page${p.pageIds.length > 1 ? 's' : ''}, MediaPipe local)`,
+    key: (p) => `${pid()}|${p.pageIds.join(',')}`,
+    guard: (p) => `${pid()}|${p.pageIds.join(',')}`,
+    run: async (ctx, p) => {
+      const { detectPageFaces } = await import('../engine/pageFaces');
+      const out: { pageId: string; faces: NonNullable<Project['pages'][number]['faces']> }[] = [];
+      for (const [i, id] of p.pageIds.entries()) {
+        const pg = getState().project.pages.find((x) => x.id === id);
+        if (!pg) continue;
+        await ensureMedia(pg.mediaId, 'image');
+        const a = getImage(pg.mediaId);
+        // no model here (offline, blocked): the camera simply keeps its usual aim
+        try { if (a) out.push({ pageId: id, faces: await detectPageFaces(a.img as HTMLImageElement) }); } catch { return out; }
+        ctx.progress((i + 1) / p.pageIds.length, `Page ${i + 1} / ${p.pageIds.length}`);
+        await ctx.checkpoint();
+      }
+      return out;
+    },
+    commit: (res) => {
+      const n = res.reduce((k, r) => k + r.faces.length, 0);
+      void import('../engine/pro').then((P) => {
+        update((pr) => P.withFaceAim({ ...pr, pages: pr.pages.map((pg) => { const r = res.find((x) => x.pageId === pg.id); return r ? { ...pg, faces: r.faces } : pg; }) }));
+        if (n) toast(`Caméra : ${n} visage${n > 1 ? 's' : ''} dessiné${n > 1 ? 's' : ''} repéré${n > 1 ? 's' : ''}, les zooms visent les yeux (Ctrl+Z pour annuler).`);
+      });
+    },
+  });
+
   /* ---------------------------------------------------- render */
-  q.register<{ name: string; quality: 'high' | 'max'; fps: number; scale: 1 | 2; burn: boolean; format: Project['format'] }, { file: string; size: number; sec: number; saved: boolean; report: import('../engine/delivery').FileReport | null }>({
+  q.register<{ name: string; quality: 'high' | 'max'; fps: number; scale: 1 | 2; burn: boolean; format: Project['format']; codec?: import('../engine/export').CodecPref }, { file: string; size: number; sec: number; saved: boolean; report: import('../engine/delivery').FileReport | null }>({
     kind: 'render', lane: 'render', keepResult: true, priority: 45, maxAttempts: 1,
     label: (p) => `Rendu ${p.format} · ${p.name}`,
     key: (p) => `${pid()}|${p.name}|${Date.now()}`,
@@ -345,7 +375,7 @@ export function registerKinds(q: TaskQueue) {
       // the project as it is when the render starts: later edits don't change a render in progress
       const snapshot = structuredClone(getState().project);
       const blob = await exportMp4({ ...snapshot, format: p.format }, {
-        quality: p.quality, fps: p.fps, scale: p.scale, burnSubtitles: p.burn, signal: ctx.signal, ...renderHooks.get(ctx.task.id),
+        quality: p.quality, fps: p.fps, scale: p.scale, burnSubtitles: p.burn, codec: p.codec, signal: ctx.signal, ...renderHooks.get(ctx.task.id),
         onProgress: (x, label) => ctx.progress(x, label),
         // between frames: pause point, then a turn for the interface
         step: async () => { await ctx.checkpoint(); await yieldToUI(); },
@@ -439,6 +469,8 @@ export async function analysePages(pageIds: string[]) {
     const t = enqueue('pages.text', { pageId: pg.id, mediaId: pg.mediaId, srcIndex: pg.srcIndex ?? 0, srcCount: pg.srcCount ?? 1 }, { after: [d.id], group: 'import' });
     ids.push(d.id, t.id);
   }
+  // drawn faces after the panels, in the background (local, free): the camera will aim at them
+  enqueue('pages.faces', { pageIds }, { after: ids, group: 'import' });
   return enqueue('pages.classify', { pageIds }, { after: ids, group: 'import', force: true });
 }
 
@@ -478,7 +510,7 @@ export async function trackFace() {
   return ar ? enqueue('rush.face', { mediaId: ar.mediaId }, { group: 'rush', force: true, priority: 80 }) : null;
 }
 
-export async function renderVideo(o: { name: string; quality: 'high' | 'max'; fps: number; scale: 1 | 2; burn: boolean; format?: Project['format'] }) {
+export async function renderVideo(o: { name: string; quality: 'high' | 'max'; fps: number; scale: 1 | 2; burn: boolean; format?: Project['format']; codec?: import('../engine/export').CodecPref }) {
   await startOrchestrator();
   // the quality review of the project as it is rendered, kept with the render in the queue
   const qc = enqueue('qc', { at: Date.now() }, { group: 'render', priority: 90 });

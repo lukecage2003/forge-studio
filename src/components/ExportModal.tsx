@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, X, Captions, ImageDown, Loader2, CheckCircle2, ListOrdered } from 'lucide-react';
 import { FORMATS } from '../types';
 import { getState, setUI, useStore } from '../store';
-import { download, exportSrt, youtubeChapters } from '../engine/export';
+import { download, encoderSupport, exportSrt, youtubeChapters, type CodecPref } from '../engine/export';
 import { toast } from './Toast';
 import { checkProject } from '../engine/qc';
 import { update } from '../store';
@@ -20,6 +20,8 @@ export function ExportModal() {
   const [quality, setQuality] = useState<'high' | 'max'>('high');
   const [fps, setFps] = useState(30);
   const [scale, setScale] = useState<1 | 2>(1);
+  const [codec, setCodec] = useState<CodecPref>('avc');
+  const [support, setSupport] = useState<Record<CodecPref, { ok: boolean; hardware: boolean }> | null>(null);
   const [burn, setBurn] = useState(true);
   const [pubs, setPubs] = useState<('tiktok' | 'shorts' | 'reels')[]>(['tiktok', 'shorts', 'reels']);
   const [sync, setSync] = useState<SyncCheck | null>(null);
@@ -29,6 +31,7 @@ export function ExportModal() {
   const mix = project.mix ?? { voiceClean: true, target: -14 };
   const setMix = (m: Partial<typeof mix>) => update((x) => ({ ...x, mix: { ...mix, ...m } }));
   const size = exportSize(project.format, scale);
+  useEffect(() => { let on = true; void encoderSupport(size.W, size.H, fps).then((r) => on && setSupport(r)); return () => { on = false; }; }, [size.W, size.H, fps]);
   const [prog, setProg] = useState<{ p: number; label: string } | null>(null);
   const [result, setResult] = useState<{ url: string; size: number; blob: Blob } | null>(null);
   const [err, setErr] = useState('');
@@ -54,7 +57,7 @@ export function ExportModal() {
     // the render runs as a production task: pause, cancel, priority, and the interface stays usable
     const { renderVideo, renders, renderHooks } = await import('../production/kinds');
     const { queue } = await import('../production/orchestrator');
-    const t = await renderVideo({ name: `${fileBase}-${getState().project.format.replace(':', 'x')}.mp4`, quality, fps, scale, burn });
+    const t = await renderVideo({ name: `${fileBase}-${getState().project.format.replace(':', 'x')}.mp4`, quality, fps, scale, burn, codec });
     taskId.current = t.id;
     renderHooks.set(t.id, { onCheck: setSync, onEncoder: setEnc, onMix: setMixInfo });
     const off = queue.subscribe(() => {
@@ -166,6 +169,18 @@ export function ExportModal() {
                   <button key={v} className={fps === v ? 'on' : ''} onClick={() => setFps(v)} disabled={busy}>{v} i/s</button>
                 ))}
               </div>
+              {fps === 60 && <p className="muted">60 i/s : mouvements de caméra plus fluides (YouTube et TikTok le gardent), rendu deux fois plus long.</p>}
+            </div>
+            <div className="field">
+              <label>Codec vidéo</label>
+              <div className="seg full">
+                {([['avc', 'H.264'], ['hevc', 'H.265'], ['av1', 'AV1']] as const).map(([v, l]) => (
+                  <button key={v} className={codec === v ? 'on' : ''} onClick={() => setCodec(v)} disabled={busy || (!!support && !support[v].ok)} title={support && !support[v].ok ? 'Pas d’encodeur sur cet ordinateur' : undefined}>
+                    {l}{support?.[v].hardware ? ' · carte graphique' : ''}
+                  </button>
+                ))}
+              </div>
+              <p className="muted">{codec === 'avc' ? 'H.264 : se lit partout (conseillé pour TikTok et Reels).' : codec === 'hevc' ? 'H.265 : même image, fichier plus léger ; accepté par YouTube et TikTok.' : 'AV1 : le plus efficace, accepté par YouTube ; encodage lent sans carte graphique récente.'}</p>
             </div>
           </>
         )}

@@ -262,6 +262,27 @@ Analyse des 4 vidéos de référence : 63, 43, 14 et 14 coupes pour 60 à 87 s. 
 
 **Non fait.** Le panoramique qui suit la direction de l'action dessinée : il demanderait de reconnaître le mouvement dans le dessin. La caméra suit le sens de lecture et le regard.
 
+## Suite : passer à un autre niveau (testé sur The Ultimates 2016 #1)
+Les dix propositions, plus le montage visible en direct. Tout est activé par défaut sauf mention, et rien n'a été retiré.
+
+1. **Caméra sur les visages dessinés** (`engine/pageFaces.ts`, tâche `pages.faces`).
+   - Le détecteur de visages MediaPipe (local, gratuit) lit chaque page à 4 échelles.
+   - Un visage n'est gardé que s'il est vu à deux échelles ou avec plus de 85 % de confiance. L'emblème de poitrine de Captain Marvel (0,73, vu une seule fois) est écarté.
+   - Les plans automatiques visent les yeux. Sur les 6 pages des Ultimates, 7 visages ont été retenus et 5 plans les visent.
+2. **2.5D par personnage**. Avec une carte graphique WebGPU, le calque de premier plan est la silhouette détourée par BiRefNet ; sans carte graphique, la carte de profondeur reste utilisée. **Non testé** : pas de carte graphique ici.
+3. **Bulle citée par la voix**. Quand la narration dit les mots d'une bulle de la case, la caméra va vers cette bulle. La bulle est entourée de jaune, le reste de l'image s'assombrit un peu (pas de fond noir) et les sous-titres se décalent pour ne pas la couvrir.
+4. **Page puis plongée**. À l'entrée d'une nouvelle page d'histoire, on voit la planche entière pendant 1,3 s, puis la caméra plonge exactement là où le plan commence.
+   - Au plus une fois toutes les 20 s.
+   - Les bulles déjà lues restent visibles, sans réapparition animée.
+5. **Boucles ouvertes**. La revue signale une question ou un teaser jamais refermé, et un long script sans question au début.
+6. **Accroches A/B/C** (commande). Trois ouvertures sur des images fortes différentes, gardées comme versions.
+7. **Vrais bruitages CC0** (`public/sfx`, auteurs dans `CREDITS.txt`) : impact, coup, souffle, explosion sourde, glissé. Ils remplacent les sons synthétiques, qui restent en secours.
+8. **Musique selon l'histoire**. Les mots du script donnent l'humeur (tension, épique, énergique, calme), qui passe devant celle du profil créatif dans ta bibliothèque.
+9. **Version YouTube longue 16:9** (commande). La même histoire remontée en 16:9, dans un nouveau projet.
+10. **60 i/s et codec H.265 ou AV1** à l'export. La fenêtre indique quels codecs l'ordinateur sait encoder et lesquels passent par la carte graphique. H.264 reste le défaut.
+
+**Montage en direct**. La fenêtre montre la vraie image du montage, rendue par le même moteur que l'export, pendant que chaque plan se pose avec sa raison. Une bande d'images défile, et une étape « Finition » liste les touches ajoutées.
+
 ## 6. Fichiers importants
 - **Nouveaux :**
   - `src/lib/schema.ts`

@@ -15,9 +15,12 @@ import { validateProject } from './validate';
 import { sfxEvents } from './sfx';
 import { loadSegmenter } from './segment';
 
+/** the video codec asked for: H.264 (plays everywhere, the default), H.265 or AV1 (same picture in a smaller file, by the graphics card when it can) */
+export type CodecPref = 'avc' | 'hevc' | 'av1';
 export interface ExportOpts {
   quality: 'high' | 'max';
   fps: number;
+  codec?: CodecPref;
   onProgress: (p: number, label: string) => void;
   signal: AbortSignal;
   /** 2 = 4K (2160p) */
@@ -57,6 +60,17 @@ export function videoBitrate(W: number, H: number, fps: number, q: 'high' | 'max
 }
 
 const CODEC_STR: Record<string, string> = { avc: 'avc1.640033', hevc: 'hvc1.1.6.L150.B0', vp9: 'vp09.00.51.08', av1: 'av01.0.12M.08' };
+/** which codecs this computer encodes at this size and rate, and which by the graphics card */
+export async function encoderSupport(W: number, H: number, fps: number): Promise<Record<CodecPref, { ok: boolean; hardware: boolean }>> {
+  const mbps = videoBitrate(W, H, fps, 'high'), out = {} as Record<CodecPref, { ok: boolean; hardware: boolean }>;
+  for (const c of ['avc', 'hevc', 'av1'] as const) {
+    const hardware = typeof VideoEncoder !== 'undefined' && await canEncode(c, W, H, fps, mbps, 'prefer-hardware');
+    let ok = hardware;
+    if (!ok && typeof VideoEncoder !== 'undefined') try { ok = !!(await VideoEncoder.isConfigSupported({ codec: CODEC_STR[c], width: W, height: H, framerate: fps, bitrate: mbps * 1e6 })).supported; } catch { ok = false; }
+    out[c] = { ok, hardware };
+  }
+  return out;
+}
 async function canEncode(codec: string, W: number, H: number, fps: number, mbps: number, hardwareAcceleration: 'prefer-hardware') {
   try { return !!(await VideoEncoder.isConfigSupported({ codec: CODEC_STR[codec] ?? codec, width: W, height: H, framerate: fps, bitrate: mbps * 1e6, hardwareAcceleration })).supported; } catch { return false; }
 }
@@ -107,7 +121,9 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
   const mbps = videoBitrate(W, H, o.fps, o.quality);
   const quality = new Quality({ bitrate: mbps * 1e6 });
   const aquality = new Quality({ bitrate: 256_000 });
-  const vcodec = await getFirstEncodableVideoCodec(['avc', 'hevc', 'vp9', 'av1'], { width: W, height: H, quality, frameRate: o.fps });
+  // the codec asked for first, H.264 then the others when this computer can't encode it
+  const order = [...new Set([o.codec ?? 'avc', 'avc', 'hevc', 'vp9', 'av1'])] as ('avc' | 'hevc' | 'vp9' | 'av1')[];
+  const vcodec = await getFirstEncodableVideoCodec(order, { width: W, height: H, quality, frameRate: o.fps });
   if (!vcodec) throw new Error(o.scale === 2 ? 'Ton navigateur ne peut pas encoder en 4K sur cet ordinateur : exporte en 1080p.' : 'Aucun encodeur vidéo disponible dans ce navigateur.');
   const hasAudio = project.audio.length > 0 || !!project.aroll || sfxEvents(project).length > 0;
   const acodec = hasAudio ? await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: 48000, quality: aquality }) : null;

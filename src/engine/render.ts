@@ -1872,6 +1872,14 @@ export function createRenderer(W: number, H: number): Renderer {
   let curOverlayVideo: OverlayVideoSource | undefined;
   // split screen: one renderer per half size, reused (the main track drawn for that shape)
   const splitBufs = new Map<string, { r: Renderer; c: HTMLCanvasElement; ctx: CanvasRenderingContext2D }>();
+  // the view of the full-screen shot last drawn (the quoted-balloon spotlight maps page px to the screen with it)
+  let lastFull: { id: string; view: View } | null = null;
+
+  /** the shot before this one is a page reveal (whole page, then the dive into this panel) */
+  function prevWasPage(project: Project, ts: TimedShot) {
+    const i = project.shots.findIndex((x) => x.id === ts.shot.id);
+    return i > 0 && project.shots[i - 1].id.endsWith('_page');
+  }
 
   /** one comic shot, composed according to its layout */
   function renderShot(ctx: Ctx, project: Project, ts: TimedShot, t: number, face: FaceSource, segs: Seg[], motionStart = 0, override?: { view: View; clip?: Rect }) {
@@ -1916,6 +1924,7 @@ export function createRenderer(W: number, H: number): Renderer {
         break;
       case 'full': {
         const view = override?.view ?? cameraAt(shot, p, W / H, rtl);
+        if (!override) lastFull = { id: shot.id, view };
         const L = !override && project.look?.parallax !== false && !shot.zone ? layersFor(project, shot) : null;
         let layers;
         if (L) {
@@ -1929,7 +1938,8 @@ export function createRenderer(W: number, H: number): Renderer {
           layers = { L, dx: dir[0] * A, dy: dir[1] * A, s: 1 + (m === 'zoom-out' ? 0.006 : 0.014) * env };
         }
         // balloons pop on the words the voice says over the shot (engine/polish), else at a fixed rhythm
-        const balloons = !override && project.look?.balloonPop && shot.balloons?.length ? { rects: shot.balloons, local, dur: shot.duration, follow: resolveMotion(shot, W / H, rtl).motion === 'read', times: balloonTimes(project, shot.id, ts.start, shot.duration, shot.balloons.length) } : undefined;
+        // right after a page reveal the balloons were just read on the page: they stay, no pop-in again
+        const balloons = !override && project.look?.balloonPop && shot.balloons?.length && !ts.shot.why?.includes('planche entière') && !prevWasPage(project, ts) ? { rects: shot.balloons, local, dur: shot.duration, follow: resolveMotion(shot, W / H, rtl).motion === 'read', times: balloonTimes(project, shot.id, ts.start, shot.duration, shot.balloons.length) } : undefined;
         // shared composition: filmed inside the whole page, the neighbouring art stays
         const pg = shot.shared ? project.pages.find((x) => x.id === shot.pageId) : null;
         const clipR = override?.clip ?? (pg ? { x: 0, y: 0, w: pg.width, h: pg.height } : shot.rect);
@@ -2089,6 +2099,22 @@ export function createRenderer(W: number, H: number): Renderer {
       ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#d0151b'; ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
+    // the balloon the voice quotes: it stays lit, the rest of the frame dims a little (a view effect)
+    let spotBox: Rect | null = null;
+    for (const f of project.fx ?? []) if (f.kind === 'spot' && f.rect && t >= f.start && t < f.start + f.duration && st.kind === 'shot' && lastFull && lastFull.id === st.ts.shot.id && (!f.anchor || f.anchor === st.ts.shot.id)) {
+      const v = lastFull.view, k = W / v.vw, r = f.rect, pad = 10;
+      const x = W / 2 + (r.x - v.cx) * k - pad, y = H / 2 + (r.y - v.cy) * k - pad, w = r.w * k + pad * 2, h = r.h * k + pad * 2;
+      if (w < 40 || x + w < 0 || y + h < 0 || x > W || y > H) continue;
+      spotBox = { x, y, w, h };
+      const a = Math.min(clamp((t - f.start) / 0.2, 0, 1), clamp((f.start + f.duration - t) / 0.25, 0, 1));
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = a;
+      ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.roundRect(x, y, w, h, Math.min(w, h) * 0.18);
+      ctx.fillStyle = 'rgba(10,10,12,0.42)'; ctx.fill('evenodd');
+      ctx.lineWidth = Math.max(3, W / 300); ctx.strokeStyle = project.accent || '#FFE500';
+      ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(w, h) * 0.18); ctx.stroke();
+      ctx.restore();
+    }
     // a shock word of the voice: the picture punches in, with a short flash
     for (const f of project.fx ?? []) if (f.kind === 'punch' && t >= f.start && t < f.start + f.duration) {
       const k = (t - f.start) / f.duration, sc = 1 + 0.045 * Math.sin(Math.PI * Math.min(1, k * 1.6)) * (1 - k);
@@ -2117,7 +2143,12 @@ export function createRenderer(W: number, H: number): Renderer {
         if (!hasShotCaption) {
           // vertical videos: never under the TikTok / Shorts buttons and description
           const y0 = lay === 'split' && vertical ? 0.56 : project.subtitleStyle.y;
-          const y = project.format === '9:16' ? Math.min(0.78, Math.max(0.12, y0)) : y0;
+          let y = project.format === '9:16' ? Math.min(0.78, Math.max(0.12, y0)) : y0;
+          // never over the lit balloon: the subtitle moves just above it, or below when there is no room
+          if (spotBox && y * H > spotBox.y - H * 0.07 && y * H < spotBox.y + spotBox.h + H * 0.07) {
+            const above = (spotBox.y - H * 0.06) / H, below = (spotBox.y + spotBox.h + H * 0.06) / H;
+            y = above > 0.14 ? above : Math.min(0.78, below);
+          }
           const cap: Caption = { ...project.subtitleStyle, text: sub.text, y };
           if (project.subtitleStyle.tier) drawTierCaption(ctx, W, H, sub, t, y, project, subtitleKeys(project));
           else drawCaption(ctx, W, H, cap, t - sub.s, sub.e - sub.s, false, sub.words.map((w) => w.s - sub.s), project.accent, project.subtitleStyle.keywords === false ? undefined : subtitleKeys(project));

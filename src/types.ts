@@ -27,6 +27,8 @@ export interface Page {
   hide?: Rect[];
   /** every panel of the page in reading order (kept by the auto edit: the finish cuts between neighbours) */
   panels?: Rect[];
+  /** drawn faces found on the page (engine/pageFaces, local): where the camera aims */
+  faces?: (Rect & { s: number; n: number })[];
   srcCount?: number;
   /** AI reading of the page (Gemini) */
   summary?: string;
@@ -169,7 +171,7 @@ export interface DiagramLink { a: number; b: number; label?: string; status?: Ce
 export interface Diagram { kind: DiagramKind; title: string; items: DiagramItem[]; links: DiagramLink[]; /** the map image (a page or a part of one), for map diagrams */ map?: { pageId: string; rect: Rect } }
 
 /** Effects on the face cam (need the person cut-out for the "behind me" ones). */
-export type FxKind = 'textBehind' | 'panelBehind' | 'callout' | 'bgBlur' | 'bgHalftone' | 'chapter' | 'hook' | 'punch' | 'duo';
+export type FxKind = 'textBehind' | 'panelBehind' | 'callout' | 'bgBlur' | 'bgHalftone' | 'chapter' | 'hook' | 'punch' | 'duo' | 'spot';
 export interface FxItem {
   id: string; kind: FxKind; start: number; duration: number;
   text?: string; color?: string; y?: number; size?: number;
@@ -218,7 +220,7 @@ export interface Overlay {
 }
 
 export type Grade = 'natural' | 'cinema' | 'warm' | 'punch' | 'noir';
-export interface Look { grade: Grade; vignette: number; grain: number; cutout: boolean; handheld?: number; speedLines?: boolean; motionBlur?: boolean; chroma?: boolean; paper?: number; parallax?: boolean; balloonPop?: boolean; /** contrast-adaptive sharpening of comic frames, 0..1 (default 0.45) */ sharpen?: number }
+export interface Look { grade: Grade; vignette: number; grain: number; cutout: boolean; handheld?: number; speedLines?: boolean; motionBlur?: boolean; chroma?: boolean; paper?: number; parallax?: boolean; /** what lifts the character for the 2.5D: 'cutout' (BiRefNet silhouette, default with a graphics card) or 'depth' */ parallaxCut?: 'cutout' | 'depth'; balloonPop?: boolean; /** contrast-adaptive sharpening of comic frames, 0..1 (default 0.45) */ sharpen?: number }
 
 export type AudioKind = 'music' | 'voice' | 'sfx';
 
@@ -346,7 +348,7 @@ export interface Project {
   /** stressed moments of the voice (timeline seconds): slight punch-ins */
   emphasis?: number[];
   /** automatic sound design: whooshes on transitions, impacts on splashes */
-  autoSfx?: { on: boolean; volume: number; /** whooshes allowed per minute (creative profile) */ perMin?: number };
+  autoSfx?: { on: boolean; volume: number; /** whooshes allowed per minute (creative profile) */ perMin?: number; /** 'real' recorded CC0 sounds (default) or the synthesised ones */ pack?: 'real' | 'synth' };
   /** sound engine: voice clean-up and loudness target of the export (LUFS, null = untouched) */
   mix?: { voiceClean: boolean; target: number | null; /** adaptive noise reduction of the voice (engine/denoise) */ denoise?: 'off' | 'auto' | 'light' | 'strong'; /** radio = broadcast chain computed on the take; natural = light live chain */ voice?: 'radio' | 'natural' | 'off' };
   /** creative direction profile used by the last auto edit */

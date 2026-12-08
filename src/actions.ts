@@ -981,6 +981,43 @@ export async function applyProFinish() {
 }
 
 
+/** hook A/B/C: three versions of the opening (another strong image first), kept as versions to compare; the project stays on A */
+export async function hookVariants() {
+  const { withHookVariant } = await import('./engine/pro');
+  const { takeVersion } = await import('./lib/studio');
+  const a = getState().project;
+  const b = withHookVariant(a, 1), c = withHookVariant(a, 2);
+  if (!b) { toast('Accroches A/B : il faut au moins deux images fortes (pleine page ou grande case) dans le montage.', 'error'); return; }
+  await takeVersion('Accroche A');
+  update(() => b); await takeVersion('Accroche B');
+  if (c) { update(() => c); await takeVersion('Accroche C'); }
+  update(() => a);
+  toast(`Accroches ${c ? 'A, B et C' : 'A et B'} enregistrées comme versions (Projets › Versions) : publie-les à quelques jours d’écart et garde celle qui retient le mieux. Le projet reste sur A.`);
+}
+
+/** the YouTube long version: the same story re-edited in 16:9 (wide framing, no loop), as a new project */
+export async function makeLongVersion() {
+  const p = getState().project;
+  if (!p.shots.length) { toast('Version 16:9 : fais d’abord le montage.', 'error'); return; }
+  const { autoMontage } = await import('./engine/auto');
+  const { withProFinish } = await import('./engine/pro');
+  const hasVoice = !!p.aroll || p.audio.some((c) => c.kind === 'voice');
+  toast('Version YouTube 16:9 : remontage en cours…');
+  const { project } = await autoMontage({ ...p, format: '16:9', loopEnd: false }, { style: 'dynamic', length: hasVoice ? 'voice' : 'auto', hook: '', redetect: false, beatSync: false, captionStyle: true, subtitles: true, story: p.script?.trim() || hasVoice ? 'local' : false });
+  const { openAsNewProject } = await import('./lib/studio');
+  await openAsNewProject({ ...withProFinish(project), name: `${p.name} (YouTube 16:9)`, loopEnd: false });
+  toast('Version YouTube 16:9 créée : cadrages larges, mêmes voix et sous-titres. Le projet vertical n’a pas changé.');
+}
+
+/** drawn faces on every page (local task): the camera aims at the eyes */
+export async function aimFaces() {
+  const ids = getState().project.pages.filter((pg) => !pg.skip).map((pg) => pg.id);
+  if (!ids.length) { toast('Visages : importe d’abord des planches.', 'error'); return; }
+  const K = await import('./production/kinds');
+  await K.runTask('pages.faces', { pageIds: ids }, true);
+  toast('Recherche des visages dessinés lancée (file de tâches, local et gratuit).');
+}
+
 /* ---------------------------------------------------------------- channel tools (engine/channelPro, cast) */
 /** a script format that works: its skeleton in the video's language, to fill in (undoable) */
 export async function applyFormat(id: string) {

@@ -997,7 +997,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
   if (o.music !== false && !proj.audio.some((c) => c.kind === 'music') && total > 3) {
     try {
       const lib = await import('./library');
-      const t = lib.pickTrack(await lib.listTracks(), o.profile, total);
+      const t = lib.pickTrack(await lib.listTracks(), o.profile, total, lib.storyMood(`${proj.script ?? ''} ${proj.subtitles.map((x) => x.text).join(' ')}`));
       if (t) {
         await ensureMedia(t.mediaId, 'audio');
         proj = lib.withMusic(proj, t, total);

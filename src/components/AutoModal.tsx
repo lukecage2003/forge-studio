@@ -108,6 +108,8 @@ export function AutoModal({ onClose }: { onClose: () => void }) {
       setUI({ mode: 'preview', playhead: 0, selection: null });
       // balloons + 2.5D depth in the background, as a task (pausable, after the more urgent work)
       void import('../production/kinds').then((K) => K.runTask('motion.prepare', { shots: getState().project.shots.length }, false)).catch(() => prepareMotion({ quiet: true }));
+      // pages never searched for drawn faces (imported before): searched now, the camera re-aims when found
+      { const todo = getState().project.pages.filter((pg) => !pg.skip && !pg.faces).map((pg) => pg.id); if (pro && todo.length) void import('../production/kinds').then((K) => K.runTask('pages.faces', { pageIds: todo }, false)).catch(() => undefined); }
       const bits = [`${report.shots} cases`, `${report.duration.toFixed(1)} s`];
       if (report.faceShare != null) bits.push(`visage ${Math.round(report.faceShare * 100)} %`);
       if (report.subtitles) bits.push(`${report.subtitles} sous-titres`);

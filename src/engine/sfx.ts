@@ -4,12 +4,35 @@ import { hashSeed, rng } from './rng';
 import { TRANSITION } from './effects';
 
 /**
- * Automatic sound design, synthesised (no sound files): an airy whoosh on
- * moving transitions, a low impact on splash pages and shake hits, a soft
- * tick on cuts between panels. Levels stay under the voice.
+ * Automatic sound design: an airy whoosh on moving transitions, a low impact
+ * on splash pages and shake hits, a soft tick on cuts between panels, a punch
+ * on shock words, a distant boom before the darkest moments. Real recorded
+ * sounds (CC0 pack in public/sfx, see public/sfx/CREDITS.txt) when loaded,
+ * synthesised ones otherwise (or when the project asks for them). Levels stay
+ * under the voice.
  */
-type Kind = 'whoosh' | 'impact' | 'swish';
+type Kind = 'whoosh' | 'impact' | 'swish' | 'punch' | 'boom';
 const cache = new Map<string, AudioBuffer>();
+
+/* the real sound pack: decoded once per sample rate; the synth stays the fallback */
+export const PACK: Record<Kind, string> = { whoosh: 'whoosh.mp3', impact: 'impact.mp3', swish: 'swish.mp3', punch: 'punch.mp3', boom: 'boom.mp3' };
+const pack = new Map<string, AudioBuffer>();
+const packTry = new Map<number, Promise<void>>();
+export function loadSfxPack(sampleRate = 48000): Promise<void> {
+  const had = packTry.get(sampleRate);
+  if (had) return had;
+  const job = (async () => {
+    if (typeof fetch === 'undefined' || typeof OfflineAudioContext === 'undefined') return;
+    const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+    const ctx = new OfflineAudioContext(2, 1, sampleRate);
+    await Promise.all(Object.entries(PACK).map(async ([k, file]) => {
+      try { const r = await fetch(`${base}sfx/${file}`); if (r.ok) pack.set(k + sampleRate, await ctx.decodeAudioData(await r.arrayBuffer())); } catch { /* synth fallback */ }
+    }));
+  })();
+  packTry.set(sampleRate, job);
+  return job;
+}
+export const sfxPackReady = (sampleRate = 48000) => pack.size > 0 && [...pack.keys()].some((k) => k.endsWith(String(sampleRate)));
 
 function biquadBP(x: Float32Array, sr: number, f0At: (i: number) => number, q: number) {
   const y = new Float32Array(x.length);
@@ -25,7 +48,11 @@ function biquadBP(x: Float32Array, sr: number, f0At: (i: number) => number, q: n
   return y;
 }
 
-function make(ctx: BaseAudioContext, kind: Kind): AudioBuffer {
+function make(ctx: BaseAudioContext, kind: Kind, real = true): AudioBuffer {
+  const recorded = real && pack.get(kind + ctx.sampleRate);
+  if (recorded) return recorded;
+  // the synth has no punch nor boom: its impact plays both
+  if (kind === 'punch' || kind === 'boom') kind = 'impact';
   const key = kind + ctx.sampleRate;
   const hit = cache.get(key);
   if (hit) return hit;
@@ -92,7 +119,7 @@ export function sfxEvents(p: Project): SfxEvent[] {
   }
   for (const f of p.fx ?? []) if (f.kind === 'callout') ev.push({ t: f.start, kind: 'impact', gain: 0.6 });
   // the punches on shock words hit; a dark moment is announced by a rising whoosh just before
-  for (const f of p.fx ?? []) if (f.kind === 'punch') ev.push({ t: f.start, kind: 'impact', gain: 0.55 }); else if (f.kind === 'duo') ev.push({ t: Math.max(0, f.start - 0.5), kind: 'whoosh', gain: 0.5 });
+  for (const f of p.fx ?? []) if (f.kind === 'punch') ev.push({ t: f.start, kind: 'punch', gain: 0.55 }); else if (f.kind === 'duo') { ev.push({ t: Math.max(0, f.start - 0.5), kind: 'whoosh', gain: 0.5 }); ev.push({ t: f.start, kind: 'boom', gain: 0.45 }); }
   return budget(ev.filter((e) => e.t >= 0).sort((a, b) => a.t - b.t), p.autoSfx.perMin);
 }
 
@@ -118,7 +145,7 @@ export function scheduleSfx(ctx: BaseAudioContext, dest: AudioNode, p: Project, 
   for (const e of sfxEvents(p)) {
     if (e.t < t0 - 0.05 || e.t >= until) continue;
     const src = ctx.createBufferSource();
-    src.buffer = make(ctx, e.kind);
+    src.buffer = make(ctx, e.kind, p.autoSfx?.pack !== 'synth');
     const g = ctx.createGain();
     g.gain.value = vol * e.gain * 0.5;
     src.connect(g);

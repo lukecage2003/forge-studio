@@ -778,6 +778,14 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .steps-row .step { font-size: 12px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--border); color: var(--muted); }
 .steps-row .step.on { border-color: var(--ember); color: var(--text); background: var(--ember-soft); }
 .steps-row .step.done { color: var(--text-2); }
+.live-build { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: start; }
+.live-frame { display: block; height: min(420px, 56vh); width: auto; border-radius: var(--r-sm); background: var(--bg-2); }
+.live-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.live-side .live-list { max-height: calc(min(420px, 56vh) - 110px); }
+.live-list li.on { outline: 2px solid #FFE500; }
+.live-strip { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 4px; }
+.live-strip img { height: 96px; width: auto; border-radius: 4px; flex: none; cursor: pointer; animation: liveIn .25s ease-out; }
+@media (max-width: 720px) { .live-build { grid-template-columns: 1fr; } .live-frame { margin: 0 auto; height: 40vh; } }
 .live-page { display: block; margin: 0 auto; max-width: 100%; height: auto; max-height: 52vh; border-radius: var(--r-sm); }
 .live-wave { width: 100%; height: auto; border-radius: var(--r-sm); }
 .live-list { margin: 0; padding-left: 0; list-style: none; max-height: 46vh; overflow: auto; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
