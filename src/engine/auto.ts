@@ -1021,7 +1021,8 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
   if (!overlay) {
     const out: Shot[] = [];
     for (const x of sh) {
-      if (x.nameTag && proj.pages.find((pg) => pg.id === x.pageId)?.kind === 'cover') out.push(card('brand', x.nameTag, 1.6));
+      // a title card before each named cover: only when the channel asks for chapters (off: the user's videos have no titles)
+      if (proj.brand?.chapters && x.nameTag && proj.pages.find((pg) => pg.id === x.pageId)?.kind === 'cover') out.push(card('brand', x.nameTag, 1.6));
       out.push(x);
     }
     sh = out;

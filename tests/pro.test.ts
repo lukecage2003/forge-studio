@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newProject, newShot } from '../src/store';
-import { withContinuity, chapterCards, coverPicks, firstSecondIssues, moodOf, musicCurve, onomatopoeias, untouched, withFramingVariety, withProFinish } from '../src/engine/pro';
+import { PRO_ALL, withContinuity, chapterCards, coverPicks, firstSecondIssues, moodOf, musicCurve, onomatopoeias, untouched, withFramingVariety, withProFinish } from '../src/engine/pro';
 import { compact } from '../src/ai/orchestrator';
 import type { Motion, Project } from '../src/types';
 
@@ -56,9 +56,12 @@ describe('finition pro', () => {
     expect(ch.map((f) => [f.start, f.anchor])).toEqual([[6, 'b'], [18, 'd']]);
     const c = musicCurve(p);
     expect(c.find(([t]) => t === 4)?.[1]).toBeGreaterThan(c.find(([t]) => t === 2)![1]);
-    const f = withProFinish(p);
+    const all = { ...PRO_ALL, chapters: true, hook: true };
+    const f = withProFinish(p, all);
     expect(f.loopEnd).toBe(true);
-    expect(withProFinish(f).fx.filter((x) => x.kind === 'chapter')).toHaveLength(2); // re-run: no duplicate
+    expect(withProFinish(f, all).fx.filter((x) => x.kind === 'chapter')).toHaveLength(2); // re-run: no duplicate
+    // by default (the channel's choice): no chapter card, no opening title
+    expect(withProFinish(p).fx.filter((x) => x.kind === 'chapter' || x.kind === 'hook')).toHaveLength(0);
   });
   it('couverture TikTok : la pleine page avec deux personnages d’abord, deux cases différentes', () => {
     expect(coverPicks(proj()).map((s) => s.id)).toEqual(['c', 'b']);
@@ -104,5 +107,24 @@ describe('continuité de caméra', () => {
     const p = proj();
     const hand = { ...p, shots: p.shots.map((s) => (s.id === 'b' ? { ...s, motion: 'zoom-out' as const } : s)) };
     expect(withContinuity(hand).shots[1].motion).toBe('zoom-out');
+  });
+});
+describe('montage façon chaînes qui marchent', () => {
+  it('rythme : un plan long devient la case puis un gros plan dedans, durée totale gardée', () => {
+    const p = proj();
+    const long = { ...p, shots: p.shots.map((s) => ({ ...s, duration: 6, auto: { ...(s.auto ?? { layout: 'full' as const, motion: s.motion, style: 'x' }), duration: 6, motion: s.motion } })) };
+    const f = withProFinish(long);
+    const a = f.shots.filter((s) => s.id === 'a' || s.id === 'a_cu');
+    expect(a).toHaveLength(2);
+    expect(a[0].duration + a[1].duration).toBeCloseTo(6, 3);
+    expect(a[1].transition).toBe('cut');
+    expect(a[1].rect.w).toBeLessThan(a[0].rect.w);
+  });
+  it('immersion : cases dans leur page, fond noir, sous-titres plus gros et plus hauts ; titre d’accroche', () => {
+    const f = withProFinish({ ...proj(), name: 'Who killed the Comedian' }, { ...PRO_ALL, hook: true });
+    expect(f.background).toBe('color');
+    expect(f.shots.filter((s) => s.pageId && s.auto).every((s) => s.shared)).toBe(true); // a shot set by hand (no auto) keeps its own framing
+    expect(f.subtitleStyle.size).toBeGreaterThanOrEqual(1.3);
+    expect(f.fx.find((x) => x.kind === 'hook')?.text).toBe('WHO KILLED THE COMEDIAN');
   });
 });

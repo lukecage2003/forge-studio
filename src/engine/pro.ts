@@ -5,6 +5,7 @@ import { narrationWords } from './narration';
 import { cachedLines } from './paddleOcr';
 import type { Issue } from './qc';
 import { CHAPTER, langOf } from './lang';
+import { evalPath, type CamKey } from './camerapath';
 
 /**
  * PRO FINISH — the touches of a professional edit, on top of the auto edit:
@@ -97,7 +98,8 @@ export function chapterCards(p: Project): FxItem[] {
   // on the cut where the sequence really starts; not in the first 3 s, at least 8 s apart, never in the last 4 s
   const all = (p.direction?.sequences ?? []).filter((q, i, a) => i > 0 && q.type !== a[i - 1].type)
     // snapped to the first cut at or after the sequence start (a card never lands in the middle of a shot)
-    .map((q) => { const id = p.shots[q.from]?.id; const at = timed.find((t) => t.shot.id === id); return { ...q, id, start: at?.start ?? q.start }; });
+    // the director's indices count its own shots: the close-ups added by the quick cuts are not among them
+    .map((q) => { const id = p.shots.filter((x) => !x.id.endsWith('_cu'))[q.from]?.id; const at = timed.find((t) => t.shot.id === id); return { ...q, id, start: at?.start ?? q.start }; });
   const seq: typeof all = [];
   for (const q of all) if (q.start >= 3 && q.start <= total - 4 && (!seq.length || q.start - seq[seq.length - 1].start >= 8)) seq.push(q);
   return seq.slice(0, 5).map((q, i) => ({ id: `chap_${i}`, kind: 'chapter' as const, start: q.start, anchor: q.id, duration: 1.6, text: `${i + 2}. ${(CHAPTER[langOf(p)][q.type] ?? q.type).toUpperCase()}` }));
@@ -239,8 +241,61 @@ export function firstSecondIssues(p: Project): Issue[] {
 }
 
 /* ---------------------------------------------------------------- all at once */
-export interface ProOptions { impacts: boolean; emotion: boolean; names: boolean; chapters: boolean; variety: boolean; music: boolean; loop: boolean }
-export const PRO_ALL: ProOptions = { impacts: true, emotion: true, names: true, chapters: true, variety: true, music: true, loop: true };
+/* ---------------------------------------------------------------- immersion (the reference edits) */
+/**
+ * the picture fills the screen: every panel filmed inside its page (the neighbours stay
+ * around it, never a blurred copy), black beyond the page; subtitles bigger and higher,
+ * where the eye is (TikTok's buttons cover the bottom)
+ */
+export function withImmersion(p: Project): Project {
+  const vertical = p.format === '9:16' || p.format === '4:5';
+  return {
+    ...p, background: 'color', bgColor: '#0B0B0B',
+    subtitleStyle: vertical ? { ...p.subtitleStyle, size: Math.max(p.subtitleStyle.size ?? 1, 1.3), y: Math.min(p.subtitleStyle.y ?? 0.78, 0.62) } : p.subtitleStyle,
+    shots: p.shots.map((s) => (s.pageId && !s.diagram && untouched(s) && s.layout === 'full' && !s.shared ? { ...s, shared: true } : s)),
+  };
+}
+
+/**
+ * a faster rhythm: a long shot (over 3.4 s) becomes the panel, then a close-up inside the
+ * same panel on its point of interest (a hard cut), the total length unchanged — the voice
+ * stays in sync; about one picture every 1.5–2.5 s, as in the edits that hold
+ */
+export function withQuickCuts(p: Project): Project {
+  const shots: Shot[] = [];
+  for (const s of p.shots) {
+    // a long camera journey (page glide, pan): cut in the middle of the move, the camera goes on after the cut
+    if (s.pageId && !s.diagram && s.path && s.path.length >= 2 && untouched(s) && s.duration > 4.5) {
+      const k = 0.5, mid = evalPath(s.path as CamKey[], k);
+      const a = [...s.path.filter((q) => q.t < k).map((q) => ({ ...q, t: q.t / k })), { t: 1, cx: mid.cx, cy: mid.cy, vw: mid.vw, ease: 'linear' as const }];
+      const b = [{ t: 0, cx: mid.cx, cy: mid.cy, vw: mid.vw, ease: 'linear' as const }, ...s.path.filter((q) => q.t > k).map((q) => ({ ...q, t: (q.t - k) / (1 - k) }))];
+      const d1 = +(s.duration * k).toFixed(3), d2 = +(s.duration - d1).toFixed(3);
+      shots.push({ ...s, path: a, duration: d1, auto: { ...s.auto!, duration: d1 } });
+      shots.push({ ...s, id: s.id + '_cu', path: b, duration: d2, transition: 'cut', transitionDur: 0, shake: 0, nameTag: undefined, sfx: 'none', auto: { ...s.auto!, duration: d2 }, why: why(s, 'rythme : coupe dans le mouvement') });
+      continue;
+    }
+    if (!s.pageId || s.diagram || s.path?.length || !untouched(s) || s.layout !== 'full' || s.duration <= 3.4 || s.motion === 'tour') { shots.push(s); continue; }
+    const f = s.focus ?? { x: 0.5, y: 0.42 };
+    const w = s.rect.w * 0.6, h = s.rect.h * 0.6;
+    const x = Math.min(s.rect.x + s.rect.w - w, Math.max(s.rect.x, s.rect.x + f.x * s.rect.w - w / 2));
+    const y = Math.min(s.rect.y + s.rect.h - h, Math.max(s.rect.y, s.rect.y + f.y * s.rect.h - h / 2));
+    const d1 = +(s.duration * 0.55).toFixed(3), d2 = +(s.duration - d1).toFixed(3);
+    shots.push({ ...s, duration: d1, auto: { ...s.auto!, duration: d1 } });
+    shots.push({ ...s, id: s.id + '_cu', rect: { x, y, w, h }, focus: undefined, balloons: undefined, duration: d2, transition: 'cut', transitionDur: 0, motion: 'zoom-in', intensity: Math.min(s.intensity, 0.4), shake: 0, nameTag: undefined, sfx: 'none', auto: { ...s.auto!, duration: d2, motion: 'zoom-in' }, why: why(s, 'rythme : gros plan dans la même case') });
+  }
+  return { ...p, shots };
+}
+
+/** the opening title over the first picture (the hook written big, as on the covers of the best channels) */
+export function hookTitle(p: Project): FxItem | null {
+  const name = (p.name ?? '').trim();
+  if (!name || /^(nouveau projet|sans titre)/i.test(name)) return null;
+  return { id: 'hook_auto', kind: 'hook', start: 0, duration: 2.4, text: name.replace(/\s*\((?:EN|version courte|Short \d+)\)$/i, '').toUpperCase() };
+}
+
+export interface ProOptions { impacts: boolean; emotion: boolean; names: boolean; chapters: boolean; variety: boolean; music: boolean; loop: boolean; immersion?: boolean; quickCuts?: boolean; hook?: boolean }
+// no chapter cards and no opening title: the channel's videos have none (the user's choice); both stay available as options
+export const PRO_ALL: ProOptions = { impacts: true, emotion: true, names: true, chapters: false, variety: true, music: true, loop: true, immersion: true, quickCuts: true, hook: false };
 
 export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
   let x = p;
@@ -250,8 +305,13 @@ export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
   x = withContinuity(x);
   x = withWidePans(x);
   if (o.names) x = withNameBanners(x);
-  const fx = (x.fx ?? []).filter((f) => !f.id.startsWith('chap_'));
-  x = { ...x, fx: o.chapters ? [...fx, ...chapterCards(x)] : fx };
+  // chapters read the director's shot indices: before the quick cuts split shots (anchored by id, kept by the first half)
+  const chapters = o.chapters ? chapterCards(x) : [];
+  if (o.quickCuts) x = withQuickCuts(x);
+  if (o.immersion) x = withImmersion(x);
+  const fx = (x.fx ?? []).filter((f) => !f.id.startsWith('chap_') && f.id !== 'hook_auto');
+  const hook = o.hook ? hookTitle(x) : null;
+  x = { ...x, fx: [...fx, ...chapters, ...(hook ? [hook] : [])] };
   if (o.music) { const c = musicCurve(x); x = { ...x, musicCurve: c.length ? c : undefined }; }
   // a short vertical video loops on itself: its last frame melts into the first
   if (o.loop && x.format !== '16:9') x = { ...x, loopEnd: true };

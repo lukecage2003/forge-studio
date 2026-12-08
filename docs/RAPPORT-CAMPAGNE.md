@@ -205,6 +205,16 @@ Le studio voix off se déroule en trois temps.
 - **Production en série** : coche des projets ; Forge monte ceux qui ne l'ont jamais été, vérifie, rend et range dans « exports », avec un rapport. L'écran est gardé allumé. Testé de bout en bout sur un projet.
 - **Traduire un projet en anglais** : nouveau projet en anglais, montage et style gardés ; script traduit par l'IA autorisée, sinon tu colles la traduction ; prompteur ouvert. **Non testé** avec une vraie IA (aucune clé ici).
 
+## Suite : montage inspiré de tes 4 exemples (et sans chapitres ni titres)
+Analyse des 4 vidéos de référence : 63, 43, 14 et 14 coupes pour 60 à 87 s. On y voit une page pleine écran sur fond noir, sans flou ; des sous-titres gros, placés au milieu, avec des mots-clés en couleur ; et une caméra qui se promène dans la page.
+- **Image pleine** (finition pro) : chaque case est filmée dans sa page, les voisines restent visibles autour, fond noir hors de la page. Plus jamais de copie floue derrière.
+- **Sous-titres** plus gros (×1,3) et plus hauts (62 % de la hauteur), au-dessus des boutons de TikTok.
+- **Rythme rapide** :
+  - un plan fixe de plus de 3,4 s devient la case, puis un gros plan dans la même case (coupe franche) ;
+  - un long trajet de caméra (plus de 4,5 s) est coupé net en plein mouvement ;
+  - la durée totale ne change pas, donc la voix reste calée.
+- **Pas de chapitres ni de titre d'accroche** dans les vidéos (ton choix) : désactivés par défaut, comme le carton de titre que le montage automatique posait devant une couverture nommée. Le code reste disponible en option.
+
 ## 6. Fichiers importants
 - **Nouveaux :**
   - `src/lib/schema.ts`

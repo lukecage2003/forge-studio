@@ -226,7 +226,7 @@ export function AutoModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="toggles">
-          <Toggle on={pro} set={setPro} label="Finition pro : impacts, rythme, bandeaux, chapitres, musique, fin en boucle" hint="BOOM et KRAK secouent la case, l’action coupe sec et l’émotion ralentit, le nom s’affiche à la première apparition, chapitres noir et jaune, la musique suit l’histoire ; tes plans modifiés ne sont jamais touchés" />
+          <Toggle on={pro} set={setPro} label="Finition pro : image pleine, rythme rapide, impacts, bandeaux, musique, fin en boucle" hint="La page remplit l’écran (jamais de fond flou), un plan long devient la case puis un gros plan, BOOM et KRAK secouent la case, le nom s’affiche à la première apparition, la musique suit l’histoire ; ni chapitres ni titres ; tes plans modifiés ne sont jamais touchés" />
           <Toggle on={calques} set={setCalques} label="Calques d’après le script : écran partagé, incrustation" hint="Une comparaison met deux cases côte à côte, « pendant ce temps » montre l’autre lieu en vignette ; tes propres calques ne sont jamais touchés" />
           <Toggle on={dir.sequences} set={setD('sequences')} label="Directeur créatif : traiter le montage par séquences" hint="Introduction, contexte, révélation… chacune reçoit un traitement visuel adapté, jamais deux fois le même d’affilée" />
           <Toggle on={dir.camera} set={setD('camera')} label="Le directeur choisit les mouvements de caméra" hint="Désactivé : mouvements automatiques simples, à régler toi-même" />

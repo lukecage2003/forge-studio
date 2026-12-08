@@ -165,7 +165,7 @@ export interface DiagramLink { a: number; b: number; label?: string; status?: Ce
 export interface Diagram { kind: DiagramKind; title: string; items: DiagramItem[]; links: DiagramLink[]; /** the map image (a page or a part of one), for map diagrams */ map?: { pageId: string; rect: Rect } }
 
 /** Effects on the face cam (need the person cut-out for the "behind me" ones). */
-export type FxKind = 'textBehind' | 'panelBehind' | 'callout' | 'bgBlur' | 'bgHalftone' | 'chapter';
+export type FxKind = 'textBehind' | 'panelBehind' | 'callout' | 'bgBlur' | 'bgHalftone' | 'chapter' | 'hook';
 export interface FxItem {
   id: string; kind: FxKind; start: number; duration: number;
   text?: string; color?: string; y?: number; size?: number;
@@ -338,7 +338,7 @@ export interface Project {
   /** optional script pasted by the user (narration text) */
   script?: string;
   /** channel identity (colours, logo, intro/outro) */
-  brand?: { bg?: string; ink?: string; logo?: string; intro?: boolean; outro?: boolean };
+  brand?: { bg?: string; ink?: string; logo?: string; intro?: boolean; outro?: boolean; /** title cards before named covers (off by default: no chapters in the channel's videos) */ chapters?: boolean };
   /** stressed moments of the voice (timeline seconds): slight punch-ins */
   emphasis?: number[];
   /** automatic sound design: whooshes on transitions, impacts on splashes */

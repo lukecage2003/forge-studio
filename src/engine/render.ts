@@ -544,7 +544,7 @@ function bigText(ctx: Ctx, W: number, H: number, fx: FxItem, local: number, acce
 /** Full-frame face with background effects; the person is cut out and put back on top. */
 function drawFaceWithFx(ctx: Ctx, project: Project, W: number, H: number, face: FaceSource, segs: Seg[], t: number, active: FxItem[]) {
   const box: Box = { x: 0, y: 0, w: W, h: H };
-  const behind = active.filter((f) => f.kind !== 'callout' && f.kind !== 'chapter');
+  const behind = active.filter((f) => f.kind !== 'callout' && f.kind !== 'chapter' && f.kind !== 'hook');
   if (!behind.length) { drawFace(ctx, project, box, face, segs, t); return; }
   const pl = placeFace(project, box, face, segs, t);
   const mask = pl && project.look?.cutout !== false ? personMask(pl.img, pl.src) : null;
@@ -1644,6 +1644,39 @@ function drawNameTag(ctx: Ctx, W: number, H: number, text: string, local: number
   ctx.restore();
 }
 
+/** the opening title: big, in the channel's ink with a hard black outline and offset shadow, words popping in */
+function drawHookTitle(ctx: Ctx, W: number, H: number, f: FxItem, local: number, project: Project) {
+  const text = (f.text ?? '').trim();
+  if (!text) return;
+  const ink = project.brand?.ink ?? '#FFD400';
+  const out = 1 - clamp((local - (f.duration - 0.25)) / 0.25, 0, 1);
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  // two or three lines, then each line as big as the frame's width allows (the title fills the screen)
+  let size = Math.min(W, H) * (H > W ? 0.13 : 0.09);
+  ctx.font = `900 ${size}px ${FONT_STACK.grotesk}`;
+  const words = text.split(/\s+/), lines: string[] = [];
+  let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > W * 0.84 && cur) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur);
+  const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+  size = Math.min(size * 1.6, size * ((W * 0.88) / Math.max(1, widest)));
+  ctx.font = `900 ${size}px ${FONT_STACK.grotesk}`;
+  const y0 = (H > W ? H * 0.3 : H * 0.42) - ((lines.length - 1) * size * 1.05) / 2;
+  let shown = 0;
+  lines.forEach((l, i) => {
+    const pop = easeOutBack(clamp((local - i * 0.12) / 0.3, 0, 1));
+    if (pop <= 0) return;
+    const y = y0 + i * size * 1.05;
+    ctx.save(); ctx.globalAlpha = out; ctx.translate(W / 2, y); ctx.scale(pop, pop);
+    ctx.lineWidth = size * 0.16; ctx.strokeStyle = '#000';
+    ctx.fillStyle = '#000'; ctx.fillText(l, size * 0.07, size * 0.07);
+    ctx.strokeText(l, 0, 0); ctx.fillStyle = i === lines.length - 1 ? ink : '#fff'; ctx.fillText(l, 0, 0);
+    ctx.restore(); shown++;
+  });
+  ctx.restore();
+}
+
 /** chapter card: a black band with yellow ink (the channel's look), hard offset shadow, slides in and out */
 function drawChapterCard(ctx: Ctx, W: number, H: number, f: FxItem, local: number, project: Project) {
   const text = (f.text ?? '').trim();
@@ -1997,6 +2030,7 @@ export function createRenderer(W: number, H: number): Renderer {
     }
     for (const f of project.fx ?? []) {
       if (f.kind === 'callout' && t >= f.start && t < f.start + f.duration) bigText(ctx, W, H, f, t - f.start, project.accent, false);
+      if (f.kind === 'hook' && t >= f.start && t < f.start + f.duration) drawHookTitle(ctx, W, H, f, t - f.start, project);
       if (f.kind === 'chapter') { const s0 = f.anchor ? layoutShots(project).find((x) => x.shot.id === f.anchor)?.start ?? f.start : f.start; if (t >= s0 && t < s0 + f.duration) drawChapterCard(ctx, W, H, f, t - s0, project); }
     }
     // subtitles from the transcript
@@ -2060,7 +2094,7 @@ export function createRenderer(W: number, H: number): Renderer {
         let sub = splitBufs.get(key);
         if (!sub) { const c = makeBuf(bw, bh); sub = { r: createRenderer(bw, bh), c, ctx: c.getContext('2d')! }; splitBufs.set(key, sub); }
         // drawn once on the whole frame afterwards: overlays, subtitles, look, callouts, progress bar
-        const inner: Project = { ...project, sourceTag: false, overlays: [], fx: (project.fx ?? []).filter((f) => f.kind !== 'callout' && f.kind !== 'chapter'), subtitleStyle: { ...project.subtitleStyle, on: false }, progressBar: false, watermark: '', look: { ...project.look, vignette: 0, grain: 0 } };
+        const inner: Project = { ...project, sourceTag: false, overlays: [], fx: (project.fx ?? []).filter((f) => f.kind !== 'callout' && f.kind !== 'chapter' && f.kind !== 'hook'), subtitleStyle: { ...project.subtitleStyle, on: false }, progressBar: false, watermark: '', look: { ...project.look, vignette: 0, grain: 0 } };
         splitDepth++;
         try { sub.r.draw(sub.ctx, inner, t, face, overlayVideo); } finally { splitDepth--; }
         ctx.fillStyle = '#0B0B0D'; ctx.fillRect(0, 0, W, H);
