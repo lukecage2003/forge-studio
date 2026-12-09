@@ -82,8 +82,8 @@ export function newProject(): Project {
     watermark: '',
     aroll: null,
     subtitles: [],
-    // new projects: the voice lettered in a comic caption box (the old word-by-word style stays one click away)
-    subtitleStyle: { ...defaultCaption(), anim: 'words', y: 0.72, on: true, maxWords: 3, mode: 'lettreur' },
+    // new projects: simple, readable subtitles (the comic caption box and the word-by-word style stay one click away)
+    subtitleStyle: { ...defaultCaption(), anim: 'words', y: 0.7, on: true, maxWords: 3, mode: 'simple' },
     progressBar: false,
     accent: '#FF5A1F',
     fx: [],

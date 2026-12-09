@@ -375,11 +375,25 @@ function ProjectPanel() {
             <span>Afficher les sous-titres<small>{p.subtitles.length ? `${p.subtitles.length} lignes, issues de la transcription` : 'Transcris le rush pour les générer'}</small></span>
           </label>
           <div className="seg" role="radiogroup" aria-label="Style des sous-titres">
+            <button className={p.subtitleStyle.mode === 'simple' ? 'on' : ''} title="Quelques mots à la fois, en blanc cerné de noir, le mot prononcé en couleur, toujours à la même hauteur"
+              onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'simple' } })}>Simple</button>
             <button className={p.subtitleStyle.mode === 'lettreur' ? 'on' : ''} title="Ta voix lettrée comme le récitatif d’un comic : phrase entière dans un encadré jaune, mots forts en gras italique, placée loin des bulles et des visages"
               onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'lettreur' }, ...(p.background === 'blur' ? { background: 'paper' as Background } : {}) })}>Lettreur</button>
-            <button className={p.subtitleStyle.mode !== 'lettreur' ? 'on' : ''} title="Sous-titres mot à mot (l’ancien style)" onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'classic' } })}>Mot à mot</button>
+            <button className={p.subtitleStyle.mode !== 'lettreur' && p.subtitleStyle.mode !== 'simple' ? 'on' : ''} title="Sous-titres mot à mot (l’ancien style)" onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'classic' } })}>Mot à mot</button>
           </div>
-          {p.subtitleStyle.mode === 'lettreur' ? (
+          {p.subtitleStyle.mode === 'simple' ? (
+            <>
+              <Slider label="Position verticale" value={p.subtitleStyle.y} min={0.12} max={0.78} step={0.01}
+                fmt={(v) => (v < 0.34 ? 'Haut' : v > 0.6 ? 'Bas' : 'Centre')} onChange={(v) => set({ subtitleStyle: { ...p.subtitleStyle, y: v } }, 'suby')} />
+              <Slider label="Taille" value={p.subtitleStyle.size} min={0.7} max={1.4} step={0.05}
+                fmt={(v) => Math.round(v * 100) + ' %'} onChange={(v) => set({ subtitleStyle: { ...p.subtitleStyle, size: v } }, 'subs')} />
+              <label className="toggle">
+                <input type="checkbox" checked={p.subtitleStyle.keywords !== false} onChange={(e) => set({ subtitleStyle: { ...p.subtitleStyle, keywords: e.target.checked } })} />
+                <span className="switch" /><span>Mot prononcé en couleur<small>Le mot que tu dis passe dans la couleur d’accent</small></span>
+              </label>
+              {p.subtitles.length > 0 && !p.aroll && <BreathsPanel />}
+            </>
+          ) : p.subtitleStyle.mode === 'lettreur' ? (
             <>
               <Slider label="Taille" value={p.subtitleStyle.size} min={0.7} max={1.4} step={0.05}
                 fmt={(v) => Math.round(v * 100) + ' %'} onChange={(v) => set({ subtitleStyle: { ...p.subtitleStyle, size: v } }, 'subs')} />

@@ -1029,15 +1029,15 @@ export async function makeShortVersion(target = 45, o: { p?: Project; ranges?: {
 export function withMyDA(p: Project): Project {
   return {
     ...p, accent: '#FFD400', diagramStyle: 'encre',
-    // the voice lettered as comic captions on printed paper (never the blurred page, never a black screen)
-    subtitleStyle: { ...p.subtitleStyle, preset: 'tiktok', keywords: true, mode: 'lettreur' },
+    // simple subtitles, the spoken word in yellow, on printed paper (never the blurred page, never a black screen)
+    subtitleStyle: { ...p.subtitleStyle, preset: 'tiktok', keywords: true, mode: 'simple' },
     background: p.background === 'blur' || p.background === 'color' ? 'paper' : p.background,
     brand: { ...(p.brand ?? {}), bg: '#0B0B0B', ink: '#FFD400' },
   };
 }
 export const myDAForNewProjects = () => { try { return localStorage.getItem('forge.myDA') !== 'off'; } catch { return true; } };
 export function setMyDAForNewProjects(on: boolean) { try { localStorage.setItem('forge.myDA', on ? 'on' : 'off'); } catch { /* storage blocked */ } }
-export function applyMyDA() { update((x) => withMyDA(x)); toast('DA noir et jaune appliquée (accent, lettrage BD, fond papier, schémas, couleurs de la chaîne) — annulable avec Ctrl+Z.'); }
+export function applyMyDA() { update((x) => withMyDA(x)); toast('DA noir et jaune appliquée (accent, sous-titres simples, fond papier, schémas, couleurs de la chaîne) — annulable avec Ctrl+Z.'); }
 
 /** pro finish on the current edit (engine/pro): one undo step, only untouched auto shots change */
 export async function applyProFinish() {

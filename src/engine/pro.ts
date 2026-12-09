@@ -593,7 +593,7 @@ export const PRO_ALL: ProOptions = { impacts: true, emotion: true, names: false,
  * sentence. Shots the user edited, and a face-cam edit (timed shots), stay.
  */
 export function withPhraseCuts(p: Project): Project {
-  if (p.subtitleStyle.mode !== 'lettreur' || !p.subtitles.length || p.aroll || p.shots.some((s) => s.start != null)) return p;
+  if ((p.subtitleStyle.mode !== 'lettreur' && p.subtitleStyle.mode !== 'simple') || !p.subtitles.length || p.aroll || p.shots.some((s) => s.start != null)) return p;
   const marks = phrasesOf(p.subtitles).map((ph) => ph.s - 0.04).filter((t) => t > 0.5);
   if (!marks.length) return p;
   const shots = p.shots.map((s) => ({ ...s }));

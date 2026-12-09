@@ -1,3 +1,4 @@
+import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
 import { DIAGRAM_3D, FORMATS, type Caption, type Diagram, type FxItem, type Grade, type Layout, type Project, type Rect, type Shot, type Subtitle } from '../types';
 import { toneFilter } from './color';
 import { drawOverlays, otherHalf, splitAt, type OverlayVideoSource } from './overlays';
@@ -50,6 +51,7 @@ export async function loadFonts() {
     document.fonts.load(`80px ${FONT_STACK.anton}`),
     document.fonts.load(`80px ${FONT_STACK.bangers}`),
     document.fonts.load(`700 80px ${FONT_STACK.inter}`),
+    document.fonts.load(`800 80px ${FONT_STACK.inter}`),
     document.fonts.load(`700 80px ${FONT_STACK.grotesk}`),
     document.fonts.load(`700 80px "Comic Neue"`),
     document.fonts.load(`italic 700 80px "Comic Neue"`),
@@ -2285,7 +2287,11 @@ export function createRenderer(W: number, H: number): Renderer {
       const ts = st.kind === 'shot' ? st.ts : null;
       if (!(ts && ts.shot.caption.text.trim())) drawLettreur(ctx, project, t, ts, spotBox);
     } else if (project.subtitleStyle.on && project.subtitles.length) {
-      const sub = project.subtitles.find((s) => t >= s.s && t < s.e);
+      const simple = project.subtitleStyle.mode === 'simple';
+      const sc = simple ? chunkAt(chunksOf(project.subtitles), t) : null;
+      const sub: Subtitle | undefined = simple
+        ? (sc ? { s: sc.c.s, e: sc.c.e, text: sc.c.words.map((w) => w.w).join(' '), words: sc.c.words } : undefined)
+        : project.subtitles.find((s) => t >= s.s && t < s.e);
       if (sub) {
         const lay = st.kind === 'shot' && st.ts.shot.pageId ? effectiveLayout(st.ts.shot, !!project.aroll) : null;
         const hasShotCaption = st.kind === 'shot' && st.ts.shot.caption.text.trim();
@@ -2301,7 +2307,8 @@ export function createRenderer(W: number, H: number): Renderer {
             y = above > 0.14 ? above : Math.min(0.78, below);
           }
           const cap: Caption = { ...project.subtitleStyle, text: sub.text, y };
-          if (project.subtitleStyle.tier) drawTierCaption(ctx, W, H, sub, t, y, project, subtitleKeys(project));
+          if (sc) drawSimple(ctx, W, H, sc.c, t, y, project.subtitleStyle.size, FONT_STACK.inter, project.subtitleStyle.keywords === false ? null : project.accent);
+          else if (project.subtitleStyle.tier) drawTierCaption(ctx, W, H, sub, t, y, project, subtitleKeys(project));
           else drawCaption(ctx, W, H, cap, t - sub.s, sub.e - sub.s, false, sub.words.map((w) => w.s - sub.s), project.accent, project.subtitleStyle.keywords === false ? undefined : subtitleKeys(project));
         }
       }

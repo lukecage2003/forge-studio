@@ -418,3 +418,17 @@ Voir le [README](../README.md) : « Lancer en local », « Compiler et vérifier
 **Reste :** 7 coupes sur 10 tombent sur une phrase dans le projet Ultimates (l'accroche et une coupe trop éloignée restent). Sur New Avengers, deux plans d'une même page se ressemblent parfois.
 
 **Non testé :** les respirations dans l'interface sur une vraie voix (le projet de test n'a pas de piste voix).
+
+## 19. Sous-titres « Simple » par défaut
+**Le constat.** L'encadré jaune du Lettreur ne plaît pas : il faut des sous-titres simples et efficaces.
+
+**Ce qui change** (`src/engine/simpleSubs.ts`) :
+- deux à cinq mots à la fois, coupés à la virgule ou à la pause, jamais au milieu d'un nom ;
+- texte blanc en gras, cerné de noir, lisible sur n'importe quelle case ;
+- le mot prononcé passe en couleur d'accent (jaune avec « Ma DA »), désactivable ;
+- toujours à la même hauteur, sauf pour ne pas cacher une bulle éclairée ;
+- pas d'encadré, pas de rebond, juste une entrée courte en fondu.
+
+**Où :** nouveau bouton « Simple » dans Sous-titres auto, choisi par défaut pour les nouveaux projets et par « Ma DA ». Le Lettreur et le Mot à mot restent disponibles. Un projet existant garde son style. Les coupes sur les phrases et les respirations marchent aussi en Simple.
+
+**Vérifié :** tests unitaires (aucun mot changé, morceaux de 2 à 5 mots, pas de trou entre deux morceaux) ; 11 images rendues sur Ultimates.
