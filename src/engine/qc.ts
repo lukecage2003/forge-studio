@@ -4,7 +4,7 @@ import { getAudio, getImage, getVideo } from './media';
 import { harmonize, measurePage } from './color';
 import { sourceAudio } from './audioCheck';
 import { layoutShots, videoDuration } from './timeline';
-import { cameraAt, resolveMotion } from './render';
+import { fullView, resolveMotion } from './render';
 import { directSequences, motionClash, variety } from './director';
 import { holdFor, HOLD_KIND_FR } from './hold';
 import type { SeqType } from './director';
@@ -223,7 +223,7 @@ export function checkProject(p: Project): Issue[] {
     for (const t of timed) {
       const s = t.shot;
       if (!s.balloons?.length || !s.pageId || s.layout !== 'full') continue;
-      const vw = cameraAt(s, 0.5, W / H, p.readingOrder === 'rtl');
+      const vw = fullView(p, s, 0.5, W / H);
       const k = W / vw.vw;
       const hit = s.balloons.some((b) => {
         const y0 = (H / 2 + (b.y - vw.cy) * k) / H, y1 = (H / 2 + (b.y + b.h - vw.cy) * k) / H;
@@ -258,6 +258,13 @@ export function checkProject(p: Project): Issue[] {
   out.push(...dullMoments(p), ...fairUseIssues(p), ...scanIssues(p));
   // the opening line of the script (said in the first seconds): short, strong information first
   if (p.script?.trim()) { const h = hookAdvice(sentencesOf(p.script)); if (h.tips.length) out.push({ level: 'warn', at: 0, text: `Accroche du script : ${h.tips.join(' ')}` }); for (const t of loopAdvice(sentencesOf(p.script))) out.push({ level: 'warn', text: `Script : ${t}` }); }
+  // a loop reads as one only when the last picture is the first one again (else the melt mixes two images)
+  {
+    const sh = p.shots.filter((s) => !s.diagram);
+    const a = sh[0], z = sh[sh.length - 1];
+    if (p.loopEnd && !p.aroll && a?.pageId && z?.pageId && z !== a && z.pageId !== a.pageId && dur > 8)
+      out.push({ level: 'warn', at: Math.max(0, dur - z.duration), text: 'Boucle : la dernière image n’est pas celle du début ; le fondu de fin mélange deux images différentes.', fix: { label: 'Finir sur l’image du début', apply: (x) => ({ ...x, shots: x.shots.map((s) => (s.id === z.id ? { ...s, pageId: a.pageId, rect: a.rect, shape: a.shape, focus: a.focus, balloons: undefined, path: undefined, why: 'fin en boucle : retour à l’image du début' } : s)) }) } });
+  }
   if (p.format === '9:16' && !p.loopEnd && !p.aroll && dur > 8) out.push({ level: 'warn', text: 'Fin : la vidéo ne boucle pas ; sur TikTok, une fin qui retombe sur la première image se revoit en boucle.', fix: { label: 'Fin en boucle', apply: (x) => ({ ...x, loopEnd: true }) } });
   return out;
 }

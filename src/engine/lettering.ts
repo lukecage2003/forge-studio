@@ -85,7 +85,7 @@ export function phraseAt(ph: Phrase[], t: number): { p: Phrase; i: number; t0: n
 /* ------------------------------------------------------------ the stress */
 
 /** words a narrator leans on */
-const STRESS = new Set(('never nobody nothing everything everyone always only first last ever all no none every ' +
+export const STRESS = new Set(('never nobody nothing everything everyone always only first last ever all no none every ' +
   'biggest greatest worst best most least strongest deadliest impossible insane crazy forever changed died dies killed ' +
   'billions millions thousands hundreds entire whole truly real secret true ' +
   'jamais personne rien tout tous toujours seul seule premier dernier impossible fou folle changé mort tué milliards millions vrai secret').split(/\s+/));

@@ -141,30 +141,74 @@ export function benDay(ctx: Ctx, x: number, y: number, w: number, h: number, col
 }
 
 let newsprint: HTMLCanvasElement | null = null;
-/** newsprint background: warm paper, fibres, a faint dot screen */
-export function paperBackground(ctx: Ctx, W: number, H: number, accent: string, U: number, t: number) {
+/**
+ * Paper grain, as scanned paper looks: no visible period, a soft cloudy
+ * mottling (fibre density), a finer tooth, and a few darker fibres. Built once
+ * from value noise on a 512 tile (seeded, so every frame is identical).
+ */
+function paperGrain(): HTMLCanvasElement {
+  if (newsprint) return newsprint;
+  const N = 512;
+  newsprint = document.createElement('canvas');
+  newsprint.width = newsprint.height = N;
+  const x = newsprint.getContext('2d')!;
+  const im = x.createImageData(N, N);
+  const r = rng(hashSeed('newsprint-2'));
+  // value noise octaves on wrapping grids, so the tile repeats without a seam
+  const octave = (cells: number) => {
+    const g = Float32Array.from({ length: cells * cells }, () => r() * 2 - 1);
+    const at = (i: number, j: number) => g[((j + cells) % cells) * cells + ((i + cells) % cells)];
+    return (px: number, py: number) => {
+      const fx = (px / N) * cells, fy = (py / N) * cells;
+      const i = Math.floor(fx), j = Math.floor(fy);
+      const u = fx - i, v = fy - j, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+      const a = at(i, j) + (at(i + 1, j) - at(i, j)) * su;
+      const b = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * su;
+      return a + (b - a) * sv;
+    };
+  };
+  const cloud = octave(6), mottle = octave(24), tooth = octave(128);
+  const val = new Float32Array(N * N);
+  for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
+    val[py * N + px] = cloud(px, py) * 5 + mottle(px, py) * 3 + tooth(px, py) * 2.5 + (r() - 0.5) * 6;
+  }
+  // a few fibres: short, thin, slightly darker strands in random directions
+  for (let k = 0; k < 220; k++) {
+    let fx = r() * N, fy = r() * N;
+    const ang = r() * Math.PI * 2, len = 6 + r() * 26, dk = 4 + r() * 7;
+    for (let s = 0; s < len; s++) {
+      const px = ((Math.round(fx) % N) + N) % N, py = ((Math.round(fy) % N) + N) % N;
+      val[py * N + px] -= dk * Math.sin((s / len) * Math.PI);
+      fx += Math.cos(ang + Math.sin(s * 0.3) * 0.3); fy += Math.sin(ang + Math.sin(s * 0.3) * 0.3);
+    }
+  }
+  for (let p = 0; p < N * N; p++) {
+    const v = 250 + val[p];
+    im.data[p * 4] = v; im.data[p * 4 + 1] = v - 1; im.data[p * 4 + 2] = v - 4; im.data[p * 4 + 3] = 255;
+  }
+  x.putImageData(im, 0, 0);
+  return newsprint;
+}
+
+/**
+ * Printed paper: the paper colour, its grain (multiplied, so it reads as the
+ * sheet itself), and — for diagrams only — a sweep of spot-colour dots in one
+ * corner. Behind a comic panel there is no decoration (`tone` false): only
+ * paper, as on a real page.
+ */
+export function paperBackground(ctx: Ctx, W: number, H: number, accent: string, U: number, t: number, tone = true) {
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, W, H);
-  if (!newsprint) {
-    newsprint = document.createElement('canvas');
-    newsprint.width = newsprint.height = 256;
-    const x = newsprint.getContext('2d')!;
-    const im = x.createImageData(256, 256);
-    const r = rng(hashSeed('newsprint'));
-    for (let i = 0; i < im.data.length; i += 4) {
-      const p = i / 4, px = p % 256, py = (p / 256) | 0;
-      const fibre = Math.sin(px * 0.7 + Math.sin(py * 0.11) * 5) * 6 + (r() - 0.5) * 22;
-      const v = 245 + fibre;
-      im.data[i] = v; im.data[i + 1] = v - 4; im.data[i + 2] = v - 12; im.data[i + 3] = 255;
-    }
-    x.putImageData(im, 0, 0);
-  }
   ctx.save();
   ctx.globalCompositeOperation = 'multiply';
-  ctx.globalAlpha = 0.6;
-  ctx.fillStyle = ctx.createPattern(newsprint, 'repeat')!;
+  const pat = ctx.createPattern(paperGrain(), 'repeat')!;
+  // grain at print scale whatever the frame size (a 1080 frame shows about two tiles across)
+  const k = Math.max(0.5, Math.min(W, H) / 1080) * 1.1;
+  pat.setTransform?.(new DOMMatrix([k, 0, 0, k, 0, 0]));
+  ctx.fillStyle = pat;
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
+  if (!tone) return;
   // a slow sweep of spot-colour dots across one corner: the printed "tone"
   const drift = Math.sin(t * 0.4) * U * 0.6;
   ctx.save();
@@ -289,7 +333,7 @@ export function feltCircle(ctx: Ctx, x: number, y: number, r: number, color: str
 
 /** newsprint grain over an existing picture (maps), multiply */
 export function paperTexture(ctx: Ctx, W: number, H: number, alpha: number) {
-  if (!newsprint) { paperBackground(document.createElement('canvas').getContext('2d')!, 1, 1, '#000', 1, 0); }
+  paperGrain();
   ctx.save();
   ctx.globalCompositeOperation = 'multiply';
   ctx.globalAlpha = alpha;

@@ -398,3 +398,23 @@ Voir le [README](../README.md) : « Lancer en local », « Compiler et vérifier
 - inspecteur à 1896×870.
 
 **Non testé :** les deux tâches IA avec une vraie clé (aucune clé dans ce conteneur).
+
+## 18. Papier imprimé, plus de répétitions, coupes sur les phrases
+**Le constat.** Le fond Papier avait une texture ondulée régulière et un coin tramé décoratif : ça faisait « design IA ». Certaines cases revenaient deux fois, des crédits restaient visibles, des coupes tombaient au milieu d'une phrase.
+
+**Ce qui change.**
+- **Papier** (`src/engine/ink.ts`) : vrai grain de papier journal (bruit à trois échelles, fibres sombres), sans motif répété. Plus de coin tramé derrière les cases. Derrière une case isolée, sa propre page reste visible très pâle, comme une page imprimée sous la découpe.
+- **La vue reste sur la page** : plus de bandes de papier vide quand la caméra sortait de la page.
+- **Une case n'apparaît qu'une fois** : le montage remplace une case déjà utilisée par une alternative ou par la case voisine la plus proche, et le dit dans la note. Les coupes rapides n'empruntent plus une case qui a son propre plan.
+- **Crédits masqués** : les lignes sûres (© avec au moins 3 mots, « NOM & NOM », « RÔLE : NOM ») et les lignes courtes en capitales qui les touchent. Jamais sur une couverture.
+- **Coupes sur les phrases** (Lettreur) : une coupe à moins de 0,3 s du début d'une phrase s'y aligne. Aucun plan ne descend sous 0,8 s.
+- **Relire phrase par phrase** : l'image finale de chaque phrase, les mots forts au clic, la place de l'encadré. Entrée valide et passe à la suivante.
+- **Respirations** : après une phrase forte en fin de phrase, Forge propose une pause de 0,45 s (au moins 6 s d'écart). La voix, les sons, les sous-titres et les effets se décalent ; la musique continue. Rien n'est appliqué sans ton clic.
+- **Fin en boucle** : la revue prévient si la dernière image n'est pas celle du début et propose de finir dessus.
+- **« Ma DA »** passe aussi en Lettreur et remplace un fond flou ou uni par le papier.
+
+**Vérifié :** tests unitaires (respirations, coupes sur les phrases, pas de répétition, crédits, vue sur la page) ; rendus sur Ultimates et New Avengers ; revue phrase par phrase à 1896×870.
+
+**Reste :** 7 coupes sur 10 tombent sur une phrase dans le projet Ultimates (l'accroche et une coupe trop éloignée restent). Sur New Avengers, deux plans d'une même page se ressemblent parfois.
+
+**Non testé :** les respirations dans l'interface sur une vraie voix (le projet de test n'a pas de piste voix).

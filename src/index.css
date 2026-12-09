@@ -1111,3 +1111,19 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .spot-mark.s-ml, .spot-mark.s-mr { top: calc(50% - 4px); }
 .spot-mark.s-bl, .spot-mark.s-br { bottom: 5px; }
 .letter-ai { margin-top: 8px; }
+
+/* review window, phrase by phrase: final frame, clickable words, compact place picker */
+.review-final { display: grid; gap: 8px; justify-items: start; }
+.final-frame { width: 225px; height: auto; border: 1px solid var(--line, #333); border-radius: 4px; background: #000; }
+.spot-grid.compact { width: 96px; gap: 4px; margin: 0; }
+.spot-grid.compact button { height: 26px; }
+.phrase-words { display: flex; flex-wrap: wrap; gap: 6px; }
+.phrase-words button { font: inherit; font-weight: 700; letter-spacing: .02em; background: none; border: 1px solid transparent; border-radius: 4px; padding: 2px 6px; color: inherit; cursor: pointer; }
+.phrase-words button:hover { border-color: var(--line, #444); }
+.phrase-words button.em { color: #ffd94a; font-style: italic; border-color: #ffd94a55; }
+/* phrase by phrase: three columns (final frame · chosen panel · other panels), fits a 870 px tall screen */
+.review-modal.by-phrase { width: min(1180px, 96vw); max-height: 94vh; overflow: auto; }
+.review-modal.by-phrase .review-row { grid-template-columns: auto auto 1fr; }
+.review-modal.by-phrase .review-alts .alts { max-height: 360px; overflow: auto; }
+.review-modal.by-phrase .final-frame { width: 176px; }
+.spot-note { max-width: 200px; line-height: 1.3; }

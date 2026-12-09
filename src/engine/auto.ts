@@ -543,7 +543,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     let flip = false, prevPage: string | null = null, lastLayout: Layout | null = null;
     const order = panels.map((x) => x.shot.id);
     const T = hasFace ? segsDuration(segmentsOf(proj.aroll!)) : Math.max(sents[sents.length - 1].e + 0.8, 1);
-    let reviewN = 0;
+    let reviewN = 0, swapped = 0, repeated = 0;
     sents.forEach((se, i) => {
       const a = plan.assign.find((x) => x.sentence === i);
       const ws = se.s, we = i + 1 < sents.length ? sents[i + 1].s : Math.min(T, se.e + 0.8);
@@ -561,7 +561,19 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         const k = order.indexOf(a.shotId);
         if (a.conf < 0.2 || k < lo || k > hi) return;
       }
-      let ids = [a.shotId, ...a.more].filter((id) => byId.has(id));
+      // a panel already shown is not shown again while the pages still hold unseen ones: the matcher's
+      // unused runner-up first, else the nearest unseen panel in story order (forward first)
+      let firstId = a.shotId;
+      if (used.has(firstId)) {
+        const k0 = order.indexOf(firstId);
+        let alt = a.alts.find((id) => byId.has(id) && !used.has(id)) ?? null;
+        for (let d = 1; !alt && d < order.length; d++) {
+          if (k0 + d < order.length && !used.has(order[k0 + d])) alt = order[k0 + d];
+          else if (k0 - d >= 0 && !used.has(order[k0 - d])) alt = order[k0 - d];
+        }
+        if (alt) { firstId = alt; swapped++; } else repeated++;
+      }
+      let ids = [firstId, ...a.more].filter((id) => byId.has(id) && (id === firstId || !used.has(id)));
       // long sentence: an important image (revelation, splash, many details) is kept and
       // explored in stages; an ordinary one hands over to the next panels of the story
       const main = byId.get(ids[0])!;
@@ -617,6 +629,8 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         prevPage = pn.shot.pageId;
       });
     });
+    if (swapped) notes.push(`${swapped} phrase${swapped > 1 ? 's' : ''} : case déjà montrée remplacée par une case encore jamais vue`);
+    if (repeated) notes.push(`${repeated} case${repeated > 1 ? 's' : ''} montrée${repeated > 1 ? 's' : ''} deux fois : toutes les cases des pages sont déjà utilisées. Ajoute des pages pour plus de variété.`);
     // schemas proposed by Google replace the panels of their sentence
     for (const sc of plan.schemas) {
       const se = sents[sc.sentence];

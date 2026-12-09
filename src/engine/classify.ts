@@ -158,7 +158,7 @@ const CREDIT_ROLES: [string, RegExp][] = [
 const AD_WORDS = /\b(subscribe|available|on sale|in stores|order now|pre-?order|buy|shop|download|www\.|\.com|abonnez|disponible|en vente|chez votre libraire|commandez|offre|prix|€|\$\d|app store|google play)\b/i;
 const LEGAL = /(©|®|™|all rights reserved|tous droits réservés|printed in|imprimé en|published by|publié par)/i;
 
-export interface PageText { roles: string[]; ad: number; legal: boolean; words: number; /** where the credits are printed (page px), when known */ creditsBox?: { x: number; y: number; w: number; h: number }; /** every line of credits read on the page (roles, « NAME & NAME », legal), page px */ creditLines?: { x: number; y: number; w: number; h: number }[] }
+export interface PageText { roles: string[]; ad: number; legal: boolean; words: number; /** where the credits are printed (page px), when known */ creditsBox?: { x: number; y: number; w: number; h: number }; /** every line of credits read on the page (roles, « NAME & NAME », legal), page px */ creditLines?: { x: number; y: number; w: number; h: number }[]; /** only lines that can be nothing but credits (and the short capital lines stacked against them): safe to mask on any page */ strictCredits?: { x: number; y: number; w: number; h: number }[] }
 
 /** read the OCR text of a page: which credit roles, how much advertising, how much prose */
 export function readPageText(text: string, boxes?: { t: string; x: number; y: number; w: number; h: number }[]): PageText {
@@ -185,8 +185,65 @@ export function readPageText(text: string, boxes?: { t: string; x: number; y: nu
   // each line that reads as credits, wherever it is printed (a column of cover artists, a legal line)
   const creditLines = (boxes ?? []).filter((b) => CREDIT_ROLES.some(([, re]) => re.test(b.t)) || LEGAL.test(b.t) || /^[\p{Lu}][\p{Lu}.'’-]+(\s+[\p{Lu}][\p{Lu}.'’-]+)*\s*&\s*[\p{Lu}][\p{Lu}.'’-]+/u.test(b.t.trim()))
     .map((b) => ({ x: b.x - b.h * 0.4, y: b.y - b.h * 0.3, w: b.w + b.h * 0.8, h: b.h * 1.6 }));
-  return { roles, ad, legal: LEGAL.test(t), words, creditsBox, creditLines: roles.length ? creditLines : [] };
+  const strictCredits = strictCreditLines(boxes ?? []).map((b) => ({ x: b.x - b.h * 0.4, y: b.y - b.h * 0.3, w: b.w + b.h * 0.8, h: b.h * 1.6 }));
+  return { roles, ad, legal: LEGAL.test(t), words, creditsBox, creditLines: roles.length ? creditLines : [], strictCredits };
 }
+
+const NAME = String.raw`[\p{Lu}][\p{Lu}\p{Ll}.'’-]+(?:\s+[\p{Lu}][\p{Lu}\p{Ll}.'’-]+)+`;
+const ROLE = String.raw`(?:script|writer|written by|story|art|artist|pencils?|penciler|inks?|inker|colou?rs?|colou?rist|letters?|letterer|lettering|editor|cover|variant cover|cover artist)`;
+const STRICT = [
+  new RegExp(String.raw`^${NAME}\s*&\s*[\p{Lu}]`, 'u'), // MIKE DEODATO & TERRY DODSON
+  new RegExp(String.raw`^${ROLE}\s*[:\-–—]\s*${NAME}`, 'iu'), // SCRIPT: AL EWING
+  new RegExp(String.raw`^${NAME}\s*[:\-–—]\s*${ROLE}$`, 'iu'), // AL EWING — WRITER
+];
+
+type TBox = { t: string; x: number; y: number; w: number; h: number };
+
+/** OCR words joined into printed lines: same baseline band, small gaps */
+export function wordsToLines(words: TBox[]): TBox[] {
+  const ws = words.filter((w) => w.t.trim() && w.h > 0).sort((a, b) => a.y - b.y || a.x - b.x);
+  const lines: TBox[][] = [];
+  for (const w of ws) {
+    const line = lines.find((l) => {
+      const last = l[l.length - 1];
+      const ov = Math.min(w.y + w.h, last.y + last.h) - Math.max(w.y, last.y);
+      return ov > Math.min(w.h, last.h) * 0.5 && w.x >= last.x && w.x - (last.x + last.w) < Math.max(w.h, last.h) * 1.6 && Math.abs(w.h - last.h) < Math.max(w.h, last.h) * 0.6;
+    });
+    if (line) line.push(w); else lines.push([w]);
+  }
+  return lines.map((l) => {
+    const x0 = Math.min(...l.map((b) => b.x)), y0 = Math.min(...l.map((b) => b.y));
+    const x1 = Math.max(...l.map((b) => b.x + b.w)), y1 = Math.max(...l.map((b) => b.y + b.h));
+    return { t: l.map((b) => b.t).join(' '), x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  });
+}
+
+/**
+ * Lines that are credits beyond doubt (« MIKE DEODATO & TERRY DODSON »,
+ * « SCRIPT: AL EWING », a © line of several words), plus the short capital
+ * lines stacked right against them in the same column (« COVER ARTISTS »,
+ * « KENNETH ROCAFORT »). A balloon that merely holds « story » or « art »,
+ * or a stray mark read in the drawing, is never taken. Takes OCR words.
+ */
+export function strictCreditLines(words: TBox[]): TBox[] {
+  const lines = wordsToLines(words);
+  const nWords = (b: TBox) => b.t.trim().split(/\s+/).length;
+  const sure = lines.filter((b) => (LEGAL.test(b.t) && nWords(b) >= 3) || STRICT.some((re) => re.test(b.t.trim())));
+  const out = new Set(sure);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const b of lines) {
+      if (out.has(b)) continue;
+      const short = nWords(b) >= 1 && nWords(b) <= 4 && /^[\p{Lu}0-9 .,'’&:;-]+$/u.test(b.t.trim()) && /[\p{Lu}]{2,}/u.test(b.t);
+      if (!short) continue;
+      const near = [...out].some((o) => Math.abs(b.h - o.h) < o.h * 0.6 && Math.min(b.x + b.w, o.x + o.w) - Math.max(b.x, o.x) > 0 && (Math.abs(b.y - (o.y + o.h)) < o.h * 1.2 || Math.abs(o.y - (b.y + b.h)) < o.h * 1.2));
+      if (near) { out.add(b); grew = true; }
+    }
+  }
+  return lines.filter((b) => out.has(b));
+}
+
 
 /**
  * The text decides when it is unambiguous: a page that names its script

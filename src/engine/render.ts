@@ -19,7 +19,7 @@ import { EASE, spring } from './motion';
 import { evalPath } from './camerapath';
 import { cachedLines } from './paddleOcr';
 import { drawLetterBox, layoutPhrase, phraseAt, phrasesOf, pickSpot, spotRect, stressWords, type Phrase, type Spot } from './lettering';
-import { arrowHead, balloon, benDay, boil, bowPath, brush, caption, feltCircle, inkBox, INK, LETTER, PAPER_CARD, CAPTION, paperBackground, panelFrame, paperTexture, TITLE } from './ink';
+import { arrowHead, balloon, benDay, boil, bowPath, brush, caption, feltCircle, inkBox, INK, LETTER, PAPER_CARD, CAPTION, paperBackground, PAPER, panelFrame, paperTexture, TITLE } from './ink';
 import { drawGlTransition, sharpenFrame } from './gl';
 import { draw3D, itemValues } from './scene3d';
 import { keyToken, keywordsOf } from './scriptIntel';
@@ -110,6 +110,21 @@ function baseView(r: Rect, aspect: number, framing: 'fit' | 'fill', pad = 1.08, 
     return { cx, cy, vw };
   }
   return { cx, cy, vw: Math.max(r.w * pad, r.h * pad * aspect) };
+}
+
+/** keep a view on the page (same zoom): clamped inside it, or centred on the axis where the page is smaller than the view */
+export function onPage(v: View, pw: number, ph: number, aspect: number): View {
+  const vh = v.vw / aspect;
+  const cx = pw > v.vw ? clamp(v.cx, v.vw / 2, pw - v.vw / 2) : pw / 2;
+  const cy = ph > vh ? clamp(v.cy, vh / 2, ph - vh / 2) : ph / 2;
+  return cx === v.cx && cy === v.cy ? v : { ...v, cx, cy };
+}
+
+/** the view a full-frame shot really shows: its camera, kept on its page (what the renderer draws) */
+export function fullView(project: Project, shot: Shot, p: number, aspect: number): View {
+  const v = cameraAt(shot, p, aspect, project.readingOrder === 'rtl');
+  const pg = shot.pageId ? project.pages.find((x) => x.id === shot.pageId) : null;
+  return pg?.width && pg.height ? onPage(v, pg.width, pg.height, aspect) : v;
 }
 
 export function cameraAt(shot: Shot, p: number, aspect: number, rtl: boolean, r: Rect = shot.rect): View {
@@ -292,7 +307,7 @@ function drawBackground(ctx: Ctx, project: Project, box: Box, pageId: string | n
     // the panel lies on newsprint, like a page cut out of the comic
     ctx.save();
     ctx.translate(box.x, box.y);
-    paperBackground(ctx, box.w, box.h, project.accent, Math.min(box.w, box.h) * 0.035, 0);
+    paperBackground(ctx, box.w, box.h, project.accent, Math.min(box.w, box.h) * 0.035, 0, false);
     ctx.restore();
     return;
   }
@@ -355,6 +370,17 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
     ctx.fillRect(0, 0, asset.width, asset.height);
   }
   const paper = project.background === 'paper' && opts.bg !== false;
+  if (paper && !opts.dimPage) {
+    // the rest of the real page, printed faintly into the paper around the panel (as a magazine lifts one
+    // panel out of its page): the reader keeps the page's context, nothing is invented or blurred
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = 0.2;
+    ctx.drawImage(asset.img, 0, 0);
+    ctx.restore();
+    // never-shown parts (a credits block) stay blank paper
+    if (opts.hide?.length) { ctx.fillStyle = PAPER; for (const r of opts.hide) ctx.fillRect(r.x, r.y, r.w, r.h); }
+  }
   // outline of what is shown: the panel's real shape, or its box
   const outline = (dx = 0, dy = 0) => {
     ctx.beginPath();
@@ -1913,7 +1939,7 @@ export function createRenderer(W: number, H: number): Renderer {
     if (had != null) return had;
     const pg = project.pages.find((x) => x.id === shot.pageId);
     const at = Math.max(sub.s, ts.start) - ts.start;
-    const v = cameraAt(shot, at / Math.max(0.01, shot.duration), W / H, project.readingOrder === 'rtl');
+    const v = fullView(project, shot, at / Math.max(0.01, shot.duration), W / H);
     const k = W / v.vw;
     const lines = (pg && cachedLines(pg.mediaId)) ?? [];
     const boxes = [...(shot.balloons ?? []), ...lines].map((r) => ({ x: W / 2 + (r.x - v.cx) * k, y: H / 2 + (r.y - v.cy) * k, w: r.w * k, h: r.h * k }))
@@ -1945,7 +1971,7 @@ export function createRenderer(W: number, H: number): Renderer {
     const boxes: Rect[] = [], faces: Rect[] = [];
     for (const tt of [a, (a + b) / 2, b]) {
       const at = clamp(tt - ts.start, 0, shot.duration);
-      const v = cameraAt(shot, at / Math.max(0.01, shot.duration), W / H, project.readingOrder === 'rtl');
+      const v = fullView(project, shot, at / Math.max(0.01, shot.duration), W / H);
       const k = W / v.vw;
       const map = (r: Rect) => ({ x: W / 2 + (r.x - v.cx) * k, y: H / 2 + (r.y - v.cy) * k, w: r.w * k, h: r.h * k });
       const on = (r: Rect) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H;
@@ -2038,7 +2064,9 @@ export function createRenderer(W: number, H: number): Renderer {
         } else drawTitleCard(ctx, W, H, shot, local, project.accent, (project.diagramStyle ?? 'encre') === 'encre', project.titleStyle, project.bgColor);
         break;
       case 'full': {
-        const view = override?.view ?? cameraAt(shot, p, W / H, rtl);
+        // the frame stays on the page: never the page edge with empty paper on one side only; a page shorter
+        // (or narrower) than the frame sits centred, with even margins, like a page laid on the table
+        const view = override?.view ?? fullView(project, shot, p, W / H);
         if (!override) lastFull = { id: shot.id, view };
         const L = !override && project.look?.parallax !== false && !shot.zone ? layersFor(project, shot) : null;
         let layers;
@@ -2356,7 +2384,7 @@ export function createRenderer(W: number, H: number): Renderer {
       const a = clamp(local / td, 0, 1);
       if (glideOk && prev.kind === 'shot') {
         const e = easeInOutCubic(a);
-        const v0 = cameraAt(prev.ts.shot, 1, W / H, rtl), v1 = cameraAt(shot, 0, W / H, rtl);
+        const v0 = fullView(project, prev.ts.shot, 1, W / H), v1 = fullView(project, shot, 0, W / H);
         const view = { cx: lerp(v0.cx, v1.cx, e), cy: lerp(v0.cy, v1.cy, e), vw: lerp(v0.vw, v1.vw, e) };
         const r0 = prev.ts.shot.rect, r1 = shot.rect;
         // both filmed inside the page: the camera travels over the page itself (no shrinking window between two panel shapes)

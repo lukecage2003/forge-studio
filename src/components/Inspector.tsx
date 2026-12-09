@@ -384,8 +384,10 @@ function ProjectPanel() {
               <Slider label="Taille" value={p.subtitleStyle.size} min={0.7} max={1.4} step={0.05}
                 fmt={(v) => Math.round(v * 100) + ' %'} onChange={(v) => set({ subtitleStyle: { ...p.subtitleStyle, size: v } }, 'subs')} />
               {p.background === 'blur' && <p className="hint">Conseil : le fond « Papier » va avec l’encadré (Fond ci-dessus) ; le flou fait « montage automatique ».</p>}
+              {p.subtitles.length > 0 && <button className="btn sm block" onClick={() => setUI({ reviewOpen: true })} title="Chaque phrase avec son image finale : Entrée pour valider, 1–5 autre case, P déplacer l’encadré, clic sur un mot pour l’appuyer">Relire phrase par phrase</button>}
               {p.subtitles.length > 0 && <StressEditor />}
               {p.subtitles.length > 0 && <LetterAI />}
+              {p.subtitles.length > 0 && !p.aroll && <BreathsPanel />}
             </>
           ) : <>
           <div className="preset-grid">
@@ -558,6 +560,32 @@ function LetterSpotPicker({ shot }: { shot: Shot }) {
       {shot.letterSpot && <button className="btn sm ghost block" onClick={() => patchShot(shot.id, { letterSpot: undefined })}>Revenir à l’automatique</button>}
       <p className="help">{shot.letterSpot ? 'Si cette place cache une bulle ou un visage, Forge pose l’encadré ailleurs.' : 'Automatique : loin des bulles et des visages. Clique une place pour la choisir.'}</p>
     </Section>
+  );
+}
+
+/** breaths after the punch lines: listed first, inserted on the user's click (undoable) */
+function BreathsPanel() {
+  const project = useStore((s) => s.project);
+  const [mod, setMod] = useState<typeof import('../engine/breaths') | null>(null);
+  const [open, setOpen] = useState(false);
+  if (!open) return <button className="btn sm ghost block" onClick={() => { setOpen(true); void import('../engine/breaths').then(setMod); }}>Respirations après les phrases fortes</button>;
+  if (!mod) return null;
+  const pts = mod.breathPoints(project);
+  return (
+    <div className="breaths">
+      {pts.length ? (
+        <>
+          <p className="hint">{pts.length} silence{pts.length > 1 ? 's' : ''} de 0,45 s proposé{pts.length > 1 ? 's' : ''} : l’image reste, la voix reprend ensuite. Ton enregistrement n’est pas coupé.</p>
+          {pts.map((b) => (
+            <div key={b.t} className="stress-row">
+              <button className="link-btn" onClick={() => seek(b.t)} title="Aller à ce moment">{b.t.toFixed(1)} s</button>
+              <span className="muted" title={b.why}>« {b.text} »</span>
+            </div>
+          ))}
+          <button className="btn sm block" onClick={() => { update((p) => mod.withBreaths(p, mod.breathPoints(p)), 'breaths'); toast(`${pts.length} respiration${pts.length > 1 ? 's' : ''} ajoutée${pts.length > 1 ? 's' : ''} · Ctrl+Z pour annuler`); setOpen(false); }}>Ajouter ces respirations</button>
+        </>
+      ) : <p className="hint">Aucune phrase forte sans pause après elle : rien à ajouter.</p>}
+    </div>
   );
 }
 

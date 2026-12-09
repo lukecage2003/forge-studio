@@ -5,7 +5,7 @@ import { FORMATS } from './types';
 import { getState, newShot, setUI, update } from './store';
 import { getAudio, getImage, importAudio, importImage, importVideo } from './engine/media';
 import { bestPlace, chooseCorner, detailOf } from './engine/overlays';
-import { cameraAt, createRenderer } from './engine/render';
+import { createRenderer, fullView } from './engine/render';
 import { cachedLines, readLines } from './engine/paddleOcr';
 import { cutPage } from './engine/detect';
 import { filesToPages } from './engine/importers';
@@ -103,6 +103,8 @@ export function applyPageAnalysis(pageIds: string[], cuts: Map<string, PageCut &
       if (byText?.dropCredits) cut.rects = cut.rects.map((r) => trimBottomToArt(a.img, a.width, a.height, r));
       // the credits stay hidden when the camera films the page (immersion): masks on the block and on every credit line
       if (byText?.dropCredits) pg.hide = [...(pt?.creditsBox ? [pt.creditsBox] : []), ...(pt?.creditLines ?? [])];
+      // any other page filmed (a splash, a title page): its unmistakable credit lines are masked too
+      else if (pt?.strictCredits?.length && cls.kind !== 'cover') pg.hide = pt.strictCredits;
       if (byText?.dropCredits && pt?.creditsBox) {
         const cb = pt.creditsBox;
         const over = (r: Rect) => { const w = Math.min(r.x + r.w, cb.x + cb.w) - Math.max(r.x, cb.x), h = Math.min(r.y + r.h, cb.y + cb.h) - Math.max(r.y, cb.y); return w > 0 && h > 0 ? (w * h) / (r.w * r.h) : 0; };
@@ -306,7 +308,7 @@ export function quietCorner(p: Project, t0: number, aspect = 0.8, dur = 1): Over
         // balloons (local detector) and every text line read on the page (PaddleOCR, when already read)
         const rects = [...(ts.shot.balloons ?? []), ...((pg && cachedLines(pg.mediaId)) ?? [])];
         if (rects.length) {
-          const v = cameraAt(ts.shot, (t - ts.start) / Math.max(0.01, ts.shot.duration), W / H, p.readingOrder === 'rtl');
+          const v = fullView(p, ts.shot, (t - ts.start) / Math.max(0.01, ts.shot.duration), W / H);
           const sc = W / v.vw;
           for (const b of rects) texts.push({ x: (b.x - v.cx) * sc + W / 2, y: (b.y - v.cy) * sc + H / 2, w: b.w * sc, h: b.h * sc });
         }
@@ -1027,13 +1029,15 @@ export async function makeShortVersion(target = 45, o: { p?: Project; ranges?: {
 export function withMyDA(p: Project): Project {
   return {
     ...p, accent: '#FFD400', diagramStyle: 'encre',
-    subtitleStyle: { ...p.subtitleStyle, preset: 'tiktok', keywords: true },
+    // the voice lettered as comic captions on printed paper (never the blurred page, never a black screen)
+    subtitleStyle: { ...p.subtitleStyle, preset: 'tiktok', keywords: true, mode: 'lettreur' },
+    background: p.background === 'blur' || p.background === 'color' ? 'paper' : p.background,
     brand: { ...(p.brand ?? {}), bg: '#0B0B0B', ink: '#FFD400' },
   };
 }
 export const myDAForNewProjects = () => { try { return localStorage.getItem('forge.myDA') !== 'off'; } catch { return true; } };
 export function setMyDAForNewProjects(on: boolean) { try { localStorage.setItem('forge.myDA', on ? 'on' : 'off'); } catch { /* storage blocked */ } }
-export function applyMyDA() { update((x) => withMyDA(x)); toast('DA noir et jaune appliquée (accent, sous-titres, schémas, couleurs de la chaîne) — annulable avec Ctrl+Z.'); }
+export function applyMyDA() { update((x) => withMyDA(x)); toast('DA noir et jaune appliquée (accent, lettrage BD, fond papier, schémas, couleurs de la chaîne) — annulable avec Ctrl+Z.'); }
 
 /** pro finish on the current edit (engine/pro): one undo step, only untouched auto shots change */
 export async function applyProFinish() {

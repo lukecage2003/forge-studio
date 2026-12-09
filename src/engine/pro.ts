@@ -8,6 +8,7 @@ import { CHAPTER, langOf } from './lang';
 import { evalPath, type CamKey } from './camerapath';
 import { faceFocus } from './pageFaces';
 import { cameraAt } from './render';
+import { phrasesOf } from './lettering';
 
 /**
  * PRO FINISH — the touches of a professional edit, on top of the auto edit:
@@ -343,7 +344,9 @@ export function withQuickCuts(p: Project): Project {
     const pg = p.pages.find((x) => x.id === s.pageId);
     const all = pg?.panels ?? [];
     const at = all.findIndex((r) => Math.abs(r.x - s.rect.x) < 6 && Math.abs(r.y - s.rect.y) < 6);
-    const near = at >= 0 ? [...all.slice(at + 1), ...all.slice(0, at).reverse()].filter((r) => r.w * r.h > 0.02 * (pg!.width * pg!.height)) : [];
+    // a neighbour that has its own shot elsewhere in the video is not borrowed (it would be shown twice)
+    const shown = (r: Rect) => p.shots.some((o) => o.id !== s.id && o.pageId === s.pageId && Math.abs(o.rect.x - r.x) < 6 && Math.abs(o.rect.y - r.y) < 6);
+    const near = at >= 0 ? [...all.slice(at + 1), ...all.slice(0, at).reverse()].filter((r) => r.w * r.h > 0.02 * (pg!.width * pg!.height) && !shown(r)) : [];
     const tense = beforeReveal(s);
     const n = tense ? 3 : Math.min(4, Math.max(2, Math.round(s.duration / 2.3)));
     // not enough neighbours on the page: close-ups on other parts of the same panel fill in (left, right, top)
@@ -583,6 +586,33 @@ export interface ProOptions { impacts: boolean; emotion: boolean; names: boolean
 // no chapter cards and no opening title: the channel's videos have none (the user's choice); both stay available as options
 export const PRO_ALL: ProOptions = { impacts: true, emotion: true, names: false, chapters: false, variety: true, music: true, loop: true, immersion: true, quickCuts: true, hook: false, punches: true, dark: true, coldOpen: true, faces: true, pageReveal: true, spotlight: true };
 
+/**
+ * Cuts on the lettering: with « Lettreur » captions, a cut between two
+ * automatic shots moves onto the nearest phrase change (within 0.3 s), so the
+ * picture and the caption box change together, as an editor cuts on the
+ * sentence. Shots the user edited, and a face-cam edit (timed shots), stay.
+ */
+export function withPhraseCuts(p: Project): Project {
+  if (p.subtitleStyle.mode !== 'lettreur' || !p.subtitles.length || p.aroll || p.shots.some((s) => s.start != null)) return p;
+  const marks = phrasesOf(p.subtitles).map((ph) => ph.s - 0.04).filter((t) => t > 0.5);
+  if (!marks.length) return p;
+  const shots = p.shots.map((s) => ({ ...s }));
+  let t = 0, moved = 0;
+  for (let i = 0; i < shots.length - 1; i++) {
+    const a = shots[i], b = shots[i + 1];
+    const cut = t + a.duration;
+    const m = marks.reduce((best, x) => (Math.abs(x - cut) < Math.abs(best - cut) ? x : best), marks[0]);
+    const d = m - cut;
+    if (Math.abs(d) > 0.02 && Math.abs(d) <= 0.3 && untouched(a) && untouched(b) && a.duration + d >= 0.8 && b.duration - d >= 0.8) {
+      a.duration = +(a.duration + d).toFixed(3); a.auto = { ...a.auto!, duration: a.duration };
+      b.duration = +(b.duration - d).toFixed(3); b.auto = { ...b.auto!, duration: b.duration };
+      moved++;
+    }
+    t += a.duration;
+  }
+  return moved ? { ...p, shots } : p;
+}
+
 export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
   let x = p;
   if (o.impacts) x = withImpacts(x);
@@ -599,6 +629,7 @@ export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
   if (o.quickCuts) x = withQuickCuts(x);
   x = withEyeTrace(x);
   if (o.immersion) x = withImmersion(x);
+  x = withPhraseCuts(x);
   const fx = (x.fx ?? []).filter((f) => !f.id.startsWith('chap_') && f.id !== 'hook_auto' && !/^(punch|duo|spot)_/.test(f.id));
   const hook = o.hook ? hookTitle(x) : null;
   const spots = o.spotlight ? spotlights(x) : [];

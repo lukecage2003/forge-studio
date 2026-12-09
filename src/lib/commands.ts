@@ -88,6 +88,7 @@ export function commands(): Cmd[] {
     { id: 'media', studios: ['visual','production'], label: 'Médiathèque : médias de tous les projets', group: 'Visuel', run: () => setUI({ mediaOpen: true }) },
     { id: 'storyboard', studios: ['visual','script'], label: 'Storyboard : une image par phrase', group: 'Visuel', run: () => setUI({ storyboardOpen: true }) },
     { id: 'review', studios: ['editing'], label: 'Correction express des placements douteux', group: 'Montage', run: () => setUI({ reviewOpen: true }) },
+    { id: 'phrase-review', studios: ['editing','motion'], label: 'Relire phrase par phrase : image finale, case, mots forts, encadré', group: 'Montage', run: () => setUI({ reviewOpen: true }) },
     { id: 'live', studios: ['editing'], label: 'Montage en direct', group: 'Montage', run: () => setUI({ liveOpen: true }) },
     { id: 'roughcut', studios: ['editing','audio'], label: 'Couper silences et hésitations du rush', group: 'Rush', run: () => void import('../rush').then((m) => m.roughCut()), when: hasFace },
     { id: 'subs', studios: ['motion'], label: 'Recréer les sous-titres depuis la transcription', group: 'Sous-titres', run: () => void import('../rush').then((m) => m.rebuildSubtitles()) },
