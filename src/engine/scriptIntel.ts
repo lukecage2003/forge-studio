@@ -54,6 +54,11 @@ const STOP = new Set(['le', 'la', 'les', 'un', 'une', 'des', 'de', 'du', 'il', '
   // English
   'the', 'a', 'an', 'and', 'but', 'or', 'so', 'of', 'to', 'in', 'on', 'at', 'for', 'with', 'by', 'from', 'is', 'are', 'was', 'were', 'be', 'been', 'it', 'its', 'this', 'that', 'these', 'those', 'he', 'she', 'they', 'we', 'you', 'his', 'her', 'their', 'our', 'your', 'not', 'no', 'yes', 'then', 'than', 'there', 'here', 'what', 'who', 'when', 'where', 'why', 'how', 'all', 'some', 'more', 'most', 'just', 'also', 'now', 'first', 'next', 'finally', 'because', 'if', 'even', 'still', 'only', 'very']);
 
+/** whole word only: a hyphen joins words, so « flash-back » is not « Flash » and « Thor-like » is not « Thor » */
+function wordIn(t: string, k: string): boolean {
+  return new RegExp(`(^|[^a-z0-9-])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9-]|$)`).test(t);
+}
+
 function findEntities(text: string, extra: string[]): Entity[] {
   const t = ' ' + norm(text) + ' ';
   const out: Entity[] = [];
@@ -62,11 +67,10 @@ function findEntities(text: string, extra: string[]): Entity[] {
   for (const [kind, list] of Object.entries(LEX) as [EntityKind, string[]][]) {
     for (const n of [...list].sort((a, b) => b.length - a.length)) {
       const k = norm(n);
-      const re = new RegExp(`(^|[^a-z0-9])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`);
-      if (re.test(t) && ![...seen].some((s) => s.includes(k))) push(n, kind);
+      if (wordIn(t, k) && ![...seen].some((s) => s.includes(k))) push(n, kind);
     }
   }
-  for (const n of extra) { const k = norm(n); if (k.length > 2 && t.includes(' ' + k) && ![...seen].some((s) => s.includes(k))) push(n, 'personnage'); }
+  for (const n of extra) { const k = norm(n); if (k.length > 2 && wordIn(t, k) && ![...seen].some((s) => s.includes(k))) push(n, 'personnage'); }
   // years, decades, issue numbers
   for (const m of text.matchAll(/\b(1[89]\d\d|20\d\d)\b|\bann[ée]es\s+(\d0)\b/g)) push(m[1] ?? `années ${m[2]}`, 'date');
   for (const m of text.matchAll(/\b(\d[\d\s.,]*\d|\d)\s*(%|millions?|milliards?|fois|tonnes?|km|kilom[eè]tres?|années-lumière|ans)\b/gi)) push(`${m[1].trim()} ${m[2]}`, 'chiffre');
