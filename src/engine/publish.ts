@@ -67,6 +67,11 @@ export function buildPost(p: Project, id: PlatformId): Post {
   const pool = [...series.slice(0, 1).map(tag), ...names.slice(0, 3).map(tag), ...topics.map(tag), ...(pub ? [pub] : []), '#comics', id === 'shorts' ? '#shorts' : id === 'tiktok' ? '#comicstok' : langOf(p) === 'en' ? '#comicbooks' : '#bd'];
   if (topics.length) sources.push(`mots-clés : répétés dans le script (${topics.join(', ')})`);
   const hashtags = [...new Set(pool.filter((h) => h.length > 2))].slice(0, pf.hashtagsMax);
+  if (p.comicSources?.length) {
+    // every fact of an Encyclopédie script is backed by an issue and a page: they go in the description
+    lines.push('', 'Sources :', ...p.comicSources.map((s) => `- ${s.label}, p. ${s.pages.join(', ')}`));
+    sources.push('sources : numéros et pages envoyés par l’Encyclopédie Comics');
+  }
   const description = words(lines.join('\n')) ? lines.join('\n') + `\n\n${hashtags.join(' ')}` : hashtags.join(' ');
   return { platform: id, title, description, hashtags, sources };
 }

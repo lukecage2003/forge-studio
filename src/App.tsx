@@ -101,6 +101,8 @@ export default function App() {
       // production orchestrator: resumes the tasks a previous session left unfinished
       try { const { startOrchestrator } = await import('./production/orchestrator'); await startOrchestrator(); } catch (e) { console.warn('File de tâches indisponible :', e); }
       setBooted(true);
+      // opened by « Envoyer à Forge » in the Encyclopédie Comics: its script and pages come in
+      try { const { importFromLaunchUrl } = await import('./lib/encyclopedie'); await importFromLaunchUrl(); } catch (e) { console.warn('Encyclopédie :', e); }
     })();
   }, []);
 

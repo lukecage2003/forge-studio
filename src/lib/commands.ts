@@ -41,6 +41,7 @@ export function commands(): Cmd[] {
     { id: 'undo', label: 'Annuler', group: 'Montage', keys: 'Ctrl Z', run: undo },
     { id: 'redo', label: 'Rétablir', group: 'Montage', keys: 'Ctrl Maj Z', run: redo },
     { id: 'pages', studios: ['visual'], label: 'Importer des planches (PDF, CBZ, images)', group: 'Importer', run: () => pick('image/*,.pdf,.cbz,.zip', true, (f) => void import('../actions').then((m) => m.importPages(f))) },
+    { id: 'encyclo', studios: ['script','visual'], label: 'Importer le script de l’Encyclopédie Comics', group: 'Importer', run: () => void import('./encyclopedie').then((m) => m.importFromEncyclopedie()) },
     { id: 'rush', studios: ['editing','script'], label: 'Importer le rush face caméra', group: 'Importer', run: () => pick('video/*', false, (f) => f[0] && void import('../rush').then((m) => m.importRush(f[0]))) },
     { id: 'tab-rush', studios: ['editing'], label: 'Aller à l’onglet Rush', group: 'Navigation', keys: '1', run: () => setUI({ mode: 'rush' }) },
     { id: 'tab-cut', studios: ['visual','editing'], label: 'Aller à l’onglet Découpe', group: 'Navigation', keys: '2', run: () => setUI({ mode: 'cut' }) },

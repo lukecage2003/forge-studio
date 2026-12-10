@@ -40,6 +40,7 @@ export function Sidebar() {
         <button className="btn block" onClick={() => pageRef.current?.click()}>
           <ImagePlus size={16} /> Importer des planches
         </button>
+        <button className="link-btn" onClick={() => void import('../lib/encyclopedie').then((m) => m.importFromEncyclopedie())} title="Le dernier script envoyé depuis le Studio vidéo de l’Encyclopédie Comics, avec ses pages">Depuis l’Encyclopédie Comics</button>
         <input ref={pageRef} type="file" accept="image/*,.pdf,.cbz,.zip,application/pdf" multiple hidden
           onChange={(e) => { void importPages([...(e.target.files ?? [])]); e.target.value = ''; }} />
         <div className="page-list">
