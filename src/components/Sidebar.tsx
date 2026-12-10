@@ -117,7 +117,8 @@ function Recorder() {
   const [t, setT] = useState(0);
   const start = async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const { openMic } = await import('../lib/mic');
+      const stream = await openMic({ echoCancellation: true, noiseSuppression: true });
       const r = new MediaRecorder(stream);
       const chunks: Blob[] = [];
       const t0 = Date.now();

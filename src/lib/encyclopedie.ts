@@ -1,4 +1,4 @@
-import { getState, update } from '../store';
+import { getState, setUI, update } from '../store';
 import { toast } from '../components/Toast';
 
 /**
@@ -58,7 +58,9 @@ export async function applyEncyclopedie(pkg: EncycloPackage, getImage: (pg: Ency
   }
   if (files.length) { const { importPages } = await import('../actions'); await importPages(files); }
   const words = pkg.narration.split(/\s+/).filter(Boolean).length;
-  toast(`Depuis l’Encyclopédie : script de ${words} mots et ${files.length} page${files.length > 1 ? 's' : ''}${missing ? ` (${missing} illisible${missing > 1 ? 's' : ''})` : ''}. Lance le montage auto (A).`);
+  // the script waits in the prompter, with the chosen mic: one click on « Démarrer » records it
+  setUI({ recordOpen: true });
+  toast(`Depuis l’Encyclopédie : script de ${words} mots et ${files.length} page${files.length > 1 ? 's' : ''}${missing ? ` (${missing} illisible${missing > 1 ? 's' : ''})` : ''}. Le prompteur est prêt : clique « Démarrer » pour enregistrer.`);
   return { pages: files.length, missing, words };
 }
 

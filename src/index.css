@@ -1127,3 +1127,6 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .review-modal.by-phrase .review-alts .alts { max-height: 360px; overflow: auto; }
 .review-modal.by-phrase .final-frame { width: 176px; }
 .spot-note { max-width: 200px; line-height: 1.3; }
+.mic-pick { display: inline-flex; align-items: center; gap: 6px; }
+.mic-pick select { max-width: 260px; height: 28px; padding: 0 8px; font-size: 12.5px; }
+.mic-tips { color: var(--muted, #a9a9b3); font-size: 12px; flex-basis: 100%; }

@@ -6,6 +6,8 @@ import { sentencesOf, keptSegments, cutSummary, shouldAdvance, takesFromMarks, t
 import { bestTake, breathRegions, hookAdvice, measureMic, micAdvice, missedWords, paceAdvice, paceWpm, prepSentence, takeScore, type MicMeasure } from '../engine/voiceCoach';
 import { langOf } from '../engine/lang';
 import { uid } from '../lib/util';
+import { listMics, micId, openMic, setMicId, type MicInfo } from '../lib/mic';
+import { isLavalier } from '../engine/voicepro';
 import { saveSeriesVoice, seriesVoice, seriesVoiceBlob, type SeriesPart } from '../lib/channel';
 import type { AudioClip, Cut, Word } from '../types';
 
@@ -25,12 +27,14 @@ interface Session { id: string; at: number; lines: Line[]; subsAuto: boolean }
 
 /* ---------------------------------------------------------------- live recording (no React) */
 class LiveRec {
-  ctx?: AudioContext; stream?: MediaStream; proc?: ScriptProcessorNode;
+  ctx?: AudioContext; stream?: MediaStream; proc?: ScriptProcessorNode; label = '';
   sr = 48000; chunks: Float32Array[] = []; n = 0; floor = -60; spoken = 0; silent = 0; silences = 0;
   onFrame: (db: number, voice: boolean, dt: number) => void = () => {};
   async start() {
     // the raw voice: Forge cleans it itself (the browser's processing smears consonants)
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+    this.stream = await openMic({ echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1, sampleRate: 48000 });
+    this.label = this.stream.getAudioTracks()[0]?.label ?? '';
+    lavCheck(this.label);
     this.ctx = new AudioContext(); this.sr = this.ctx.sampleRate;
     const src = this.ctx.createMediaStreamSource(this.stream);
     this.proc = this.ctx.createScriptProcessor(2048, 1, 1);
@@ -60,6 +64,15 @@ class LiveRec {
     const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
     return (await off.startRendering()).getChannelData(0);
   }
+}
+
+/** a lavalier (DJI Mic…) recognised by its name: the radio chain takes its EQ (presence and body put back) */
+function lavCheck(label: string) {
+  if (!label || !isLavalier(label)) return;
+  const p = getState().project;
+  if (p.mix?.mic === 'lav') return;
+  update((x) => ({ ...x, mix: { voiceClean: true, target: -14, ...(x.mix ?? {}), mic: 'lav' } }));
+  toast(`${label} reconnu : la voix radio est réglée pour un micro-cravate (présence et corps rendus). Modifiable à l’export.`);
 }
 
 async function transcribe(pcm: Float32Array): Promise<Word[]> {
@@ -141,6 +154,9 @@ export function RecordModal() {
     { marks: [], cur: 0, auto: true, lines: [], chain: Promise.resolve(), words: [], done: 0, sent: 0, segStart: 0, readWords: 0, readSec: 0, sentSpoken: 0, redo: null });
   R.current.auto = auto; R.current.lines = lines;
   const secPerWord = () => { const r = R.current; return r.readWords >= 8 ? r.readSec / r.readWords : 0.3; };
+
+  // a script that arrives while the prompter waits (Encyclopédie, storyboard) replaces the one shown
+  useEffect(() => { if (phase === 'ready' && project.script != null && project.script !== script) setScript(project.script); }, [project.script]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const syncScript = (s: string) => { setScript(s); update((x) => ({ ...x, script: s })); };
 
@@ -370,8 +386,10 @@ export function RecordModal() {
         {phase === 'ready' && <>
           {!project.script?.trim() && <textarea className="input rec-script" placeholder="Colle ici ton script (une phrase après l’autre)…" value={script} onChange={(e) => setScript(e.target.value)} onBlur={() => script.trim() && syncScript(script)} />}
           <div className="rec-coach">
+            <MicPicker refreshKey={mic} />
             <button className="btn sm" onClick={() => void testMic()}><Gauge size={14} /> Tester le micro (5 s)</button>
             {mic && <span className={mic.tips.length ? 'warn' : 'ok'}>{mic.tips.length ? mic.tips.join(' ') : `Micro OK : voix ${mic.m.speech} dB, bruit ${mic.m.floor} dB, pas de saturation.`}</span>}
+            {project.mix?.mic === 'lav' && <span className="mic-tips" title="Réglages conseillés pour un micro-cravate sans fil">Micro-cravate : réduction de bruit de l’émetteur <b>coupée</b> (Forge nettoie mieux), émetteur au centre de la poitrine à 15–20 cm sous la bouche, loin des vêtements qui frottent.</span>}
             {parts.intro && <button className="btn sm ghost" onClick={() => void addPart('intro')}>+ Mon intro ({parts.intro.seconds.toFixed(0)} s)</button>}
             {parts.outro && <button className="btn sm ghost" onClick={() => void addPart('outro')}>+ Ma conclusion ({parts.outro.seconds.toFixed(0)} s)</button>}
           </div>
@@ -445,5 +463,27 @@ export function RecordModal() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** the mic used by every recording; the list fills with real names once the browser allowed the mic */
+function MicPicker({ refreshKey }: { refreshKey: unknown }) {
+  const [mics, setMics] = useState<MicInfo[]>([]);
+  const [id, setId] = useState(micId());
+  useEffect(() => {
+    const load = () => void listMics().then(setMics);
+    load();
+    navigator.mediaDevices?.addEventListener?.('devicechange', load);
+    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', load);
+  }, [refreshKey]);
+  const known = !id || mics.some((m) => m.id === id);
+  return (
+    <label className="mic-pick" title="Le micro utilisé pour enregistrer ta voix (retenu sur cet ordinateur)">
+      <Mic size={14} />
+      <select className="input sm" value={known ? id : ''} onChange={(e) => { setId(e.target.value); setMicId(e.target.value); lavCheck(mics.find((m) => m.id === e.target.value)?.label ?? ''); }} aria-label="Micro">
+        <option value="">Micro par défaut du système</option>
+        {mics.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+      </select>
+    </label>
   );
 }

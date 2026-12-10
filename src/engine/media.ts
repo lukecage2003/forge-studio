@@ -256,10 +256,10 @@ export const registerTempImage = (id: string, blob: Blob) => decodeImage(id, blo
 /* ----------------------------------------------- cleaned voice (denoise) */
 
 import type { DenoiseMode, NoiseReport } from './denoise';
-import type { VoicePreset, VoiceReport } from './voicepro';
+import type { MicKind, VoicePreset, VoiceReport } from './voicepro';
 import { heavy } from './jobs';
-export interface VoiceProcessing { denoise: DenoiseMode; preset: VoicePreset }
-const vkey = (id: string, v: VoiceProcessing) => `${id}:${v.denoise}:${v.preset}`;
+export interface VoiceProcessing { denoise: DenoiseMode; preset: VoicePreset; mic?: MicKind }
+const vkey = (id: string, v: VoiceProcessing) => `${id}:${v.denoise}:${v.preset}:${v.mic ?? 'studio'}`;
 const untouched = (v: VoiceProcessing) => v.denoise === 'off' && v.preset !== 'radio';
 const cleaned = new Map<string, { buf: AudioBuffer; report: NoiseReport | null; voice: VoiceReport | null }>();
 const cleaning = new Map<string, Promise<NoiseReport | null>>();
@@ -292,7 +292,7 @@ export function ensureClean(id: string, v: VoiceProcessing): Promise<NoiseReport
     if (v.denoise !== 'off') ch = ch.map((c) => removeHum(c, src.sampleRate).x);
     if (v.denoise !== 'off') { const r = cleanVoice(ch, src.sampleRate, v.denoise); ch = r.channels; report = r.report; }
     let voice: VoiceReport | null = null;
-    if (v.preset === 'radio') { const r = polishVoice(ch, src.sampleRate, 'radio'); ch = r.channels; voice = r.report; }
+    if (v.preset === 'radio') { const r = polishVoice(ch, src.sampleRate, 'radio', v.mic ?? 'studio'); ch = r.channels; voice = r.report; }
     // the compression raised the room between words: brought back down, gently
     if (v.preset === 'radio' && v.denoise !== 'off') { const { analyseNoise } = await import('./denoise'); const n = analyseNoise(ch[0], src.sampleRate); ch = ch.map((c) => expandPauses(c, src.sampleRate, n.noiseDb)); }
     const buf = new AudioBuffer({ length: src.length, numberOfChannels: src.numberOfChannels, sampleRate: src.sampleRate });

@@ -3,21 +3,41 @@
  * voice, computed once on the take (offline, deterministic) so the preview
  * and the export sound identical.
  *   1. high-pass 80 Hz (24 dB/oct): rumble, desk knocks, plosive thumps
- *   2. EQ: −3 dB at 250 Hz (mud), +3 dB at 3.5 kHz (presence), +2 dB shelf at 10 kHz (air)
+ *   2. EQ (toneEq): studio mic −3 dB at 250 Hz (mud), +3 dB at 3.5 kHz (presence), +2 dB shelf (air);
+ *      lavalier: body +2 dB at 120 Hz, chest −2 / −2.5 dB at 400 / 800 Hz, presence +4 dB at 4.5 kHz, air +3 dB
  *   3. de-esser: the 5–9 kHz band is pulled down only while an « s » dominates
  *   4. leveler: slow automatic gain that brings loud and quiet sentences together
  *   5. compressor 3:1 (fast), then a soft limiter at −1 dBFS
  * Each stage is measured in the report (no claim without a number).
  */
 export type VoicePreset = 'off' | 'natural' | 'radio';
+/** the kind of mic: a studio mic in front of the mouth, or a lavalier on the chest (DJI Mic, Rode Wireless…) */
+export type MicKind = 'studio' | 'lav';
+
+/**
+ * the tone stage of the chain. A lavalier sits on the chest, below and off the mouth's axis: it hears the
+ * chest's boxy resonance (~400 and ~800 Hz) and misses the presence a mic in front of the mouth gets (4–5 kHz)
+ * and the body (proximity) of a radio mic. Its EQ puts those back; the studio one only tidies.
+ */
+export function toneEq(sr: number, mic: MicKind = 'studio'): Bq[] {
+  const hp = [rbj('hp', 80, sr, 0.54), rbj('hp', 80, sr, 1.31)];
+  if (mic === 'lav') return [...hp, rbj('lshelf', 120, sr, 0.707, 2), rbj('peak', 400, sr, 1, -2), rbj('peak', 800, sr, 1.4, -2.5), rbj('peak', 4500, sr, 0.9, 4), rbj('hshelf', 10000, sr, 0.707, 3)];
+  return [...hp, rbj('peak', 250, sr, 1, -3), rbj('peak', 3500, sr, 0.9, 3), rbj('hshelf', 12000, sr, 0.707, 2)];
+}
+
+/** lavalier transmitters and receivers, by the name the computer gives them */
+export function isLavalier(label: string): boolean {
+  return /\b(dji|wireless\s*(go|pro|me)|rode\s*wireless|hollyland|lark|saramonic|boya\s*link|mic\s*2\b|lav)/i.test(label);
+}
 
 interface Bq { b0: number; b1: number; b2: number; a1: number; a2: number }
-function rbj(type: 'hp' | 'lp' | 'peak' | 'hshelf', f: number, sr: number, q = 0.707, gainDb = 0): Bq {
+function rbj(type: 'hp' | 'lp' | 'peak' | 'hshelf' | 'lshelf', f: number, sr: number, q = 0.707, gainDb = 0): Bq {
   const A = Math.pow(10, gainDb / 40), w = (2 * Math.PI * f) / sr, cs = Math.cos(w), sn = Math.sin(w), al = sn / (2 * q);
   let b0 = 0, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
   if (type === 'hp') { b0 = (1 + cs) / 2; b1 = -(1 + cs); b2 = (1 + cs) / 2; a0 = 1 + al; a1 = -2 * cs; a2 = 1 - al; }
   else if (type === 'lp') { b0 = (1 - cs) / 2; b1 = 1 - cs; b2 = (1 - cs) / 2; a0 = 1 + al; a1 = -2 * cs; a2 = 1 - al; }
   else if (type === 'peak') { b0 = 1 + al * A; b1 = -2 * cs; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * cs; a2 = 1 - al / A; }
+  else if (type === 'lshelf') { const s2 = 2 * Math.sqrt(A) * al; b0 = A * ((A + 1) - (A - 1) * cs + s2); b1 = 2 * A * ((A - 1) - (A + 1) * cs); b2 = A * ((A + 1) - (A - 1) * cs - s2); a0 = (A + 1) + (A - 1) * cs + s2; a1 = -2 * ((A - 1) + (A + 1) * cs); a2 = (A + 1) + (A - 1) * cs - s2; }
   else { const s2 = 2 * Math.sqrt(A) * al; b0 = A * ((A + 1) + (A - 1) * cs + s2); b1 = -2 * A * ((A - 1) + (A + 1) * cs); b2 = A * ((A + 1) + (A - 1) * cs - s2); a0 = (A + 1) - (A - 1) * cs + s2; a1 = 2 * ((A - 1) - (A + 1) * cs); a2 = (A + 1) - (A - 1) * cs - s2; }
   return { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 };
 }
@@ -54,7 +74,7 @@ export function speechSpread(x: Float32Array, sr: number): number {
 }
 const bandDb = (x: Float32Array, f: Bq[]) => { let y = x; for (const q of f) y = filter(y, q); let e = 0; for (let i = 0; i < y.length; i++) e += y[i] * y[i]; return db(Math.sqrt(e / Math.max(1, y.length))); };
 
-export function polishVoice(ch: Float32Array[], sr: number, preset: VoicePreset): { channels: Float32Array[]; report: VoiceReport } {
+export function polishVoice(ch: Float32Array[], sr: number, preset: VoicePreset, mic: MicKind = 'studio'): { channels: Float32Array[]; report: VoiceReport } {
   const mono = ch[0];
   const RUMBLE = () => [rbj('lp', 55, sr), rbj('lp', 55, sr), rbj('lp', 55, sr)]; // 36 dB/oct: below the voice only
   const rumbleBefore = bandDb(mono, RUMBLE());
@@ -64,7 +84,7 @@ export function polishVoice(ch: Float32Array[], sr: number, preset: VoicePreset)
   const out = ch.map((x0) => {
     // 1–2. EQ
     let x = x0;
-    for (const f of [rbj('hp', 80, sr, 0.54), rbj('hp', 80, sr, 1.31), rbj('peak', 250, sr, 1, -3), rbj('peak', 3500, sr, 0.9, 3), rbj('hshelf', 12000, sr, 0.707, 2)]) x = filter(x, f);
+    for (const f of toneEq(sr, mic)) x = filter(x, f);
     // 3. de-esser: subtract part of the 5–9 kHz band while it dominates the voice
     const band = filter(filter(x, rbj('hp', 5000, sr)), rbj('lp', 9000, sr));
     // the body of the voice (vowels): an « s » is when the high band dominates it

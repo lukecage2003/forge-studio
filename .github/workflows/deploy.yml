@@ -84,6 +84,7 @@ jobs:
           node tests/e2e/production.e2e.cjs
           node tests/e2e/proxy.e2e.cjs
           node tests/e2e/overlays.e2e.cjs
+          node tests/e2e/prompter.e2e.cjs
           node tests/e2e/update.e2e.cjs
       - name: Journal du serveur
         if: failure()

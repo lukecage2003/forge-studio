@@ -155,6 +155,13 @@ export function ExportModal() {
                   <button key={v} className={(mix.voice ?? (mix.voiceClean === false ? 'off' : 'radio')) === v ? 'on' : ''} onClick={() => setMix({ voice: v, voiceClean: v !== 'off' })} disabled={busy}>{l}</button>
                 ))}
               </div>
+              {(mix.voice ?? 'radio') === 'radio' && (
+                <div className="seg full" role="radiogroup" aria-label="Micro">
+                  {([['studio', 'Micro de studio'], ['lav', 'Micro-cravate (DJI Mic…)']] as const).map(([v, l]) => (
+                    <button key={v} role="radio" aria-checked={(mix.mic ?? 'studio') === v} className={(mix.mic ?? 'studio') === v ? 'on' : ''} onClick={() => setMix({ mic: v })} disabled={busy}>{l}</button>
+                  ))}
+                </div>
+              )}
               <p className="help">Radio : graves parasites coupés, voix plus présente, « s » adoucis, phrases fortes et faibles égalisées, compression. Musique et bruitages baissent quand tu parles, dans tous les cas.</p>
             </div>
             {project.subtitles.length > 0 && (

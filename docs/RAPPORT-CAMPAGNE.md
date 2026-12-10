@@ -432,3 +432,26 @@ Voir le [README](../README.md) : « Lancer en local », « Compiler et vérifier
 **Où :** nouveau bouton « Simple » dans Sous-titres auto, choisi par défaut pour les nouveaux projets et par « Ma DA ». Le Lettreur et le Mot à mot restent disponibles. Un projet existant garde son style. Les coupes sur les phrases et les respirations marchent aussi en Simple.
 
 **Vérifié :** tests unitaires (aucun mot changé, morceaux de 2 à 5 mots, pas de trou entre deux morceaux) ; 11 images rendues sur Ultimates.
+
+## 20. Du script de l'Encyclopédie au micro
+**Ce qui change.**
+- Un script reçu de l'Encyclopédie Comics ouvre directement le **Studio voix off**, script dans le prompteur : un clic sur « Démarrer » et tu enregistres.
+- **Choix du micro** dans le Studio voix off, retenu sur cet ordinateur (`src/lib/mic.ts`). Le test du micro, le prompteur et l'enregistrement rapide utilisent tous ce micro. S'il est débranché, Forge prend le micro par défaut et le dit.
+- Si un script arrive alors que le prompteur est déjà ouvert, il remplace celui affiché (avant le début de l'enregistrement seulement).
+
+**Vérifié :** `tests/e2e/prompter.e2e.cjs` (une fausse page Studio envoie le script ; prompteur ouvert avec le texte, micros proposés, choix retenu après rechargement, enregistrement sur le micro choisi), avec des micros simulés par Chromium.
+
+**Non testé :** avec ton vrai micro et la vraie Encyclopédie (ni l'un ni l'autre dans ce conteneur).
+
+## 21. Voix radio avec un micro-cravate (DJI Mic 2)
+**Le constat.** Un micro-cravate est posé sur la poitrine, sous la bouche. Il entend la résonance de la poitrine (son « en boîte » vers 400–800 Hz) et perd la présence et le corps d'un micro de radio placé devant la bouche.
+
+**Ce qui change.**
+- **Égalisation cravate** dans la chaîne radio (`voicepro.toneEq`), mesurée sur des sinus : −2,4 dB à 400 Hz, −3 dB à 800 Hz, +4 dB à 4,5 kHz, +2,4 à +3 dB d'air, et +1,6 dB de corps à 120 Hz de plus que le réglage studio. Le reste de la chaîne est inchangé : coupe des graves parasites, dé-esseur, nivellement, compression 3:1, plafond à −1 dBFS, puis −14 LUFS à l'export.
+- **Reconnaissance du micro par son nom** (DJI Mic, RØDE Wireless, Hollyland Lark, Saramonic, Boya Link…) dès que tu le choisis ou que tu enregistres. Le réglage passe en « Micro-cravate » ; tu peux le changer à l'export (Voix → Radio).
+- **Conseils de pose** affichés dans le Studio voix off.
+- L'enregistrement demande le micro en 48 kHz, sans traitement du navigateur : Forge nettoie lui-même.
+
+**Vérifié :** tests unitaires (courbe d'égalisation, reconnaissance des noms, aucun dépassement de −1 dBFS en cravate).
+
+**Non testé :** sur une vraie prise au DJI Mic 2 (aucun micro dans ce conteneur). Les valeurs sont des corrections classiques de micro-cravate ; une prise réelle permettra de les ajuster à ta voix.
