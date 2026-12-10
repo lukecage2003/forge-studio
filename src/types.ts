@@ -347,6 +347,8 @@ export interface Project {
   script?: string;
   /** comics the script comes from (Encyclopédie Comics: issue, pages, credits), listed in the publication text */
   comicSources?: { label: string; pages: number[]; writers?: string[]; artists?: string[] }[];
+  /** Encyclopédie Comics: the page that proves each passage of the script (engine/sourceHints) */
+  scriptCues?: import('./engine/sourceHints').ScriptCue[];
   /** channel identity (colours, logo, intro/outro) */
   brand?: { bg?: string; ink?: string; logo?: string; intro?: boolean; outro?: boolean; /** title cards before named covers (off by default: no chapters in the channel's videos) */ chapters?: boolean; /** character name banners at first mention (off by default) */ nameTags?: boolean };
   /** stressed moments of the voice (timeline seconds): slight punch-ins */

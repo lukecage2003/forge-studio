@@ -20,6 +20,8 @@ export interface EncycloSource { label: string; pages: number[]; writers?: strin
 export interface EncycloPackage {
   topic: string; title: string; lang?: string; narration: string;
   pages: EncycloPage[]; sources: EncycloSource[]; caption?: string; sent_at?: string;
+  /** the page that proves each passage (sentence → page name) */
+  cues?: { text: string; page: string }[];
 }
 
 /** a short French line per source: « Black Panther #27 (1998), p. 12 — scénario Christopher Priest » */
@@ -44,7 +46,7 @@ export async function fetchEncyclopedie(base = ENCYCLO): Promise<EncycloPackage>
 
 /** Puts a received script and its pages in the open project (undoable; pages already there are not doubled). */
 export async function applyEncyclopedie(pkg: EncycloPackage, getImage: (pg: EncycloPage, i: number) => Promise<Blob | null>) {
-  update((p) => ({ ...p, script: pkg.narration, comicSources: pkg.sources ?? [] }), 'script');
+  update((p) => ({ ...p, script: pkg.narration, comicSources: pkg.sources ?? [], scriptCues: pkg.cues ?? [] }), 'script');
   const have = new Set(getState().project.pages.map((pg) => pg.name.replace(/\.jpe?g$/i, '')));
   const files: File[] = [];
   let missing = 0;

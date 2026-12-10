@@ -3,6 +3,7 @@ import type { Sentence } from './narration';
 import { matchLocal, panelDocs, type Assignment, type Doc } from './understand';
 import { cosine, embed } from './embed';
 import { geminiMatchStory, hasGoogle, type SchemaIdea } from './google';
+import { applySourceHints } from './sourceHints';
 
 /**
  * Decide which panels illustrate which sentence. Google understands meaning
@@ -62,12 +63,12 @@ export async function planStory(p: Project, panels: Shot[], sentences: Sentence[
     const local = matchLocal(sentences, docsG, await semantic(sentences, docsG, onProgress));
     for (const l of local) if (!assign.some((a) => a.sentence === l.sentence)) assign.push({ ...l, conf: Math.min(l.conf, 0.4), more: [] });
     for (const a of assign) a.alts = local[a.sentence]?.alts.filter((x) => x !== a.shotId) ?? [];
-    return { assign: assign.sort((a, b) => a.sentence - b.sentence), schemas, engine: 'google' };
+    return applySourceHints({ assign: assign.sort((a, b) => a.sentence - b.sentence), schemas, engine: 'google' }, p, panels, sentences);
   } catch (e) {
     // Google refused or unreachable (cost mode, budget, quota, network): the edit goes on with the local matcher, and says why
     fallback = (e as Error).message;
   }
   const docs = panelDocs(p, panels);
   const sim = await semantic(sentences, docs, onProgress);
-  return { assign: matchLocal(sentences, docs, sim).map((a) => ({ ...a, more: [] })), schemas: [], engine: 'local', fallback };
+  return applySourceHints({ assign: matchLocal(sentences, docs, sim).map((a) => ({ ...a, more: [] })), schemas: [], engine: 'local', fallback }, p, panels, sentences);
 }

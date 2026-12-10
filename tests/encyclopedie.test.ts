@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { newProject } from '../src/store';
+import { newProject, newShot } from '../src/store';
+import { applySourceHints, cueOf } from '../src/engine/sourceHints';
 import { buildPost } from '../src/engine/publish';
 import { fetchEncyclopedie, sourceLine } from '../src/lib/encyclopedie';
 import { analyseScript } from '../src/engine/scriptIntel';
@@ -40,5 +41,28 @@ describe('Encyclopédie Comics', () => {
     expect(names.filter((n) => n === 'Flash').length).toBe(1);
     const p2 = { ...newProject(), script: 'Flash-back : Klaw tue le roi T’Chaka.' };
     expect(analyseScript(p2).entities.map((e) => e.name)).not.toContain('Flash');
+  });
+
+  it('puts the page the script cites on its sentence', () => {
+    const base = newProject();
+    const pages = [
+      { id: 'pgA', name: 'Black Panther #27 (1998) p12', mediaId: 'm1', width: 1000, height: 1500 },
+      { id: 'pgB', name: 'Black Panther #3 (2005) p4', mediaId: 'm2', width: 1000, height: 1500 },
+    ] as unknown as typeof base.pages;
+    const p0 = { ...base, pages };
+    const a1 = newShot(p0, { pageId: 'pgA' }), a2 = newShot(p0, { pageId: 'pgA' }), b1 = newShot(p0, { pageId: 'pgB' });
+    const p = { ...p0, shots: [a1, a2, b1], scriptCues: [
+      { text: 'Flash-back : Klaw tue le roi T’Chaka.', page: 'Black Panther #27 (1998) p12' },
+      { text: 'Lors d’une conférence secrète, Klaw tue T’Chaka. Le jeune T’Challa le blesse.', page: 'Black Panther #3 (2005) p4' },
+    ] };
+    const sents = [{ text: 'Flash-back : Klaw tue le roi T’Chaka.' }, { text: 'Lors d’une conférence secrète, Klaw tue T’Chaka.' }, { text: 'Le jeune T’Challa le blesse.' }];
+    // the word matcher got it wrong: page B on the first sentence, nothing on the others
+    const plan = { engine: 'local' as const, schemas: [], assign: [{ sentence: 0, shotId: b1.id, conf: 0.3, alts: [], more: [] }] };
+    const out = applySourceHints(plan, p, p.shots, sents);
+    expect([a1.id, a2.id]).toContain(out.assign[0].shotId);
+    expect(out.assign[0].conf).toBeGreaterThanOrEqual(0.9);
+    expect(out.assign[1].shotId).toBe(b1.id);
+    expect(out.assign[2].shotId).toBe(b1.id);
+    expect(cueOf('Une phrase sans rapport du tout avec le reste.', p.scriptCues)).toBeNull();
   });
 });
