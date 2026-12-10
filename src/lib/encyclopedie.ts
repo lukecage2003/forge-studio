@@ -3,11 +3,17 @@ import { toast } from '../components/Toast';
 
 /**
  * ENCYCLOPÉDIE COMICS — the local comics search engine (http://localhost:8777) writes sourced scripts in its
- * « Studio vidéo ». « Envoyer à Forge » there stores the script; this module brings it in: the narration becomes
- * the project script, and the exact pages it cites (issue + page, from the user's own files) are imported.
- * Nothing leaves the computer: both ends are on this machine.
+ * « Studio vidéo ». « Envoyer à Forge » there brings them in: the narration becomes the project script, and the
+ * exact pages it cites (issue + page, from the user's own files) are imported. Nothing leaves the computer.
+ *
+ * Two ways in, because a public page may not reach the computer's own network without the browser's
+ * « accès au réseau local » permission:
+ *  1. fetch from http://127.0.0.1:8777 (works once the permission is granted, and for the manual button);
+ *  2. the Studio window that opened Forge hands over the script and the page images itself (postMessage):
+ *     no network, no permission. Only messages from the Encyclopédie's own address are accepted.
  */
 export const ENCYCLO = 'http://127.0.0.1:8777';
+export const ENCYCLO_ORIGINS = ['http://localhost:8777', 'http://127.0.0.1:8777'];
 
 export interface EncycloPage { comic_id: number; page: number; label: string; name: string; url: string }
 export interface EncycloSource { label: string; pages: number[]; writers?: string[]; artists?: string[] }
@@ -27,7 +33,7 @@ export async function fetchEncyclopedie(base = ENCYCLO): Promise<EncycloPackage>
   try {
     r = await fetch(`${base}/api/forge/last`, { cache: 'no-store' });
   } catch {
-    throw new Error('Encyclopédie Comics injoignable : ouvre-la sur ce PC (http://localhost:8777), puis réessaie.');
+    throw new Error('Encyclopédie Comics injoignable : ouvre-la, puis clique « Envoyer à Forge » dans son Studio vidéo (ou autorise l’accès au réseau local quand le navigateur le demande).');
   }
   if (r.status === 404) throw new Error('Aucun script reçu : dans l’Encyclopédie, ouvre le Studio vidéo et clique « Envoyer à Forge ».');
   if (!r.ok) throw new Error(`Encyclopédie Comics : erreur ${r.status}`);
@@ -36,26 +42,48 @@ export async function fetchEncyclopedie(base = ENCYCLO): Promise<EncycloPackage>
   return pkg;
 }
 
-/** Brings the last script of the Encyclopédie into the open project (undoable, pages already there are not doubled). */
-export async function importFromEncyclopedie(base = ENCYCLO): Promise<boolean> {
-  let pkg: EncycloPackage;
-  try { pkg = await fetchEncyclopedie(base); } catch (e) { toast((e as Error).message, 'error'); return false; }
+/** Puts a received script and its pages in the open project (undoable; pages already there are not doubled). */
+export async function applyEncyclopedie(pkg: EncycloPackage, getImage: (pg: EncycloPage, i: number) => Promise<Blob | null>) {
   update((p) => ({ ...p, script: pkg.narration, comicSources: pkg.sources ?? [] }), 'script');
   const have = new Set(getState().project.pages.map((pg) => pg.name.replace(/\.jpe?g$/i, '')));
   const files: File[] = [];
-  const missing: string[] = [];
-  for (const pg of pkg.pages ?? []) {
+  let missing = 0;
+  for (const [i, pg] of (pkg.pages ?? []).entries()) {
     if (have.has(pg.name)) continue;
-    try {
-      const r = await fetch(base + pg.url);
-      if (!r.ok) throw new Error(String(r.status));
-      files.push(new File([await r.blob()], `${pg.name}.jpg`, { type: 'image/jpeg' }));
-    } catch { missing.push(pg.name); }
+    const b = await getImage(pg, i).catch(() => null);
+    if (b && b.size) files.push(new File([b], `${pg.name}.jpg`, { type: b.type || 'image/jpeg' }));
+    else missing++;
   }
   if (files.length) { const { importPages } = await import('../actions'); await importPages(files); }
   const words = pkg.narration.split(/\s+/).filter(Boolean).length;
-  toast(`Depuis l’Encyclopédie : script de ${words} mots et ${files.length} page${files.length > 1 ? 's' : ''}${missing.length ? ` (${missing.length} illisible${missing.length > 1 ? 's' : ''})` : ''}. Lance le montage auto (A).`);
+  toast(`Depuis l’Encyclopédie : script de ${words} mots et ${files.length} page${files.length > 1 ? 's' : ''}${missing ? ` (${missing} illisible${missing > 1 ? 's' : ''})` : ''}. Lance le montage auto (A).`);
+  return { pages: files.length, missing, words };
+}
+
+/** Manual button / Ctrl+K: reads the last script from the Encyclopédie over the local network. */
+export async function importFromEncyclopedie(base = ENCYCLO): Promise<boolean> {
+  let pkg: EncycloPackage;
+  try { pkg = await fetchEncyclopedie(base); } catch (e) { toast((e as Error).message, 'error'); return false; }
+  await applyEncyclopedie(pkg, async (pg) => { const r = await fetch(base + pg.url); return r.ok ? r.blob() : null; });
   return true;
+}
+
+/** Asks the Studio window that opened Forge for its script; resolves null when no answer comes. */
+export function receiveFromOpener(timeoutMs = 20000): Promise<{ pkg: EncycloPackage; images: (Blob | null)[] } | null> {
+  const opener = window.opener as Window | null;
+  if (!opener) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const done = (v: { pkg: EncycloPackage; images: (Blob | null)[] } | null) => { window.removeEventListener('message', onMsg); clearTimeout(timer); resolve(v); };
+    const onMsg = (e: MessageEvent) => {
+      if (!ENCYCLO_ORIGINS.includes(e.origin) || e.source !== opener) return;
+      const d = e.data as { type?: string; pkg?: EncycloPackage; images?: (Blob | null)[] };
+      if (d?.type === 'encyclopedie:paquet' && d.pkg?.narration) done({ pkg: d.pkg, images: d.images ?? [] });
+    };
+    const timer = window.setTimeout(() => done(null), timeoutMs);
+    window.addEventListener('message', onMsg);
+    // the target origin must match exactly: one of the two is the Encyclopédie, the other message is dropped
+    for (const o of ENCYCLO_ORIGINS) { try { opener.postMessage({ type: 'forge:pret' }, o); } catch { /* closed */ } }
+  });
 }
 
 /** Opened from the Encyclopédie (?depuis=encyclopedie): import once, then clean the address. */
@@ -64,5 +92,9 @@ export async function importFromLaunchUrl(): Promise<void> {
   if (u.searchParams.get('depuis') !== 'encyclopedie') return;
   u.searchParams.delete('depuis');
   window.history.replaceState(null, '', u.toString());
+  // 1. the Studio window hands the script over directly (no network permission needed)
+  const got = await receiveFromOpener();
+  if (got) { await applyEncyclopedie(got.pkg, async (_pg, i) => got.images[i] ?? null); return; }
+  // 2. else the local network
   await importFromEncyclopedie();
 }
