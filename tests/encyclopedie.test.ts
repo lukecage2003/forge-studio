@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { newProject, newShot } from '../src/store';
+import { getState, newProject, newShot } from '../src/store';
 import { applySourceHints, cueOf } from '../src/engine/sourceHints';
 import { buildPost } from '../src/engine/publish';
-import { fetchEncyclopedie, sourceLine } from '../src/lib/encyclopedie';
+import { applyEncyclopedie, fetchEncyclopedie, sourceLine } from '../src/lib/encyclopedie';
 import { analyseScript } from '../src/engine/scriptIntel';
 
 const PKG = {
@@ -11,6 +11,8 @@ const PKG = {
   sources: [{ label: 'Black Panther #27 (1998)', pages: [12], writers: ['Christopher Priest'], artists: ['Sal Velluto'] }],
 };
 
+vi.mock('../src/components/Toast', () => ({ toast: vi.fn() }));
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Encyclopédie Comics', () => {
@@ -18,6 +20,14 @@ describe('Encyclopédie Comics', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(PKG), { status: 200 })));
     const p = await fetchEncyclopedie('http://x');
     expect(p.pages[0].url).toBe('/img/7/12?h=2000');
+  });
+
+  it('puts the received text in the prompter', async () => {
+    vi.stubGlobal('window', { setTimeout: () => 0, clearTimeout: () => undefined });   // no saving in tests
+    await applyEncyclopedie({ ...PKG, cues: [{ text: 'Klaw tue le roi T’Chaka.', page: PKG.pages[0].name }] }, async () => null);
+    expect(getState().project.script).toBe(PKG.narration);
+    expect(getState().project.scriptCues?.[0].page).toBe('Black Panther #27 (1998) p12');
+    expect(getState().ui.recordOpen).toBe(true);
   });
 
   it('says what to do when nothing was sent or the encyclopedia is closed', async () => {
