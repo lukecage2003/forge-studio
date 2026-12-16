@@ -4,11 +4,12 @@
  * The words are the transcript's words, never changed; only where a chunk ends is chosen.
  */
 import type { Subtitle } from '../types';
-import { phrasesOf, type PhraseWord } from './lettering';
+import type { PhraseWord } from './lettering';
 
 export interface Chunk { s: number; e: number; words: PhraseWord[] }
 
-const MAX_WORDS = 5, MAX_CHARS = 28;
+// short enough to read at a glance; a chunk may stretch to the hard limit rather than end on « de », « the », « ne »…
+const MAX_WORDS = 5, MAX_CHARS = 28, HARD_WORDS = 7, HARD_CHARS = 36;
 
 /** a phrase cut into chunks short enough to read at a glance, cut at a comma or a pause, never leaving one word alone */
 function cut(ws: PhraseWord[]): PhraseWord[][] {
@@ -21,11 +22,11 @@ function cut(ws: PhraseWord[]): PhraseWord[][] {
     const pause = -Math.min(0.3, Math.max(0, ws[k].s - ws[k - 1].e));
     // never split a name (« Captain | Marvel ») nor a short function word from what follows
     const name = /^[A-ZÀ-Ý]/.test(ws[k].w) && /^[A-ZÀ-Ý]/.test(ws[k - 1].w) && !/[,;:.]$/.test(ws[k - 1].w) ? 1 : 0;
-    const glue = /^(the|a|an|of|to|in|on|at|for|and|but|or|his|her|its|their|my|your|le|la|les|un|une|des|de|du|et|à|au)$/i.test(ws[k - 1].w) ? 0.6 : 0;
+    const glue = /^(the|a|an|of|to|in|on|at|for|and|but|or|his|her|its|their|my|your|not|le|la|les|un|une|des|de|du|et|à|au|aux|ne|n’|n'|que|qu’|qu'|qui|se|ce|cette|sa|son|ses|leur|leurs|mon|ma|mes|ont|est|sont|était|avait|pour|par|dans|sur|en|y|quelque|très|plus|so|very|more|most)$/i.test(ws[k - 1].w) || /[’']$/.test(ws[k - 1].w) ? 0.9 : 0;
     const c = mid + comma + pause + name + glue;
     if (c < bc) { bc = c; best = k; }
   }
-  if (best < 0) return [ws];
+  if (best < 0 || (bc >= 0.8 && ws.length <= HARD_WORDS && len(ws) <= HARD_CHARS)) return [ws];
   return [...cut(ws.slice(0, best)), ...cut(ws.slice(best))];
 }
 
@@ -34,8 +35,23 @@ const memo = new WeakMap<Subtitle[], Chunk[]>();
 export function chunksOf(subs: Subtitle[]): Chunk[] {
   const hit = memo.get(subs);
   if (hit) return hit;
+  const words: PhraseWord[] = [];
+  for (const s of subs) {
+    if (s.words?.length) for (const w of s.words) words.push({ w: w.w, s: w.s, e: w.e });
+    else { const ws = s.text.split(/\s+/).filter(Boolean), d = (s.e - s.s) / Math.max(1, ws.length); ws.forEach((w, i) => words.push({ w, s: s.s + i * d, e: s.s + (i + 1) * d })); }
+  }
+  // sentences (or a long pause) first: a chunk never runs across them
+  const sentences: PhraseWord[][] = [];
+  let cur: PhraseWord[] = [];
+  for (const w of words) {
+    const prev = cur[cur.length - 1];
+    if (prev && w.s - prev.e > 0.7) { sentences.push(cur); cur = []; }
+    cur.push(w);
+    if (/[.!?…]["”’)»]?$/.test(w.w)) { sentences.push(cur); cur = []; }
+  }
+  if (cur.length) sentences.push(cur);
   const out: Chunk[] = [];
-  for (const ph of phrasesOf(subs)) for (const ws of cut(ph.words)) out.push({ s: ws[0].s, e: ws[ws.length - 1].e, words: ws });
+  for (const sen of sentences) for (const ws of cut(sen)) out.push({ s: ws[0].s, e: ws[ws.length - 1].e, words: ws });
   memo.set(subs, out);
   return out;
 }
@@ -63,8 +79,10 @@ export function drawSimple(ctx: Ctx, W: number, H: number, c: Chunk, t: number, 
   const ws = c.words.map((w) => ({ ...w, wd: ctx.measureText(w.w).width }));
   const total = ws.reduce((n, w) => n + w.wd, 0) + space * (ws.length - 1);
   // one line when it fits, else the most balanced break
+  // vertical: clear of the TikTok / Reels buttons on the right (text centred in the middle 74 %)
+  const vertical = H > W, maxW = W * (vertical ? 0.74 : 0.84);
   let lines = [ws];
-  if (total > W * 0.84 && ws.length > 1) {
+  if (total > maxW && ws.length > 1) {
     let best = 1, bd = Infinity;
     for (let k = 1; k < ws.length; k++) {
       const a = ws.slice(0, k).reduce((n, w) => n + w.wd, 0), b = total - a - space * ws.length;
@@ -73,7 +91,8 @@ export function drawSimple(ctx: Ctx, W: number, H: number, c: Chunk, t: number, 
     lines = [ws.slice(0, best), ws.slice(best)];
   }
   const lh = fs * 1.18;
-  const cy = Math.min(H - lh * lines.length, Math.max(lh, y * H));
+  // vertical: never in the bottom band where TikTok and Instagram print the caption and the account name
+  const cy = Math.min(vertical ? H * 0.74 - (lh * (lines.length - 1)) / 2 : H - lh * lines.length, Math.max(lh, y * H));
   // a short fade only, so the chunk never jumps
   ctx.globalAlpha = Math.min(1, Math.max(0, (t - (c.s - 0.05)) / 0.06));
   ctx.lineJoin = 'round';

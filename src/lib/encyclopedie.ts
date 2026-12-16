@@ -46,7 +46,10 @@ export async function fetchEncyclopedie(base = ENCYCLO): Promise<EncycloPackage>
 
 /** Puts a received script and its pages in the open project (undoable; pages already there are not doubled). */
 export async function applyEncyclopedie(pkg: EncycloPackage, getImage: (pg: EncycloPage, i: number) => Promise<Blob | null>) {
-  update((p) => ({ ...p, script: pkg.narration, comicSources: pkg.sources ?? [], scriptCues: pkg.cues ?? [] }), 'script');
+  // the video speaks the script's language (transcription, subtitles, publication text)
+  const { detectLang } = await import('../engine/lang');
+  const lang = /^en/i.test(pkg.lang ?? '') ? 'en' : /^fr/i.test(pkg.lang ?? '') ? 'fr' : detectLang(pkg.narration);
+  update((p) => ({ ...p, script: pkg.narration, comicSources: pkg.sources ?? [], scriptCues: pkg.cues ?? [], ...(lang ? { lang } : {}) }), 'script');
   const have = new Set(getState().project.pages.map((pg) => pg.name.replace(/\.jpe?g$/i, '')));
   const files: File[] = [];
   let missing = 0;

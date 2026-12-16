@@ -34,3 +34,20 @@ export const CHAPTER: Record<VideoLang, Record<string, string>> = {
 export const aiLangLine = (p: Pick<Project, 'lang'>) => (langOf(p) === 'en'
   ? 'Tout texte destiné à la vidéo (titres, légendes, mots-clés, libellés) doit être écrit en ANGLAIS ; les explications pour l’utilisateur restent en français.'
   : '');
+
+/**
+ * the language a script is written in, from its most common little words; null when it is too short
+ * or too mixed to say (then nothing is changed)
+ */
+export function detectLang(text: string): VideoLang | null {
+  const ws = text.toLowerCase().normalize('NFC').match(/[\p{L}’']+/gu) ?? [];
+  if (ws.length < 6) return null;
+  const FR = new Set('le la les un une des du de et est sont dans pour pas que qui ce cette ces il elle ils elles nous vous sur avec mais au aux ne se son sa ses leur leurs plus a été était fait tout tous jamais personne rien'.split(' '));
+  const EN = new Set('the a an and is are was were in for not that who this these he she they we you on with but to of his her their its more has have been had did never nobody nothing all'.split(' '));
+  let fr = 0, en = 0;
+  for (const w of ws) { if (FR.has(w)) fr++; if (EN.has(w)) en++; if (/^(l|d|qu|c|n|s|j)[’']/.test(w)) fr++; }
+  if (fr + en < 3) return null;
+  if (fr > en * 1.5) return 'fr';
+  if (en > fr * 1.5) return 'en';
+  return null;
+}

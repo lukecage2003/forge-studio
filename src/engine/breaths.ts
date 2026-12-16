@@ -28,7 +28,7 @@ export function breathPoints(p: Project, d = 0.45): Breath[] {
     if (gap >= 0.6 || words.length > 10) continue;
     const strong = /!$/.test(a.text.trim()) || words.some((w) => /\d/.test(w) || STRESS.has(tok(w)));
     // the turn of a story: the next sentence opens a new beat (« But… », « And then… »)
-    const turn = /^(but|and|then|so|until|now)\b/i.test(b.text.trim());
+    const turn = /^(but|and|then|so|until|now|mais|et|puis|alors|jusqu|pourtant|sauf|maintenant|or)\b/i.test(b.text.trim());
     if (!strong && !turn) continue;
     // never two breaths close together, never in the first 3 s (the hook keeps its pace)
     if (a.e < 3 || a.e - last < 6) continue;

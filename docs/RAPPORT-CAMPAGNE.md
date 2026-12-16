@@ -455,3 +455,15 @@ Voir le [README](../README.md) : « Lancer en local », « Compiler et vérifier
 **Vérifié :** tests unitaires (courbe d'égalisation, reconnaissance des noms, aucun dépassement de −1 dBFS en cravate).
 
 **Non testé :** sur une vraie prise au DJI Mic 2 (aucun micro dans ce conteneur). Les valeurs sont des corrections classiques de micro-cravate ; une prise réelle permettra de les ajuster à ta voix.
+
+## 22. Prêt pour TikTok et Instagram, en français comme en anglais
+**Ce qui change.**
+- **La langue suit le script.** Un script de l'Encyclopédie prend la langue qu'elle indique, sinon celle détectée dans le texte (`lang.detectLang`, par les petits mots les plus courants). Un script collé dans le prompteur dans l'autre langue fait basculer la vidéo, avec un message. La transcription, les sous-titres et le texte de publication suivent cette langue. Rien ne change quand le texte est trop court ou trop mélangé pour décider.
+- **Durée estimée dans le prompteur**, à ton rythme mesuré (sinon 165 mots/min en français, 155 en anglais). Au-delà de 90 s : conseil de couper ou de faire deux parties. TikTok et Reels tiennent mieux entre 45 et 75 s.
+- **Sous-titres Simple dans la zone sûre des deux réseaux** : en vertical, le texte reste dans les 74 % du milieu (loin des boutons à droite) et ne descend jamais sous 74 % de la hauteur, là où TikTok et Instagram affichent la description et le nom du compte.
+- **Coupes françaises** : un morceau ne finit plus sur « de », « ne », « que », « a », « ont », « quelque »… et peut aller jusqu'à 7 mots plutôt que de couper mal. Les phrases ne sont plus coupées par le découpage du Lettreur.
+- **Respirations** : les tournants français (« mais », « puis », « alors », « pourtant »…) comptent comme les anglais.
+
+**Déjà là** : première image = la case la plus forte (cold open), fin en boucle, texte de publication par réseau avec ses limites de hashtags et les sources de l'Encyclopédie, volume à −14 LUFS.
+
+**Vérifié :** tests unitaires (langue, coupes françaises), `prompter.e2e.cjs` (langue anglaise reconnue, durée affichée), images rendues en français sur Ultimates avec les repères de zone sûre.

@@ -4,7 +4,7 @@ import { getState, setUI, update, useStore } from '../store';
 import { toast } from './Toast';
 import { sentencesOf, keptSegments, cutSummary, shouldAdvance, takesFromMarks, type Mark } from '../engine/takes';
 import { bestTake, breathRegions, hookAdvice, measureMic, micAdvice, missedWords, paceAdvice, paceWpm, prepSentence, takeScore, type MicMeasure } from '../engine/voiceCoach';
-import { langOf } from '../engine/lang';
+import { detectLang, langOf } from '../engine/lang';
 import { uid } from '../lib/util';
 import { listMics, micId, openMic, setMicId, type MicInfo } from '../lib/mic';
 import { isLavalier } from '../engine/voicepro';
@@ -158,7 +158,18 @@ export function RecordModal() {
   // a script that arrives while the prompter waits (Encyclopédie, storyboard) replaces the one shown
   useEffect(() => { if (phase === 'ready' && project.script != null && project.script !== script) setScript(project.script); }, [project.script]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const syncScript = (s: string) => { setScript(s); update((x) => ({ ...x, script: s })); };
+  const syncScript = (s: string) => {
+    setScript(s);
+    // a script pasted in the other language switches the video's language (transcription, subtitles, publication)
+    const l = detectLang(s);
+    const switched = l && l !== langOf(getState().project);
+    update((x) => ({ ...x, script: s, ...(switched ? { lang: l } : {}) }));
+    if (switched) toast(l === 'en' ? 'Script en anglais : la vidéo passe en anglais (transcription, sous-titres, publication). Modifiable dans Réglages.' : 'Script en français : la vidéo passe en français (transcription, sous-titres, publication). Modifiable dans Réglages.');
+  };
+  // 7. how long the video will be at the speaker's pace (TikTok / Reels: 45–75 s hold best)
+  const wordCount = script.split(/\s+/).filter(Boolean).length;
+  const wpm = stats.wpm > 60 ? stats.wpm : lang === 'fr' ? 165 : 155;
+  const estSec = Math.round((wordCount / wpm) * 60);
 
   /* ---- 6. mic check: 5 s reading the first sentence */
   const testMic = async () => {
@@ -390,6 +401,9 @@ export function RecordModal() {
             <button className="btn sm" onClick={() => void testMic()}><Gauge size={14} /> Tester le micro (5 s)</button>
             {mic && <span className={mic.tips.length ? 'warn' : 'ok'}>{mic.tips.length ? mic.tips.join(' ') : `Micro OK : voix ${mic.m.speech} dB, bruit ${mic.m.floor} dB, pas de saturation.`}</span>}
             {project.mix?.mic === 'lav' && <span className="mic-tips" title="Réglages conseillés pour un micro-cravate sans fil">Micro-cravate : réduction de bruit de l’émetteur <b>coupée</b> (Forge nettoie mieux), émetteur au centre de la poitrine à 15–20 cm sous la bouche, loin des vêtements qui frottent.</span>}
+            {wordCount > 0 && <span className={estSec > 90 || estSec < 20 ? 'warn' : 'ok'} title={stats.wpm > 60 ? 'À ton rythme mesuré' : 'À un rythme de narration habituel'}>
+              ≈ {Math.floor(estSec / 60) ? `${Math.floor(estSec / 60)} min ${String(estSec % 60).padStart(2, '0')}` : `${estSec} s`} à voix haute{estSec > 90 ? ' : long pour TikTok et Reels (vise 45 à 75 s), coupe ou fais-en deux parties' : estSec < 20 ? ' : très court, ajoute une phrase de contexte' : ''} · {lang === 'fr' ? 'français' : 'anglais'}
+            </span>}
             {parts.intro && <button className="btn sm ghost" onClick={() => void addPart('intro')}>+ Mon intro ({parts.intro.seconds.toFixed(0)} s)</button>}
             {parts.outro && <button className="btn sm ghost" onClick={() => void addPart('outro')}>+ Ma conclusion ({parts.outro.seconds.toFixed(0)} s)</button>}
           </div>
