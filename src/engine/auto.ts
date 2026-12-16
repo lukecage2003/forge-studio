@@ -15,6 +15,7 @@ import { isFiller, keptShare, toTimeline, segsDuration, type Seg } from './speec
 import { validateProject } from './validate';
 import { narration } from './narration';
 import { planStory } from './story';
+import { cueOf } from './sourceHints';
 import { applyBoardChoices, boardToPlan, type Board } from './storyboard';
 import { emphasisTimes } from './emphasis';
 import { brandOf } from './brand';
@@ -544,6 +545,8 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     const order = panels.map((x) => x.shot.id);
     const T = hasFace ? segsDuration(segmentsOf(proj.aroll!)) : Math.max(sents[sents.length - 1].e + 0.8, 1);
     let reviewN = 0, swapped = 0, repeated = 0;
+    // on-screen words sent by the Encyclopédie with a passage: shown once, on the first shot of that passage
+    const screenShown = new Set<string>();
     sents.forEach((se, i) => {
       const a = plan.assign.find((x) => x.sentence === i);
       const ws = se.s, we = i + 1 < sents.length ? sents[i + 1].s : Math.min(T, se.e + 0.8);
@@ -611,11 +614,15 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
           if (proj.brand?.nameTags && !named.has(key) && said) { nameTag = c; named.add(key); break; }
         }
         const conf = k === 0 ? a.conf : Math.max(0.3, a.conf - 0.15);
+        const cue = k === 0 ? cueOf(se.text, proj.scriptCues ?? []) : null;
+        const screen = cue?.screen?.trim() && !screenShown.has(cue.text) ? cue.screen.trim() : '';
+        if (screen) screenShown.add(cue!.text);
         if (conf < 0.5) reviewN++;
         out.push({
           ...shot, id: shot.id + (out.some((x) => x.id === shot.id) ? uid('_') : ''), start: +start.toFixed(3), duration: +per.toFixed(3),
           ...(keepOne && per > 3.6 && layout === 'full' ? { motion: 'tour' as const, why: `image importante (${hold.why}) gardée ${per.toFixed(1)} s et explorée en étapes` } : {}),
           transition: tr, transitionDur: Math.min(td, per * 0.45), nameTag,
+          ...(screen ? { caption: { ...shot.caption, text: screen, preset: 'impact' as CaptionPreset, anim: 'pop' as CaptionAnim, y: 0.2 } } : {}),
           match: {
             sentence: se.text, conf, alts: k === 0 ? a.alts : [], source: plan.engine,
             // what the user may want instead: the matcher's runners-up, then the panels just before / after in the story

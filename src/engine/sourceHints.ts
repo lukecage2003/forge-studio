@@ -7,7 +7,8 @@ import type { StoryPlan } from './story';
  * the picture is taken from that page (the panel the matcher preferred if it is on it, else the panels of the
  * page in reading order, one after the other). Pure module, applied after `planStory`.
  */
-export interface ScriptCue { text: string; page: string }
+/** screen: 2 to 5 words shown on the picture while the passage starts (optional) */
+export interface ScriptCue { text: string; page: string; screen?: string }
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const words = (s: string) => new Set(norm(s).split(' ').filter((w) => w.length > 2));
