@@ -25,7 +25,6 @@ import { drawGlTransition, sharpenFrame } from './gl';
 import { draw3D, itemValues } from './scene3d';
 import { keyToken, keywordsOf } from './scriptIntel';
 import { charColorsOf, nameColors, type CharColors } from './charColors';
-import { drawReaction, subtitleShift } from './reaction';
 
 const keyCache = new WeakMap<object, Set<string>>();
 /** keywords of the subtitles, computed once per subtitle list */
@@ -2306,8 +2305,6 @@ export function createRenderer(W: number, H: number): Renderer {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.32 * Math.max(0, 1 - k * 3); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
-    // the reaction character, standing in its corner at the funny moments (under the look, like the pictures)
-    if (project.reaction?.moments.length) drawReaction(ctx, project, t, W, H);
     drawLook(ctx, project, W, H, t);
     if (project.sourceTag && st.kind === 'shot' && st.ts.shot.pageId) {
       const pg = project.pages.find((x) => x.id === st.ts.shot.pageId);
@@ -2343,15 +2340,10 @@ export function createRenderer(W: number, H: number): Renderer {
             y = above > 0.14 ? above : Math.min(0.78, below);
           }
           const claque = project.subtitleStyle.mode === 'claque';
-          // the subtitle steps aside while the reaction character stands there
-          const dx = subtitleShift(project, t, W);
-          ctx.save();
-          if (dx) ctx.translate(dx, 0);
           const cap: Caption = { ...project.subtitleStyle, text: sub.text, y, ...(claque ? { anim: 'snap' as const } : {}) };
           if (sc) drawSimple(ctx, W, H, sc.c, t, y, project.subtitleStyle.size, FONT_STACK.inter, project.subtitleStyle.keywords === false ? null : project.accent, charColorsOf(project));
           else if (project.subtitleStyle.tier && !claque) drawTierCaption(ctx, W, H, sub, t, y, project, subtitleKeys(project));
           else drawCaption(ctx, W, H, cap, t - sub.s, sub.e - sub.s, false, sub.words.map((w) => w.s - sub.s), project.accent, project.subtitleStyle.keywords === false ? undefined : subtitleKeys(project), charColorsOf(project));
-          ctx.restore();
         }
       }
     }
