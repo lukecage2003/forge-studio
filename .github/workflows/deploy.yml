@@ -141,4 +141,12 @@ jobs:
           done
           echo "La version $want n'est pas apparue en ligne (dernière vue : $got)"; exit 1
       - name: Vérifier le site publié
-        run: node scripts/check-build.mjs "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+        # GitHub Pages serves the new files a little after version.json: a file missing right after the
+        # publication is checked again (3 tries, 90 s apart); a file still missing after that fails the job
+        run: |
+          url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          for i in 1 2 3; do
+            node scripts/check-build.mjs "$url" && exit 0
+            [ $i -lt 3 ] && { echo "Essai $i : fichier manquant, nouvel essai dans 90 s (diffusion de GitHub Pages)"; sleep 90; }
+          done
+          echo "Fichiers toujours manquants après 3 essais"; exit 1
