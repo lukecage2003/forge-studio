@@ -1,5 +1,6 @@
-import type { Project, Shot } from '../types';
+import type { Motion, Project, Shot, Transition } from '../types';
 import type { StoryPlan } from './story';
+import { TRANSITION } from './effects';
 
 /**
  * SOURCE HINTS — a script from the Encyclopédie Comics says, for each passage, which page of which issue proves
@@ -7,8 +8,49 @@ import type { StoryPlan } from './story';
  * the picture is taken from that page (the panel the matcher preferred if it is on it, else the panels of the
  * page in reading order, one after the other). Pure module, applied after `planStory`.
  */
-/** screen: 2 to 5 words shown on the picture while the passage starts (optional) */
-export interface ScriptCue { text: string; page: string; screen?: string }
+/**
+ * screen: 2 to 5 words shown on the picture while the passage starts (optional).
+ * cut / camera / sound / shake: the edit the Encyclopédie decided for the passage (transition into its first
+ * shot, camera move, sound at the change, impact shake 0..1) and `why`, its reason in French. All optional.
+ */
+export interface ScriptCue {
+  text: string; page: string; screen?: string;
+  cut?: Transition; camera?: Motion; sound?: 'impact' | 'whoosh' | 'none'; shake?: number; why?: string;
+}
+
+const MOTIONS: Motion[] = ['static', 'zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'pan-up', 'pan-down', 'read', 'tour', 'page-glide', 'panel-nav', 'reveal'];
+
+/**
+ * The edit decided in the Encyclopédie, applied after the auto edit (the director and the creative profile
+ * chose first): the first shot of each cued passage takes its transition, sound and shake, and its camera move.
+ * Unknown names are ignored, so a newer Encyclopédie never breaks an older Forge. Shots the user edited
+ * by hand (motion different from the auto stamp) keep their camera.
+ */
+export function applyCueMontage(shots: Shot[], cues: ScriptCue[]): Shot[] {
+  if (!cues.some((c) => c.cut || c.camera || c.sound || c.shake)) return shots;
+  const done = new Set<ScriptCue>();
+  return shots.map((s) => {
+    if (!s.match?.sentence) return s;
+    const c = cueOf(s.match.sentence, cues);
+    if (!c || done.has(c)) return s;
+    done.add(c);
+    let x: Shot = s;
+    const why: string[] = [];
+    if (c.cut && TRANSITION[c.cut]) {
+      const dur = c.cut === 'cut' ? 0 : Math.min(s.duration * 0.45, Math.max(0.3, TRANSITION[c.cut].minDur ?? 0.35));
+      x = { ...x, transition: c.cut, transitionDur: +dur.toFixed(3) };
+      why.push(`transition « ${TRANSITION[c.cut].label} »`);
+    }
+    if (c.camera && MOTIONS.includes(c.camera) && (!s.auto || s.auto.motion === s.motion)) {
+      x = { ...x, motion: c.camera, ...(x.auto ? { auto: { ...x.auto, motion: c.camera } } : {}) };
+      why.push(`caméra ${c.camera}`);
+    }
+    if (c.sound === 'impact' || c.sound === 'whoosh' || c.sound === 'none') x = { ...x, sfx: c.sound };
+    if (typeof c.shake === 'number' && c.shake > 0) x = { ...x, shake: Math.min(1, c.shake) };
+    if (x === s) return s;
+    return { ...x, why: `montage décidé dans l’Encyclopédie${c.why ? ` (${c.why})` : ''} : ${why.join(', ') || 'son'}` };
+  });
+}
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const words = (s: string) => new Set(norm(s).split(' ').filter((w) => w.length > 2));

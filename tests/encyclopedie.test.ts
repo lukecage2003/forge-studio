@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getState, newProject, newShot } from '../src/store';
-import { applySourceHints, cueOf } from '../src/engine/sourceHints';
+import { applyCueMontage, applySourceHints, cueOf } from '../src/engine/sourceHints';
 import { buildPost } from '../src/engine/publish';
 import { applyEncyclopedie, fetchEncyclopedie, sourceLine } from '../src/lib/encyclopedie';
 import { analyseScript } from '../src/engine/scriptIntel';
@@ -74,5 +74,30 @@ describe('Encyclopédie Comics', () => {
     expect(out.assign[1].shotId).toBe(b1.id);
     expect(out.assign[2].shotId).toBe(b1.id);
     expect(cueOf('Une phrase sans rapport du tout avec le reste.', p.scriptCues)).toBeNull();
+  });
+
+  it('applies the edit decided in the Encyclopédie to the first shot of each passage', () => {
+    const p0 = newProject();
+    const mk = (sentence: string) => ({ ...newShot(p0, { pageId: 'pg' }), duration: 2, transition: 'fade' as const, transitionDur: 0.4, motion: 'auto' as const,
+      auto: { duration: 2, layout: 'full' as const, motion: 'auto' as const }, match: { sentence, conf: 0.9, alts: [], source: 'local' as const } });
+    const shots = [mk('Tout meurt.'), mk('Tout meurt.'), mk('T’Challa sourit.'), mk('Fin.')];
+    const cues = [
+      { text: 'Tout meurt.', page: 'x', cut: 'impact' as const, camera: 'zoom-in' as const, sound: 'impact' as const, shake: 0.6, why: 'accroche' },
+      { text: 'T’Challa sourit.', page: 'x', cut: 'nimporte' as never, camera: 'read' as const },
+      { text: 'Fin.', page: 'x' },
+    ];
+    const out = applyCueMontage(shots, cues);
+    expect(out[0].transition).toBe('impact');
+    expect(out[0].sfx).toBe('impact');
+    expect(out[0].shake).toBe(0.6);
+    expect(out[0].motion).toBe('zoom-in');
+    expect(out[0].why).toMatch(/Encyclopédie \(accroche\)/);
+    expect(out[1]).toBe(shots[1]);              // only the first shot of the passage
+    expect(out[2].transition).toBe('fade');     // unknown transition: ignored
+    expect(out[2].motion).toBe('read');
+    expect(out[3]).toBe(shots[3]);              // nothing decided: untouched
+    // a camera the user changed by hand stays
+    const hand = { ...shots[2], motion: 'pan-left' as const };
+    expect(applyCueMontage([hand], cues)[0].motion).toBe('pan-left');
   });
 });
