@@ -5,6 +5,7 @@
  */
 import type { Subtitle } from '../types';
 import type { PhraseWord } from './lettering';
+import { nameColors, type CharColors } from './charColors';
 
 export interface Chunk { s: number; e: number; words: PhraseWord[] }
 
@@ -69,14 +70,16 @@ export function chunkAt(ch: Chunk[], t: number): { c: Chunk; t0: number; t1: num
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 /** two balanced lines at most, centred on y (a fraction of H) */
-export function drawSimple(ctx: Ctx, W: number, H: number, c: Chunk, t: number, y: number, size: number, font: string, hi: string | null) {
+export function drawSimple(ctx: Ctx, W: number, H: number, c: Chunk, t: number, y: number, size: number, font: string, hi: string | null, cc?: CharColors) {
+  // a character's name keeps its own colour (Hulk in green), spoken or not
+  const nc = cc ? nameColors(c.words.map((w) => w.w), cc) : [];
   const fs = Math.min(W, H) * 0.064 * size;
   ctx.save();
   ctx.font = `800 ${fs}px ${font}`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   const space = ctx.measureText(' ').width;
-  const ws = c.words.map((w) => ({ ...w, wd: ctx.measureText(w.w).width }));
+  const ws = c.words.map((w, i) => ({ ...w, wd: ctx.measureText(w.w).width, col: nc[i] }));
   const total = ws.reduce((n, w) => n + w.wd, 0) + space * (ws.length - 1);
   // one line when it fits, else the most balanced break
   // vertical: clear of the TikTok / Reels buttons on the right (text centred in the middle 74 %)
@@ -106,7 +109,7 @@ export function drawSimple(ctx: Ctx, W: number, H: number, c: Chunk, t: number, 
       ctx.strokeStyle = '#000';
       ctx.strokeText(w.w, x, ly);
       const spoken = hi && t >= w.s && (t < w.e + 0.05 || w === c.words[c.words.length - 1]) && t < c.e + 0.4;
-      ctx.fillStyle = spoken ? hi : '#fff';
+      ctx.fillStyle = w.col ?? (spoken ? hi : '#fff');
       ctx.fillText(w.w, x, ly);
       x += w.wd + space;
     }

@@ -25,6 +25,7 @@ import { useState } from 'react';
 import { getImage } from '../engine/media';
 import { useMediaVersion } from '../lib/hooks';
 import { videoDuration } from '../engine/timeline';
+import { DEFAULT_CHAR_COLORS, saysName } from '../engine/charColors';
 
 export function Inspector() {
   const sel = useStore((s) => s.ui.selection);
@@ -424,6 +425,7 @@ function ProjectPanel() {
             <span className="switch" /><span>Mots importants en couleur<small>Noms, lieux, concepts et chiffres, dans la couleur d’accent</small></span>
           </label>
           </>}
+          {p.subtitleStyle.mode !== 'lettreur' && <CharColorsPanel />}
           {p.subtitles.length > 0 && <SubtitleEditor />}
         </Section>
       )}
@@ -684,6 +686,56 @@ function StressEditor() {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * each character's name in its own colour in the subtitles (Hulk in green): Forge's defaults
+ * that the video says, and the user's own; a default can be switched off, a name added
+ */
+function CharColorsPanel() {
+  const p = useStore((s) => s.project);
+  const [name, setName] = useState('');
+  const [color, setColor] = useState('#3CC23C');
+  const own = p.charColors ?? {};
+  const said = (n: string) => saysName(p.subtitles.map((sb) => sb.text), n);
+  // the rows: the user's names, then the defaults the video says (and not already listed)
+  const rows: { name: string; color: string; byDefault: boolean }[] = Object.entries(own).map(([n, c]) => ({ name: n, color: c, byDefault: Object.keys(DEFAULT_CHAR_COLORS).some((d) => d.toLowerCase() === n.toLowerCase()) }));
+  for (const [n, c] of Object.entries(DEFAULT_CHAR_COLORS)) if (!rows.some((r) => r.name.toLowerCase() === n.toLowerCase()) && said(n)) rows.push({ name: n, color: c, byDefault: true });
+  const setColorOf = (n: string, c: string, key?: string) => update((x) => ({ ...x, charColors: { ...(x.charColors ?? {}), [n]: c } }), key);
+  const remove = (n: string, byDefault: boolean) => update((x) => {
+    const next = { ...(x.charColors ?? {}) };
+    delete next[n];
+    // a default name is switched off, not removed (else it comes back on its own)
+    if (byDefault) next[n] = '';
+    return { ...x, charColors: next };
+  });
+  const suggestions = [...new Set([...(p.cast ?? []).map((c) => c.name), ...p.shots.flatMap((s) => s.chars ?? [])])].filter((n) => !rows.some((r) => r.name.toLowerCase() === n.toLowerCase()));
+  const add = () => {
+    const n = name.trim();
+    if (!n) return;
+    setColorOf(n, color);
+    setName('');
+  };
+  return (
+    <div className="char-colors">
+      <p className="hint"><b>Couleur des personnages</b> : le nom dans sa couleur, dans les sous-titres et les textes des cases (Hulk en vert). Aussi dans l’assistant : « Thanos en violet ».</p>
+      {rows.map((r) => (
+        <div key={r.name} className="color-row">
+          {r.color
+            ? <input type="color" value={r.color} aria-label={`Couleur de ${r.name}`} onChange={(e) => setColorOf(r.name, e.target.value, 'cc' + r.name)} />
+            : <button className="btn sm ghost" onClick={() => setColorOf(r.name, DEFAULT_CHAR_COLORS[Object.keys(DEFAULT_CHAR_COLORS).find((d) => d.toLowerCase() === r.name.toLowerCase()) ?? ''] ?? '#3CC23C')}>Remettre</button>}
+          <span>{r.name}{r.color ? '' : ' · sans couleur'}{r.byDefault && r.color && !own[r.name] ? ' · par défaut' : ''}</span>
+          {r.color && <button className="link-btn" title={r.byDefault ? 'Laisser ce nom dans la couleur normale' : 'Retirer'} onClick={() => remove(r.name, r.byDefault)}>{r.byDefault ? 'Sans couleur' : 'Retirer'}</button>}
+        </div>
+      ))}
+      <div className="color-row">
+        <input type="color" value={color} aria-label="Couleur du nouveau personnage" onChange={(e) => setColor(e.target.value)} />
+        <input className="input sm" list="char-color-names" placeholder="Nom du personnage" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} />
+        <datalist id="char-color-names">{suggestions.map((n) => <option key={n} value={n} />)}</datalist>
+        <button className="btn sm" onClick={add} disabled={!name.trim()}>Ajouter</button>
+      </div>
     </div>
   );
 }

@@ -1156,3 +1156,5 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .pub-export { margin-top: 0; padding-top: 0; border-top: 0; padding-bottom: 10px; border-bottom: 1px solid var(--line, #2a2a31); }
 .pub-export p.warn { color: #ffb347; margin: 0; font-size: 12px; }
 .pub-review summary { cursor: pointer; font-size: 12.5px; color: var(--muted, #a9a9b3); margin-bottom: 6px; }
+.char-colors { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.char-colors .color-row .input { flex: 1; min-width: 0; }

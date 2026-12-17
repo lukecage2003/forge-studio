@@ -33,6 +33,7 @@ function describe(p: Proposal): string {
     case 'subtitle.replace': return `Sous-titres : « ${p.from} » → « ${p.to} » (${p.count} fois)`;
     case 'music.volume': return `Musique ${p.factor > 1 ? 'plus forte' : 'moins forte'} (×${p.factor})`;
     case 'subs.size': return `Sous-titres ${p.factor > 1 ? 'plus gros' : 'plus petits'} (×${p.factor})`;
+    case 'subs.charColor': return p.color ? `« ${p.name} » en ${p.label} dans les sous-titres` : `« ${p.name} » sans couleur dans les sous-titres`;
     case 'overlay.add': return `Calque ${PLACE_FR[p.place].toLowerCase()} à ${p.at.toFixed(1)} s pendant ${p.duration.toFixed(1)} s`;
   }
 }
@@ -41,7 +42,7 @@ function describe(p: Proposal): string {
 function apply(p: Proposal) {
   switch (p.type) {
     case 'shot.duration': update((x) => ({ ...x, shots: x.shots.map((s) => (s.id === p.shotId ? { ...s, duration: p.seconds, transitionDur: Math.min(s.transitionDur, p.seconds * 0.45) } : s)) })); break;
-    case 'shot.transition': update((x) => ({ ...x, shots: x.shots.map((s) => (s.id === p.shotId ? { ...s, transition: p.transition as Transition, transitionDur: p.transition === 'cut' ? 0 : Math.max(s.transitionDur, 0.4), tp: undefined } : s)) })); break;
+    case 'shot.transition': update((x) => ({ ...x, shots: x.shots.map((s) => (s.id === p.shotId ? { ...s, transition: p.transition as Transition, transitionDur: p.transition === 'cut' ? 0 : Math.min(s.duration * 0.45, TRANSITION[p.transition as Transition]?.dur ?? Math.max(s.transitionDur, 0.4)), tp: undefined } : s)) })); break;
     case 'title.add': if (getState().project.aroll) addFx('callout', { start: p.at, duration: 1.4, text: p.text.toUpperCase() }); else { setUI({ playhead: p.at }); addTitleCard(p.text.toUpperCase()); } break;
     case 'visual.suggest': acceptSuggestion({ id: 'as' + Date.now(), kind: p.kind as 'chronologie', passages: [], title: p.title, detail: p.raison ?? '', items: p.items, at: p.at }); break;
     case 'rush.cut': addManualCut(p.s, p.e, 'assistant'); break;
@@ -51,6 +52,7 @@ function apply(p: Proposal) {
     case 'shot.motion': update((x) => ({ ...x, shots: x.shots.map((s) => (s.id === p.shotId ? { ...s, motion: p.motion, path: undefined } : s)) })); break;
     case 'subtitle.replace': update((x) => ({ ...x, subtitles: x.subtitles.map((s) => ({ ...s, text: s.text.split(p.from).join(p.to), words: s.words.map((w) => ({ ...w, w: w.w.split(p.from).join(p.to) })) })) })); break;
     case 'music.volume': update((x) => ({ ...x, audio: x.audio.map((a) => (a.kind === 'music' ? { ...a, volume: Math.min(1.5, Math.max(0.05, a.volume * p.factor)) } : a)) })); break;
+    case 'subs.charColor': update((x) => ({ ...x, charColors: { ...(x.charColors ?? {}), [p.name]: p.color } })); break;
     case 'subs.size': update((x) => ({ ...x, subtitleStyle: { ...x.subtitleStyle, size: Math.min(2, Math.max(0.5, (x.subtitleStyle.size ?? 1) * p.factor)) } })); break;
     case 'overlay.add': addOverlay({ kind: 'panel', pageId: p.pageId, rect: p.rect }, { start: p.at, duration: p.duration, place: p.place, enter: p.place === 'pip' ? 'pop' : 'slide', fade: 0.35 }); break;
   }

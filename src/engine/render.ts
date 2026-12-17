@@ -24,6 +24,7 @@ import { arrowHead, balloon, benDay, boil, bowPath, brush, caption, feltCircle, 
 import { drawGlTransition, sharpenFrame } from './gl';
 import { draw3D, itemValues } from './scene3d';
 import { keyToken, keywordsOf } from './scriptIntel';
+import { charColorsOf, nameColors, type CharColors } from './charColors';
 
 const keyCache = new WeakMap<object, Set<string>>();
 /** keywords of the subtitles, computed once per subtitle list */
@@ -1534,9 +1535,11 @@ const PRESET = {
  * Draw a caption. `wordTimes` (seconds, relative to `local` origin) drives the
  * karaoke highlight precisely when the words come from a transcript.
  */
-export function drawCaption(ctx: Ctx, W: number, H: number, cap: Caption, local: number, dur: number, isTitle = false, wordTimes?: number[], accent = '#FF5A1F', keys?: Set<string>) {
+export function drawCaption(ctx: Ctx, W: number, H: number, cap: Caption, local: number, dur: number, isTitle = false, wordTimes?: number[], accent = '#FF5A1F', keys?: Set<string>, cc?: CharColors) {
   const raw = cap.text.trim();
   if (!raw) return;
+  // each character's name in its own colour (Hulk in green), word by word in reading order
+  let cols = cc ? nameColors(raw.split(/\s+/).filter(Boolean), cc) : [];
   const P = PRESET[cap.preset] ?? PRESET.tiktok;
   const hiColor = cap.preset === 'neon' || cap.preset === 'impact' || (cap.preset === 'editorial' && accent.toLowerCase() !== '#111111') ? accent : P.hi;
   let text = P.upper ? raw.toUpperCase() : raw;
@@ -1556,6 +1559,7 @@ export function drawCaption(ctx: Ctx, W: number, H: number, cap: Caption, local:
       snapAt = k * per;
     }
     text = all[k] ?? text;
+    cols = [cols[k]];
   }
   let size = Math.min(W, H) * 0.075 * cap.size * P.scale * (isTitle ? 1.4 : 1) * (cap.anim === 'snap' ? 1.35 : 1);
   ctx.save();
@@ -1685,7 +1689,7 @@ export function drawCaption(ctx: Ctx, W: number, H: number, cap: Caption, local:
       }
       // with keywords on, colour means « important word »: the spoken word only pops (scale), it does not change colour
       const isKey = !!keys?.has(keyToken(words[wi]));
-      ctx.fillStyle = isKey ? accent : isHi && !keys ? hiColor : P.fill;
+      ctx.fillStyle = cols[wordIdx] ?? (isKey ? accent : isHi && !keys ? hiColor : P.fill);
       ctx.fillText(w, 0, 0);
       ctx.restore();
       x += ww + space;
@@ -1747,6 +1751,8 @@ function drawTierCaption(ctx: Ctx, W: number, H: number, sub: Subtitle, t: numbe
   const bs = Math.min(W, H) * 0.1 * scale, ss = bs * 0.45;
   const ink = project.brand?.ink ?? project.accent ?? '#FFD400';
   const said = (w: { s: number }) => t >= w.s - 0.02;
+  const nc = nameColors(words.map((w) => w.w), charColorsOf(project));
+  const colOf = new Map(words.map((w, i) => [w, nc[i]] as const));
   const line = (ws: { w: string; s: number }[], size: number, cy: number, color: string) => {
     if (!ws.length) return;
     ctx.font = `900 ${size}px ${FONT_STACK.grotesk}`;
@@ -1760,7 +1766,7 @@ function drawTierCaption(ctx: Ctx, W: number, H: number, sub: Subtitle, t: numbe
         const pop = easeOutBack(clamp((t - it.s) / 0.18, 0, 1));
         ctx.save(); ctx.translate(x + ctx.measureText(s).width / 2, cy); ctx.scale(0.8 + 0.2 * pop, 0.8 + 0.2 * pop);
         ctx.lineJoin = 'round'; ctx.lineWidth = sz * 0.2; ctx.strokeStyle = '#000'; ctx.strokeText(s, 0, 0);
-        ctx.fillStyle = color; ctx.fillText(s, 0, 0); ctx.restore();
+        ctx.fillStyle = colOf.get(it as typeof words[number]) ?? color; ctx.fillText(s, 0, 0); ctx.restore();
       }
       x += ww;
     }
@@ -2233,9 +2239,9 @@ export function createRenderer(W: number, H: number): Renderer {
     if (shot.shake > 0 && project.look?.speedLines !== false && layoutKind !== 'title') speedLines(ctx, W, H, local, shot.shake);
     if (shot.pageId == null) {
       // the art direction's title typography goes with its title staging
-      if (!['brand', 'intro', 'outro'].includes(shot.titleBg ?? '')) drawCaption(ctx, W, H, project.titleStyle && !shot.titleBg && TITLE_PRESET[project.titleStyle] ? { ...shot.caption, preset: TITLE_PRESET[project.titleStyle] } : shot.caption, local, shot.duration, true, undefined, project.accent);
+      if (!['brand', 'intro', 'outro'].includes(shot.titleBg ?? '')) drawCaption(ctx, W, H, project.titleStyle && !shot.titleBg && TITLE_PRESET[project.titleStyle] ? { ...shot.caption, preset: TITLE_PRESET[project.titleStyle] } : shot.caption, local, shot.duration, true, undefined, project.accent, undefined, charColorsOf(project));
     } else {
-      drawCaption(ctx, W, H, shot.caption, local, shot.duration, false, undefined, project.accent);
+      drawCaption(ctx, W, H, shot.caption, local, shot.duration, false, undefined, project.accent, undefined, charColorsOf(project));
       if (shot.nameTag) drawNameTag(ctx, W, H, shot.nameTag, local, shot.duration, project.accent);
     }
   }
@@ -2335,9 +2341,9 @@ export function createRenderer(W: number, H: number): Renderer {
           }
           const claque = project.subtitleStyle.mode === 'claque';
           const cap: Caption = { ...project.subtitleStyle, text: sub.text, y, ...(claque ? { anim: 'snap' as const } : {}) };
-          if (sc) drawSimple(ctx, W, H, sc.c, t, y, project.subtitleStyle.size, FONT_STACK.inter, project.subtitleStyle.keywords === false ? null : project.accent);
+          if (sc) drawSimple(ctx, W, H, sc.c, t, y, project.subtitleStyle.size, FONT_STACK.inter, project.subtitleStyle.keywords === false ? null : project.accent, charColorsOf(project));
           else if (project.subtitleStyle.tier && !claque) drawTierCaption(ctx, W, H, sub, t, y, project, subtitleKeys(project));
-          else drawCaption(ctx, W, H, cap, t - sub.s, sub.e - sub.s, false, sub.words.map((w) => w.s - sub.s), project.accent, project.subtitleStyle.keywords === false ? undefined : subtitleKeys(project));
+          else drawCaption(ctx, W, H, cap, t - sub.s, sub.e - sub.s, false, sub.words.map((w) => w.s - sub.s), project.accent, project.subtitleStyle.keywords === false ? undefined : subtitleKeys(project), charColorsOf(project));
         }
       }
     }

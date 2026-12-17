@@ -156,7 +156,8 @@ export async function renderMotion(): Promise<Record<string, string>> {
   return out;
 }
 
-/** « 1 mot qui claque » subtitles in 9:16: a word as it lands (115 %), settled, then the next one */
+/** « 1 mot qui claque » subtitles in 9:16: a word as it lands (115 %), settled, then the next one;
+ * Hulk in its default green, Wanda in the red the user chose; then the same line in « Simple » */
 export async function renderSnap(): Promise<Record<string, string>> {
   const p = await buildScene({ handheld: 0 }, ['cut']);
   p.format = '9:16';
@@ -164,6 +165,7 @@ export async function renderSnap(): Promise<Record<string, string>> {
   const words = ['Hulk', 'a', 'frappé', 'Wanda'].map((w, i) => ({ w, s: 0.2 + i * 0.5, e: 0.2 + i * 0.5 + 0.45 }));
   p.subtitles = [{ s: 0.2, e: 2.2, text: words.map((x) => x.w).join(' '), words }];
   p.subtitleStyle = { ...p.subtitleStyle, on: true, mode: 'claque', preset: 'tiktok', y: 0.7, size: 1 };
+  p.charColors = { Wanda: '#E8322B' };
   const W = 360, H = 640;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d')!;
@@ -173,6 +175,9 @@ export async function renderSnap(): Promise<Record<string, string>> {
     rd.draw(ctx, p, t);
     out[`snap-${tag}`] = c.toDataURL('image/png');
   }
+  p.subtitleStyle = { ...p.subtitleStyle, mode: 'simple' };
+  rd.draw(ctx, p, 1.95);
+  out['snap-simple-colors'] = c.toDataURL('image/png');
   return out;
 }
 

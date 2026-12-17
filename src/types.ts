@@ -331,6 +331,8 @@ export interface Project {
   sourceTag?: boolean;
   /** characters the user named once on a panel; Forge finds them on the other panels (engine/cast) */
   cast?: { name: string; pageId: string; rect: Rect }[];
+  /** colour of a character's name in the subtitles (name → colour; '' = no colour), over Forge's defaults (engine/charColors) */
+  charColors?: Record<string, string>;
   /** language of what the video says and shows (engine/lang); absent = French (projects made before) */
   lang?: 'fr' | 'en';
   /** the last 0.45 s melt into the first frame: the video loops on itself (engine/pro) */

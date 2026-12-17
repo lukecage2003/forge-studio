@@ -1,12 +1,13 @@
 import type { Layout, Motion, Project, Transition } from '../types';
 import { layoutShots } from './timeline';
+import { parseCharColor } from './charColors';
 
 /**
  * PRECISE CHANGES — the assistant's chat reads exact requests on its own, without
  * any AI (free, always the same answer): « plan 3 : 4 s », « supprime le plan 5 »,
  * « transition fondu au plan 2 », « zoom avant sur le plan 4 », « plan 6 en écran
  * partagé », « remplace « Rorchach » par « Rorschach » », « musique moins forte »,
- * « sous-titres plus gros », « titre « LA FIN » à 40 s ». Every change is a
+ * « sous-titres plus gros », « titre « LA FIN » à 40 s », « Hulk en vert ». Every change is a
  * proposal the user applies (AssistantModal), one undo step each.
  */
 export type PreciseProposal =
@@ -18,6 +19,7 @@ export type PreciseProposal =
   | { type: 'subtitle.replace'; from: string; to: string; count: number; raison?: string }
   | { type: 'music.volume'; factor: number; raison?: string }
   | { type: 'subs.size'; factor: number; raison?: string }
+  | { type: 'subs.charColor'; name: string; color: string; label: string; raison?: string }
   | { type: 'title.add'; at: number; text: string; raison?: string };
 
 const TRANS: [RegExp, Transition][] = [[/fondu|fade/, 'fade'], [/coupe|cut|sans transition/, 'cut'], [/gliss|slide/, 'slide'], [/zoom/, 'zoom'], [/flash chroma|aberration|franges/, 'chroma'], [/flash|blanc/, 'flash'], [/fouet|whip/, 'whip'], [/encre|ink/, 'inkbleed'], [/trame|halftone/, 'halftone'], [/iris/, 'iris']];
@@ -49,7 +51,7 @@ export function parsePrecise(command: string, p: Project, selected?: string | nu
   let last = selected ?? null; let lastPlan = '';
   for (const part of parts) {
     const named = /(?:plans?|cases?)\s+\d/.test(part.toLowerCase());
-    const r = parseOne(named ? part : `${part} ${lastPlan}`, p, last);
+    const r = parseOne(named || parseCharColor(part) ? part : `${part} ${lastPlan}`, p, last);
     const m = part.toLowerCase().match(/(?:plans?|cases?)\s+((?:\d+(?:\s*(?:à|-)\s*\d+)?))/);
     if (m) lastPlan = `plan ${m[1]}`;
     if (r) { out.push(...r); const id = r.map((x) => (x as { shotId?: string }).shotId).find(Boolean); if (id) last = id; }
@@ -61,6 +63,9 @@ function parseOne(command: string, p: Project, selected?: string | null): Precis
   const c = command.toLowerCase().replace(/[’']/g, "'");
   const out: PreciseProposal[] = [];
   const quoted = [...command.matchAll(/[«"“]\s*([^»"”]+?)\s*[»"”]/g)].map((m) => m[1]);
+  // a character's name in its colour in the subtitles: « Hulk en vert »
+  const cc = parseCharColor(command);
+  if (cc) return [{ type: 'subs.charColor', ...cc, raison: 'demandé dans le chat' }];
   // subtitles: replace a word or an expression
   if (/remplace|corrige/.test(c) && quoted.length >= 2) {
     const [from, to] = quoted;
