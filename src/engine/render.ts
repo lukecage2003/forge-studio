@@ -1,5 +1,5 @@
 import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
-import { DIAGRAM_3D, FORMATS, type Caption, type Diagram, type FxItem, type Grade, type Layout, type Project, type Rect, type Shot, type Subtitle } from '../types';
+import { DIAGRAM_3D, FORMATS, type Caption, type Diagram, type FxItem, type Grade, type Layout, type Project, type Rect, type Shot, type Subtitle, type CutoutPlan } from '../types';
 import { toneFilter } from './color';
 import { drawOverlays, otherHalf, splitAt, type OverlayVideoSource } from './overlays';
 import { balloonTimes } from './polish';
@@ -120,6 +120,65 @@ export function onPage(v: View, pw: number, ph: number, aspect: number): View {
   const cx = pw > v.vw ? clamp(v.cx, v.vw / 2, pw - v.vw / 2) : pw / 2;
   const cy = ph > vh ? clamp(v.cy, vh / 2, ph - vh / 2) : ph / 2;
   return cx === v.cx && cy === v.cy ? v : { ...v, cx, cy };
+}
+
+/**
+ * Cut-out panels (Encyclopédie, the user's choice of 18/12): where each panel of a plan goes on the screen.
+ * 'seule'/'page': the panel (or page) alone, covering the whole frame (cropped at the sides if needed).
+ * 'pile': rows of panels (side by side in a row, justified to the width) stacked edge to edge with thin gutters,
+ * scaled to fill the height (0.78..1.35: a little cropped at the sides rather than an empty band).
+ * Never a blurred or dark background, never a travel across the page.
+ */
+export function cutoutBoxes(plan: CutoutPlan, pw: number, ph: number, W: number, H: number) {
+  const px = (c: number[]) => ({ x: c[0] * pw, y: c[1] * ph, w: c[2] * pw, h: c[3] * ph });
+  if (plan.kind !== 'pile') {
+    const r = px(plan.rows[0][0]), sc = Math.max(W / r.w, H / r.h), sw = W / sc, sh = H / sc;
+    return [{ src: { x: r.x + (r.w - sw) / 2, y: r.y + (r.h - sh) / 2, w: sw, h: sh }, dst: { x: 0, y: 0, w: W, h: H }, row: 0 }];
+  }
+  const gap = Math.round(Math.min(W, H) * 0.014);
+  const rows = plan.rows.map((row) => {
+    const cs = row.map(px), a = cs.reduce((t, c) => t + c.w / c.h, 0);
+    return { cs, h: (W - gap * (cs.length - 1)) / a };
+  });
+  const T = rows.reduce((t, r) => t + r.h, 0) + gap * (rows.length - 1);
+  const k = clamp(H / T, 0.78, 1.35);
+  const out: { src: Rect; dst: Rect; row: number }[] = [];
+  let y = (H - T * k) / 2;
+  rows.forEach((r, ri) => {
+    let x = (W - W * k) / 2;
+    for (const c of r.cs) {
+      const w = r.h * k * c.w / c.h;
+      out.push({ src: c, dst: { x, y, w, h: r.h * k }, row: ri });
+      x += w + gap * k;
+    }
+    y += r.h * k + gap * k;
+  });
+  return out;
+}
+
+function drawCutout(ctx: Ctx, project: Project, shot: Shot, W: number, H: number, local: number, p: number) {
+  const page = project.pages.find((x) => x.id === shot.pageId);
+  const asset = page && getImage(page.mediaId);
+  ctx.fillStyle = project.bgColor || '#0b0b0d';
+  ctx.fillRect(0, 0, W, H);
+  if (!asset || !shot.cutout) return;
+  const boxes = cutoutBoxes(shot.cutout, asset.width, asset.height, W, H);
+  const rows = Math.max(1, ...boxes.map((b) => b.row + 1));
+  // barely moving: a slow push of 4 % over the shot (the model videos hold their images)
+  const u = clamp(p, 0, 1), z = shot.motion === 'static' ? 1 : shot.motion === 'zoom-out' ? 1.04 - 0.04 * u : 1 + 0.04 * u;
+  ctx.save();
+  ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-W / 2, -H / 2);
+  ctx.imageSmoothingQuality = SMOOTH;
+  for (const b of boxes) {
+    // the row the voice reaches « snaps » in (3.5 % bigger, back in 0.3 s)
+    const t0 = shot.duration * b.row / rows, q = local - t0;
+    const pop = b.row && q >= 0 && q < 0.3 ? 1 + 0.035 * (1 - easeOutCubic(q / 0.3)) : 1;
+    ctx.save();
+    ctx.translate(b.dst.x + b.dst.w / 2, b.dst.y + b.dst.h / 2); ctx.scale(pop, pop);
+    ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, -b.dst.w / 2, -b.dst.h / 2, b.dst.w, b.dst.h);
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 /** the view a full-frame shot really shows: its camera, kept on its page (what the renderer draws) */
@@ -2076,6 +2135,7 @@ export function createRenderer(W: number, H: number): Renderer {
         } else drawTitleCard(ctx, W, H, shot, local, project.accent, (project.diagramStyle ?? 'encre') === 'encre', project.titleStyle, project.bgColor);
         break;
       case 'full': {
+        if (shot.cutout && !override) { drawCutout(ctx, project, shot, W, H, local, p); break; }
         // the frame stays on the page: never the page edge with empty paper on one side only; a page shorter
         // (or narrower) than the frame sits centred, with even margins, like a page laid on the table
         const view = override?.view ?? fullView(project, shot, p, W / H);

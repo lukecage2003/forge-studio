@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getState, newProject, newShot } from '../src/store';
 import { applyCueMontage, applySourceHints, cueLook, cueOf } from '../src/engine/sourceHints';
-import { resolveMotion } from '../src/engine/render';
+import { cutoutBoxes, resolveMotion } from '../src/engine/render';
 import { buildPost } from '../src/engine/publish';
 import { applyEncyclopedie, fetchEncyclopedie, sourceLine } from '../src/lib/encyclopedie';
 import { analyseScript } from '../src/engine/scriptIntel';
@@ -131,6 +131,22 @@ describe('Encyclopédie Comics', () => {
     const long = { ...fit[0], rect: { x: 0, y: 0, w: 1000, h: 300 }, motion: 'zoom-in' as const, auto: { ...fit[0].auto!, motion: 'zoom-in' as const } };
     expect(resolveMotion(long, 9 / 16, false)).toEqual({ motion: 'zoom-in', framing: 'fit' });
     expect(resolveMotion({ ...long, keepFrame: false, framing: 'fill' }, 9 / 16, false).motion).toBe('pan-right');
+    // cut-out panels: one plan per shot, in order; a malformed plan is ignored
+    const pile = { kind: 'pile' as const, rows: [[[0, 0, 1, 0.3]], [[0, 0.32, 0.5, 0.3], [0.5, 0.32, 0.5, 0.3]], [[0, 0.66, 1, 0.3]]] };
+    const seule = { kind: 'seule' as const, rows: [[[0.1, 0.4, 0.4, 0.6]]] };
+    const cut = applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', plans: [pile, seule, { kind: 'nope', rows: [] } as never] }]);
+    expect(cut.map((s) => s.cutout?.kind)).toEqual(['pile', 'seule', undefined]);
+    // the stack fills the frame: rows edge to edge, no overlap, height covered (a little cropped at the sides)
+    const boxes = cutoutBoxes(pile, 1300, 2000, 1080, 1920);
+    const top = Math.min(...boxes.map((b) => b.dst.y)), bottom = Math.max(...boxes.map((b) => b.dst.y + b.dst.h));
+    expect(bottom - top).toBeGreaterThan(1920 * 0.97);
+    expect(boxes[1].dst.y).toBeGreaterThanOrEqual(boxes[0].dst.y + boxes[0].dst.h);
+    expect(boxes[2].dst.x).toBeGreaterThanOrEqual(boxes[1].dst.x + boxes[1].dst.w);
+    for (const b of boxes) expect(b.dst.w / b.dst.h).toBeCloseTo(b.src.w / b.src.h, 3);   // never stretched
+    // a tall panel alone covers the whole frame
+    const [one] = cutoutBoxes(seule, 1300, 2000, 1080, 1920);
+    expect(one.dst).toEqual({ x: 0, y: 0, w: 1080, h: 1920 });
+    expect(one.src.w / one.src.h).toBeCloseTo(1080 / 1920, 5);
     // the slow steady drift: every shot of the passage
     const slow = applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', intensity: 0.3, linear: true }]);
     expect(slow.map((s) => s.intensity)).toEqual([0.3, 0.3, 0.3]);

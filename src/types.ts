@@ -105,6 +105,8 @@ export interface Caption {
   size: number; // 0.5 – 2 multiplier
 }
 
+export interface CutoutPlan { kind: 'seule' | 'pile' | 'page'; rows: number[][][] }
+
 export interface Shot {
   id: string;
   /** null = title card */
@@ -130,6 +132,9 @@ export interface Shot {
   linear?: boolean;
   /** the whole panel stays framed (the Encyclopédie asked for it): no automatic travel along a long panel */
   keepFrame?: boolean;
+  /** panels cut out of the page (Encyclopédie): one tall panel alone full frame ('seule'), rows of wide panels
+   *  stacked edge to edge ('pile'), or the whole page ('page'); rects are fractions of the page [x, y, w, h] */
+  cutout?: CutoutPlan;
   caption: Caption;
   nameTag?: string; // e.g. character name, shown as a lower third
   /** schema / timeline built from comic panels (title-card shots only) */

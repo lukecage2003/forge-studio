@@ -1,4 +1,12 @@
-import type { Layout, Look, Motion, Project, Shot, Transition } from '../types';
+import type { CutoutPlan, Layout, Look, Motion, Project, Shot, Transition } from '../types';
+
+/** a plan sent by the Encyclopédie: a known kind and rows of [x, y, w, h] fractions inside the page */
+export function isPlan(p: unknown): p is CutoutPlan {
+  const q = p as CutoutPlan;
+  return !!q && (q.kind === 'seule' || q.kind === 'pile' || q.kind === 'page') && Array.isArray(q.rows) && q.rows.length > 0
+    && q.rows.every((r) => Array.isArray(r) && r.length > 0 && r.every((c) => Array.isArray(c) && c.length === 4
+      && c.every((v) => typeof v === 'number' && v >= -0.01 && v <= 1.01) && c[2] > 0.01 && c[3] > 0.01));
+}
 import type { StoryPlan } from './story';
 import { TRANSITION } from './effects';
 
@@ -25,6 +33,8 @@ export interface ScriptCue {
   linear?: boolean;
   /** 'fit': every panel of the passage shown whole (cut out on the background), never travelled along */
   framing?: 'fit' | 'fill';
+  /** the cut-out panels shown by the passage's shots, in order (one plan per shot, never shown twice) */
+  plans?: CutoutPlan[];
 }
 
 /** the look of a whole series sent by the Encyclopédie (grade, grain, speed lines…): only known keys are kept */
@@ -45,7 +55,7 @@ const MOTIONS: Motion[] = ['static', 'zoom-in', 'zoom-out', 'pan-left', 'pan-rig
  * by hand (motion different from the auto stamp) keep their camera.
  */
 export function applyCueMontage(shots: Shot[], cues: ScriptCue[]): Shot[] {
-  if (!cues.some((c) => c.cut || c.camera || c.sound || c.shake || c.inner || c.flow?.length || c.layout || typeof c.intensity === 'number' || c.linear || c.framing)) return shots;
+  if (!cues.some((c) => c.cut || c.camera || c.sound || c.shake || c.inner || c.flow?.length || c.layout || typeof c.intensity === 'number' || c.linear || c.framing || c.plans?.length)) return shots;
   const seen = new Map<ScriptCue, number>();          // shots of each passage already met
   return shots.map((s) => {
     if (!s.match?.sentence) return s;
@@ -66,6 +76,8 @@ export function applyCueMontage(shots: Shot[], cues: ScriptCue[]): Shot[] {
       x = { ...x, motion: m, ...(x.auto ? { auto: { ...x.auto, motion: m } } : {}) };
       why.push(`caméra ${m}`);
     };
+    const plan = c.plans?.[k];
+    if (plan && isPlan(plan)) { x = { ...x, cutout: plan }; why.push(plan.kind === 'pile' ? 'cases découpées empilées' : plan.kind === 'seule' ? 'case seule plein écran' : 'page entière'); }
     if (c.framing === 'fit' || c.framing === 'fill') { x = { ...x, framing: c.framing, keepFrame: c.framing === 'fit' }; why.push(c.framing === 'fit' ? 'case entière' : 'case plein cadre'); }
     if (c.linear) { x = { ...x, linear: true }; if (!why.length) why.push('dérive régulière'); }
     if (typeof c.intensity === 'number') { x = { ...x, intensity: Math.max(0, Math.min(1, c.intensity)) }; if (!why.length) why.push(`mouvement ${c.intensity}`); }
