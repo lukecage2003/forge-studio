@@ -134,3 +134,14 @@ describe('dérive régulière', () => {
     expect(xs[4] - xs[0]).toBeLessThan(cameraAt(s, 0, 9 / 16, false).vw * 0.2);    // a drift, not a sweep of the panel
   });
 });
+
+describe('jamais flou', () => {
+  it('never enlarges the page more than MAX_UPSCALE', async () => {
+    const { fullView, MAX_UPSCALE } = await import('../src/engine/render');
+    const p0 = { ...newProject(), format: '9:16' as const, pages: [{ id: 'pg', name: 'x', mediaId: 'm', width: 1300, height: 2000 }] };
+    // a tiny panel and a strong zoom: without the guard, a few dozen page pixels would fill the screen
+    const s = { ...newShot(p0, { pageId: 'pg' }), rect: { x: 100, y: 100, w: 180, h: 120 }, motion: 'zoom-in' as const, intensity: 1, duration: 3 };
+    const v = fullView(p0, s, 1, 9 / 16);
+    expect(1080 / v.vw).toBeLessThanOrEqual(MAX_UPSCALE + 1e-9);
+  });
+});

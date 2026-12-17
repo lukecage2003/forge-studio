@@ -123,9 +123,14 @@ export function onPage(v: View, pw: number, ph: number, aspect: number): View {
 }
 
 /** the view a full-frame shot really shows: its camera, kept on its page (what the renderer draws) */
+/** never more than 1.6 screen pixels per page pixel: beyond, the comic art turns blurry */
+export const MAX_UPSCALE = 1.6;
 export function fullView(project: Project, shot: Shot, p: number, aspect: number): View {
-  const v = cameraAt(shot, p, aspect, project.readingOrder === 'rtl');
+  let v = cameraAt(shot, p, aspect, project.readingOrder === 'rtl');
   const pg = shot.pageId ? project.pages.find((x) => x.id === shot.pageId) : null;
+  const outW = FORMATS[project.format]?.w ?? 1080;
+  const minVw = Math.min(outW / MAX_UPSCALE, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
+  if (v.vw < minVw) v = { ...v, vw: minVw };
   return pg?.width && pg.height ? onPage(v, pg.width, pg.height, aspect) : v;
 }
 
