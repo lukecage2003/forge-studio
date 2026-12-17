@@ -126,6 +126,8 @@ export interface Shot {
   /** settings of the transition (see engine/effects), defaults when absent */
   tp?: Record<string, number>;
   shake: number; // 0..1 impact shake at start
+  /** steady drift: the camera moves at a constant speed (no ease), slowly, like comics channels */
+  linear?: boolean;
   caption: Caption;
   nameTag?: string; // e.g. character name, shown as a lower third
   /** schema / timeline built from comic panels (title-card shots only) */

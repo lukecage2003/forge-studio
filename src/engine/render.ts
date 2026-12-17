@@ -139,7 +139,10 @@ export function cameraAt(shot: Shot, p: number, aspect: number, rtl: boolean, r:
   // cut on motion: the camera never fully stops at a cut (part linear, part eased),
   // so consecutive shots flow instead of start-stop-start
   const pc = clamp(p, 0, 1);
-  const e = 0.4 * pc + 0.6 * easeInOutSine(pc);
+  // « dérive » (shot.linear) : vitesse constante, comme les chaînes comics ; sinon part linéaire, part adoucie
+  const e = shot.linear ? pc : 0.4 * pc + 0.6 * easeInOutSine(pc);
+  // dérive : environ 4 % de largeur d'écran par seconde, jamais toute la case d'un coup
+  const drift = (span: number, size: number) => Math.min(span > 1 ? span / 2 : size * 0.06 * k, size * 0.02 * Math.max(1, shot.duration));
   switch (motion) {
     case 'zoom-in':
     case 'zoom-out': {
@@ -155,14 +158,14 @@ export function cameraAt(shot: Shot, p: number, aspect: number, rtl: boolean, r:
       // a very wide panel in a tall frame: show at least half of it, never a blurry close-up
       if (framing === 'fill') v.vw = Math.min(r.w, Math.max(v.vw, r.w * 0.5));
       const span = r.w - v.vw;
-      const range = span > 1 ? span / 2 : v.vw * 0.06 * k;
+      const range = shot.linear ? drift(span, v.vw) : span > 1 ? span / 2 : v.vw * 0.06 * k;
       const d = motion === 'pan-right' ? lerp(-range, range, e) : lerp(range, -range, e);
       return { ...v, cx: v.cx + d };
     }
     case 'pan-up':
     case 'pan-down': {
       const span = r.h - vh;
-      const range = span > 1 ? span / 2 : vh * 0.06 * k;
+      const range = shot.linear ? drift(span, vh) : span > 1 ? span / 2 : vh * 0.06 * k;
       const d = motion === 'pan-down' ? lerp(-range, range, e) : lerp(range, -range, e);
       return { ...v, cy: v.cy + d };
     }

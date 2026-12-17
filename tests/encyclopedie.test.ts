@@ -111,10 +111,26 @@ describe('Encyclopédie Comics', () => {
     expect(out[0].transition).toBe('slash');
     expect(out.slice(1).map((s) => s.transition)).toEqual(['smear', 'smear']);
     expect(out.slice(1).map((s) => s.motion)).toEqual(['pan-right', 'zoom-out']);
+    // the slow steady drift: every shot of the passage
+    const slow = applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', intensity: 0.3, linear: true }]);
+    expect(slow.map((s) => s.intensity)).toEqual([0.3, 0.3, 0.3]);
+    expect(slow.every((s) => s.linear)).toBe(true);
   });
 
   it('keeps only the known keys of the series look', () => {
     expect(cueLook({ grade: 'cinema', chroma: true, pirate: 1 })).toEqual({ grade: 'cinema', chroma: true });
     expect(cueLook(null)).toEqual({});
+  });
+});
+
+describe('dérive régulière', () => {
+  it('moves the camera at a constant, slow speed', async () => {
+    const { cameraAt } = await import('../src/engine/render');
+    const p0 = newProject();
+    const s = { ...newShot(p0, { pageId: 'pg' }), rect: { x: 0, y: 0, w: 3000, h: 800 }, motion: 'pan-right' as const, intensity: 0.3, duration: 4, linear: true };
+    const xs = [0, 0.25, 0.5, 0.75, 1].map((p) => cameraAt(s, p, 9 / 16, false).cx);
+    const steps = xs.slice(1).map((x, i) => x - xs[i]);
+    expect(Math.max(...steps) - Math.min(...steps)).toBeLessThan(1e-6);          // same step every quarter
+    expect(xs[4] - xs[0]).toBeLessThan(cameraAt(s, 0, 9 / 16, false).vw * 0.2);    // a drift, not a sweep of the panel
   });
 });
