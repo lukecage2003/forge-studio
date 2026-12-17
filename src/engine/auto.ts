@@ -22,6 +22,7 @@ import { emphasisTimes } from './emphasis';
 import { brandOf } from './brand';
 import type { FxItem } from '../types';
 import { PROFILE, applyProfileLook, direct, type ProfileId } from './direction';
+import { transitionDurFor } from './effects';
 import { BEAT_FR } from './narrative';
 import { faceMult, intensityMult, noteMontage, paceMult, pickLayout, preferredMotion } from './brain';
 
@@ -83,6 +84,8 @@ interface StyleDef {
   enterTr: Transition; punchIn: number; drift: number; maxWords: number;
   /** variety between pages */
   pagePool?: Transition[];
+  /** how the transcript subtitles are drawn (Project.subtitleStyle.mode); left out, the project keeps its own */
+  subMode?: 'classic' | 'lettreur' | 'simple' | 'claque';
 }
 
 export const STYLES: Record<AutoStyle, StyleDef> = {
@@ -97,10 +100,10 @@ export const STYLES: Record<AutoStyle, StyleDef> = {
   energetic: {
     label: 'Énergique', desc: 'Face caméra très présente, zooms de coupe, écrans partagés, bulles et multi-cases.',
     face: true, base: 2.2, min: 1.2, max: 4.5, intensity: 0.8, glide: 0.4, pageTr: 'whip', pageTrDur: 0.28,
-    splashTr: 'flash', splashShake: 0.75, preset: 'tiktok', anim: 'words', beatEvery: 2,
+    splashTr: 'chroma', splashShake: 0.75, preset: 'tiktok', anim: 'words', beatEvery: 2, subMode: 'claque',
     soloLayouts: [['full', 5], ['grid', 1.5], ['page', 0.6]],
     faceLayouts: [['split', 3], ['pip', 2.2], ['full', 2.4], ['grid', 1.2], ['page', 0.6]],
-    hook: 2.2, faceDur: [1.8, 3.6], block: [4, 8], enterTr: 'zoom', punchIn: 0.95, drift: 0.5, maxWords: 3, pagePool: ['whip', 'slash', 'glitch', 'iris'],
+    hook: 2.2, faceDur: [1.8, 3.6], block: [4, 8], enterTr: 'zoom', punchIn: 0.95, drift: 0.5, maxWords: 3, pagePool: ['whip', 'slash', 'chroma', 'glitch', 'iris'],
   },
   dynamic: {
     label: 'Dynamique', desc: 'TikTok / Shorts sans visage : rythme serré, coupes sur le beat, sous-titres mot à mot.',
@@ -611,9 +614,9 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         flip = !flip;
         let tr: Transition, td: number;
         if (!prev) { tr = hasFace ? st.enterTr : 'cut'; td = 0.3; }
-        else if (pn.splash) { tr = st.splashTr; td = 0.3; }
+        else if (pn.splash) { tr = st.splashTr; td = transitionDurFor(tr, 0.3); }
         else if (prevPage === pn.shot.pageId && layout === 'full' && prev.layout === 'full') { tr = 'glide'; td = st.glide; }
-        else { tr = st.pagePool ? st.pagePool[Math.floor(rand() * st.pagePool.length)] : st.pageTr; td = st.pageTrDur; }
+        else { tr = st.pagePool ? st.pagePool[Math.floor(rand() * st.pagePool.length)] : st.pageTr; td = transitionDurFor(tr, st.pageTrDur); }
         // character name on screen at its first mention
         let nameTag = shot.nameTag;
         for (const c of pn.shot.chars ?? []) {
@@ -675,7 +678,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     }
     total = T;
     const words = narr.sentences.flatMap((x) => x.words);
-    if (o.subtitles && words.length) proj = { ...proj, subtitles: buildSubtitles(words, st.maxWords), subtitleStyle: { ...proj.subtitleStyle, on: true, preset: st.preset, anim: 'words', maxWords: st.maxWords } };
+    if (o.subtitles && words.length) proj = { ...proj, subtitles: buildSubtitles(words, st.maxWords), subtitleStyle: { ...proj.subtitleStyle, on: true, preset: st.preset, anim: 'words', maxWords: st.maxWords, ...(st.subMode ? { mode: st.subMode } : {}) } };
     notes.push(`Narration suivie (${narr.source === 'script' ? 'script, durées estimées' : 'voix'}) · associations ${plan.engine === 'google' ? 'Google' : 'locales'}${'fallback' in plan && plan.fallback ? ` (Google non utilisé : ${plan.fallback})` : ''} · ${used.size} cases retenues sur ${panels.length}${reviewN ? ` · ${reviewN} à vérifier` : ''}.`);
   } else if (hasFace) {
     /* ============================ face cam + comics ============================ */
@@ -757,9 +760,9 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         const contiguous = prev && Math.abs((prev.start ?? 0) + prev.duration - tt) < 0.01;
         let tr: Transition, td: number;
         if (!contiguous) { tr = st.enterTr; td = st.enterTr === 'fade' ? 0.35 : 0.28; }
-        else if (pn.splash) { tr = st.splashTr; td = 0.3; }
+        else if (pn.splash) { tr = st.splashTr; td = transitionDurFor(tr, 0.3); }
         else if (prev.pageId === pn.shot.pageId && layout === 'full' && prev.layout === 'full') { tr = 'glide'; td = st.glide; }
-        else { tr = st.pagePool ? st.pagePool[Math.floor(rand() * st.pagePool.length)] : st.pageTr; td = st.pageTrDur; }
+        else { tr = st.pagePool ? st.pagePool[Math.floor(rand() * st.pagePool.length)] : st.pageTr; td = transitionDurFor(tr, st.pageTrDur); }
         const shot = dress(pn, layout, flip);
         flip = !flip;
         shots.push({
@@ -804,7 +807,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     proj = { ...proj, aroll: { ...ar, punchIn: st.punchIn, drift: st.drift } };
     total = T;
     if (o.subtitles && words.length) {
-      proj = { ...proj, subtitles: buildSubtitles(words, st.maxWords), subtitleStyle: { ...proj.subtitleStyle, on: true, preset: st.preset === 'clean' ? 'clean' : st.preset, anim: 'words', maxWords: st.maxWords } };
+      proj = { ...proj, subtitles: buildSubtitles(words, st.maxWords), subtitleStyle: { ...proj.subtitleStyle, on: true, preset: st.preset === 'clean' ? 'clean' : st.preset, anim: 'words', maxWords: st.maxWords, ...(st.subMode ? { mode: st.subMode } : {}) } };
     } else if (o.subtitles && !words.length) {
       notes.push('Transcris le rush pour obtenir les sous-titres automatiques.');
     }
@@ -893,9 +896,9 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
       lastLayout = layout;
       let tr: Transition, td: number;
       if (i === 0 && !hookDur && !titleCards.length) { tr = 'cut'; td = 0; }
-      else if (pn.splash) { tr = st.splashTr; td = st.splashTr === 'flash' ? 0.3 : 0.5; }
+      else if (pn.splash) { tr = st.splashTr; td = transitionDurFor(tr, st.splashTr === 'flash' ? 0.3 : 0.5); }
       else if (prev && prev.shot.pageId === pn.shot.pageId && layout === 'full') { tr = 'glide'; td = st.glide; }
-      else { tr = st.pagePool ? st.pagePool[Math.floor(rand() * st.pagePool.length)] : st.pageTr; td = tr === 'iris' || tr === 'blur' ? Math.max(st.pageTrDur, 0.45) : st.pageTrDur; }
+      else { tr = st.pagePool ? st.pagePool[Math.floor(rand() * st.pagePool.length)] : st.pageTr; td = transitionDurFor(tr, tr === 'iris' || tr === 'blur' ? Math.max(st.pageTrDur, 0.45) : st.pageTrDur); }
       const s = dress(pn, layout, flip);
       flip = !flip;
       return { ...s, start: undefined, duration: +durs[i].toFixed(3), transition: tr, transitionDur: Math.min(td, durs[i] * 0.45), auto: { duration: durs[i], layout, motion: s.motion, style: o.style } };

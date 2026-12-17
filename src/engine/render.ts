@@ -1539,10 +1539,32 @@ export function drawCaption(ctx: Ctx, W: number, H: number, cap: Caption, local:
   if (!raw) return;
   const P = PRESET[cap.preset] ?? PRESET.tiktok;
   const hiColor = cap.preset === 'neon' || cap.preset === 'impact' || (cap.preset === 'editorial' && accent.toLowerCase() !== '#111111') ? accent : P.hi;
-  const text = P.upper ? raw.toUpperCase() : raw;
-  const size = Math.min(W, H) * 0.075 * cap.size * P.scale * (isTitle ? 1.4 : 1);
+  let text = P.upper ? raw.toUpperCase() : raw;
+  // snap: only the word being said, bigger; it lands when it is said
+  let snapAt = 0;
+  if (cap.anim === 'snap') {
+    const all = text.split(/\s+/).filter(Boolean);
+    let k: number;
+    if (wordTimes?.length) {
+      k = 0;
+      while (k < wordTimes.length && wordTimes[k] <= local) k++;
+      k = Math.min(Math.max(0, k - 1), all.length - 1);
+      snapAt = Math.min(wordTimes[k] ?? 0, local);
+    } else {
+      const per = (dur * 0.85) / all.length;
+      k = Math.min(all.length - 1, Math.floor(local / Math.max(per, 1e-3)));
+      snapAt = k * per;
+    }
+    text = all[k] ?? text;
+  }
+  let size = Math.min(W, H) * 0.075 * cap.size * P.scale * (isTitle ? 1.4 : 1) * (cap.anim === 'snap' ? 1.35 : 1);
   ctx.save();
   ctx.font = `${P.weight} ${size}px ${P.font}`;
+  if (cap.anim === 'snap') {
+    // a long word shrinks to the frame instead of running off it
+    const fit = (W * 0.84) / Math.max(1, ctx.measureText(text).width);
+    if (fit < 1) { size *= fit; ctx.font = `${P.weight} ${size}px ${P.font}`; }
+  }
   ctx.textBaseline = 'middle';
   const lines = wrap(ctx, text, W * (P.box ? 0.76 : 0.84));
   const lh = size * P.lh;
@@ -1566,6 +1588,11 @@ export function drawCaption(ctx: Ctx, W: number, H: number, cap: Caption, local:
     case 'type': {
       const span = Math.min(dur * 0.6, text.length * 0.035);
       chars = Math.floor(text.length * clamp(local / Math.max(span, 0.01), 0, 1));
+      break;
+    }
+    case 'snap': {
+      // 115 % to 100 % in 0.05 s, no fade: the word hits, it does not float in
+      scale = lerp(1.15, 1, easeOutCubic(clamp((local - snapAt) / 0.05, 0, 1)));
       break;
     }
     case 'words': {
@@ -2306,9 +2333,10 @@ export function createRenderer(W: number, H: number): Renderer {
             const above = (spotBox.y - H * 0.06) / H, below = (spotBox.y + spotBox.h + H * 0.06) / H;
             y = above > 0.14 ? above : Math.min(0.78, below);
           }
-          const cap: Caption = { ...project.subtitleStyle, text: sub.text, y };
+          const claque = project.subtitleStyle.mode === 'claque';
+          const cap: Caption = { ...project.subtitleStyle, text: sub.text, y, ...(claque ? { anim: 'snap' as const } : {}) };
           if (sc) drawSimple(ctx, W, H, sc.c, t, y, project.subtitleStyle.size, FONT_STACK.inter, project.subtitleStyle.keywords === false ? null : project.accent);
-          else if (project.subtitleStyle.tier) drawTierCaption(ctx, W, H, sub, t, y, project, subtitleKeys(project));
+          else if (project.subtitleStyle.tier && !claque) drawTierCaption(ctx, W, H, sub, t, y, project, subtitleKeys(project));
           else drawCaption(ctx, W, H, cap, t - sub.s, sub.e - sub.s, false, sub.words.map((w) => w.s - sub.s), project.accent, project.subtitleStyle.keywords === false ? undefined : subtitleKeys(project));
         }
       }

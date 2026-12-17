@@ -98,7 +98,7 @@ function LayoutIcon({ l }: { l: Layout }) {
     </svg>
   );
 }
-const ANIMS: [CaptionAnim, string][] = [['none', 'Aucune'], ['pop', 'Pop'], ['slide', 'Glissé'], ['type', 'Machine'], ['words', 'Mot à mot']];
+const ANIMS: [CaptionAnim, string][] = [['none', 'Aucune'], ['pop', 'Pop'], ['slide', 'Glissé'], ['type', 'Machine'], ['words', 'Mot à mot'], ['snap', 'Claque']];
 
 function ShotThumb({ shot }: { shot: Shot }) {
   useMediaVersion();
@@ -379,7 +379,9 @@ function ProjectPanel() {
               onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'simple' } })}>Simple</button>
             <button className={p.subtitleStyle.mode === 'lettreur' ? 'on' : ''} title="Ta voix lettrée comme le récitatif d’un comic : phrase entière dans un encadré jaune, mots forts en gras italique, placée loin des bulles et des visages"
               onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'lettreur' }, ...(p.background === 'blur' ? { background: 'paper' as Background } : {}) })}>Lettreur</button>
-            <button className={p.subtitleStyle.mode !== 'lettreur' && p.subtitleStyle.mode !== 'simple' ? 'on' : ''} title="Sous-titres mot à mot (l’ancien style)" onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'classic' } })}>Mot à mot</button>
+            <button className={p.subtitleStyle.mode === 'claque' ? 'on' : ''} title="Un seul mot à l’écran, gros, qui claque quand il est dit : il arrive à 115 % et se pose en 0,05 s, sans fondu (le style des comics sur TikTok)"
+              onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'claque' } })}>1 mot</button>
+            <button className={!p.subtitleStyle.mode || p.subtitleStyle.mode === 'classic' ? 'on' : ''} title="Sous-titres mot à mot (l’ancien style)" onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'classic' } })}>Mot à mot</button>
           </div>
           {p.subtitleStyle.mode === 'simple' ? (
             <>
@@ -411,8 +413,8 @@ function ProjectPanel() {
               </button>
             ))}
           </div>
-          <Slider label="Mots par ligne" value={p.subtitleStyle.maxWords} min={1} max={10} step={1} fmt={(v) => String(v)}
-            onChange={(v) => { set({ subtitleStyle: { ...p.subtitleStyle, maxWords: v } }, 'subw'); rebuildSubtitles(); }} />
+          {p.subtitleStyle.mode !== 'claque' && <Slider label="Mots par ligne" value={p.subtitleStyle.maxWords} min={1} max={10} step={1} fmt={(v) => String(v)}
+            onChange={(v) => { set({ subtitleStyle: { ...p.subtitleStyle, maxWords: v } }, 'subw'); rebuildSubtitles(); }} />}
           <Slider label="Position verticale" value={p.subtitleStyle.y} min={0.1} max={0.92} step={0.01}
             fmt={(v) => (v < 0.34 ? 'Haut' : v > 0.66 ? 'Bas' : 'Centre')} onChange={(v) => set({ subtitleStyle: { ...p.subtitleStyle, y: v } }, 'suby')} />
           <Slider label="Taille" value={p.subtitleStyle.size} min={0.5} max={1.8} step={0.05}

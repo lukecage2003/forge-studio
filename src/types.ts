@@ -94,7 +94,8 @@ export type Transition = 'cut' | 'glide' | 'fade' | 'slide' | 'zoom' | 'whip' | 
 export type Layout = 'full' | 'split' | 'pip' | 'grid' | 'page';
 
 export type CaptionPreset = 'tiktok' | 'comic' | 'clean' | 'impact' | 'cinema' | 'neon' | 'editorial';
-export type CaptionAnim = 'none' | 'pop' | 'type' | 'words' | 'slide';
+/** snap: one word at a time, each one lands at 115 % and settles to 100 % in 0.05 s, no fade (the TikTok comics captions) */
+export type CaptionAnim = 'none' | 'pop' | 'type' | 'words' | 'slide' | 'snap';
 
 export interface Caption {
   text: string;
@@ -314,7 +315,7 @@ export interface Project {
   audio: AudioClip[];
   aroll: ARoll | null;
   subtitles: Subtitle[];
-  subtitleStyle: Omit<Caption, 'text'> & { on: boolean; maxWords: number; /** names, concepts and figures in the accent colour */ keywords?: boolean; /** two sizes: the key word big, the rest small (engine/render drawTierCaption) */ tier?: boolean; /** « simple » (engine/simpleSubs): short chunks, white outlined type, the spoken word in the accent colour; « lettreur »: the voice lettered in a comic caption box, phrase by phrase (engine/lettering) */ mode?: 'classic' | 'lettreur' | 'simple'; /** stressed words chosen by hand or by the optional AI pass, per phrase start (ms) */ stress?: Record<string, string[]> };
+  subtitleStyle: Omit<Caption, 'text'> & { on: boolean; maxWords: number; /** names, concepts and figures in the accent colour */ keywords?: boolean; /** two sizes: the key word big, the rest small (engine/render drawTierCaption) */ tier?: boolean; /** « simple » (engine/simpleSubs): short chunks, white outlined type, the spoken word in the accent colour; « lettreur »: the voice lettered in a comic caption box, phrase by phrase (engine/lettering); « claque »: one word at a time that snaps in (CaptionAnim snap) */ mode?: 'classic' | 'lettreur' | 'simple' | 'claque'; /** stressed words chosen by hand or by the optional AI pass, per phrase start (ms) */ stress?: Record<string, string[]> };
   defaultCaption: Omit<Caption, 'text'>;
   watermark: string;
   progressBar: boolean;

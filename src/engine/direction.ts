@@ -203,7 +203,7 @@ export function direct(shots: Shot[], prof: Profile): { shots: Shot[]; report: D
     const pickFrom = preferred.length ? preferred : cand;
     const tr = pickFrom[Math.floor(rand() * pickFrom.length)];
     const realLevel: 0 | 1 | 2 = tr === 'cut' ? 0 : level;
-    const dur = tr === 'cut' ? 0 : Math.min(s.duration * 0.45, Math.max(prof.dur[realLevel] || prof.dur[1], TRANSITION[tr]?.minDur ?? 0));
+    const dur = tr === 'cut' ? 0 : Math.min(s.duration * 0.45, TRANSITION[tr]?.dur ?? Math.max(prof.dur[realLevel] || prof.dur[1], TRANSITION[tr]?.minDur ?? 0));
     s.transition = tr;
     s.transitionDur = +dur.toFixed(3);
     s.why = `${BEAT_FR[beat]}${splash ? ' (case pleine page)' : ''}${newPage ? ' · nouvelle page' : ''} → ${realLevel === 2 ? 'effet fort' : realLevel === 1 ? 'accent' : 'coupe sobre'} « ${TRANSITION[tr]?.label ?? tr} »`;

@@ -156,6 +156,26 @@ export async function renderMotion(): Promise<Record<string, string>> {
   return out;
 }
 
+/** « 1 mot qui claque » subtitles in 9:16: a word as it lands (115 %), settled, then the next one */
+export async function renderSnap(): Promise<Record<string, string>> {
+  const p = await buildScene({ handheld: 0 }, ['cut']);
+  p.format = '9:16';
+  p.shots = p.shots.map((s) => ({ ...s, duration: 3, motion: 'static' as const, shake: 0, caption: { ...s.caption, text: '' } }));
+  const words = ['Hulk', 'a', 'frappé', 'Wanda'].map((w, i) => ({ w, s: 0.2 + i * 0.5, e: 0.2 + i * 0.5 + 0.45 }));
+  p.subtitles = [{ s: 0.2, e: 2.2, text: words.map((x) => x.w).join(' '), words }];
+  p.subtitleStyle = { ...p.subtitleStyle, on: true, mode: 'claque', preset: 'tiktok', y: 0.7, size: 1 };
+  const W = 360, H = 640;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d')!;
+  const rd = createRenderer(W, H);
+  const out: Record<string, string> = {};
+  for (const [tag, t] of [['hulk-land', 0.21], ['hulk-set', 0.5], ['frappe-land', 1.22], ['wanda-set', 1.95]] as const) {
+    rd.draw(ctx, p, t);
+    out[`snap-${tag}`] = c.toDataURL('image/png');
+  }
+  return out;
+}
+
 /** the sharpening pass, forced on (CI has software WebGL, where Forge skips it) */
 export async function renderSharpen(): Promise<Record<string, string>> {
   const G = await import('../../src/engine/gl');

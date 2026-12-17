@@ -110,3 +110,12 @@ export const LOOK_EFFECTS: LookDef[] = [
   { key: 'chroma', label: 'Aberration à l’impact', category: 'cosmic', desc: 'Franges rouge et bleu sur les chocs.', kind: 'toggle' },
   { key: 'speedLines', label: 'Lignes de vitesse', category: 'action', desc: 'Sur les impacts et les tremblements.', kind: 'toggle' },
 ];
+
+/**
+ * Duration of a transition chosen by the engine: the one it is made for when it
+ * has one (a chroma flash is 0.18 s, not the 0.3 s of a white flash), else the
+ * wanted one.
+ */
+export function transitionDurFor(tr: Transition, want: number): number {
+  return TRANSITION[tr]?.dur ?? want;
+}

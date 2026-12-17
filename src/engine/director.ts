@@ -10,7 +10,7 @@ import { syncPath } from './camerapath';
 /* ------------------------------------------------------------ motion matching */
 
 const LATERAL: Transition[] = ['whip', 'slide', 'smear', 'warp'];
-const LOUD: Transition[] = ['impact', 'flash', 'whip', 'smear', 'glitch', 'glitchdisplace', 'warpspeed', 'gravitylens', 'crosszoom'];
+const LOUD: Transition[] = ['impact', 'flash', 'chroma', 'whip', 'smear', 'glitch', 'glitchdisplace', 'warpspeed', 'gravitylens', 'crosszoom'];
 const panSign = (m: Motion) => (m === 'pan-right' ? 1 : m === 'pan-left' ? -1 : 0);
 const still = (m: Motion) => m === 'static';
 
@@ -283,7 +283,7 @@ export function directSequences(shots: Shot[], aspect: number, opt: DirectorOpti
         if (s.transition !== was) {
           report.changedTransitions++;
           if (s.transition === 'cut') s.transitionDur = 0;
-          else s.transitionDur = +Math.min(s.duration * 0.45, Math.max(s.transitionDur || 0.4, TRANSITION[s.transition]?.minDur ?? 0)).toFixed(3);
+          else s.transitionDur = +Math.min(s.duration * 0.45, TRANSITION[s.transition]?.dur ?? Math.max(s.transitionDur || 0.4, TRANSITION[s.transition]?.minDur ?? 0)).toFixed(3);
         }
       }
       // the reason shown is the final decision; the first idea stays in brackets when it was overruled
