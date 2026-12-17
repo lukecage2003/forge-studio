@@ -55,7 +55,7 @@ export function applyCueMontage(shots: Shot[], cues: ScriptCue[]): Shot[] {
     let x: Shot = s;
     const why: string[] = [];
     const setTr = (t: Transition) => {
-      const dur = t === 'cut' ? 0 : Math.min(s.duration * 0.45, Math.max(0.25, TRANSITION[t].minDur ?? 0.35));
+      const dur = t === 'cut' ? 0 : Math.min(s.duration * 0.45, Math.max(0.42, TRANSITION[t].minDur ?? 0.45));   // jamais trop rapide : l'œil suit
       x = { ...x, transition: t, transitionDur: +dur.toFixed(3) };
       why.push(`transition « ${TRANSITION[t].label} »`);
     };
