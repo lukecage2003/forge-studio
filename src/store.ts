@@ -45,6 +45,8 @@ export interface UIState {
   recordOpen?: boolean;
   /** several projects produced one after the other */
   batchOpen?: boolean;
+  /** ready to publish: checks, TikTok + Reels export, hooks, two parts, other language */
+  publishOpen?: boolean;
   /** media library window */
   mediaOpen?: boolean;
   /** where projects are kept: a folder on disk, the browser, a folder waiting for access again, nothing yet */

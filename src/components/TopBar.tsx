@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Download, Wand2, FolderOpen, FilePlus2, FolderKanban, ListTodo, LayoutList, Images, Redo2, Save, Undo2, Settings2, Crown, Bot, MessageSquareText } from 'lucide-react';
+import { Download, Wand2, FolderOpen, FilePlus2, FolderKanban, ListTodo, LayoutList, Images, Redo2, Save, Undo2, Settings2, Crown, Bot, MessageSquareText, Rocket } from 'lucide-react';
 import { Wordmark } from '../brand/Logo';
 import { FORMATS, type Format } from '../types';
 import { getState, loadProject, newProject, redo, setUI, undo, update, useHistory, useStore } from '../store';
@@ -102,6 +102,9 @@ export function TopBar() {
         <button className="icon-btn" onClick={() => setUI({ settingsOpen: true })} title="Réglages : Google AI, apprentissage"><Settings2 size={17} /></button>
         <button className="btn accent-outline" onClick={() => setUI({ autoOpen: true })} title="Montage automatique (A)">
           <Wand2 size={16} /> Montage auto
+        </button>
+        <button className="btn accent-outline" onClick={() => setUI({ publishOpen: true })} title="Prêt à publier : contrôle, export TikTok + Reels, accroches, deux parties, autre langue">
+          <Rocket size={16} /> Publier
         </button>
         <button className="btn primary" onClick={() => setUI({ exportOpen: true })}>
           <Download size={16} /> Exporter

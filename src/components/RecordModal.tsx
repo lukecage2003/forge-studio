@@ -289,6 +289,22 @@ export function RecordModal() {
           se.lines = [{ text: '', takes: [{ mediaId: c.mediaId, s: 0, e: c.duration, cuts: c.cuts, words: c.words, breaths: breathRegions(c.an, c.words), score: 1, failed: false }], chosen: 0, missed: [] }];
         }
         setSession(se); await place(se);
+        // the speaker's own voice: measured on this take (20 s or more), kept for the channel
+        if (rec.n / rec.sr >= 20) {
+          const { matchVoice, describeEq } = await import('../engine/voiceMatch');
+          const m = matchVoice(rec.pcm(), rec.sr);
+          if (m) {
+            update((x) => ({ ...x, mix: { voiceClean: true, target: -14, ...(x.mix ?? {}), voice: x.mix?.voice ?? 'radio', voiceEq: m.eq } }));
+            const { setChannel } = await import('../lib/channel');
+            setChannel({ voiceEq: m.eq });
+            toast(`Voix radio réglée sur ta voix : ${describeEq(m.eq)}.`);
+          }
+        } else {
+          // a short take: the correction measured on an earlier take of the channel
+          const { getChannel } = await import('../lib/channel');
+          const eq = getChannel().voiceEq;
+          if (eq && !getState().project.mix?.voiceEq) update((x) => ({ ...x, mix: { voiceClean: true, target: -14, ...(x.mix ?? {}), voiceEq: eq } }));
+        }
         const s = cutSummary(c.cuts);
         toast(`Voix posée · ${s.silence} blancs, ${s.filler} « uh/um », ${s.hesitation} sons tenus, ${s.retake + marks.filter((m) => m.kind === 'retry').length} reprises écartés. L’original est intact ; Ctrl+Z annule.`);
       }
@@ -321,7 +337,7 @@ export function RecordModal() {
       const { project: p } = await autoMontage(getState().project, { style: 'dynamic', length: 'voice', hook: '', redetect: false, beatSync: false, captionStyle: true, subtitles: true, story: 'local' });
       update(() => withProFinish(p));
       toast('Montage fait sur ta voix : chaque phrase a sa case. Tout s’annule avec Ctrl+Z.');
-      setUI({ recordOpen: false, mode: 'preview', playhead: 0 });
+      setUI({ recordOpen: false, mode: 'preview', playhead: 0, publishOpen: true });
     } catch (e) { toast('Montage : ' + (e as Error).message, 'error'); } finally { setBusy(''); }
   };
   /* ---- 10. series intro / outro */

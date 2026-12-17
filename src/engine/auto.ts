@@ -14,9 +14,10 @@ import { alignScript } from './align';
 import { isFiller, keptShare, toTimeline, segsDuration, type Seg } from './speech';
 import { validateProject } from './validate';
 import { narration } from './narration';
-import { planStory } from './story';
+import { planStory, type StoryPlan } from './story';
 import { applyCueMontage, cueOf } from './sourceHints';
 import { applyBoardChoices, boardToPlan, type Board } from './storyboard';
+import { pickFor, resolvePick } from './twin';
 import { emphasisTimes } from './emphasis';
 import { brandOf } from './brand';
 import type { FxItem } from '../types';
@@ -536,7 +537,17 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     const fromBoard = o.board ? boardToPlan(o.board, sents) : null;
     if (o.board && !fromBoard) notes.push('Le script a changé depuis le storyboard : nouvelle association phrase → case. Refais le storyboard pour garder tes choix.');
     else if (fromBoard) notes.push('Montage fait d’après ton storyboard');
-    const plan = fromBoard ?? await planStory(proj, panels.map((x) => x.shot), sents, o.story, o.onProgress);
+    // the same video in the other language: each sentence keeps the picture of the original's sentence (engine/twin)
+    let fromTwin: StoryPlan | null = null;
+    if (!fromBoard && proj.twin?.picks.length) {
+      const pool = panels.map((x) => x.shot);
+      const assign = sents.map((_, i) => { const id = resolvePick(pickFor(proj.twin!.picks, i, sents.length), pool); return { sentence: i, shotId: id, conf: id ? 0.9 : 0, alts: [], more: [] }; });
+      if (assign.some((a) => a.shotId)) {
+        fromTwin = { engine: 'local', schemas: [], assign };
+        notes.push(proj.twin.picks.length === sents.length ? `Mêmes images que « ${proj.twin.fromName} », phrase par phrase` : `Images de « ${proj.twin.fromName} » reprises dans l’ordre (${sents.length} phrases ici, ${proj.twin.picks.length} dans l’original)`);
+      }
+    }
+    const plan = fromBoard ?? fromTwin ?? await planStory(proj, panels.map((x) => x.shot), sents, o.story, o.onProgress);
     const byId = new Map(panels.map((x) => [x.shot.id, x]));
     const used = new Set<string>();
     const named = new Set<string>();

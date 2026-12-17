@@ -1,0 +1,103 @@
+/**
+ * TWO PARTS — a video too long for TikTok / Reels (over 90 s) cut in two where the story holds its
+ * breath: at the end of a sentence near the middle, just before a turn (« But… », « Mais… ») or after
+ * a question, so part 1 ends on suspense. Nothing is written on screen (no title card): the part
+ * number goes in the publication text only. Pure: the project given is never changed.
+ */
+import type { AudioClip, Project, Shot } from '../types';
+import { videoDuration } from './timeline';
+
+export const LONG = 90;
+
+export interface SplitPoint { t: number; why: string; before: string }
+
+const TURN = /^(but|and then|until|then|yet|so|mais|puis|alors|pourtant|sauf|jusqu|or)\b/i;
+
+/** where to cut (null when the video is short, has a face cam, or no sentence end fits) */
+export function splitPoint(p: Project): SplitPoint | null {
+  const dur = videoDuration(p);
+  if (dur <= LONG || p.aroll || p.shots.some((s) => s.start != null)) return null;
+  const words = p.subtitles.flatMap((s) => s.words).sort((a, b) => a.s - b.s);
+  if (words.length < 20) return null;
+  let best: SplitPoint | null = null, bc = Infinity;
+  for (let i = 0; i < words.length - 1; i++) {
+    const w = words[i], nx = words[i + 1];
+    if (!/[.!?…]["”’)»]?$/.test(w.w)) continue;
+    // between the two: half-way through the pause, never inside a word
+    const t = +((w.e + nx.s) / 2).toFixed(3);
+    if (t < dur * 0.35 || t > dur * 0.65) continue;
+    const next = words.slice(i + 1, i + 8).map((x) => x.w).join(' ');
+    const turn = TURN.test(next), question = /\?["”’)»]?$/.test(w.w);
+    const c = Math.abs(t - dur / 2) / dur - (turn ? 0.12 : 0) - (question ? 0.12 : 0);
+    if (c < bc) { bc = c; best = { t, why: turn ? 'juste avant un retournement : la partie 1 finit en suspens' : question ? 'après une question : la réponse est dans la partie 2' : 'fin de phrase la plus proche du milieu', before: next }; }
+  }
+  return best;
+}
+
+/** the shots of [a, b), cut at the edges, starting at 0 */
+function shotsBetween(shots: Shot[], a: number, b: number): Shot[] {
+  const out: Shot[] = [];
+  let t = 0;
+  for (const s of shots) {
+    const s0 = t, s1 = t + s.duration; t = s1;
+    const lo = Math.max(a, s0), hi = Math.min(b, s1);
+    if (hi - lo < 0.05) continue;
+    out.push(hi - lo < s.duration - 0.01 ? { ...s, duration: +(hi - lo).toFixed(3) } : s);
+  }
+  return out;
+}
+
+/** the audio of [a, b), trimmed at the edges, moved to start at 0 */
+function audioBetween(audio: AudioClip[], a: number, b: number, tag: string): AudioClip[] {
+  const out: AudioClip[] = [];
+  for (const c of audio) {
+    const lo = Math.max(a, c.start), hi = Math.min(b, c.start + c.duration);
+    if (hi - lo < 0.02) continue;
+    const cutIn = lo > c.start + 0.001, cutOut = hi < c.start + c.duration - 0.001;
+    out.push({
+      ...c, id: `${c.id}_${tag}`,
+      start: +(lo - a).toFixed(3), offset: +(c.offset + (lo - c.start)).toFixed(3), duration: +(hi - lo).toFixed(3),
+      // music cut in the middle fades; a voice cut between two sentences only needs a click-free edge
+      fadeIn: cutIn ? (c.kind === 'music' ? 0.4 : 0.01) : c.fadeIn,
+      fadeOut: cutOut ? (c.kind === 'music' ? 1.2 : 0.02) : c.fadeOut,
+    });
+  }
+  return out;
+}
+
+function between(p: Project, a: number, b: number, n: 1 | 2): Project {
+  const sh = (v: number) => +(v - a).toFixed(3);
+  const subtitles = p.subtitles
+    .map((s) => ({ ...s, words: s.words.filter((w) => w.s >= a - 0.01 && w.s < b) }))
+    .filter((s) => (s.words.length ? true : s.s >= a - 0.01 && s.s < b))
+    .map((s) => s.words.length
+      ? { ...s, text: s.words.map((w) => w.w).join(' '), words: s.words.map((w) => ({ ...w, s: sh(w.s), e: sh(w.e) })), s: sh(s.words[0].s), e: sh(s.words[s.words.length - 1].e) }
+      : { ...s, s: sh(s.s), e: sh(Math.min(s.e, b)) });
+  const fx = (p.fx ?? []).filter((f) => f.start >= a && f.start < b).map((f) => ({ ...f, start: sh(f.start) }));
+  const stress = p.subtitleStyle.stress
+    ? Object.fromEntries(Object.entries(p.subtitleStyle.stress).filter(([k]) => Number(k) / 1000 >= a && Number(k) / 1000 < b).map(([k, v]) => [String(Math.round((Number(k) / 1000 - a) * 1000)), v]))
+    : undefined;
+  const lang = p.lang === 'en' ? 'en' : 'fr';
+  const shots = shotsBetween(p.shots, a, b);
+  return {
+    ...p,
+    name: `${p.name.replace(/\s*\((partie|part) \d\/2\)$/i, '')} (${lang === 'en' ? 'part' : 'partie'} ${n}/2)`,
+    shots, subtitles, fx,
+    // the script of this part only (its sentences, as spoken)
+    script: subtitles.length ? subtitles.map((s) => s.text).join(' ') : p.script,
+    scriptCues: undefined,
+    audio: audioBetween(p.audio, a, b, `p${n}`),
+    emphasis: p.emphasis?.filter((v) => v >= a && v < b).map(sh),
+    subtitleStyle: stress ? { ...p.subtitleStyle, stress } : p.subtitleStyle,
+    // part 1 ends on suspense, not on its own first picture
+    loopEnd: n === 1 ? false : p.loopEnd,
+    part: { n, of: 2 },
+    storyboard: undefined,
+  };
+}
+
+/** the two parts of a long video cut at t */
+export function splitInTwo(p: Project, t: number): [Project, Project] {
+  const dur = videoDuration(p);
+  return [between(p, 0, t, 1), between(p, t, dur + 1, 2)];
+}

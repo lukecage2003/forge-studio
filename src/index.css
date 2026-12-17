@@ -1130,3 +1130,29 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .mic-pick { display: inline-flex; align-items: center; gap: 6px; }
 .mic-pick select { max-width: 260px; height: 28px; padding: 0 8px; font-size: 12.5px; }
 .mic-tips { color: var(--muted, #a9a9b3); font-size: 12px; flex-basis: 100%; }
+
+/* ready to publish */
+.publish-modal { width: min(1320px, 96vw); max-height: 92vh; display: flex; flex-direction: column; }
+.publish-grid { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 18px; overflow: auto; padding: 4px 2px 2px; min-height: 0; }
+.pub-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pub-col h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #a9a9b3); }
+.pub-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pub-checks li { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.35; flex-wrap: wrap; }
+.pub-checks li > span { flex: 1; min-width: 160px; }
+.pub-checks .ok svg.ok, .pub-checks svg.ok { color: #3ecf6b; flex: none; margin-top: 1px; }
+.pub-checks svg.warn { color: #ffb347; flex: none; margin-top: 1px; }
+.pub-checks svg.err { color: #ff5a5a; flex: none; margin-top: 1px; }
+.pub-export { display: flex; flex-direction: column; gap: 10px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line, #2a2a31); }
+.pub-pf { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+.pub-post { background: var(--panel-2, #17171c); border: 1px solid var(--line, #2a2a31); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; white-space: pre-wrap; max-height: 300px; overflow: auto; }
+.pub-post p { margin: 6px 0 0; }
+.pub-src pre { white-space: pre-wrap; font-size: 11.5px; color: var(--muted, #a9a9b3); }
+.pub-card { border: 1px solid var(--line, #2a2a31); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.pub-card b { display: flex; gap: 6px; align-items: center; }
+.pub-card p { margin: 0; line-height: 1.4; }
+.pub-card p.warn { color: #ffb347; }
+.pub-card .btn { align-self: flex-start; }
+.pub-busy { display: flex; gap: 8px; align-items: center; font-size: 13px; padding-top: 10px; }
+.pub-export { margin-top: 0; padding-top: 0; border-top: 0; padding-bottom: 10px; border-bottom: 1px solid var(--line, #2a2a31); }
+.pub-export p.warn { color: #ffb347; margin: 0; font-size: 12px; }
+.pub-review summary { cursor: pointer; font-size: 12.5px; color: var(--muted, #a9a9b3); margin-bottom: 6px; }

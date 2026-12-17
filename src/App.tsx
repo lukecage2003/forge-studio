@@ -20,6 +20,7 @@ const LibraryModal = lazy(() => import('./components/LibraryModal').then((m) => 
 const LiveModal = lazy(() => import('./components/LiveModal').then((m) => ({ default: m.LiveModal })));
 const MediaLibraryModal = lazy(() => import('./components/MediaLibraryModal').then((m) => ({ default: m.MediaLibraryModal })));
 const BatchModal = lazy(() => import('./components/BatchModal').then((m) => ({ default: m.BatchModal })));
+const PublishModal = lazy(() => import('./components/PublishModal').then((m) => ({ default: m.PublishModal })));
 const RecordModal = lazy(() => import('./components/RecordModal').then((m) => ({ default: m.RecordModal })));
 const StoryboardModal = lazy(() => import('./components/StoryboardModal').then((m) => ({ default: m.StoryboardModal })));
 const TasksPanel = lazy(() => import('./components/TasksPanel').then((m) => ({ default: m.TasksPanel })));
@@ -61,6 +62,7 @@ export default function App() {
   const storyboardOpen = useStore((s) => !!s.ui.storyboardOpen);
   const recordOpen = useStore((s) => !!s.ui.recordOpen);
   const batchOpen = useStore((s) => !!s.ui.batchOpen);
+  const publishOpen = useStore((s) => !!s.ui.publishOpen);
   const mediaOpen = useStore((s) => !!s.ui.mediaOpen);
   const liveLog = useStore((s) => !!s.ui.liveLog);
   const busy = useStore((s) => s.ui.busy);
@@ -112,7 +114,7 @@ export default function App() {
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, select, [contenteditable]')) return;
       const { ui, project } = getState();
-      if (ui.exportOpen || ui.autoOpen || ui.settingsOpen || ui.paletteOpen || ui.channelOpen || ui.scriptOpen || ui.aiOpen || ui.assistantOpen || ui.libraryOpen || ui.liveOpen || ui.reviewOpen || ui.projectsOpen || ui.storyboardOpen || ui.mediaOpen || ui.recordOpen || ui.batchOpen) return;
+      if (ui.exportOpen || ui.autoOpen || ui.settingsOpen || ui.paletteOpen || ui.channelOpen || ui.scriptOpen || ui.aiOpen || ui.assistantOpen || ui.libraryOpen || ui.liveOpen || ui.reviewOpen || ui.projectsOpen || ui.storyboardOpen || ui.mediaOpen || ui.recordOpen || ui.batchOpen || ui.publishOpen) return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setUI({ paletteOpen: true }); return; }
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
@@ -221,6 +223,7 @@ export default function App() {
       {storyboardOpen && <ErrorBoundary area="fenêtre"><StoryboardModal /></ErrorBoundary>}
       {recordOpen && <ErrorBoundary area="fenêtre"><RecordModal /></ErrorBoundary>}
       {batchOpen && <ErrorBoundary area="fenêtre"><BatchModal /></ErrorBoundary>}
+      {publishOpen && <ErrorBoundary area="fenêtre"><PublishModal /></ErrorBoundary>}
       {mediaOpen && <ErrorBoundary area="fenêtre"><MediaLibraryModal /></ErrorBoundary>}
       {liveLog && !liveOpen && <ErrorBoundary area="journal"><LiveLog /></ErrorBoundary>}
       </Suspense>

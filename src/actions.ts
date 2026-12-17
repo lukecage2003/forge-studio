@@ -1206,3 +1206,35 @@ export function showStats() {
   const cmp = (k: 'perShot' | 'cutsPerMin' | 'voice', unit: string) => { const a = avg(k); return `${now[k]}${unit}${a != null ? ` (moyenne de tes ${prev.length} vidéos : ${a.toFixed(1)}${unit})` : ''}`; };
   toast(`Cette vidéo : ${now.duration} s · une image toutes les ${cmp('perShot', ' s')} · ${cmp('cutsPerMin', ' coupes/min')} · voix sur ${cmp('voice', ' %')}.`);
 }
+
+/* ---------------------------------------------------------------- the speaker's own voice */
+/**
+ * measures the voice of the project's takes (up to 40 s of them), keeps the correction for the
+ * project and for the channel (every later take starts with it); undoable
+ */
+export async function measureMyVoice(): Promise<string | null> {
+  const p = getState().project;
+  const clips = p.audio.filter((a) => a.kind === 'voice').slice(0, 12);
+  if (!clips.length) { toast('Enregistre d’abord ta voix : la mesure se fait sur une vraie prise.', 'error'); return null; }
+  const { ensureMedia, getAudio } = await import('./engine/media');
+  const parts: Float32Array[] = [];
+  let sr = 48000, total = 0;
+  for (const c of clips) {
+    await ensureMedia(c.mediaId, 'audio').catch(() => null);
+    const buf = getAudio(c.mediaId); if (!buf) continue;
+    sr = buf.sampleRate;
+    const a = Math.floor(c.offset * sr), b = Math.min(buf.length, Math.floor((c.offset + c.duration) * sr));
+    if (b > a) { parts.push(buf.getChannelData(0).slice(a, b)); total += b - a; }
+    if (total > sr * 40) break;
+  }
+  const x = new Float32Array(total); let k = 0; for (const q of parts) { x.set(q, k); k += q.length; }
+  const { matchVoice, describeEq } = await import('./engine/voiceMatch');
+  const m = matchVoice(x, sr);
+  if (!m) { toast('Pas assez de voix pour mesurer (il faut au moins quelques phrases).', 'error'); return null; }
+  update((y) => ({ ...y, mix: { voiceClean: true, target: -14, ...(y.mix ?? {}), voice: 'radio', voiceEq: m.eq } }));
+  const { setChannel } = await import('./lib/channel');
+  setChannel({ voiceEq: m.eq });
+  const d = describeEq(m.eq);
+  toast(`Voix mesurée : ${d}. Gardé pour tes prochaines prises ; Ctrl+Z annule.`);
+  return d;
+}

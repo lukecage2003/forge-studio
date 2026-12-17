@@ -467,3 +467,26 @@ Voir le [README](../README.md) : « Lancer en local », « Compiler et vérifier
 **Déjà là** : première image = la case la plus forte (cold open), fin en boucle, texte de publication par réseau avec ses limites de hashtags et les sources de l'Encyclopédie, volume à −14 LUFS.
 
 **Vérifié :** tests unitaires (langue, coupes françaises), `prompter.e2e.cjs` (langue anglaise reconnue, durée affichée), images rendues en français sur Ultimates avec les repères de zone sûre.
+
+## 23. Prêt à publier
+**Le constat.** Du prompteur à la publication, il fallait enchaîner à la main : montage, finition, contrôles, export, textes. Et pour une chaîne en français et en anglais, refaire tout le montage dans l'autre langue.
+
+**Ce qui change.**
+- **Fenêtre « Prêt à publier »** (bouton « Publier » en haut, ou Ctrl+K). Elle s'ouvre aussi toute seule après « Monter sur ma voix » dans le Studio voix off.
+  - Contrôles avec leur correction (`engine/readiness`) : voix, montage, durée, langue du script, sous-titres, première seconde, voix radio, puis les remarques de la revue, repliées.
+  - **Export TikTok + Reels** (Shorts en option) : la vidéo et les textes de publication de chaque réseau, dans « exports ».
+  - **Texte de publication** par réseau, à copier en un clic.
+- **Accroches à tester** : deux copies qui s'ouvrent sur une autre case forte (accroche B et C), enregistrées dans tes projets.
+- **Deux parties** (`engine/parts`) pour une vidéo de plus de 90 s : coupure en fin de phrase près du milieu, juste avant un retournement (« But… », « Mais… ») ou après une question. Voix, musique (avec fondu), sous-titres, effets et script répartis sans trou ni doublon. « Partie 1/2 » dans le titre et une phrase « la partie 2 est sur mon profil », jamais à l'écran. Le projet complet reste intact.
+- **Même vidéo dans l'autre langue** (`engine/twin`) : tu colles le script traduit, Forge crée la copie avec les mêmes images phrase par phrase (dans l'ordre de l'histoire si le nombre de phrases diffère), sans la voix ni les textes de l'original, et ouvre le prompteur. Forge ne traduit rien lui-même.
+- **Voix réglée sur ta voix** (`engine/voiceMatch`) : après une prise de 20 s ou plus, le ton de ta voix est mesuré octave par octave sur les seuls passages parlés, puis rapproché d'une voix radio (60 % de l'écart, ±3 dB au plus). Le réglage est gardé pour la chaîne et appliqué aux prises suivantes. Bouton « Mesurer ma voix » dans les contrôles.
+
+**Vérifié :**
+- tests unitaires : coupure, répartition sans perte, texte de publication, correction de voix mesurée sur des signaux de synthèse (prise terne, prise « en boîte »), images reprises phrase par phrase, contrôles ;
+- `tests/e2e/publish.e2e.cjs` : contrôles, texte Reels, accroches, deux parties, version française et prompteur ;
+- fenêtre et barre du haut à 1896×870.
+
+**Non testé :**
+- l'export réel depuis cette fenêtre : elle appelle la livraison déjà testée par `delivery.e2e` ;
+- la mesure de voix sur ta vraie voix au DJI Mic 2 ;
+- les accroches sur de vraies planches : le projet de test n'a pas d'autre case forte. La fonction des variantes est couverte par ses tests unitaires.

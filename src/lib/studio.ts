@@ -205,6 +205,16 @@ export async function openAsNewProject(p: Project): Promise<Project> {
   return fresh;
 }
 
+/** a project built from the open one (a part, a hook variant) saved next to it, without opening it */
+export async function saveAsNewProject(p: Project): Promise<string | null> {
+  if (!ws) return null;
+  await saveCurrent();
+  const copy: Project = { ...structuredClone(p), id: uid('p_'), production: { ...(p.production ?? { status: 'idee', tasks: [] }), createdAt: new Date().toISOString() } };
+  await ws.saveProject(copy, (m) => mediaBlob(m));
+  changed();
+  return copy.id;
+}
+
 export async function duplicateProject(id: string): Promise<string | null> {
   if (!ws) return null;
   await saveCurrent();

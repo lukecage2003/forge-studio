@@ -30,8 +30,8 @@ export function isLavalier(label: string): boolean {
   return /\b(dji|wireless\s*(go|pro|me)|rode\s*wireless|hollyland|lark|saramonic|boya\s*link|mic\s*2\b|lav)/i.test(label);
 }
 
-interface Bq { b0: number; b1: number; b2: number; a1: number; a2: number }
-function rbj(type: 'hp' | 'lp' | 'peak' | 'hshelf' | 'lshelf', f: number, sr: number, q = 0.707, gainDb = 0): Bq {
+export interface Bq { b0: number; b1: number; b2: number; a1: number; a2: number }
+export function rbj(type: 'hp' | 'lp' | 'peak' | 'hshelf' | 'lshelf', f: number, sr: number, q = 0.707, gainDb = 0): Bq {
   const A = Math.pow(10, gainDb / 40), w = (2 * Math.PI * f) / sr, cs = Math.cos(w), sn = Math.sin(w), al = sn / (2 * q);
   let b0 = 0, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
   if (type === 'hp') { b0 = (1 + cs) / 2; b1 = -(1 + cs); b2 = (1 + cs) / 2; a0 = 1 + al; a1 = -2 * cs; a2 = 1 - al; }
@@ -74,7 +74,7 @@ export function speechSpread(x: Float32Array, sr: number): number {
 }
 const bandDb = (x: Float32Array, f: Bq[]) => { let y = x; for (const q of f) y = filter(y, q); let e = 0; for (let i = 0; i < y.length; i++) e += y[i] * y[i]; return db(Math.sqrt(e / Math.max(1, y.length))); };
 
-export function polishVoice(ch: Float32Array[], sr: number, preset: VoicePreset, mic: MicKind = 'studio'): { channels: Float32Array[]; report: VoiceReport } {
+export function polishVoice(ch: Float32Array[], sr: number, preset: VoicePreset, mic: MicKind = 'studio', ownEq?: Bq[]): { channels: Float32Array[]; report: VoiceReport } {
   const mono = ch[0];
   const RUMBLE = () => [rbj('lp', 55, sr), rbj('lp', 55, sr), rbj('lp', 55, sr)]; // 36 dB/oct: below the voice only
   const rumbleBefore = bandDb(mono, RUMBLE());
@@ -84,7 +84,8 @@ export function polishVoice(ch: Float32Array[], sr: number, preset: VoicePreset,
   const out = ch.map((x0) => {
     // 1–2. EQ
     let x = x0;
-    for (const f of toneEq(sr, mic)) x = filter(x, f);
+    // the speaker's measured correction (engine/voiceMatch) replaces the generic tone of the mic kind
+    for (const f of ownEq?.length ? ownEq : toneEq(sr, mic)) x = filter(x, f);
     // 3. de-esser: subtract part of the 5–9 kHz band while it dominates the voice
     const band = filter(filter(x, rbj('hp', 5000, sr)), rbj('lp', 9000, sr));
     // the body of the voice (vowels): an « s » is when the high band dominates it

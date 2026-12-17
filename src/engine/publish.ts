@@ -50,11 +50,15 @@ export function buildPost(p: Project, id: PlatformId): Post {
   const series = seriesOf(p);
   const names = comicNames(p).filter((n) => n.strong).map((n) => n.name).slice(0, 6);
   const hook = hookOf(p);
-  const base = words(p.name && !/^nouveau projet|sans titre/i.test(p.name) ? p.name : hook || series[0] || tr(p, 'fallbackTitle'));
+  const en = langOf(p) === 'en';
+  const base0 = words(p.name && !/^nouveau projet|sans titre/i.test(p.name) ? p.name : hook || series[0] || tr(p, 'fallbackTitle'));
+  // two parts: the number goes in the text (never on screen), once
+  const base = p.part ? `${base0.replace(/\s*\((partie|part) \d\/2\)$/i, '')} (${en ? 'part' : 'partie'} ${p.part.n}/2)` : base0;
   // series mode: the episode number is in the title (once)
   const title = (p.episode && !/(é|e)pisode\s*\d+/i.test(base) ? `${base} — ${tr(p, 'episode')} ${p.episode}` : base).slice(0, id === 'shorts' ? 100 : 150);
   sources.push(p.name ? 'titre : nom du projet' : hook ? 'titre : première phrase du script' : 'titre : série importée');
   const lines = [hook, series.length ? `📚 ${series.slice(0, 2).join(' · ')}` : '', names.length ? `${tr(p, 'featuring')} : ${names.slice(0, 4).join(', ')}.`.replace(' : ', langOf(p) === 'en' ? ': ' : ' : ') : ''].filter(Boolean);
+  if (p.part) lines.push(p.part.n === 1 ? (en ? 'Part 2 is on my profile 👀' : 'La partie 2 est sur mon profil 👀') : (en ? 'Missed part 1? It’s on my profile.' : 'Tu as raté la partie 1 ? Elle est sur mon profil.'));
   if (hook) sources.push('description : accroche du script');
   if (series.length) sources.push(`série : nom des fichiers importés (${series[0]})`);
   if (names.length) sources.push(`noms cités : trouvés dans le script et les cases (${names.slice(0, 3).join(', ')})`);

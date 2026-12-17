@@ -1,0 +1,172 @@
+import { useMemo, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Copy, Languages, Loader2, Rocket, Scissors, Split, Wand2, X, XCircle } from 'lucide-react';
+import { getState, setUI, update, useStore } from '../store';
+import { toast } from './Toast';
+import { readiness, readyToExport, type Check } from '../engine/readiness';
+import { splitInTwo, splitPoint } from '../engine/parts';
+import { makeTwin } from '../engine/twin';
+import { buildPost, postText } from '../engine/publish';
+import { detectLang, langOf } from '../engine/lang';
+import { scriptSentences } from '../engine/narration';
+import type { PlatformId } from '../engine/delivery';
+
+/**
+ * READY TO PUBLISH — the end of the road from the prompter: every check of the video (engine/readiness)
+ * with its fix, the export for TikTok and Reels with their publication texts, then what makes the
+ * channel grow: hook variants to test, two parts for a long video, the same video in the other language.
+ * Everything that makes a new project leaves the open one as it is.
+ */
+const PF: { id: PlatformId; label: string }[] = [{ id: 'tiktok', label: 'TikTok' }, { id: 'reels', label: 'Instagram Reels' }, { id: 'shorts', label: 'YouTube Shorts' }];
+
+export function PublishModal() {
+  const project = useStore((s) => s.project);
+  const [busy, setBusy] = useState('');
+  const [pfs, setPfs] = useState<PlatformId[]>(['tiktok', 'reels']);
+  const [tab, setTab] = useState<PlatformId>('tiktok');
+  const other = langOf(project) === 'en' ? 'fr' : 'en';
+  const [otherScript, setOtherScript] = useState('');
+  const checks = useMemo(() => readiness(project), [project]);
+  const sp = useMemo(() => splitPoint(project), [project]);
+  const post = useMemo(() => buildPost(project, tab), [project, tab]);
+  const ok = readyToExport(checks);
+  const close = () => { if (!busy) setUI({ publishOpen: false }); };
+
+  const run = async (label: string, f: () => Promise<void>) => {
+    setBusy(label);
+    try { await f(); } catch (e) { toast(`${label} : ${(e as Error).message}`, 'error'); } finally { setBusy(''); }
+  };
+
+  const action = (c: Check) => {
+    if (c.action === 'record') return setUI({ publishOpen: false, recordOpen: true });
+    if (c.action === 'edit') return void run('Montage sur ta voix', async () => {
+      const { autoMontage } = await import('../engine/auto');
+      const { withProFinish } = await import('../engine/pro');
+      const p = getState().project;
+      const hasVoice = p.audio.some((a) => a.kind === 'voice') || !!p.aroll;
+      const { project: x } = await autoMontage(p, { style: 'dynamic', length: hasVoice ? 'voice' : 'auto', hook: '', redetect: false, beatSync: false, captionStyle: true, subtitles: true, story: 'local' });
+      update(() => withProFinish(x));
+      toast('Montage fait : chaque phrase a sa case. Ctrl+Z annule.');
+    });
+    if (c.action === 'measure') return void run('Mesure de ta voix', async () => { const { measureMyVoice } = await import('../actions'); await measureMyVoice(); });
+    if (c.action === 'split') document.getElementById('pub-parts')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const exportNow = () => run('Export', async () => {
+    const K = await import('../production/kinds');
+    const p = getState().project;
+    const name = `${p.name.replace(/[\\/:*?"<>|]/g, '_')}.mp4`;
+    await K.deliver({ name, quality: 'high', fps: 30, burn: true, platforms: pfs });
+    toast(`Export lancé pour ${pfs.map((x) => PF.find((y) => y.id === x)!.label).join(', ')} : la vidéo et les textes arrivent dans « exports ». Suis la progression dans les tâches.`);
+    setUI({ publishOpen: false, tasksOpen: true });
+  });
+
+  const hooks = () => run('Accroches', async () => {
+    const { withHookVariant } = await import('../engine/pro');
+    const { saveAsNewProject } = await import('../lib/studio');
+    const p = getState().project;
+    const made: string[] = [];
+    for (const [rank, letter] of [[1, 'B'], [2, 'C']] as const) {
+      const v = withHookVariant(p, rank);
+      if (v && (await saveAsNewProject({ ...v, name: `${p.name} (accroche ${letter})` }))) made.push(letter);
+    }
+    toast(made.length ? `Accroches ${made.join(' et ')} créées dans tes projets : même vidéo, autre première image. Publie-les à des jours différents et garde celle qui retient le plus.` : 'Pas d’autre image assez forte pour une deuxième accroche.', made.length ? undefined : 'error');
+  });
+
+  const parts = () => run('Deux parties', async () => {
+    if (!sp) return;
+    const { openAsNewProject, saveAsNewProject } = await import('../lib/studio');
+    const [a, b] = splitInTwo(getState().project, sp.t);
+    await saveAsNewProject(b);
+    await openAsNewProject(a);
+    toast('Deux parties créées : la partie 1 est ouverte, la partie 2 est dans tes projets. Le projet complet reste intact.');
+  });
+
+  const twin = () => run('Autre langue', async () => {
+    const { openAsNewProject } = await import('../lib/studio');
+    const t = makeTwin(getState().project, otherScript.trim(), other);
+    await openAsNewProject(t);
+    setUI({ publishOpen: false, recordOpen: true });
+    toast(`Version ${other === 'en' ? 'anglaise' : 'française'} créée avec les mêmes images, phrase par phrase : le prompteur est prêt.`);
+  });
+
+  const otherLang = otherScript.trim() ? detectLang(otherScript) : null;
+  const otherN = otherScript.trim() ? scriptSentences(otherScript).length : 0;
+  const hereN = project.script ? scriptSentences(project.script).length : 0;
+  const icon = (c: Check) => (c.level === 'ok' ? <CheckCircle2 size={15} className="ok" /> : c.level === 'warn' ? <AlertTriangle size={15} className="warn" /> : <XCircle size={15} className="err" />);
+  const sorted = [...checks].sort((a, b) => ({ error: 0, warn: 1, ok: 2 })[a.level] - ({ error: 0, warn: 1, ok: 2 })[b.level]);
+  // the publication checks first; the review's detailed remarks folded (open by itself when one blocks)
+  const main = sorted.filter((c) => c.id !== 'review'), review = sorted.filter((c) => c.id === 'review');
+  const row = (c: Check, i: number) => (
+    <li key={i} className={c.level}>
+      {icon(c)}<span>{c.text}</span>
+      {c.fix && <button className="btn sm" disabled={!!busy} onClick={() => { update((x) => c.fix!.apply(x)); toast(`${c.fix!.label} : fait (Ctrl+Z annule).`); }}>{c.fix.label}</button>}
+      {c.action && <button className="btn sm" disabled={!!busy} onClick={() => action(c)}>{({ record: 'Enregistrer', edit: 'Monter', measure: 'Mesurer ma voix', split: 'Voir' } as const)[c.action]}</button>}
+    </li>
+  );
+
+  return (
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="modal publish-modal" role="dialog" aria-label="Prêt à publier">
+        <header className="modal-head">
+          <div className="modal-title">
+            <span className="modal-ico"><Rocket size={18} /></span>
+            <div><h2>Prêt à publier</h2><p>Les contrôles de la vidéo, l’export pour TikTok et Instagram avec leurs textes, puis de quoi faire grandir la chaîne.</p></div>
+          </div>
+          <button className="icon-btn ghost" onClick={close} disabled={!!busy} aria-label="Fermer"><X size={18} /></button>
+        </header>
+        <div className="publish-grid">
+          <section className="pub-col">
+            <h3>Contrôles</h3>
+            <div className="pub-export">
+              <div className="pub-pf">{PF.map((x) => <label key={x.id}><input type="checkbox" checked={pfs.includes(x.id)} onChange={(e) => setPfs((s) => (e.target.checked ? [...s, x.id] : s.filter((y) => y !== x.id)))} /> {x.label}</label>)}</div>
+              <button className="btn primary lg" disabled={!ok || !pfs.length || !!busy} onClick={() => void exportNow()} title={ok ? '' : 'Règle d’abord les points en rouge'}><Rocket size={16} /> Exporter la vidéo et les textes</button>
+              {!ok && <p className="warn">Règle d’abord les points en rouge.</p>}
+            </div>
+            <ul className="pub-checks">{main.map(row)}</ul>
+            {review.length > 0 && (
+              <details className="pub-review" open={review.some((c) => c.level === "error")}>
+                <summary>{review.length} remarque{review.length > 1 ? 's' : ''} de la revue ({review.filter((c) => c.level === 'error').length} bloquante{review.filter((c) => c.level === 'error').length > 1 ? 's' : ''})</summary>
+                <ul className="pub-checks">{review.map(row)}</ul>
+              </details>
+            )}
+          </section>
+          <section className="pub-col">
+            <h3>Texte de publication</h3>
+            <div className="seg" role="tablist">{PF.map((x) => <button key={x.id} role="tab" aria-selected={tab === x.id} className={tab === x.id ? 'on' : ''} onClick={() => setTab(x.id)}>{x.label}</button>)}</div>
+            <div className="pub-post">
+              <b>{post.title}</b>
+              <p>{post.description}</p>
+            </div>
+            <button className="btn sm" onClick={() => void navigator.clipboard.writeText(`${post.title}\n\n${post.description}`).then(() => toast('Texte copié : colle-le dans l’application.'), () => toast('Copie refusée par le navigateur : sélectionne le texte à la main.', 'error'))}><Copy size={13} /> Copier titre et description</button>
+            <details className="pub-src"><summary>D’où vient ce texte</summary><pre>{postText(post).split('D’OÙ VIENT CE TEXTE')[1]?.trim()}</pre></details>
+          </section>
+          <section className="pub-col">
+            <h3>Faire grandir la chaîne</h3>
+            <div className="pub-card">
+              <b><Wand2 size={14} /> Accroches à tester</b>
+              <p>Deux copies de la vidéo qui s’ouvrent sur une autre case forte. Publie-les à des jours différents et garde celle qui retient le plus.</p>
+              <button className="btn sm" disabled={!!busy || !project.shots.length} onClick={() => void hooks()}>Créer les accroches B et C</button>
+            </div>
+            <div className="pub-card" id="pub-parts">
+              <b><Split size={14} /> Deux parties</b>
+              {sp ? <>
+                <p>Coupure à {sp.t.toFixed(0)} s, {sp.why}. La partie 2 commence par : « {sp.before.slice(0, 60)}… ». Rien n’est écrit à l’écran, le numéro va dans le texte.</p>
+                <button className="btn sm" disabled={!!busy} onClick={() => void parts()}><Scissors size={13} /> Créer les deux parties</button>
+              </> : <p className="muted">Pour une vidéo de plus de 90 s sans face caméra. Celle-ci n’en a pas besoin.</p>}
+            </div>
+            <div className="pub-card">
+              <b><Languages size={14} /> Même vidéo en {other === 'en' ? 'anglais' : 'français'}</b>
+              <p>Colle le script en {other === 'en' ? 'anglais' : 'français'} : la copie garde les mêmes images phrase par phrase, et le prompteur s’ouvre pour ta voix.</p>
+              <textarea className="input" rows={4} placeholder={other === 'en' ? 'Script in English…' : 'Script en français…'} value={otherScript} onChange={(e) => setOtherScript(e.target.value)} />
+              {otherScript.trim() && <p className={otherLang && otherLang !== other ? 'warn' : 'muted'}>
+                {otherLang && otherLang !== other ? `Ce texte semble en ${otherLang === 'en' ? 'anglais' : 'français'}, comme la vidéo actuelle.` : `${otherN} phrases (${hereN} dans l’original)${otherN && hereN && otherN !== hereN ? ' : les images suivront l’ordre de l’histoire' : ' : une image par phrase, comme l’original'}.`}
+              </p>}
+              <button className="btn sm" disabled={!!busy || otherN < 1 || (!!otherLang && otherLang !== other)} onClick={() => void twin()}>Créer la version {other.toUpperCase()}</button>
+            </div>
+          </section>
+        </div>
+        {busy && <div className="pub-busy"><Loader2 size={15} className="spin" /> {busy}…</div>}
+      </div>
+    </div>
+  );
+}
