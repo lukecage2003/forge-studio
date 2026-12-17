@@ -26,6 +26,7 @@ import { getImage } from '../engine/media';
 import { useMediaVersion } from '../lib/hooks';
 import { videoDuration } from '../engine/timeline';
 import { DEFAULT_CHAR_COLORS, saysName } from '../engine/charColors';
+import { ReactionPanel } from './ReactionPanel';
 
 export function Inspector() {
   const sel = useStore((s) => s.ui.selection);
@@ -429,6 +430,9 @@ function ProjectPanel() {
           {p.subtitles.length > 0 && <SubtitleEditor />}
         </Section>
       )}
+      <Section title="Personnage qui réagit">
+        <ReactionPanel />
+      </Section>
       <Section title="Textes des cases" aside={<button className="link-btn" onClick={applyDefaultCaptionToAll}>Appliquer partout</button>}>
         <div className="preset-grid">
           {PRESETS.map((x) => (

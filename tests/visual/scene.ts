@@ -181,6 +181,48 @@ export async function renderSnap(): Promise<Record<string, string>> {
   return out;
 }
 
+/** a synthetic mascot on a transparent background (shapes only, no artwork) */
+function mascot(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 300; c.height = 700;
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#E2A21A'; x.strokeStyle = '#111'; x.lineWidth = 8;
+  const part = (f: () => void) => { x.beginPath(); f(); x.fill(); x.stroke(); };
+  part(() => x.arc(150, 80, 55, 0, Math.PI * 2));
+  part(() => x.roundRect(80, 140, 140, 260, 30));
+  part(() => { x.moveTo(80, 160); x.lineTo(20, 330); x.lineTo(50, 340); x.lineTo(100, 220); x.closePath(); });
+  part(() => { x.moveTo(220, 160); x.lineTo(280, 330); x.lineTo(250, 340); x.lineTo(200, 220); x.closePath(); });
+  part(() => x.roundRect(90, 390, 50, 300, 20));
+  part(() => x.roundRect(160, 390, 50, 300, 20));
+  x.fillStyle = '#6B3FA0'; x.beginPath(); x.arc(150, 45, 50, Math.PI, 0); x.fill();
+  return c;
+}
+
+/** the reaction character in 9:16: as it lands (110 %), settled with the subtitle stepped aside, on the left side, gone */
+export async function renderReaction(): Promise<Record<string, string>> {
+  const p = await buildScene({ handheld: 0 }, ['cut', 'cut']);
+  p.format = '9:16';
+  p.shots = p.shots.map((s) => ({ ...s, duration: 3, motion: 'static' as const, shake: 0, caption: { ...s.caption, text: '' } }));
+  const { id } = await importImage(await toBlob(mascot()));
+  const words = ['Il', 's’en', 'bat', 'carrément'].map((w, i) => ({ w, s: 0.2 + i * 0.5, e: 0.2 + i * 0.5 + 0.45 }));
+  p.subtitles = [{ s: 0.2, e: 2.2, text: words.map((x) => x.w).join(' '), words }];
+  p.subtitleStyle = { ...p.subtitleStyle, on: true, mode: 'claque', preset: 'tiktok', y: 0.6, size: 1 };
+  p.reaction = { poses: [{ mediaId: id, label: 'normal' }], side: 'right', size: 0.5, moments: [{ id: 'r1', start: 1, duration: 2 }] };
+  const W = 360, H = 640;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d')!;
+  const rd = createRenderer(W, H);
+  const out: Record<string, string> = {};
+  for (const [tag, t] of [['land', 1.02], ['set', 1.9], ['gone', 3.2]] as const) {
+    rd.draw(ctx, p, t);
+    out[`react-${tag}`] = c.toDataURL('image/png');
+  }
+  p.reaction = { ...p.reaction, side: 'left' };
+  rd.draw(ctx, p, 1.9);
+  out['react-left'] = c.toDataURL('image/png');
+  return out;
+}
+
 /** the sharpening pass, forced on (CI has software WebGL, where Forge skips it) */
 export async function renderSharpen(): Promise<Record<string, string>> {
   const G = await import('../../src/engine/gl');

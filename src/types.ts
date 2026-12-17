@@ -188,6 +188,29 @@ export interface FxItem {
  * a panel, an image or a video, at any time, on track 1..3 (higher on top).
  * Video overlays are silent (the voice and music lanes carry the sound).
  */
+/**
+ * THE REACTION CHARACTER — a mascot the user draws or cuts out (a transparent PNG, never a
+ * generated picture) that stands in a corner for a second or two when the voice says
+ * something funny or provocative, then leaves with the cut. Its poses: the first is the
+ * default, the others for given moments (arms crossed for « dites-le en commentaire »).
+ */
+export interface ReactionMoment {
+  id: string; start: number; duration: number;
+  /** index in Reaction.poses (0 when absent) */
+  pose?: number;
+  /** placed by Forge: replaced when the moments are planned again; the user's own stay */
+  auto?: boolean;
+  /** why Forge placed it, shown to the user */
+  why?: string;
+}
+export interface Reaction {
+  poses: { mediaId: string; label: string }[];
+  side: 'right' | 'left';
+  /** height in the frame, share of its height (0.3–0.8) */
+  size: number;
+  moments: ReactionMoment[];
+}
+
 export type OverlayPlace = 'full' | 'pip' | 'top' | 'bottom' | 'left' | 'right' | 'free' | 'slider';
 /** how an overlay comes in and goes out */
 export type OverlayEnter = 'fade' | 'slide' | 'pop' | 'wipe';
@@ -331,6 +354,8 @@ export interface Project {
   sourceTag?: boolean;
   /** characters the user named once on a panel; Forge finds them on the other panels (engine/cast) */
   cast?: { name: string; pageId: string; rect: Rect }[];
+  /** the reaction character: the user's own cut-out picture, shown at the funny or provocative moments (engine/reaction) */
+  reaction?: Reaction;
   /** colour of a character's name in the subtitles (name → colour; '' = no colour), over Forge's defaults (engine/charColors) */
   charColors?: Record<string, string>;
   /** language of what the video says and shows (engine/lang); absent = French (projects made before) */

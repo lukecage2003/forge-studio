@@ -23,6 +23,7 @@ import { brandOf } from './brand';
 import type { FxItem } from '../types';
 import { PROFILE, applyProfileLook, direct, type ProfileId } from './direction';
 import { transitionDurFor } from './effects';
+import { planReactions } from './reaction';
 import { BEAT_FR } from './narrative';
 import { faceMult, intensityMult, noteMontage, paceMult, pickLayout, preferredMotion } from './brain';
 
@@ -1096,6 +1097,13 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
   if (proj.scriptCues?.length) proj = { ...proj, shots: applyCueMontage(proj.shots, proj.scriptCues) };
   // camera and sound chosen in the storyboard win over the director's choice (stamped after: they are the user's)
   if (o.board) proj = { ...proj, shots: applyBoardChoices(proj.shots, o.board) };
+  // the reaction character: placed again on the new edit's funny moments (the user's own moments stay)
+  if (proj.reaction?.poses.length) {
+    const moments = planReactions(proj);
+    proj = { ...proj, reaction: { ...proj.reaction, moments } };
+    const n = moments.filter((m) => m.auto).length;
+    if (n) notes.push(`Personnage qui réagit : ${n} apparition${n > 1 ? 's' : ''} aux moments drôles ou provocants.`);
+  }
   o.onProgress?.('Contrôle final…', 0.97);
   noteMontage();
   const checked = validateProject(proj);
