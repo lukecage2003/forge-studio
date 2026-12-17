@@ -142,6 +142,9 @@ describe('jamais flou', () => {
     // a tiny panel and a strong zoom: without the guard, a few dozen page pixels would fill the screen
     const s = { ...newShot(p0, { pageId: 'pg' }), rect: { x: 100, y: 100, w: 180, h: 120 }, motion: 'zoom-in' as const, intensity: 1, duration: 3 };
     const v = fullView(p0, s, 1, 9 / 16);
-    expect(1080 / v.vw).toBeLessThanOrEqual(MAX_UPSCALE + 1e-9);
+    // the zoom stops at the whole panel: never a tiny panel lost in its page
+    expect(v.vw).toBeLessThanOrEqual(Math.max(180, 120 * 9 / 16) * 1.08 + 1e-9);
+    const big = { ...s, rect: { x: 100, y: 100, w: 900, h: 1200 } };
+    expect(1080 / fullView(p0, big, 1, 9 / 16).vw).toBeLessThanOrEqual(MAX_UPSCALE + 1e-9);
   });
 });

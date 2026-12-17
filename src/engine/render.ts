@@ -129,7 +129,9 @@ export function fullView(project: Project, shot: Shot, p: number, aspect: number
   let v = cameraAt(shot, p, aspect, project.readingOrder === 'rtl');
   const pg = shot.pageId ? project.pages.find((x) => x.id === shot.pageId) : null;
   const outW = FORMATS[project.format]?.w ?? 1080;
-  const minVw = Math.min(outW / MAX_UPSCALE, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
+  // …but never wider than the whole panel (a low-resolution page shows its panel entire, not a tiny panel in its page)
+  const r = shot.rect, fitVw = Math.max(r.w, r.h * aspect) * 1.08;
+  const minVw = Math.min(outW / MAX_UPSCALE, fitVw, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
   if (v.vw < minVw) v = { ...v, vw: minVw };
   return pg?.width && pg.height ? onPage(v, pg.width, pg.height, aspect) : v;
 }
