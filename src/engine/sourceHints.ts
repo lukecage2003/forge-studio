@@ -23,6 +23,8 @@ export interface ScriptCue {
   intensity?: number;
   /** steady drift (constant speed) for every shot of the passage */
   linear?: boolean;
+  /** 'fit': every panel of the passage shown whole (cut out on the background), never travelled along */
+  framing?: 'fit' | 'fill';
 }
 
 /** the look of a whole series sent by the Encyclopédie (grade, grain, speed lines…): only known keys are kept */
@@ -43,7 +45,7 @@ const MOTIONS: Motion[] = ['static', 'zoom-in', 'zoom-out', 'pan-left', 'pan-rig
  * by hand (motion different from the auto stamp) keep their camera.
  */
 export function applyCueMontage(shots: Shot[], cues: ScriptCue[]): Shot[] {
-  if (!cues.some((c) => c.cut || c.camera || c.sound || c.shake || c.inner || c.flow?.length || c.layout || typeof c.intensity === 'number' || c.linear)) return shots;
+  if (!cues.some((c) => c.cut || c.camera || c.sound || c.shake || c.inner || c.flow?.length || c.layout || typeof c.intensity === 'number' || c.linear || c.framing)) return shots;
   const seen = new Map<ScriptCue, number>();          // shots of each passage already met
   return shots.map((s) => {
     if (!s.match?.sentence) return s;
@@ -64,6 +66,7 @@ export function applyCueMontage(shots: Shot[], cues: ScriptCue[]): Shot[] {
       x = { ...x, motion: m, ...(x.auto ? { auto: { ...x.auto, motion: m } } : {}) };
       why.push(`caméra ${m}`);
     };
+    if (c.framing === 'fit' || c.framing === 'fill') { x = { ...x, framing: c.framing, keepFrame: c.framing === 'fit' }; why.push(c.framing === 'fit' ? 'case entière' : 'case plein cadre'); }
     if (c.linear) { x = { ...x, linear: true }; if (!why.length) why.push('dérive régulière'); }
     if (typeof c.intensity === 'number') { x = { ...x, intensity: Math.max(0, Math.min(1, c.intensity)) }; if (!why.length) why.push(`mouvement ${c.intensity}`); }
     if (k === 0) {

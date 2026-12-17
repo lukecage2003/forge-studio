@@ -128,6 +128,8 @@ export interface Shot {
   shake: number; // 0..1 impact shake at start
   /** steady drift: the camera moves at a constant speed (no ease), slowly, like comics channels */
   linear?: boolean;
+  /** the whole panel stays framed (the Encyclopédie asked for it): no automatic travel along a long panel */
+  keepFrame?: boolean;
   caption: Caption;
   nameTag?: string; // e.g. character name, shown as a lower third
   /** schema / timeline built from comic panels (title-card shots only) */

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getState, newProject, newShot } from '../src/store';
 import { applyCueMontage, applySourceHints, cueLook, cueOf } from '../src/engine/sourceHints';
+import { resolveMotion } from '../src/engine/render';
 import { buildPost } from '../src/engine/publish';
 import { applyEncyclopedie, fetchEncyclopedie, sourceLine } from '../src/lib/encyclopedie';
 import { analyseScript } from '../src/engine/scriptIntel';
@@ -28,6 +29,16 @@ describe('Encyclopédie Comics', () => {
     expect(getState().project.script).toBe(PKG.narration);
     expect(getState().project.scriptCues?.[0].page).toBe('Black Panther #27 (1998) p12');
     expect(getState().ui.recordOpen).toBe(true);
+  });
+
+  it('takes the background asked for by the series (darkened page, no blur), ignores unknown ones', async () => {
+    vi.stubGlobal('window', { setTimeout: () => 0, clearTimeout: () => undefined });
+    await applyEncyclopedie({ ...PKG, background: 'page', bgColor: '#0b0b0d' }, async () => null);
+    expect(getState().project.background).toBe('page');
+    expect(getState().project.bgColor).toBe('#0b0b0d');
+    await applyEncyclopedie({ ...PKG, background: 'nope', bgColor: 'red' }, async () => null);
+    expect(getState().project.background).toBe('page');
+    expect(getState().project.bgColor).toBe('#0b0b0d');
   });
 
   it('says what to do when nothing was sent or the encyclopedia is closed', async () => {
@@ -114,6 +125,12 @@ describe('Encyclopédie Comics', () => {
     // a list of inner transitions: used in turn, never twice in a row; unknown names dropped
     const turn = applyCueMontage([...shots, mk('Six heures.')], [{ text: 'Six heures.', page: 'x', inner: ['glide', 'nope' as never, 'crosszoom'] }]);
     expect(turn.slice(1).map((s) => s.transition)).toEqual(['glide', 'crosszoom', 'glide']);
+    // the whole panel, cut out: framed 'fit' and never travelled along, even when long
+    const fit = applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', framing: 'fit' }]);
+    expect(fit.every((s) => s.framing === 'fit' && s.keepFrame)).toBe(true);
+    const long = { ...fit[0], rect: { x: 0, y: 0, w: 1000, h: 300 }, motion: 'zoom-in' as const, auto: { ...fit[0].auto!, motion: 'zoom-in' as const } };
+    expect(resolveMotion(long, 9 / 16, false)).toEqual({ motion: 'zoom-in', framing: 'fit' });
+    expect(resolveMotion({ ...long, keepFrame: false, framing: 'fill' }, 9 / 16, false).motion).toBe('pan-right');
     // the slow steady drift: every shot of the passage
     const slow = applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', intensity: 0.3, linear: true }]);
     expect(slow.map((s) => s.intensity)).toEqual([0.3, 0.3, 0.3]);

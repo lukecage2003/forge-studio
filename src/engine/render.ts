@@ -79,7 +79,7 @@ export function resolveMotion(shot: Shot, aspect: number, rtl: boolean) {
   // auto edit chose: framed big and travelled along its long side; a thin strip in a blurred frame, or a
   // pan across its short side, is never the result. A move set by hand is kept as it is.
   const autoMove = !!shot.auto && shot.auto.motion === shot.motion;
-  if (autoMove && (ratio > 1.35 || ratio < 1 / 1.35) && (['zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'pan-up', 'pan-down', 'static'].includes(shot.motion) || (shot.motion === 'read' && !readable(shot)))) {
+  if (autoMove && !shot.keepFrame && (ratio > 1.35 || ratio < 1 / 1.35) && (['zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'pan-up', 'pan-down', 'static'].includes(shot.motion) || (shot.motion === 'read' && !readable(shot)))) {
     if (shot.motion === 'static') return { motion: 'static' as const, framing: 'fill' as const };
     if (ratio > 1.35) return { motion: shot.motion === 'pan-left' || (rtl && shot.motion !== 'pan-right') ? 'pan-left' as const : 'pan-right' as const, framing: 'fill' as const };
     return { motion: shot.motion === 'pan-up' ? 'pan-up' as const : 'pan-down' as const, framing: 'fill' as const };
