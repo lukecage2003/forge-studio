@@ -11,6 +11,8 @@ describe('chat précis (sans IA)', () => {
     expect(parsePrecise('plan 3 : 4 s', p)).toEqual([{ type: 'shot.duration', shotId: 's3', seconds: 4, raison: 'demandé dans le chat' }]);
     expect(parsePrecise('supprime le plan 5', p)?.[0]).toMatchObject({ type: 'shot.delete', shotId: 's5' });
     expect(parsePrecise('transition fondu au plan 2', p)?.[0]).toMatchObject({ type: 'shot.transition', shotId: 's2', transition: 'fade' });
+    expect(parsePrecise('transition flash chroma au plan 2', p)?.[0]).toMatchObject({ type: 'shot.transition', shotId: 's2', transition: 'chroma' });
+    expect(parsePrecise('transition flash au plan 2', p)?.[0]).toMatchObject({ type: 'shot.transition', shotId: 's2', transition: 'flash' });
     expect(parsePrecise('plan 4 en écran partagé', p)?.[0]).toMatchObject({ type: 'shot.layout', layout: 'split' });
     expect(parsePrecise('zoom avant sur le plan 1', p)?.[0]).toMatchObject({ type: 'shot.motion', motion: 'zoom-in' });
     expect(parsePrecise('raccourcis les plans 2 à 4', p)?.map((x) => (x as { shotId: string }).shotId)).toEqual(['s2', 's3', 's4']);

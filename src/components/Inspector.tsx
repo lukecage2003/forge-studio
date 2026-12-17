@@ -212,8 +212,8 @@ function ShotPanel({ shot }: { shot: Shot }) {
         <Section title="Transition d’entrée" aside={<button className="link-btn" title="Même transition pour tous les plans" onClick={() => update((p) => ({ ...p, shots: p.shots.map((x, i) => (i === 0 && !p.aroll ? x : { ...x, transition: shot.transition, tp: shot.tp, transitionDur: Math.min(shot.transitionDur, x.duration * 0.45) })) }))}>Appliquer à tous</button>}>
           <select className="input" value={shot.transition} onChange={(e) => {
             const tr = e.target.value as Transition;
-            const min = TRANSITION[tr]?.minDur ?? 0;
-            patchShot(shot.id, { transition: tr, tp: undefined, transitionDur: Math.min(shot.duration * 0.45, Math.max(shot.transitionDur, min)) });
+            const min = TRANSITION[tr]?.minDur ?? 0, made = TRANSITION[tr]?.dur;
+            patchShot(shot.id, { transition: tr, tp: undefined, transitionDur: Math.min(shot.duration * 0.45, made ?? Math.max(shot.transitionDur, min)) });
           }}>
             {TR_GROUPS.map((g) => (
               <optgroup key={g.c} label={g.label}>

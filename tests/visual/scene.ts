@@ -137,9 +137,9 @@ export async function renderScenes(): Promise<Record<string, string>> {
   return out;
 }
 
-/** motion-design transitions (smear, impact frames, ink frame), sampled across their length */
+/** motion-design transitions (smear, impact frames, ink frame, chroma flash), sampled across their length */
 export async function renderMotion(): Promise<Record<string, string>> {
-  const ids: Transition[] = ['cut', 'smear', 'impact', 'inkframe'];
+  const ids: Transition[] = ['cut', 'smear', 'impact', 'inkframe', 'chroma'];
   const p = await buildScene({}, ids);
   p.shots = p.shots.map((s) => ({ ...s, transitionDur: 0.7, motion: 'static', shake: 0 }));
   const W = 640, H = 360;

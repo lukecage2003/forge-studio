@@ -20,7 +20,7 @@ export type PreciseProposal =
   | { type: 'subs.size'; factor: number; raison?: string }
   | { type: 'title.add'; at: number; text: string; raison?: string };
 
-const TRANS: [RegExp, Transition][] = [[/fondu|fade/, 'fade'], [/coupe|cut|sans transition/, 'cut'], [/gliss|slide/, 'slide'], [/zoom/, 'zoom'], [/flash|blanc/, 'flash'], [/fouet|whip/, 'whip'], [/encre|ink/, 'inkbleed'], [/trame|halftone/, 'halftone'], [/iris/, 'iris']];
+const TRANS: [RegExp, Transition][] = [[/fondu|fade/, 'fade'], [/coupe|cut|sans transition/, 'cut'], [/gliss|slide/, 'slide'], [/zoom/, 'zoom'], [/flash chroma|aberration|franges/, 'chroma'], [/flash|blanc/, 'flash'], [/fouet|whip/, 'whip'], [/encre|ink/, 'inkbleed'], [/trame|halftone/, 'halftone'], [/iris/, 'iris']];
 const LAYOUTS: [RegExp, Layout][] = [[/plein écran|plein ecran/, 'full'], [/écran partagé|ecran partage|split/, 'split'], [/bulle visage|incrust|pip/, 'pip'], [/multi-?cases|grille/, 'grid'], [/page entière|page entiere|planche entière/, 'page']];
 const MOTIONS: [RegExp, Motion][] = [[/zoom avant|rapproche|zoom in/, 'zoom-in'], [/zoom arrière|zoom arriere|recule|zoom out/, 'zoom-out'], [/vers la gauche|panoramique gauche/, 'pan-left'], [/vers la droite|panoramique droite|panoramique/, 'pan-right'], [/vers le haut/, 'pan-up'], [/vers le bas/, 'pan-down'], [/fixe|immobile|sans mouvement/, 'static'], [/lis les bulles|lecture/, 'read'], [/explor/, 'tour']];
 const num = (s: string) => parseFloat(s.replace(',', '.'));

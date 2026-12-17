@@ -81,7 +81,7 @@ export type Transition = 'cut' | 'glide' | 'fade' | 'slide' | 'zoom' | 'whip' | 
   // GPU transitions (gl-transitions)
   | 'crosszoom' | 'warp' | 'defocus' | 'halftone' | 'inkbleed' | 'warpspeed' | 'gravitylens' | 'glitchdisplace' | 'wipe'
   // motion-design transitions
-  | 'smear' | 'impact' | 'inkframe';
+  | 'smear' | 'impact' | 'inkframe' | 'chroma';
 
 /**
  * How a comic shot is composed on screen.

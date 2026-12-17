@@ -2541,6 +2541,22 @@ export function createRenderer(W: number, H: number): Renderer {
           ctx.fillStyle = '#fff';
           ctx.fillRect(0, 0, W, H);
           break;
+        case 'chroma': {
+          // the flash of comic recaps on TikTok (measured at 30 fps: 5 frames): a hard cut to the
+          // next picture, which lands slightly larger and settles, under a half-white veil with
+          // red and blue fringes that fade out with it. The previous picture is not shown.
+          const k = (1 - a) * (1 - a);
+          const sc = 1 + tp(shot, 'settle') * (1 - easeOutCubic(a));
+          actx.setTransform(1, 0, 0, 1, 0, 0);
+          actx.globalAlpha = 1;
+          actx.drawImage(B, W / 2 - (W * sc) / 2, H / 2 - (H * sc) / 2, W * sc, H * sc);
+          ctx.drawImage(A, 0, 0);
+          chroma(ctx, W, H, A, clamp(tp(shot, 'split') * k * 1.6, 0, 2));
+          ctx.globalAlpha = clamp(0.5 * amt * k, 0, 1);
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, W, H);
+          break;
+        }
         case 'smear': {
           // cartoon smear: the old image accelerates away stretched with streaks,
           // the new one arrives stretched and lands with a springy overshoot

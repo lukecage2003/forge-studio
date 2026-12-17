@@ -33,6 +33,8 @@ export interface TransitionDef {
   gl?: string;
   /** shortest duration that still reads well, seconds */
   minDur?: number;
+  /** duration it is made for, seconds: set when the transition is chosen */
+  dur?: number;
 }
 
 const pct = (v: number) => Math.round(v * 100) + ' %';
@@ -47,6 +49,8 @@ export const TRANSITIONS: TransitionDef[] = [
     params: [{ key: 'trails', label: 'Traînées', min: 2, max: 10, step: 1, def: 6 }, { key: 'spread', label: 'Étalement', min: 0, max: 2, step: 0.05, def: 1, fmt: pct }] },
   { id: 'zoom', label: 'Zoom', category: 'action', desc: 'On plonge dans l’image suivante.', moves: true, sfx: 0.6, ease: 'standard', params: [amount('Profondeur')] },
   { id: 'flash', label: 'Flash', category: 'action', desc: 'Éclair blanc au moment du changement.', moves: false, sfx: 0, ease: 'linear', params: [amount('Éclat', 1)] },
+  { id: 'chroma', label: 'Flash chroma', category: 'action', desc: 'Coupe sèche sous un voile blanc avec franges rouge et bleu, la nouvelle image se pose en reculant. Le flash des vidéos comics TikTok.', moves: false, sfx: 0, ease: 'linear', minDur: 0.1, dur: 0.18,
+    params: [amount('Éclat', 1), { key: 'split', label: 'Décalage couleurs', min: 0, max: 2, step: 0.05, def: 1, fmt: pct }, { key: 'settle', label: 'Recul', min: 0, max: 0.3, step: 0.01, def: 0.08, fmt: pct }] },
   { id: 'slash', label: 'Coupe BD (diagonale)', category: 'comic', desc: 'Volet diagonal avec un trait de couleur, comme une gouttière.', moves: true, sfx: 0.6, ease: 'standard',
     params: [{ key: 'angle', label: 'Inclinaison', min: 0, max: 1, step: 0.05, def: 0.3, fmt: pct }, { key: 'edge', label: 'Trait', min: 0, max: 2, step: 0.05, def: 1, fmt: pct }] },
   { id: 'iris', label: 'Iris', category: 'comic', desc: 'Ouverture en cercle, façon vieux dessin animé.', moves: false, sfx: 0.6, ease: 'standard', minDur: 0.45,
