@@ -181,12 +181,12 @@ export async function renderSnap(): Promise<Record<string, string>> {
   return out;
 }
 
-/** a synthetic mascot on a transparent background (shapes only, no artwork) */
+/** a neutral grey test figure on a transparent background (shapes only, no artwork, nobody's mascot) */
 function mascot(): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = 300; c.height = 700;
   const x = c.getContext('2d')!;
-  x.fillStyle = '#E2A21A'; x.strokeStyle = '#111'; x.lineWidth = 8;
+  x.fillStyle = '#9AA3AD'; x.strokeStyle = '#111'; x.lineWidth = 8;
   const part = (f: () => void) => { x.beginPath(); f(); x.fill(); x.stroke(); };
   part(() => x.arc(150, 80, 55, 0, Math.PI * 2));
   part(() => x.roundRect(80, 140, 140, 260, 30));
@@ -194,7 +194,6 @@ function mascot(): HTMLCanvasElement {
   part(() => { x.moveTo(220, 160); x.lineTo(280, 330); x.lineTo(250, 340); x.lineTo(200, 220); x.closePath(); });
   part(() => x.roundRect(90, 390, 50, 300, 20));
   part(() => x.roundRect(160, 390, 50, 300, 20));
-  x.fillStyle = '#6B3FA0'; x.beginPath(); x.arc(150, 45, 50, Math.PI, 0); x.fill();
   return c;
 }
 
