@@ -12,13 +12,13 @@ import { TRANSITION } from './effects';
  * screen: 2 to 5 words shown on the picture while the passage starts (optional).
  * cut / camera / sound / shake: the edit the Encyclopédie decided for the passage (transition into its first
  * shot, camera move, sound at the change, impact shake 0..1) and `why`, its reason in French. All optional.
- * inner / flow: the transition and the camera moves of the passage's next shots (the panels after the first),
- * so the whole passage moves, not only its start. layout: 'page' opens the passage on the whole page.
+ * inner / flow: the transition(s) and the camera moves of the passage's next shots (the panels after the first),
+ * so the whole passage moves, not only its start; a list of transitions is used in turn (never twice in a row). layout: 'page' opens the passage on the whole page.
  */
 export interface ScriptCue {
   text: string; page: string; screen?: string;
   cut?: Transition; camera?: Motion; sound?: 'impact' | 'whoosh' | 'none'; shake?: number; why?: string;
-  inner?: Transition; flow?: Motion[]; layout?: Layout;
+  inner?: Transition | Transition[]; flow?: Motion[]; layout?: Layout;
   /** strength of the camera move 0..1 for every shot of the passage (0.3: the slow steady drift of comics channels) */
   intensity?: number;
   /** steady drift (constant speed) for every shot of the passage */
@@ -75,7 +75,8 @@ export function applyCueMontage(shots: Shot[], cues: ScriptCue[]): Shot[] {
     } else {
       // the next panels of the passage: the decided inner transition (the camera glide stays between panels of
       // one page when the passage asks for it) and the next camera move of the flow
-      if (c.inner && TRANSITION[c.inner]) setTr(c.inner);
+      const inner = (Array.isArray(c.inner) ? c.inner : c.inner ? [c.inner] : []).filter((t) => TRANSITION[t]);
+      if (inner.length) setTr(inner[(k - 1) % inner.length]);
       const m = c.flow?.length ? c.flow[(k - 1) % c.flow.length] : undefined;
       if (m) setCam(m);
     }

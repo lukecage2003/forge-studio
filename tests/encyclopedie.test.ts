@@ -111,6 +111,9 @@ describe('Encyclopédie Comics', () => {
     expect(out[0].transition).toBe('slash');
     expect(out.slice(1).map((s) => s.transition)).toEqual(['smear', 'smear']);
     expect(out.slice(1).map((s) => s.motion)).toEqual(['pan-right', 'zoom-out']);
+    // a list of inner transitions: used in turn, never twice in a row; unknown names dropped
+    const turn = applyCueMontage([...shots, mk('Six heures.')], [{ text: 'Six heures.', page: 'x', inner: ['glide', 'nope' as never, 'crosszoom'] }]);
+    expect(turn.slice(1).map((s) => s.transition)).toEqual(['glide', 'crosszoom', 'glide']);
     // the slow steady drift: every shot of the passage
     const slow = applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', intensity: 0.3, linear: true }]);
     expect(slow.map((s) => s.intensity)).toEqual([0.3, 0.3, 0.3]);
