@@ -6,15 +6,18 @@ import { scriptSentences } from '../src/engine/narration';
 import { matchLocal } from '../src/engine/understand';
 import { emphasisAt } from '../src/engine/emphasis';
 import type { Project } from '../src/types';
+import { rng, hashSeed } from '../src/engine/rng';
 
 /* ---------- synthetic voice: syllables, silences, a held "euuuh" ---------- */
 function speechLike() {
+  // seeded noise: the same signal on every run (Math.random made the hesitation edge land on 4.3 s now and then)
+  const rand = rng(hashSeed('speech-like'));
   const parts: Float32Array[] = [];
-  const noise = (sec: number) => Float32Array.from({ length: sec * SR }, () => (Math.random() - 0.5) * 0.002);
+  const noise = (sec: number) => Float32Array.from({ length: sec * SR }, () => (rand() - 0.5) * 0.002);
   // syllables: 5 Hz amplitude modulation with consonant dips (like real words)
   const words = (sec: number) => Float32Array.from({ length: sec * SR }, (_, i) => {
     const t = i / SR, env = Math.max(0, Math.sin(Math.PI * 5 * t)) ** 2;
-    return env * 0.3 * Math.sin(2 * Math.PI * 180 * t) + env * 0.05 * (Math.random() - 0.5);
+    return env * 0.3 * Math.sin(2 * Math.PI * 180 * t) + env * 0.05 * (rand() - 0.5);
   });
   // steady vowel: constant level, no dips
   const vowel = (sec: number) => Float32Array.from({ length: sec * SR }, (_, i) => 0.2 * Math.sin(2 * Math.PI * 140 * (i / SR)));
