@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getState, newProject, newShot } from '../src/store';
-import { applyCueMontage, applySourceHints, cueOf } from '../src/engine/sourceHints';
+import { applyCueMontage, applySourceHints, cueLook, cueOf } from '../src/engine/sourceHints';
 import { buildPost } from '../src/engine/publish';
 import { applyEncyclopedie, fetchEncyclopedie, sourceLine } from '../src/lib/encyclopedie';
 import { analyseScript } from '../src/engine/scriptIntel';
@@ -92,12 +92,29 @@ describe('Encyclopédie Comics', () => {
     expect(out[0].shake).toBe(0.6);
     expect(out[0].motion).toBe('zoom-in');
     expect(out[0].why).toMatch(/Encyclopédie \(accroche\)/);
-    expect(out[1]).toBe(shots[1]);              // only the first shot of the passage
+    expect(out[1]).toBe(shots[1]);              // no inner edit decided: the next shots keep the auto edit
     expect(out[2].transition).toBe('fade');     // unknown transition: ignored
     expect(out[2].motion).toBe('read');
     expect(out[3]).toBe(shots[3]);              // nothing decided: untouched
     // a camera the user changed by hand stays
     const hand = { ...shots[2], motion: 'pan-left' as const };
     expect(applyCueMontage([hand], cues)[0].motion).toBe('pan-left');
+  });
+
+  it('moves the whole passage: inner transition, camera flow, page opening', () => {
+    const p0 = newProject();
+    const mk = (sentence: string) => ({ ...newShot(p0, { pageId: 'pg' }), duration: 2, transition: 'cut' as const, transitionDur: 0, motion: 'auto' as const, layout: 'full' as const,
+      auto: { duration: 2, layout: 'full' as const, motion: 'auto' as const, style: 'x' }, match: { sentence, conf: 0.9, alts: [], source: 'local' as const } });
+    const shots = [mk('Six heures.'), mk('Six heures.'), mk('Six heures.')];
+    const out = applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', cut: 'slash', layout: 'page', inner: 'smear', flow: ['pan-right', 'zoom-out'] }]);
+    expect(out[0].layout).toBe('page');
+    expect(out[0].transition).toBe('slash');
+    expect(out.slice(1).map((s) => s.transition)).toEqual(['smear', 'smear']);
+    expect(out.slice(1).map((s) => s.motion)).toEqual(['pan-right', 'zoom-out']);
+  });
+
+  it('keeps only the known keys of the series look', () => {
+    expect(cueLook({ grade: 'cinema', chroma: true, pirate: 1 })).toEqual({ grade: 'cinema', chroma: true });
+    expect(cueLook(null)).toEqual({});
   });
 });

@@ -15,7 +15,7 @@ import { isFiller, keptShare, toTimeline, segsDuration, type Seg } from './speec
 import { validateProject } from './validate';
 import { narration } from './narration';
 import { planStory, type StoryPlan } from './story';
-import { applyCueMontage, cueOf } from './sourceHints';
+import { applyCueMontage, cueLook, cueOf } from './sourceHints';
 import { applyBoardChoices, boardToPlan, type Board } from './storyboard';
 import { pickFor, resolvePick } from './twin';
 import { emphasisTimes } from './emphasis';
@@ -1091,6 +1091,8 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     pages: proj.pages.map((pg) => { const panels = p.shots.filter((s) => s.pageId === pg.id && !s.diagram).map((s) => s.rect); return panels.length ? { ...pg, panels } : pg; }) };
   // the edit the Encyclopédie decided for each passage wins over the director; the storyboard (the user's) wins over both
   if (proj.scriptCues?.length) proj = { ...proj, shots: applyCueMontage(proj.shots, proj.scriptCues) };
+  // and the look of the series (grade, grain, speed lines…) over the profile's
+  if (proj.scriptLook) proj = { ...proj, look: { ...proj.look, ...cueLook(proj.scriptLook) } };
   // camera and sound chosen in the storyboard win over the director's choice (stamped after: they are the user's)
   if (o.board) proj = { ...proj, shots: applyBoardChoices(proj.shots, o.board) };
   o.onProgress?.('Contrôle final…', 0.97);

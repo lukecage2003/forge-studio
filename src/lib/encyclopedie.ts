@@ -1,5 +1,6 @@
 import { getState, setUI, update } from '../store';
 import { toast } from '../components/Toast';
+import { cueLook } from '../engine/sourceHints';
 
 /**
  * ENCYCLOPÉDIE COMICS — the local comics search engine (http://localhost:8777) writes sourced scripts in its
@@ -22,6 +23,8 @@ export interface EncycloPackage {
   pages: EncycloPage[]; sources: EncycloSource[]; caption?: string; sent_at?: string;
   /** the page that proves each passage (sentence → page name) */
   cues?: { text: string; page: string }[];
+  /** the look of the series (grade, grain, speed lines…), optional */
+  look?: Record<string, unknown>;
 }
 
 /** a short French line per source: « Black Panther #27 (1998), p. 12 — scénario Christopher Priest » */
@@ -49,7 +52,7 @@ export async function applyEncyclopedie(pkg: EncycloPackage, getImage: (pg: Ency
   // the video speaks the script's language (transcription, subtitles, publication text)
   const { detectLang } = await import('../engine/lang');
   const lang = /^en/i.test(pkg.lang ?? '') ? 'en' : /^fr/i.test(pkg.lang ?? '') ? 'fr' : detectLang(pkg.narration);
-  update((p) => ({ ...p, script: pkg.narration, comicSources: pkg.sources ?? [], scriptCues: pkg.cues ?? [], ...(lang ? { lang } : {}) }), 'script');
+  update((p) => ({ ...p, script: pkg.narration, comicSources: pkg.sources ?? [], scriptCues: pkg.cues ?? [], scriptLook: pkg.look ? cueLook(pkg.look) : undefined, ...(lang ? { lang } : {}) }), 'script');
   const have = new Set(getState().project.pages.map((pg) => pg.name.replace(/\.jpe?g$/i, '')));
   const files: File[] = [];
   let missing = 0;

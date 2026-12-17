@@ -1,4 +1,4 @@
-import type { Motion, Project, Shot, Transition } from '../types';
+import type { Layout, Look, Motion, Project, Shot, Transition } from '../types';
 import type { StoryPlan } from './story';
 import { TRANSITION } from './effects';
 
@@ -12,10 +12,22 @@ import { TRANSITION } from './effects';
  * screen: 2 to 5 words shown on the picture while the passage starts (optional).
  * cut / camera / sound / shake: the edit the Encyclopédie decided for the passage (transition into its first
  * shot, camera move, sound at the change, impact shake 0..1) and `why`, its reason in French. All optional.
+ * inner / flow: the transition and the camera moves of the passage's next shots (the panels after the first),
+ * so the whole passage moves, not only its start. layout: 'page' opens the passage on the whole page.
  */
 export interface ScriptCue {
   text: string; page: string; screen?: string;
   cut?: Transition; camera?: Motion; sound?: 'impact' | 'whoosh' | 'none'; shake?: number; why?: string;
+  inner?: Transition; flow?: Motion[]; layout?: Layout;
+}
+
+/** the look of a whole series sent by the Encyclopédie (grade, grain, speed lines…): only known keys are kept */
+const LOOK_KEYS = ['grade', 'vignette', 'grain', 'handheld', 'speedLines', 'motionBlur', 'chroma', 'paper', 'parallax', 'balloonPop', 'balloonMode', 'sharpen'] as const;
+export function cueLook(look: unknown): Partial<Look> {
+  if (!look || typeof look !== 'object') return {};
+  const out: Record<string, unknown> = {};
+  for (const k of LOOK_KEYS) if (k in (look as object)) out[k] = (look as Record<string, unknown>)[k];
+  return out as Partial<Look>;
 }
 
 const MOTIONS: Motion[] = ['static', 'zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'pan-up', 'pan-down', 'read', 'tour', 'page-glide', 'panel-nav', 'reveal'];
@@ -27,26 +39,40 @@ const MOTIONS: Motion[] = ['static', 'zoom-in', 'zoom-out', 'pan-left', 'pan-rig
  * by hand (motion different from the auto stamp) keep their camera.
  */
 export function applyCueMontage(shots: Shot[], cues: ScriptCue[]): Shot[] {
-  if (!cues.some((c) => c.cut || c.camera || c.sound || c.shake)) return shots;
-  const done = new Set<ScriptCue>();
+  if (!cues.some((c) => c.cut || c.camera || c.sound || c.shake || c.inner || c.flow?.length || c.layout)) return shots;
+  const seen = new Map<ScriptCue, number>();          // shots of each passage already met
   return shots.map((s) => {
     if (!s.match?.sentence) return s;
     const c = cueOf(s.match.sentence, cues);
-    if (!c || done.has(c)) return s;
-    done.add(c);
+    if (!c) return s;
+    const k = seen.get(c) ?? 0;
+    seen.set(c, k + 1);
+    const handCam = !!s.auto && s.auto.motion !== s.motion;   // the user moved the camera: it stays
     let x: Shot = s;
     const why: string[] = [];
-    if (c.cut && TRANSITION[c.cut]) {
-      const dur = c.cut === 'cut' ? 0 : Math.min(s.duration * 0.45, Math.max(0.3, TRANSITION[c.cut].minDur ?? 0.35));
-      x = { ...x, transition: c.cut, transitionDur: +dur.toFixed(3) };
-      why.push(`transition « ${TRANSITION[c.cut].label} »`);
+    const setTr = (t: Transition) => {
+      const dur = t === 'cut' ? 0 : Math.min(s.duration * 0.45, Math.max(0.25, TRANSITION[t].minDur ?? 0.35));
+      x = { ...x, transition: t, transitionDur: +dur.toFixed(3) };
+      why.push(`transition « ${TRANSITION[t].label} »`);
+    };
+    const setCam = (m: Motion) => {
+      if (!MOTIONS.includes(m) || handCam) return;
+      x = { ...x, motion: m, ...(x.auto ? { auto: { ...x.auto, motion: m } } : {}) };
+      why.push(`caméra ${m}`);
+    };
+    if (k === 0) {
+      if (c.cut && TRANSITION[c.cut]) setTr(c.cut);
+      if (c.camera) setCam(c.camera);
+      if (c.layout === 'page' && s.pageId && s.layout === 'full' && (!s.auto || s.auto.layout === s.layout)) { x = { ...x, layout: 'page' }; why.push('planche entière'); }
+      if (c.sound === 'impact' || c.sound === 'whoosh' || c.sound === 'none') x = { ...x, sfx: c.sound };
+      if (typeof c.shake === 'number' && c.shake > 0) x = { ...x, shake: Math.min(1, c.shake) };
+    } else {
+      // the next panels of the passage: the decided inner transition (the camera glide stays between panels of
+      // one page when the passage asks for it) and the next camera move of the flow
+      if (c.inner && TRANSITION[c.inner]) setTr(c.inner);
+      const m = c.flow?.length ? c.flow[(k - 1) % c.flow.length] : undefined;
+      if (m) setCam(m);
     }
-    if (c.camera && MOTIONS.includes(c.camera) && (!s.auto || s.auto.motion === s.motion)) {
-      x = { ...x, motion: c.camera, ...(x.auto ? { auto: { ...x.auto, motion: c.camera } } : {}) };
-      why.push(`caméra ${c.camera}`);
-    }
-    if (c.sound === 'impact' || c.sound === 'whoosh' || c.sound === 'none') x = { ...x, sfx: c.sound };
-    if (typeof c.shake === 'number' && c.shake > 0) x = { ...x, shake: Math.min(1, c.shake) };
     if (x === s) return s;
     return { ...x, why: `montage décidé dans l’Encyclopédie${c.why ? ` (${c.why})` : ''} : ${why.join(', ') || 'son'}` };
   });

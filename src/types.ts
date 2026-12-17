@@ -349,6 +349,8 @@ export interface Project {
   comicSources?: { label: string; pages: number[]; writers?: string[]; artists?: string[] }[];
   /** Encyclopédie Comics: the page that proves each passage of the script (engine/sourceHints) */
   scriptCues?: import('./engine/sourceHints').ScriptCue[];
+  /** the look the Encyclopédie chose for the series, applied over the creative profile's */
+  scriptLook?: Partial<Look>;
   /** channel identity (colours, logo, intro/outro) */
   brand?: { bg?: string; ink?: string; logo?: string; intro?: boolean; outro?: boolean; /** title cards before named covers (off by default: no chapters in the channel's videos) */ chapters?: boolean; /** character name banners at first mention (off by default) */ nameTags?: boolean };
   /** stressed moments of the voice (timeline seconds): slight punch-ins */
