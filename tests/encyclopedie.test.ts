@@ -147,6 +147,13 @@ describe('Encyclopédie Comics', () => {
     const aim = applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', plans: [{ ...page, box: [0.1, 0.2, 0.5, 0.3] }, { ...page, box: [0.4, 0.6, 2, 0.3] }] }]);
     expect(aim[0].cutout?.box).toEqual([0.1, 0.2, 0.5, 0.3]);
     expect(aim[1].cutout).toBeUndefined();   // the bad plan is ignored
+    // panels arriving one after another (upto) and the subtitle band chosen off the balloons (capY); out of range: refused
+    const grow = applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', plans: [{ ...pile, upto: 0, focus: 0, capY: 0.5 }, { ...pile, upto: 1, focus: 1 }, { ...pile, upto: 3 }] }]);
+    expect(grow[0].cutout?.upto).toBe(0);
+    expect(grow[0].cutout?.capY).toBe(0.5);
+    expect(grow[1].transition).toBe('cut');
+    expect(grow[2].cutout).toBeUndefined();
+    expect(applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', plans: [{ ...pile, capY: 2 }] }])[0].cutout).toBeUndefined();
     // the stack fills the frame: rows edge to edge, no overlap, height covered (a little cropped at the sides)
     const boxes = cutoutBoxes(pile, 1300, 2000, 1080, 1920);
     const top = Math.min(...boxes.map((b) => b.dst.y)), bottom = Math.max(...boxes.map((b) => b.dst.y + b.dst.h));

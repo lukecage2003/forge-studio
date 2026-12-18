@@ -179,14 +179,19 @@ function drawCutout(ctx: Ctx, project: Project, shot: Shot, W: number, H: number
         const y0 = Math.min(...bs.map((b) => b.dst.y)), y1 = Math.max(...bs.map((b) => b.dst.y + b.dst.h));
         r = { x: 0, y: y0, w: W, h: y1 - y0 };
       }
-    } else if (plan.box && boxes.length === 1) {
-      const b = boxes[0], sx = b.dst.w / b.src.w, sy = b.dst.h / b.src.h;
-      r = { x: b.dst.x + (plan.box[0] * asset.width - b.src.x) * sx, y: b.dst.y + (plan.box[1] * asset.height - b.src.y) * sy,
-            w: plan.box[2] * asset.width * sx, h: plan.box[3] * asset.height * sy };
+    }
+    if (plan.box) {
+      // the panel or the bubbles the voice talks about, in the panel of the plan that holds them
+      const bx = plan.box[0] * asset.width, by = plan.box[1] * asset.height, bw = plan.box[2] * asset.width, bh = plan.box[3] * asset.height;
+      const b = boxes.find((q) => bx + bw / 2 >= q.src.x && bx + bw / 2 <= q.src.x + q.src.w && by + bh / 2 >= q.src.y && by + bh / 2 <= q.src.y + q.src.h);
+      if (b) {
+        const sx = b.dst.w / b.src.w, sy = b.dst.h / b.src.h;
+        r = { x: b.dst.x + (bx - b.src.x) * sx, y: b.dst.y + (by - b.src.y) * sy, w: bw * sx, h: bh * sy };
+      }
     }
     if (!r) return whole;
     // at most 1.22 on a stack (the bubbles at the sides stay in), 1.5 on a page (beyond, the art turns blurry)
-    const z = clamp(Math.min((W * 0.92) / Math.max(1, r.w), (H * 0.8) / Math.max(1, r.h)), 1.06, plan.kind === 'pile' ? 1.22 : 1.5);
+    const z = clamp(Math.min((W * 0.92) / Math.max(1, r.w), (H * 0.8) / Math.max(1, r.h)), 1.06, plan.kind === 'pile' && !plan.box ? 1.22 : 1.5);
     return { z, cx: clamp(r.x + r.w / 2, W / 2 / z, W - W / 2 / z), cy: clamp(r.y + r.h / 2, H / 2 / z, H - H / 2 / z) };
   };
   const aimed = (c: CutoutPlan) => c.focus !== undefined || !!c.box;
@@ -207,9 +212,18 @@ function drawCutout(ctx: Ctx, project: Project, shot: Shot, W: number, H: number
   ctx.save();
   ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-cx, -cy);
   ctx.imageSmoothingQuality = SMOOTH;
+  // a stack whose panels arrive one after another: the rows not shown yet stay dark; the one that just arrived
+  // slides in from the right in 0.35 s (the shot before, on the same stack, showed up to prevUp)
+  const up = shot.cutout.upto ?? Infinity;
+  const prevUp = first ? Infinity : (prev!.cutout!.upto ?? Infinity);
+  const ea = 1 - (1 - clamp(local / 0.35, 0, 1)) ** 3;
   for (const b of boxes) {
-    ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, b.dst.x, b.dst.y, b.dst.w, b.dst.h);
+    if (b.row > up) continue;
+    const fresh = b.row > prevUp;
+    ctx.globalAlpha = fresh ? ea : 1;
+    ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, b.dst.x + (fresh ? (1 - ea) * W * 0.3 : 0), b.dst.y, b.dst.w, b.dst.h);
   }
+  ctx.globalAlpha = 1;
   ctx.restore();
 }
 
@@ -2402,7 +2416,11 @@ export function createRenderer(W: number, H: number): Renderer {
           const y0 = lay === 'split' && vertical ? 0.56 : project.subtitleStyle.y;
           let y = project.format === '9:16' ? Math.min(0.78, Math.max(0.12, y0)) : y0;
           // never over the lettering: the subtitle takes the free band nearest its place (chosen once per subtitle and shot)
-          if (st.kind === 'shot' && lay === 'full') y = clearOfLettering(project, st.ts, sub, y);
+          if (st.kind === 'shot' && lay === 'full') {
+            // cut-out panels from the Encyclopédie: it knows the balloons of the page and chose the free band
+            const cy = st.ts.shot.cutout?.capY;
+            y = cy != null && !st.ts.shot.caption.text.trim() ? Math.min(0.78, Math.max(0.12, cy)) : clearOfLettering(project, st.ts, sub, y);
+          }
           // never over the lit balloon: the subtitle moves just above it, or below when there is no room
           if (spotBox && y * H > spotBox.y - H * 0.07 && y * H < spotBox.y + spotBox.h + H * 0.07) {
             const above = (spotBox.y - H * 0.06) / H, below = (spotBox.y + spotBox.h + H * 0.06) / H;

@@ -106,7 +106,9 @@ export interface Caption {
 }
 
 export interface CutoutPlan { kind: 'seule' | 'pile' | 'page'; rows: number[][][]; /** the row the voice talks about: the camera moves to it */ focus?: number;
-  /** on a whole page: the panel or bubble the voice talks about (x, y, w, h in page fractions): the camera moves to it */ box?: number[] }
+  /** the panel or bubbles the voice talks about (x, y, w, h in page fractions): the camera moves to it */ box?: number[];
+  /** a stack whose panels arrive one after another: rows past this one are not drawn yet */ upto?: number;
+  /** where the subtitle goes (fraction of the height), chosen off the balloons by the Encyclopédie */ capY?: number }
 
 export interface Shot {
   id: string;

@@ -6,7 +6,9 @@ export function isPlan(p: unknown): p is CutoutPlan {
   return !!q && (q.kind === 'seule' || q.kind === 'pile' || q.kind === 'page') && Array.isArray(q.rows) && q.rows.length > 0
     && q.rows.every((r) => Array.isArray(r) && r.length > 0 && r.every((c) => Array.isArray(c) && c.length === 4
       && c.every((v) => typeof v === 'number' && v >= -0.01 && v <= 1.01) && c[2] > 0.01 && c[3] > 0.01)) && (q.focus === undefined || (Number.isInteger(q.focus) && q.focus >= 0 && q.focus < q.rows.length))
-    && (q.box === undefined || (Array.isArray(q.box) && q.box.length === 4 && q.box.every((v) => typeof v === 'number' && v >= -0.01 && v <= 1.01) && q.box[2] > 0.01 && q.box[3] > 0.01));
+    && (q.box === undefined || (Array.isArray(q.box) && q.box.length === 4 && q.box.every((v) => typeof v === 'number' && v >= -0.01 && v <= 1.01) && q.box[2] > 0.01 && q.box[3] > 0.01))
+    && (q.upto === undefined || (Number.isInteger(q.upto) && q.upto >= 0 && q.upto < q.rows.length))
+    && (q.capY === undefined || (typeof q.capY === 'number' && q.capY >= 0.05 && q.capY <= 0.9));
 }
 import type { StoryPlan } from './story';
 import { TRANSITION } from './effects';
