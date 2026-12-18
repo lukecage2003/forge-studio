@@ -1090,7 +1090,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     // every panel of each page, in reading order (the finish cuts between neighbours of a long shot)
     pages: proj.pages.map((pg) => { const panels = p.shots.filter((s) => s.pageId === pg.id && !s.diagram).map((s) => s.rect); return panels.length ? { ...pg, panels } : pg; }) };
   // the edit the Encyclopédie decided for each passage wins over the director; the storyboard (the user's) wins over both
-  if (proj.scriptCues?.length) proj = { ...proj, shots: applyCueMontage(proj.shots, proj.scriptCues) };
+  if (proj.scriptCues?.length) proj = { ...proj, shots: applyCueMontage(proj.shots, proj.scriptCues, proj.pages) };
   // and the look of the series (grade, grain, speed lines…) over the profile's
   if (proj.scriptLook) proj = { ...proj, look: { ...proj.look, ...cueLook(proj.scriptLook) } };
   // camera and sound chosen in the storyboard win over the director's choice (stamped after: they are the user's)

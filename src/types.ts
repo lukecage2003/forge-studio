@@ -108,7 +108,10 @@ export interface Caption {
 export interface CutoutPlan { kind: 'seule' | 'pile' | 'page'; rows: number[][][]; /** the row the voice talks about: the camera moves to it */ focus?: number;
   /** the panel or bubbles the voice talks about (x, y, w, h in page fractions): the camera moves to it */ box?: number[];
   /** a stack whose panels arrive one after another: rows past this one are not drawn yet */ upto?: number;
-  /** where the subtitle goes (fraction of the height), chosen off the balloons by the Encyclopédie */ capY?: number }
+  /** where the subtitle goes (fraction of the height), chosen off the balloons by the Encyclopédie */ capY?: number;
+  /** when each new row arrives, as fractions of the shot (in step with the voice) */ beats?: number[];
+  /** the opening: each panel lands with a shock (scale, white flash, shake) */ slam?: boolean;
+  /** another page of the same issue (its name): the scene goes on there */ page?: string }
 
 export interface Shot {
   id: string;

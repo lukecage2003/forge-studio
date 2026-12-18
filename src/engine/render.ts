@@ -214,14 +214,33 @@ function drawCutout(ctx: Ctx, project: Project, shot: Shot, W: number, H: number
   ctx.imageSmoothingQuality = SMOOTH;
   // a stack whose panels arrive one after another: the rows not shown yet stay dark; the one that just arrived
   // slides in from the right in 0.35 s (the shot before, on the same stack, showed up to prevUp)
-  const up = shot.cutout.upto ?? Infinity;
-  const prevUp = first ? Infinity : (prev!.cutout!.upto ?? Infinity);
-  const ea = 1 - (1 - clamp(local / 0.35, 0, 1)) ** 3;
+  // beats: the new rows arrive one after another while the voice speaks (from nothing on a new stack);
+  // slam (the opening): each one lands with a shock, scaled down from 125 %, a white flash and a shake
+  const plan = shot.cutout, beats = plan.beats?.length ? plan.beats : null;
+  const up = plan.kind === 'pile' ? (plan.upto ?? Infinity) : 0;
+  const prevUp = first ? (beats || plan.slam ? -1 : Infinity) : (prev!.cutout!.upto ?? Infinity);
+  const arriveOf = (row: number) => (row > prevUp && beats ? beats[clamp(row - prevUp - 1, 0, beats.length - 1)] * shot.duration : 0);
+  let lastArrive = -1;
+  for (const b of boxes) if (b.row <= up && b.row > prevUp && arriveOf(b.row) <= local) lastArrive = Math.max(lastArrive, arriveOf(b.row));
+  if (plan.slam && lastArrive >= 0) {
+    const a = Math.min(W, H) * 0.018 * Math.exp(-(local - lastArrive) * 9);
+    ctx.translate(a * Math.sin(local * 61), a * Math.cos(local * 47));
+  }
   for (const b of boxes) {
     if (b.row > up) continue;
-    const fresh = b.row > prevUp;
-    ctx.globalAlpha = fresh ? ea : 1;
-    ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, b.dst.x + (fresh ? (1 - ea) * W * 0.3 : 0), b.dst.y, b.dst.w, b.dst.h);
+    const fresh = b.row > prevUp, at = arriveOf(b.row);
+    if (fresh && local < at) continue;
+    const ea = fresh ? 1 - (1 - clamp((local - at) / (plan.slam ? 0.22 : 0.35), 0, 1)) ** 3 : 1;
+    ctx.globalAlpha = ea;
+    if (fresh && plan.slam) {
+      const s = 1 + 0.25 * (1 - ea), cx0 = b.dst.x + b.dst.w / 2, cy0 = b.dst.y + b.dst.h / 2;
+      ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, cx0 - b.dst.w * s / 2, cy0 - b.dst.h * s / 2, b.dst.w * s, b.dst.h * s);
+      ctx.globalAlpha = 0.75 * (1 - ea);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(b.dst.x, b.dst.y, b.dst.w, b.dst.h);
+    } else {
+      ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, b.dst.x + (fresh ? (1 - ea) * W * 0.3 : 0), b.dst.y, b.dst.w, b.dst.h);
+    }
   }
   ctx.globalAlpha = 1;
   ctx.restore();

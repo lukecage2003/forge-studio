@@ -154,6 +154,13 @@ describe('Encyclopédie Comics', () => {
     expect(grow[1].transition).toBe('cut');
     expect(grow[2].cutout).toBeUndefined();
     expect(applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', plans: [{ ...pile, capY: 2 }] }])[0].cutout).toBeUndefined();
+    // the opening: rows arrive on the voice (beats) with a shock (slam); the scene goes on on a neighbouring page
+    const pages = [{ id: 'p5', name: 'NA1 p5' }];
+    const open = applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', plans: [{ ...pile, upto: 2, beats: [0.04, 0.3, 0.55], slam: true }, { ...pile, page: 'NA1 p5' }] }], pages);
+    expect(open[0].cutout?.beats).toEqual([0.04, 0.3, 0.55]);
+    expect(open[0].cutout?.slam).toBe(true);
+    expect(open[1].pageId).toBe('p5');
+    expect(applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', plans: [{ ...pile, beats: [2] }] }])[0].cutout).toBeUndefined();
     // the stack fills the frame: rows edge to edge, no overlap, height covered (a little cropped at the sides)
     const boxes = cutoutBoxes(pile, 1300, 2000, 1080, 1920);
     const top = Math.min(...boxes.map((b) => b.dst.y)), bottom = Math.max(...boxes.map((b) => b.dst.y + b.dst.h));

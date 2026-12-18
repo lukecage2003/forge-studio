@@ -8,7 +8,9 @@ export function isPlan(p: unknown): p is CutoutPlan {
       && c.every((v) => typeof v === 'number' && v >= -0.01 && v <= 1.01) && c[2] > 0.01 && c[3] > 0.01)) && (q.focus === undefined || (Number.isInteger(q.focus) && q.focus >= 0 && q.focus < q.rows.length))
     && (q.box === undefined || (Array.isArray(q.box) && q.box.length === 4 && q.box.every((v) => typeof v === 'number' && v >= -0.01 && v <= 1.01) && q.box[2] > 0.01 && q.box[3] > 0.01))
     && (q.upto === undefined || (Number.isInteger(q.upto) && q.upto >= 0 && q.upto < q.rows.length))
-    && (q.capY === undefined || (typeof q.capY === 'number' && q.capY >= 0.05 && q.capY <= 0.9));
+    && (q.capY === undefined || (typeof q.capY === 'number' && q.capY >= 0.05 && q.capY <= 0.9))
+    && (q.beats === undefined || (Array.isArray(q.beats) && q.beats.length <= 12 && q.beats.every((v) => typeof v === 'number' && v >= 0 && v <= 1)))
+    && (q.slam === undefined || typeof q.slam === 'boolean') && (q.page === undefined || typeof q.page === 'string');
 }
 import type { StoryPlan } from './story';
 import { TRANSITION } from './effects';
@@ -57,7 +59,8 @@ const MOTIONS: Motion[] = ['static', 'zoom-in', 'zoom-out', 'pan-left', 'pan-rig
  * Unknown names are ignored, so a newer Encyclopédie never breaks an older Forge. Shots the user edited
  * by hand (motion different from the auto stamp) keep their camera.
  */
-export function applyCueMontage(shots: Shot[], cues: ScriptCue[]): Shot[] {
+export function applyCueMontage(shots: Shot[], cues: ScriptCue[], pages: { id: string; name: string }[] = []): Shot[] {
+  const pageByName = new Map(pages.map((pg) => [pg.name.replace(/\.jpe?g$/i, ''), pg.id]));
   if (!cues.some((c) => c.cut || c.camera || c.sound || c.shake || c.inner || c.flow?.length || c.layout || typeof c.intensity === 'number' || c.linear || c.framing || c.plans?.length)) return shots;
   const seen = new Map<ScriptCue, number>();          // shots of each passage already met
   const out = shots.map((s) => {
@@ -80,7 +83,12 @@ export function applyCueMontage(shots: Shot[], cues: ScriptCue[]): Shot[] {
       why.push(`caméra ${m}`);
     };
     const plan = c.plans?.length ? c.plans[Math.min(k, c.plans.length - 1)] : undefined;   // more shots than plans: the last one is held
-    if (plan && isPlan(plan)) { x = { ...x, cutout: plan }; why.push(plan.kind === 'pile' ? 'cases découpées empilées' : plan.kind === 'seule' ? 'case seule plein écran' : 'page entière'); }
+    if (plan && isPlan(plan)) {
+      // the scene goes on on the next page of the issue (the voice has stayed long on its page)
+      const other = plan.page ? pageByName.get(plan.page.replace(/\.jpe?g$/i, '')) : undefined;
+      if (other) { x = { ...x, pageId: other }; why.push('suite de la scène page voisine'); }
+      x = { ...x, cutout: plan }; why.push(plan.kind === 'pile' ? 'cases découpées empilées' : plan.kind === 'seule' ? 'case seule plein écran' : 'page entière');
+    }
     if (c.framing === 'fit' || c.framing === 'fill') { x = { ...x, framing: c.framing, keepFrame: c.framing === 'fit' }; why.push(c.framing === 'fit' ? 'case entière' : 'case plein cadre'); }
     if (c.linear) { x = { ...x, linear: true }; if (!why.length) why.push('dérive régulière'); }
     if (typeof c.intensity === 'number') { x = { ...x, intensity: Math.max(0, Math.min(1, c.intensity)) }; if (!why.length) why.push(`mouvement ${c.intensity}`); }
