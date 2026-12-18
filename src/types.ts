@@ -259,6 +259,8 @@ export interface AudioClip {
   /** voice-over studio: the recording session and the script sentence this piece belongs to */
   rec?: string;
   sentence?: number;
+  /** the original take, when this clip plays a repaired copy of it (plosives, rubbing) */
+  repairedFrom?: string;
 }
 
 /* ------------------------------------------------------- face-cam rush */

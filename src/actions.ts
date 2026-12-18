@@ -651,7 +651,9 @@ export async function prepareMotion(opts: { quiet?: boolean; step?: (i: number, 
     }), getState().project.readingOrder === 'rtl').slice(0, 6);
     withBalloons.set(s.id, inside);
   }
-  update((x) => ({ ...x, shots: x.shots.map((s) => (withBalloons.has(s.id) ? { ...s, balloons: withBalloons.get(s.id) } : s)) }), 'balloons');
+  // only a real change becomes an undo step (otherwise Ctrl+Z after an edit would seem to do nothing)
+  const changed = (s: Shot) => withBalloons.has(s.id) && JSON.stringify(s.balloons ?? null) !== JSON.stringify(withBalloons.get(s.id) ?? null);
+  update((x) => (x.shots.some(changed) ? { ...x, shots: x.shots.map((s) => (changed(s) ? { ...s, balloons: withBalloons.get(s.id) } : s)) } : x), 'balloons');
   if (p.look?.parallax === false) return;
   const todo = getState().project.shots.filter((s) => s.pageId && !s.zone && s.layout === 'full').slice(0, 120);
   for (let i = 0; i < todo.length; i++) {

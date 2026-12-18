@@ -25,6 +25,9 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
     return { ...x, name: 'Galactus', lang: 'en', script: Array.from({ length: 24 }, (_, i) => S(i)).join(' '), shots, subtitles,
       audio: [{ id: 'v', kind: 'voice', name: 'voix', mediaId: 'none', start: 0, offset: 0, duration: 120, sourceDuration: 120, volume: 1, fadeIn: 0.01, fadeOut: 0.02 }] };
   })));
+  // the statistics reader is off by default (the user only edits): switched on for this test
+  check(await p.evaluate(() => import('/src/lib/channel.ts').then((c) => !c.getChannel().statsTool)), 'lecteur de statistiques coupé par défaut');
+  await p.evaluate(() => import('/src/lib/channel.ts').then((c) => c.setChannel({ statsTool: true })));
   await p.getByRole('button', { name: /^Publier$/ }).click();
   await p.locator('.publish-modal').waitFor({ timeout: 15000 });
   const txt = await p.locator('.publish-modal').innerText();

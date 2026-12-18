@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newProject, newShot } from '../src/store';
-import { splitInTwo, splitPoint } from '../src/engine/parts';
+import { RECALL, splitInTwo, splitPoint } from '../src/engine/parts';
 import { matchVoice, measureBands, TARGET, voiceEqFilters } from '../src/engine/voiceMatch';
 import { filter, rbj } from '../src/engine/voicepro';
 import { makeTwin, pickFor, picturesBySentence, resolvePick } from '../src/engine/twin';
@@ -42,18 +42,22 @@ describe('Deux parties', () => {
   it('rien ne se perd : durées, voix, musique, sous-titres et effets répartis sans trou ni doublon', () => {
     const p = longEdit(), sp = splitPoint(p)!;
     const [a, b] = splitInTwo(p, sp.t);
-    expect(videoDuration(a) + videoDuration(b)).toBeCloseTo(videoDuration(p), 2);
+    // part 2 opens on the last picture of part 1 for RECALL s (no words), then the voice comes in
+    expect(videoDuration(a) + videoDuration(b)).toBeCloseTo(videoDuration(p) + RECALL, 2);
+    expect(b.shots[0].pageId).toBe(a.shots[a.shots.length - 1].pageId);
+    expect(b.shots[0].rect).toEqual(a.shots[a.shots.length - 1].rect);
+    expect(b.shots[0].caption.text).toBe('');
     const va = a.audio.find((c) => c.kind === 'voice')!, vb = b.audio.find((c) => c.kind === 'voice')!;
     expect(va.duration + vb.duration).toBeCloseTo(120, 2);
-    expect(vb.start).toBe(0);
+    expect(vb.start).toBe(RECALL);
     expect(vb.offset).toBeCloseTo(sp.t, 2); // part 2 plays the file from where part 1 stopped
     expect(b.audio.find((c) => c.kind === 'music')!.fadeIn).toBeGreaterThan(0.1);
     expect(a.subtitles.length + b.subtitles.length).toBe(24);
     expect(b.subtitles[0].text).toBe('But five heroes had a plan.');
     expect(b.subtitles[0].s).toBeGreaterThanOrEqual(0);
-    expect(b.subtitles[0].s).toBeLessThan(1.5);
+    expect(b.subtitles[0].s).toBeLessThan(1.5 + RECALL);
     expect(a.fx!.map((f) => f.text)).toEqual(['BOOM']);
-    expect(b.fx![0].start).toBeCloseTo(90 - sp.t, 2);
+    expect(b.fx![0].start).toBeCloseTo(90 - sp.t + RECALL, 2);
     expect(a.part).toEqual({ n: 1, of: 2 });
     expect(a.name).toBe('Galactus (part 1/2)');
     expect(a.loopEnd).toBe(false);

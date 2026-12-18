@@ -185,8 +185,8 @@ export function RecordModal() {
   const close = () => { if (phase === 'ready' || phase === 'review') setUI({ recordOpen: false }); };
 
   // live state (the audio callback runs outside React)
-  const R = useRef<{ rec?: LiveRec; marks: Mark[]; cur: number; auto: boolean; lines: string[]; chain: Promise<void>; words: Word[]; done: number; sent: number; segStart: number; readWords: number; readSec: number; sentSpoken: number; redo: number | null; alerts: { t: number; kind: LavAlert }[] }>(
-    { marks: [], cur: 0, auto: true, lines: [], chain: Promise.resolve(), words: [], done: 0, sent: 0, segStart: 0, readWords: 0, readSec: 0, sentSpoken: 0, redo: null, alerts: [] });
+  const R = useRef<{ rec?: LiveRec; marks: Mark[]; cur: number; auto: boolean; lines: string[]; chain: Promise<void>; words: Word[]; done: number; sent: number; segStart: number; readWords: number; readSec: number; sentSpoken: number; redo: number | null; alerts: { t: number; kind: LavAlert }[]; queue: number[] }>(
+    { marks: [], cur: 0, auto: true, lines: [], chain: Promise.resolve(), words: [], done: 0, sent: 0, segStart: 0, readWords: 0, readSec: 0, sentSpoken: 0, redo: null, alerts: [], queue: [] });
   R.current.auto = auto; R.current.lines = lines;
   const secPerWord = () => { const r = R.current; return r.readWords >= 8 ? r.readSec / r.readWords : 0.3; };
 
@@ -323,6 +323,9 @@ export function RecordModal() {
         if (g) se.lines[only] = { ...se.lines[only], gain: g };
         setSession(se); await place(se);
         R.current.redo = null; setRedo(null);
+        // the weak sentences recorded one after the other: the next one starts by itself
+        const nx = R.current.queue.shift();
+        if (nx != null) setTimeout(() => void redoLine(nx), 700);
         toast(`Phrase ${only + 1} remplacée par la nouvelle prise (les anciennes restent au choix)${g ? `, remise au niveau des phrases voisines (${g > 1 ? '+' : ''}${(20 * Math.log10(g)).toFixed(1)} dB)` : ''}.`);
       } else {
         const p = getState().project;
@@ -373,6 +376,19 @@ export function RecordModal() {
       try { await play(tk, Math.max(tk.s, tk.e - 2.5)); } catch { /* no preview: record anyway */ } finally { setPreroll(false); }
     }
     await start(i);
+  };
+
+  /* ---- the weak sentences: misheard words, a mic alert, a low mark — taken again in one go */
+  const weak = session ? session.lines.map((l, i) => ({ l, i })).filter(({ l }) => {
+    const tk = l.takes[l.chosen];
+    return !!l.text && (!tk || l.missed.length > 0 || !!tk.alerts?.length || tk.score < 0.5);
+  }).map(({ i }) => i).slice(0, 5) : [];
+  const redoWeak = () => { if (!weak.length) return; R.current.queue = weak.slice(1); void redoLine(weak[0]); };
+  const repairLine = async (i: number) => {
+    const ids = getState().project.audio.filter((a) => a.rec === session?.id && a.sentence === i).map((a) => a.id);
+    const { repairVoices } = await import('../lib/direct');
+    const n = await repairVoices(['plosive', 'frottement'], ids);
+    toast(n ? `Phrase ${i + 1} : ${n} moment${n > 1 ? 's' : ''} réparé${n > 1 ? 's' : ''} (plosive : grave sous 120 Hz retiré ; frottement : −12 dB). Ctrl+Z revient à l’original.` : `Phrase ${i + 1} : rien de net à réparer ; réenregistre-la si le défaut s’entend.`, n ? undefined : 'error');
   };
 
   /* ---- review: listen, switch takes, record one sentence again */
@@ -512,6 +528,7 @@ export function RecordModal() {
                   ))}
                   {l.takes[l.chosen] && <button className="icon-btn ghost sm" title="Écouter la prise choisie" onClick={() => void listen(l.takes[l.chosen])}><Play size={13} /></button>}
                   {!!l.takes[l.chosen]?.alerts?.length && <span className="chip warn" title={l.takes[l.chosen].alerts!.map((k) => LAV_TEXT[k]).join(' ')}>⚠ {l.takes[l.chosen].alerts!.join(', ')}</span>}
+                  {!!l.takes[l.chosen]?.alerts?.some((k) => k === 'plosive' || k === 'frottement') && <button className="btn sm" onClick={() => void repairLine(i)}>Réparer</button>}
                   {l.text && <button className="btn sm" disabled={preroll} title="Tu entends d’abord la fin de la phrase d’avant, pour garder le même ton" onClick={() => void redoLine(i)}><RotateCcw size={13} /> Réenregistrer</button>}
                 </span>
               </div>
@@ -530,6 +547,7 @@ export function RecordModal() {
           </>}
           {(phase === 'clean' || busy) && <span className="rec-busy"><Loader2 size={16} className="spin" /> {busy}</span>}
           {phase === 'review' && !busy && <>
+            {weak.length > 0 && <button className="btn" disabled={preroll} title="Mots mal compris, alerte micro ou prise faible : enregistrées l’une après l’autre, la fin de la phrase d’avant jouée avant chacune" onClick={redoWeak}><RotateCcw size={15} /> Reprendre les {weak.length} phrase{weak.length > 1 ? 's' : ''} faible{weak.length > 1 ? 's' : ''}</button>}
             <button className="btn primary" onClick={() => void editNow()} disabled={!project.pages.length} title={project.pages.length ? '' : 'Importe d’abord tes planches'}><Clapperboard size={15} /> Monter maintenant sur ma voix</button>
             <button className="btn sm ghost" onClick={() => void keepAs('intro')}>Garder comme intro de série</button>
             <button className="btn sm ghost" onClick={() => void keepAs('outro')}>Garder comme conclusion</button>

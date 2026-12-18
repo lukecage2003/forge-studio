@@ -1164,3 +1164,27 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .pub-hours .input { width: 118px; padding: 3px 6px; }
 .pub-plan { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; max-height: 160px; overflow: auto; }
 .pub-plan .mono { color: var(--etincelle, #FFB020); margin-right: 4px; }
+
+/* ---- direct edit: voice + comics → the edit */
+.welcome-card { max-width: 640px; }
+.welcome-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; width: 100%; margin-top: 4px; }
+.wslot { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 14px 18px; border: 2px dashed var(--border); border-radius: 12px; background: var(--surface); color: var(--text); cursor: pointer; transition: border-color .15s, background .15s; }
+.wslot:hover, .wslot:focus-visible { border-color: var(--accent, #FF5A1F); background: color-mix(in srgb, var(--accent, #FF5A1F) 7%, var(--surface)); outline: none; }
+.wslot b { font-size: 16px; }
+.wslot small { color: var(--text-2); font-size: 12.5px; }
+.wslot.ok { border-style: solid; border-color: #3fbf6f; }
+.wslot .wn { position: absolute; top: 10px; left: 12px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--bg, #0b0b0d); border: 1px solid var(--border); }
+.wslot.ok .wn { background: #3fbf6f; color: #0b0b0d; border-color: #3fbf6f; }
+.direct-panel { margin: 8px 12px 0; padding: 10px 12px; border: 1px solid var(--accent, #FF5A1F); border-radius: 10px; background: color-mix(in srgb, var(--accent, #FF5A1F) 6%, var(--surface)); }
+.dp-ask { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13.5px; }
+.dp-ask span { flex: 1; min-width: 220px; }
+.direct-steps { display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; margin-top: 6px; }
+.direct-steps .ds { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-2); }
+.direct-steps .ds > span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; border: 1px solid var(--border); flex-shrink: 0; }
+.direct-steps .ds.now { color: var(--text); }
+.direct-steps .ds.now > span { border-color: var(--accent, #FF5A1F); color: var(--accent, #FF5A1F); }
+.direct-steps .ds.done > span { background: #3fbf6f; border-color: #3fbf6f; color: #0b0b0d; }
+.direct-steps .ds.err > span { border-color: #ff4d3d; color: #ff4d3d; }
+.direct-steps .ds small { color: var(--text-2); font-size: 12px; }
+.direct-steps .err { color: #ff6b5d; margin: 4px 0 0; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 640px) { .welcome-slots { grid-template-columns: 1fr; } }

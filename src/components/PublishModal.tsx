@@ -224,16 +224,18 @@ export function PublishModal() {
               <b><Wand2 size={14} /> Accroches à tester</b>
               <p>Deux copies de la vidéo qui s’ouvrent sur une autre case forte. Publie-les à des jours différents et garde celle qui retient le plus.</p>
               <button className="btn sm" disabled={!!busy || !project.shots.length} onClick={() => void hooks()}>Créer les accroches B et C</button>
+              {getChannel().statsTool && <>
               <p className="muted"><BarChart3 size={12} /> Quelle accroche a gagné ? Exporte les statistiques de tes vidéos (CSV) depuis TikTok Studio ou Instagram et ouvre le fichier ici : il est lu sur ton ordinateur, rien n’est envoyé. Les publications au même texte sont comptées dans l’ordre A, B, C.</p>
               <label className="btn sm ghost"><input type="file" accept=".csv,text/csv" hidden onChange={(e) => { void readCsv(e.target.files?.[0]); e.target.value = ''; }} />Lire mes statistiques…</label>
               {tests?.map((t, i) => <p key={i} className="ok">« {t.title.slice(0, 40)} » : l’accroche <b>{t.winner}</b> gagne{t.gain > 0.03 ? ` (+${Math.round(t.gain * 100)} % de ${t.by})` : ' de peu (égalité, non comptée)'}.</p>)}
               {lesson && <p className={lesson.rank ? 'ok' : 'muted'}>{lesson.text}</p>}
               {!!lesson?.rank && <button className="btn sm" disabled={!!busy} onClick={applyLesson}>Ouvrir cette vidéo comme l’accroche {'ABC'[lesson.rank]}</button>}
+              </>}
             </div>
             <div className="pub-card" id="pub-parts">
               <b><Split size={14} /> Deux parties</b>
               {sp ? <>
-                <p>Coupure à {sp.t.toFixed(0)} s, {sp.why}. La partie 2 commence par : « {sp.before.slice(0, 60)}… ». Rien n’est écrit à l’écran, le numéro va dans le texte.</p>
+                <p>Coupure à {sp.t.toFixed(0)} s, {sp.why}. La partie 2 s’ouvre un instant sur la dernière image de la partie 1, puis : « {sp.before.slice(0, 60)}… ». Rien n’est écrit à l’écran, le numéro va dans le texte.</p>
                 <button className="btn sm" disabled={!!busy} onClick={() => void parts()}><Scissors size={13} /> Créer les deux parties</button>
               </> : <p className="muted">Pour une vidéo de plus de 90 s sans face caméra. Celle-ci n’en a pas besoin.</p>}
             </div>

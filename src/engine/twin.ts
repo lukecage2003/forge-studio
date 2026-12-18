@@ -123,3 +123,38 @@ export function applyTwinLooks(shots: Shot[], sentences: { text: string }[], pic
     return { ...s, transition: 'cut', transitionDur: 0, sfx: 'none', shake: 0 };
   });
 }
+
+/* ---------------------------------------------------------------- pace of the copy */
+/** a picture held this long without moving on feels stuck on TikTok / Reels */
+export const LONG_HOLD = 6;
+
+/**
+ * In the other language a sentence can last much longer than in the original, so its picture stays too long.
+ * The shots held over LONG_HOLD seconds (a guided tour of a big panel apart).
+ */
+export function paceIssues(p: Project): Shot[] {
+  return p.shots.filter((s) => s.pageId && !s.diagram && s.duration > LONG_HOLD && s.motion !== 'tour');
+}
+
+/**
+ * Cut a held shot in two: the second half shows the next panel of the same page in reading order (the one
+ * the story goes on to); with no other panel, the same one explored in steps. Same total time: the voice
+ * and subtitles stay in sync.
+ */
+export function splitHeld(p: Project, id: string): Project {
+  const i = p.shots.findIndex((s) => s.id === id);
+  const s = p.shots[i];
+  if (!s?.pageId) return p;
+  const pg = p.pages.find((x) => x.id === s.pageId);
+  const panels = pg?.panels ?? [];
+  const k = panels.findIndex((r) => Math.abs(r.x - s.rect.x) < 4 && Math.abs(r.y - s.rect.y) < 4);
+  const next = k >= 0 ? panels[k + 1] ?? panels[k - 1] : panels.find((r) => Math.abs(r.x - s.rect.x) > 4 || Math.abs(r.y - s.rect.y) > 4);
+  const a = +(s.duration / 2).toFixed(3), b = +(s.duration - a).toFixed(3);
+  const first: Shot = { ...s, duration: a };
+  const second: Shot = next
+    ? { ...s, id: `${s.id}_suite`, rect: next, duration: b, transition: 'glide', transitionDur: Math.min(0.45, b * 0.3), cutout: undefined, path: undefined, focus: undefined, caption: { ...s.caption, text: '' }, why: 'case suivante de la page : l’image ne reste pas figée (phrase longue dans cette langue)' }
+    : { ...s, id: `${s.id}_suite`, duration: b, motion: 'tour', transition: 'cut', caption: { ...s.caption, text: '' }, why: 'même case explorée : l’image ne reste pas figée' };
+  const shots = [...p.shots];
+  shots.splice(i, 1, first, second);
+  return { ...p, shots };
+}

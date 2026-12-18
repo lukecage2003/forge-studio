@@ -419,7 +419,10 @@ export function registerKinds(q: TaskQueue) {
       const project = getState().project;
       const report = r?.report ?? await D.analyzeFile(video);
       ctx.progress(0.4, 'Image de couverture');
-      const cover = await D.frameAt(video, Math.min(1.2, report.duration / 3));
+      // the cover: the strongest panel of the video whose face stays inside the Instagram grid (engine/grid)
+      const { coverAt } = await import('../engine/grid');
+      const cAt = coverAt(project);
+      const cover = await D.frameAt(video, Math.max(0, Math.min(report.duration - 0.05, cAt.t)));
       const files: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = {};
       const base = p.name.replace(/\.mp4$/i, '');
       files[`${base}.mp4`] = [new Uint8Array(await video.arrayBuffer()), { level: 0 }];
@@ -441,6 +444,7 @@ export function registerKinds(q: TaskQueue) {
         files[`${id}.txt`] = strToU8(P.postText(P.buildPost(project, id)));
         qcLines.push(`${D.PLATFORMS[id].label} :`, ...checks[id].map((c) => `  ${c.level === 'error' ? '✗' : c.level === 'warn' ? '!' : '✓'} ${c.text}`), '');
       }
+      qcLines.push(`Couverture : image à ${cAt.t.toFixed(1)} s (${cAt.why}).`);
       files['controle-technique.txt'] = strToU8(qcLines.join('\n'));
       ctx.progress(0.8, 'Archive');
       const zip = new Blob([zipSync(files as never)], { type: 'application/zip' });

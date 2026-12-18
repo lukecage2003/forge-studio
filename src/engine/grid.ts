@@ -7,6 +7,7 @@
 import type { Project, Rect } from '../types';
 import { layoutShots, videoDuration } from './timeline';
 import { fullView } from './render';
+import { coverPicks } from './pro';
 
 /** when the cover picture is taken in the export (same rule as the publication kit) */
 export const coverTime = (dur: number) => Math.min(1.2, dur / 3);
@@ -19,10 +20,28 @@ export function gridBand(aspect = 9 / 16): { top: number; bottom: number } {
 
 export interface GridCheck { level: 'ok' | 'warn'; text: string; subject: { top: number; bottom: number } | null }
 
+/**
+ * The moment of the video that makes the best cover: the strongest panels (big, characters, few balloons),
+ * at the middle of their shot, the first whose face stays inside the Instagram grid; else the start.
+ */
+export function coverAt(p: Project): { t: number; why: string } {
+  const dur = videoDuration(p), timed = layoutShots(p);
+  const picks = coverPicks(p, 4);
+  const cand = picks.map((s) => timed.find((x) => x.shot.id === s.id)).filter((x): x is NonNullable<typeof x> => !!x && x.shot.layout === 'full');
+  for (const c of cand) {
+    const t = +(c.start + Math.min(c.end - c.start, 2) / 2).toFixed(2);
+    const sub = coverSubject(p, t);
+    if (!sub) return { t, why: 'case la plus forte de la vidéo' };
+    const g = gridBand(), h = Math.max(1e-6, sub.bottom - sub.top);
+    if ((Math.max(0, g.top - sub.top) + Math.max(0, sub.bottom - g.bottom)) / h <= 0.25) return { t, why: 'case forte, visage dans la grille Instagram' };
+  }
+  return { t: coverTime(dur), why: 'début de la vidéo' };
+}
+
 /** where the subject of the cover is on screen (fractions of the height), or null when it cannot be read */
-export function coverSubject(p: Project): { top: number; bottom: number } | null {
+export function coverSubject(p: Project, at?: number): { top: number; bottom: number } | null {
   if (p.format !== '9:16') return null;
-  const t = coverTime(videoDuration(p));
+  const t = at ?? coverAt(p).t;
   const ts = layoutShots(p).find((x) => t >= x.start && t < x.end);
   const shot = ts?.shot;
   if (!shot?.pageId || shot.layout !== 'full' || shot.cutout || shot.diagram || p.aroll) return null;

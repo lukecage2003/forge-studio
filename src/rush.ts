@@ -179,13 +179,20 @@ export async function detectFace(quiet = false) {
 
 /** transcribe a voice-over clip so the edit can follow it (and subtitle it) */
 /** transcribe a voice-over clip so the edit can follow it (and subtitle it): a production task */
-export async function transcribeClip(id: string, engine: 'whisper' | 'gemini', model: WhisperModel = 'base') {
+export async function transcribeClip(id: string, engine: 'whisper' | 'gemini', model: WhisperModel = 'base', quiet = false) {
   const c = getState().project.audio.find((x) => x.id === id);
   if (!c) return;
   const { startOrchestrator, enqueue } = await import('./production/orchestrator');
   await startOrchestrator();
-  enqueue('clip.transcribe', { clipId: id, mediaId: c.mediaId, engine, model }, { force: true });
-  toast('Transcription de la voix off ajoutée à la file de tâches');
+  const t = enqueue('clip.transcribe', { clipId: id, mediaId: c.mediaId, engine, model }, { force: true });
+  if (!quiet) toast('Transcription de la voix off ajoutée à la file de tâches');
+  return t;
+}
+/** « c » + « 'est » → « c'est » (also for a transcript from another engine) */
+function joinElisionsLate(words: Word[]): Word[] {
+  const out: Word[] = [];
+  for (const w of words) { const p = out[out.length - 1]; if (p && w.s - p.e < 0.35 && (/^['’]/.test(w.w) || /['’]$/.test(p.w))) out[out.length - 1] = { ...p, w: p.w + w.w, e: w.e }; else out.push(w); }
+  return out;
 }
 export async function computeClipTranscript(id: string, engine: 'whisper' | 'gemini', model: WhisperModel, onProgress: (label: string, p: number) => void): Promise<Word[]> {
   const c = getState().project.audio.find((x) => x.id === id);
@@ -198,6 +205,7 @@ export async function computeClipTranscript(id: string, engine: 'whisper' | 'gem
   return engine === 'gemini' ? geminiTranscribe(pcm, (p) => onProgress('Transcription Google…', p), undefined, lang) : whisperTranscribe(pcm, model, lang, (label, p) => onProgress(label, p));
 }
 export function applyClipTranscript(id: string, words: Word[]) {
+  words = joinElisionsLate(words);
   const fix = correctNames(words, comicNames(getState().project));
   update((p) => ({ ...p, audio: p.audio.map((x) => (x.id === id ? { ...x, words: fix.words } : x)) }));
   toast(`Voix off transcrite : ${words.length} mots${fix.fixed ? ` · ${fix.fixed} noms corrigés` : ''}`);

@@ -157,8 +157,40 @@ function between(p: Project, a: number, b: number, n: 1 | 2): Project {
   };
 }
 
-/** the two parts of a long video cut at t */
-export function splitInTwo(p: Project, t: number): [Project, Project] {
+/** how long part 2 shows the last picture of part 1 before its own voice starts */
+export const RECALL = 0.8;
+
+/**
+ * Part 2 opens on the last picture of part 1 (no words on screen): whoever saw part 1 knows at once it goes
+ * on, and the voice comes in 0.8 s later. Everything else moves by that much.
+ */
+export function withRecall(part2: Project, last: Shot | undefined): Project {
+  if (!last?.pageId) return part2;
+  const R = RECALL, sh = (v: number) => +(v + R).toFixed(3);
+  const plan = last.cutout;
+  const recall: Shot = {
+    ...last, id: `${last.id}_rappel`, duration: R, transition: 'cut', transitionDur: 0, sfx: 'none', shake: 0,
+    caption: { ...last.caption, text: '' }, nameTag: undefined, match: undefined, auto: undefined,
+    // a stack shown whole and still, as it was at the end of part 1
+    ...(plan ? { cutout: { ...plan, from: plan.kind === 'pile' ? Math.min(plan.rows.length - 1, plan.upto ?? plan.rows.length - 1) : 0, beats: undefined, slam: undefined } } : {}),
+    why: 'rappel : la dernière image de la partie 1, avant la suite',
+  };
+  return {
+    ...part2,
+    shots: [recall, ...part2.shots],
+    audio: part2.audio.map((c) => ({ ...c, start: sh(c.start) })),
+    subtitles: part2.subtitles.map((s) => ({ ...s, s: sh(s.s), e: sh(s.e), words: s.words.map((w) => ({ ...w, s: sh(w.s), e: sh(w.e) })) })),
+    fx: (part2.fx ?? []).map((f) => ({ ...f, start: sh(f.start) })),
+    emphasis: part2.emphasis?.map(sh),
+    subtitleStyle: part2.subtitleStyle.stress ? { ...part2.subtitleStyle, stress: Object.fromEntries(Object.entries(part2.subtitleStyle.stress).map(([k, v]) => [String(Number(k) + Math.round(R * 1000)), v])) } : part2.subtitleStyle,
+  };
+}
+
+/** the two parts of a long video cut at t (part 2 opens on the last picture of part 1 unless recall is off) */
+export function splitInTwo(p: Project, t: number, o: { recall?: boolean } = {}): [Project, Project] {
   const dur = videoDuration(p);
-  return [between(p, 0, t, 1), between(p, t, dur + 1, 2)];
+  const one = between(p, 0, t, 1), two = between(p, t, dur + 1, 2);
+  if (o.recall === false) return [one, two];
+  const last = [...one.shots].reverse().find((s) => s.pageId);
+  return [one, withRecall(two, last)];
 }

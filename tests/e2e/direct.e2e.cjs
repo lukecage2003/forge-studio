@@ -1,0 +1,59 @@
+// Montage direct, end to end: the user drops their comics and a recording named like a DJI Mic file. The
+// recording is filed as the voice (never as music), the chest-mic EQ is set, and the edit is made by itself
+// as soon as voice and pages are both there; it is one undoable change.
+// (The transcription itself is checked on a real take by hand: here the words are given, so CI never
+// downloads the 80 MB speech model.)
+//   node tests/e2e/direct.e2e.cjs [port] [screenshot.png]
+const { chromium } = require('playwright');
+const { comicPages, toneWav } = require('./fixtures.cjs');
+const port = process.argv[2] || '5199';
+const shot = process.argv[3];
+const fails = []; const T0 = Date.now();
+const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((Date.now() - T0) / 1000).toFixed(0)} s]`); if (!ok) fails.push(what); };
+
+(async () => {
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1896, height: 870 } });
+  const imgs = await comicPages(ctx, 3);
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(`http://localhost:${port}/`); await p.waitForFunction(() => !!globalThis.__forgeQueue, null, { timeout: 60000 });
+  await p.locator('.welcome-slots').waitFor({ timeout: 20000 });
+  const w = await p.locator('.welcome-card').innerText();
+  check(/Ta voix/.test(w) && /Tes planches/.test(w) && !/rush face caméra/.test(w), 'accueil : « Ta voix » et « Tes planches », plus de « rush face caméra »');
+  // the voice first (from the welcome slot), named like a DJI Mic 2 recording
+  const tone = toneWav(10);
+  await p.evaluate(async ({ b64 }) => {
+    const D = await import('/src/lib/direct.ts');
+    await D.importAudioAuto([new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'DJI_28_20261218_195527.WAV', { type: 'audio/wav' })]);
+  }, { b64: tone.buffer.toString('base64') });
+  const a = await p.evaluate(() => { const x = window.__forge.getState().project; return { kinds: x.audio.map((c) => c.kind), mic: x.mix?.mic, voice: x.mix?.voice }; });
+  check(a.kinds.join() === 'voice' && a.mic === 'lav' && a.voice === 'radio', `fichier DJI rangé comme voix, micro-cravate, voix radio (${JSON.stringify(a)})`);
+  // the words of that voice (what the transcription gives), then the comics dropped on the window
+  await p.evaluate(() => import('/src/store.ts').then((s) => s.update((x) => {
+    const S = ['Galactus arrive sur Terre.', 'Personne ne peut l’arrêter.', 'Sauf un homme seul.', 'Il va tout risquer.'];
+    let t = 0.2; const words = [];
+    for (const sen of S) for (const ww of sen.split(' ')) { words.push({ w: ww, s: t, e: t + 0.4 }); t += 0.5; }
+    return { ...x, audio: x.audio.map((c) => ({ ...c, words })) };
+  })));
+  await p.evaluate(async (pages) => {
+    const dt = new DataTransfer(); const bin = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+    for (const pg of pages) dt.items.add(new File([bin(pg.b64)], pg.name, { type: 'image/png' }));
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, cancelable: true }));
+  }, imgs.map((i) => ({ name: i.name, b64: i.buffer.toString('base64') })));
+  await p.locator('.direct-steps').first().waitFor({ timeout: 30000 });
+  check(/Lecture des planches|Montage phrase par phrase|Écoute de ta voix/.test(await p.locator('.direct-steps').first().innerText()), 'les étapes du montage s’affichent');
+  for (let i = 0; i < 480; i++) {
+    const s = await p.evaluate(() => import('/src/lib/direct.ts').then((D) => D.directState()));
+    if (s.step === 'fini' || s.error) break;
+    await p.waitForTimeout(500);
+  }
+  const st = await p.evaluate(async () => { const D = await import('/src/lib/direct.ts'); const x = window.__forge.getState().project; return { st: D.directState(), shots: x.shots.filter((s) => s.match).length, subs: x.subtitles.length, mode: window.__forge.getState().ui.mode }; });
+  check(st.st.step === 'fini' && !st.st.error, `montage fait tout seul (${st.st.detail || st.st.error})`);
+  check(st.shots >= 4 && st.subs > 0 && st.mode === 'preview', `chaque phrase a sa case, sous-titres, aperçu ouvert (${st.shots} plans associés, ${st.subs} sous-titres)`);
+  if (shot) await p.screenshot({ path: shot });
+  // one undoable change
+  await p.evaluate(() => import('/src/store.ts').then((s) => s.undo()));
+  check(await p.evaluate(() => !window.__forge.getState().project.shots.some((s) => s.match)), 'Ctrl+Z revient à l’état d’avant le montage');
+  check(errs.length === 0, `aucune erreur de page ${errs.slice(0, 2).join(' | ')}`);
+  await b.close();
+  if (fails.length) { console.error('✗ ' + fails.length + ' échec(s)'); process.exit(1); }
+})().catch((e) => { console.error('✗ ÉCHEC', e.message); process.exit(1); });

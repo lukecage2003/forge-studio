@@ -19,7 +19,7 @@ const DB = (e: number) => 10 * Math.log10(e + 1e-12);
 export class LavWatch {
   private lp1 = 0; private lp2 = 0; private hp = 0; private hpX = 0; private mid = 0;
   private floor = -60; private ref: number | null; private recent: number | null = null;
-  private voiced: number[] = []; private farFor = 0; private rub = 0; private lastDb = -90;
+  private voiced: number[] = []; private farFor = 0; private rub = 0; private lastDb = -90; private last2Db = -90;
   private last: Partial<Record<LavAlert, number>> = {};
   private aLow: number; private aMid: number; private aHi: number; private sr: number;
   constructor(sr: number, ref?: number) {
@@ -46,17 +46,19 @@ export class LavWatch {
     this.floor = db < this.floor + 3 ? this.floor * 0.95 + db * 0.05 : this.floor + 0.02;
     const loud = db > this.floor + 15 && db > -45;
     const per = loud ? periodicity(x, this.sr) : 0;
-    const jump = db - this.lastDb; this.lastDb = db;
+    // the rise against the two blocks before (a burst can straddle two blocks)
+    const jump = db - Math.min(this.lastDb, this.last2Db); this.last2Db = this.lastDb; this.lastDb = db;
     const dt = x.length / this.sr;
 
     let alert: LavAlert | null = null;
     if (clip >= 3) alert = 'saturation';
     // a thump: most of a sudden loud block under 100 Hz (a voice's fundamental never holds that much)
-    else if (loud && low > 0.7 && jump > 8) alert = 'plosive';
+    else if (loud && low > 0.55 && jump > 6) alert = 'plosive';
     else {
-      // rubbing: loud, no pitch (not a vowel), spread down to the lows (not an « s », not a « ch »), held over 3 blocks
+      // rubbing: loud, no pitch (not a vowel), spread down to the lows (not an « s », not a « ch »), held over 5 blocks
       this.rub = loud && per < 0.35 && hi < 0.6 && below1k > 0.3 && low < 0.7 ? this.rub + 1 : 0;
-      if (this.rub >= 3) { alert = 'frottement'; this.rub = 0; }
+      // held over ~0.2 s: longer than a « ch » or an « f » between two vowels
+      if (this.rub >= 5) { alert = 'frottement'; this.rub = 0; }
     }
     // the voice level on voiced blocks: its start is the reference (or the mic check's)
     if (loud && per > 0.5) {
@@ -111,4 +113,57 @@ export function levelMatch(take: number | null, around: (number | null)[]): numb
   const d = ref.reduce((a, b) => a + b, 0) / ref.length - take;
   if (Math.abs(d) < 1) return null;
   return +Math.pow(10, Math.max(-6, Math.min(6, d)) / 20).toFixed(3);
+}
+
+/* ---------------------------------------------------------------- repair */
+export interface Repair { s: number; e: number; kind: LavAlert }
+
+/** where the watch heard a plosive or rubbing in a take: the blocks to repair (seconds in the take) */
+export function findRepairs(x0: Float32Array, sr: number, block = 2048): Repair[] {
+  // a quiet take (chest mic set low) is heard at a normal speaking level, as the radio chain will make it
+  const sp = speechLevel(x0, sr), g = sp == null ? 1 : Math.pow(10, Math.max(0, Math.min(30, -20 - sp)) / 20);
+  const x = g > 1.05 ? x0.map((v) => v * g) : x0;
+  const w = new LavWatch(sr), out: Repair[] = [];
+  // the watch keeps quiet 5 s after an alert: a fresh watch per 6 s window finds every one
+  for (let a = 0; a < x.length; a += sr * 6) {
+    const ww = a === 0 ? w : new LavWatch(sr);
+    for (let i = Math.max(0, a - sr); i + block <= Math.min(x.length, a + sr * 6); i += block) {
+      const t = i / sr, k = ww.feed(x.subarray(i, i + block), t);
+      if ((k === 'plosive' || k === 'frottement') && t >= a / sr) out.push({ s: Math.max(0, t - (k === 'frottement' ? 0.15 : 0.03)), e: t + block / sr + 0.06, kind: k });
+    }
+  }
+  return out.filter((r, i) => !out.slice(0, i).some((q) => q.kind === r.kind && Math.abs(q.s - r.s) < 0.1));
+}
+
+/**
+ * A copy of the take with those moments repaired (the original stays as it was):
+ * a plosive loses its thump (everything under 120 Hz, the voice above is kept), rubbing is lowered
+ * by 12 dB; each repair fades in and out over 15 ms so no click is heard.
+ */
+export function repairTake(x: Float32Array, sr: number, repairs: Repair[]): Float32Array {
+  const y = new Float32Array(x);
+  const fade = Math.round(sr * 0.015);
+  for (const r of repairs) {
+    const a = Math.max(0, Math.floor(r.s * sr) - fade), b = Math.min(x.length, Math.ceil(r.e * sr) + fade);
+    // the fixed signal over the region
+    const seg = x.subarray(a, b), fixed = new Float32Array(seg.length);
+    if (r.kind === 'plosive') {
+      // 4th-order high-pass at 120 Hz (two cascaded 2nd-order), run forward then backward: no phase smear
+      const hp = (v: Float32Array) => {
+        const w0 = (2 * Math.PI * 120) / sr, al = Math.sin(w0) / (2 * Math.SQRT1_2), c = Math.cos(w0), a0 = 1 + al;
+        const b0 = (1 + c) / 2 / a0, b1 = -(1 + c) / a0, b2 = (1 + c) / 2 / a0, a1 = (-2 * c) / a0, a2 = (1 - al) / a0;
+        const o = new Float32Array(v.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        for (let i = 0; i < v.length; i++) { const yy = b0 * v[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = v[i]; y2 = y1; y1 = yy; o[i] = yy; }
+        return o;
+      };
+      let f = hp(hp(seg));
+      f = hp(hp(f.reverse())).reverse();
+      fixed.set(f);
+    } else for (let i = 0; i < seg.length; i++) fixed[i] = seg[i] * 0.25;
+    for (let i = 0; i < seg.length; i++) {
+      const u = Math.min(1, i / fade, (seg.length - 1 - i) / fade);
+      y[a + i] = seg[i] * (1 - u) + fixed[i] * u;
+    }
+  }
+  return y;
 }

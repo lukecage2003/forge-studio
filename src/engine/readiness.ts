@@ -11,8 +11,9 @@ import { videoDuration } from './timeline';
 import { detectLang, langOf } from './lang';
 import { LONG, splitPoint } from './parts';
 import { gridCheck } from './grid';
+import { LONG_HOLD, paceIssues, splitHeld } from './twin';
 
-export type CheckId = 'voice' | 'edit' | 'length' | 'lang' | 'subs' | 'first' | 'sound' | 'grid' | 'review';
+export type CheckId = 'voice' | 'edit' | 'length' | 'lang' | 'subs' | 'first' | 'sound' | 'grid' | 'pace' | 'review';
 export interface Check { id: CheckId; level: 'ok' | 'warn' | 'error'; text: string; fix?: Issue['fix']; action?: 'record' | 'edit' | 'split' | 'measure' }
 
 export function readiness(p: Project): Check[] {
@@ -36,6 +37,9 @@ export function readiness(p: Project): Check[] {
   const first = firstSecondIssues(p);
   if (first.length) for (const i of first) out.push({ id: 'first', level: 'warn', text: i.text, fix: i.fix });
   else if (p.shots.length) out.push({ id: 'first', level: 'ok', text: 'Première seconde : case forte, coupe nette, voix tout de suite' });
+  // a picture held too long (a sentence longer in this language than in the original, or a long sentence)
+  const held = paceIssues(p);
+  if (held.length) out.push({ id: 'pace', level: 'warn', text: `${held.length} image${held.length > 1 ? 's restent' : ' reste'} plus de ${LONG_HOLD} s à l’écran : ça paraît figé.`, fix: { label: 'Ajouter la case suivante', apply: (x) => paceIssues(x).reduce((acc, s) => splitHeld(acc, s.id), x) } });
   // the cover on the Instagram profile grid (cropped to 3:4)
   const g = gridCheck(p);
   if (g) out.push({ id: 'grid', level: g.level, text: g.text });

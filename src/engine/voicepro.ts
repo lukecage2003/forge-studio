@@ -81,7 +81,13 @@ export function polishVoice(ch: Float32Array[], sr: number, preset: VoicePreset,
   const spreadBefore = speechSpread(mono, sr);
   if (preset !== 'radio') return { channels: ch, report: { preset, levelSpreadBefore: spreadBefore, levelSpreadAfter: spreadBefore, sibilanceCutDb: 0, rumbleCutDb: 0, gainDb: 0 } };
   const deEss: number[] = [];
-  const out = ch.map((x0) => {
+  // 0. input gain: a quiet take (a chest mic set low, 30 to 40 dB under full scale) is first brought to a
+  // normal speaking level, so the leveler only has to even it out (it moves at most +9 dB)
+  const lv0 = levels(mono, sr, 0.05).filter((v) => v > -90).sort((a, b) => a - b);
+  const speech0 = lv0.length ? lv0[Math.floor(lv0.length * 0.9)] : -20;
+  const pre = Math.max(0, Math.min(30, -20 - speech0));
+  const out = ch.map((xIn) => {
+    const x0 = pre > 0.5 ? xIn.map((v) => v * lin(pre)) : xIn;
     // 1–2. EQ
     let x = x0;
     // the speaker's measured correction (engine/voiceMatch) replaces the generic tone of the mic kind

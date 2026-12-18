@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newProject, newShot } from '../src/store';
-import { splitInTwo, splitPoint } from '../src/engine/parts';
+import { RECALL, splitInTwo, splitPoint } from '../src/engine/parts';
 import { applyTwinLooks, makeTwin, picturesBySentence } from '../src/engine/twin';
 import type { CutoutPlan, Project, Shot } from '../src/types';
 
@@ -60,36 +60,39 @@ describe('Deux parties avec des cases découpées', () => {
       const want = rowsOf(p, t);
       // a row that would land in the last 0.15 s of part 1 waits for part 2
       if (t < sp.t) { if (t < sp.t - 0.2) expect(rowsOf(one, t), `partie 1 à ${t.toFixed(2)} s`).toEqual(want); }
-      else expect(rowsOf(two, t - sp.t), `partie 2 à ${t.toFixed(2)} s`).toEqual(want);
+      else expect(rowsOf(two, t - sp.t + RECALL), `partie 2 à ${t.toFixed(2)} s`).toEqual(want);
     }
   });
   it('partie 2 : les cases déjà montrées sont là dès l’ouverture, seule la suivante arrive (pas de nouveau choc sur les anciennes)', () => {
     const p = stackEdit(), sp = splitPoint(p)!;
     const [one, two] = splitInTwo(p, sp.t);
-    const cut = two.shots[0].cutout!;
+    // part 2 opens on the last picture of part 1 (the stack as it was), then goes on
+    expect(two.shots[0].why).toContain('rappel');
+    expect(rowsOf(two, 0.1)).toEqual([0, 1, 2, 3]);
+    const cut = two.shots[1].cutout!;
     expect(cut.from).toBe(3);
     expect(cut.upto).toBe(4);
     expect(cut.beats).toHaveLength(1);
-    expect(rowsOf(two, 0)).toEqual([0, 1, 2, 3]);
+    expect(rowsOf(two, RECALL)).toEqual([0, 1, 2, 3]);
     // part 1 stops before the row still to come
     const last = one.shots[one.shots.length - 1].cutout!;
     expect(last.upto).toBe(3);
     expect(last.beats!.length).toBe(2);
     // the plan held on the next shot follows (the slow push and the stack go on without a jump)
-    expect(two.shots[1].cutout).toEqual(cut);
+    expect(two.shots[2].cutout).toEqual(cut);
     // nothing changed in the project given
     expect(p.shots[11].cutout!.upto).toBe(4);
     expect(p.shots[11].cutout!.from).toBeUndefined();
   });
   it('coupe entre deux plans d’une même pile : la partie 2 ne refait pas arriver les premières rangées', () => {
     const p = stackEdit();
-    const [, two] = splitInTwo(p, 55);   // exactly at the start of shot 11 (rows 0–1 already shown by shot 10)
+    const [, two] = splitInTwo(p, 55, { recall: false });   // exactly at the start of shot 11 (rows 0–1 already shown by shot 10)
     expect(rowsOf(two, 0)).toEqual([0, 1]);
     expect(rowsOf(two, 0.6)).toEqual([0, 1, 2]);
   });
   it('ouverture « slam » coupée au milieu : les cases restantes gardent leur choc, les autres sont déjà posées', () => {
     const p = stackEdit();
-    const [one, two] = splitInTwo(p, 52);   // inside shot 10: row 0 at 50 s, row 1 at 52.5 s
+    const [one, two] = splitInTwo(p, 52, { recall: false });   // inside shot 10: row 0 at 50 s, row 1 at 52.5 s
     expect(one.shots[one.shots.length - 1].cutout!.upto).toBe(0);
     const c = two.shots[0].cutout!;
     expect(c.from).toBe(0);

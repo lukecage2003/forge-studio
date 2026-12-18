@@ -32,6 +32,7 @@ function ChannelSection() {
         <button className={seg(lang === 'fr')} onClick={() => update((p) => ({ ...p, lang: 'fr' }))}>Français</button>
       </div>
       <label className="toggle-line"><input type="checkbox" checked={ch.faceless} onChange={(e) => setChannel({ faceless: e.target.checked })} /> Chaîne faceless (pas de face caméra : le rush visage est replié, rien n’est supprimé)</label>
+      <label className="toggle-line"><input type="checkbox" checked={!!ch.statsTool} onChange={(e) => setChannel({ statsTool: e.target.checked })} /> Lecteur de statistiques dans « Prêt à publier » (coupé par défaut)</label>
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Scissors, MonitorPlay, Upload, Wand2, ImagePlus, Download, FileVideo, Loader2 } from 'lucide-react';
+import { Scissors, MonitorPlay, Upload, FileVideo, Loader2 } from 'lucide-react';
 import { TopBar } from './components/TopBar';
 import { StudioBar } from './components/StudioBar';
 import { Sidebar } from './components/Sidebar';
@@ -34,13 +34,15 @@ import { StaleVersion } from './components/StaleVersion';
 import { installStaleHandlers } from './lib/staleVersion';
 import { onSchemaNotice } from './lib/schema';
 import { getState, loadProject, redo, restoreHistory, setUI, undo, useStore } from './store';
-import { deleteSelection, importAudioFiles, importPages, splitAtPlayhead, trimToPlayhead } from './actions';
+import { deleteSelection, importPages, splitAtPlayhead, trimToPlayhead } from './actions';
 import { idb } from './lib/db';
 import { isComicFile } from './engine/importers';
 import { ensureMedia, ensureVideo } from './engine/media';
 import { pause, play, seek, toggle } from './engine/transport';
 import type { Project } from './types';
 import { Mark } from './brand/Logo';
+import { DirectPanel, Welcome } from './components/DirectPanel';
+import { importAudioAuto, maybeDirect } from './lib/direct';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { installGlobalHandlers } from './lib/errors';
 
@@ -157,14 +159,10 @@ export default function App() {
       const vids = files.filter((f) => f.type.startsWith('video/'));
       if (vids.length) await importRush(vids[0]);
       if (imgs.length) await importPages(imgs);
-      const voices = auds.filter((f) => /voix|voice|vo[ _-]|narr|record|enreg/i.test(f.name));
-      const music = auds.filter((f) => !voices.includes(f));
-      try {
-        if (voices.length) await importAudioFiles('voice', voices);
-        if (music.length) await importAudioFiles('music', music);
-      } catch (er) {
-        toast('Audio illisible : ' + (er as Error).message, 'error');
-      }
+      // each recording filed as the voice or as music by its name and its sound (a DJI file is a voice)
+      try { if (auds.length) await importAudioAuto(auds); } catch (er) { toast('Audio illisible : ' + (er as Error).message, 'error'); }
+      // voice and comics both there: the edit is made at once
+      if (auds.length || imgs.length) maybeDirect();
       if (!imgs.length && !auds.length && !vids.length && files.length) toast('Format non pris en charge : images, vidéo ou audio uniquement.', 'error');
     };
     window.addEventListener('dragenter', enter);
@@ -201,7 +199,8 @@ export default function App() {
               <MonitorPlay size={15} /> Aperçu
             </button>
           </div>
-          <ErrorBoundary area={mode}>{mode === 'rush' ? <RushEditor /> : !hasPages && !hasRush ? <Welcome /> : mode === 'cut' ? <PageEditor /> : <Preview />}</ErrorBoundary>
+          {(hasPages || hasRush) && <DirectPanel />}
+          <ErrorBoundary area={mode}>{mode === 'rush' ? <RushEditor /> : !hasPages && !hasRush ? <Welcome mark={<Mark size={64} />} /> : mode === 'cut' ? <PageEditor /> : <Preview />}</ErrorBoundary>
         </main>
         <ErrorBoundary area="inspecteur"><Inspector /></ErrorBoundary>
       </div>
@@ -231,7 +230,7 @@ export default function App() {
       {busy && <div className="busy-pill" role="status"><Loader2 size={15} className="spin" /> {busy}</div>}
       {dragging && (
         <div className="drop-overlay">
-          <div><Upload size={36} /><strong>Dépose tes fichiers</strong><span>Vidéo → rush face caméra · Images, PDF, CBZ → cases détectées · Audio → musique ou voix off</span></div>
+          <div><Upload size={36} /><strong>Dépose tes fichiers</strong><span>Ta voix (audio) + tes planches (PDF, CBZ, images) : le montage se fait tout seul</span></div>
         </div>
       )}
       <Toasts />
@@ -240,32 +239,3 @@ export default function App() {
   );
 }
 
-function Welcome() {
-  const pick = (accept: string, multiple: boolean, fn: (f: File[]) => void) => {
-    const i = document.createElement('input');
-    i.type = 'file';
-    i.accept = accept;
-    i.multiple = multiple;
-    i.onchange = () => fn([...(i.files ?? [])]);
-    i.click();
-  };
-  return (
-    <div className="stage welcome">
-      <div className="welcome-card">
-        <Mark size={64} />
-        <h1>Tes comics expliqués, montés comme un pro.</h1>
-        <p>Importe ton rush face caméra et tes planches. Forge coupe les silences et les « euh », alterne ton visage avec les cases, sous-titre et exporte pour TikTok, Shorts et YouTube.</p>
-        <div className="welcome-actions">
-          <button className="btn primary lg" onClick={() => pick('video/*', false, (f) => f[0] && void importRush(f[0]))}><FileVideo size={18} /> Importer mon rush</button>
-          <button className="btn lg" onClick={() => pick('image/*,.pdf,.cbz,.zip,application/pdf', true, (f) => void importPages(f))}><ImagePlus size={18} /> Importer des planches</button>
-        </div>
-        <span className="muted">ou glisse tes fichiers n’importe où dans la fenêtre</span>
-        <ol className="steps">
-          <li><span><FileVideo size={16} /></span><div><b>Dérushage</b><small>Silences, hésitations et reprises coupés au mot près</small></div></li>
-          <li><span><Wand2 size={16} /></span><div><b>Montage auto</b><small>Visage et cases en alternance, zooms, sous-titres</small></div></li>
-          <li><span><Download size={16} /></span><div><b>Export</b><small>MP4 9:16 ou 16:9, sous-titres .srt, miniature</small></div></li>
-        </ol>
-      </div>
-    </div>
-  );
-}

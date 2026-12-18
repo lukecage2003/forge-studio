@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LavWatch, levelMatch, periodicity, speechLevel, type LavAlert } from '../src/engine/lavWatch';
 import { addWins, hookLesson, hookTests, num, parseCsv, readStats } from '../src/engine/hookStats';
 import { describe as nameOf, toIcs, weekPlan } from '../src/engine/schedule';
-import { gridBand, gridCheck } from '../src/engine/grid';
+import { coverAt, coverSubject, gridBand, gridCheck } from '../src/engine/grid';
 import { newProject, newShot } from '../src/store';
 import { rng, hashSeed } from '../src/engine/rng';
 
@@ -138,12 +138,15 @@ describe('Grille Instagram 3:4', () => {
     const mk = (fy: number) => {
       const p = newProject(); p.format = '9:16';
       p.pages = [{ id: 'pg', name: 'p', kind: 'story', width: 2000, height: 3000, faces: [{ x: 900, y: fy, w: 200, h: 200, s: 0.9, n: 1 }] } as never];
-      p.shots = [newShot(p, { pageId: 'pg', duration: 4, layout: 'full', motion: 'static', rect: { x: 600, y: 0, w: 800, h: 1500 } }), newShot(p, { pageId: 'pg', duration: 4 })];
-      return gridCheck(p);
+      p.shots = [newShot(p, { pageId: 'pg', duration: 4, layout: 'full', motion: 'static', rect: { x: 600, y: 0, w: 800, h: 1500 } }), newShot(p, { pageId: 'pg', duration: 4, layout: 'full', rect: { x: 0, y: 2800, w: 100, h: 100 } })];
+      return p;
     };
-    expect(mk(650)!.level).toBe('ok');
-    const top = mk(10)!;
-    expect(top.level).toBe('warn');
-    expect(top.subject!.top).toBeLessThan(0.125);
+    expect(gridCheck(mk(650))!.level).toBe('ok');
+    // the face at the very top of a tall panel: it would leave the grid…
+    const top = mk(10);
+    expect(coverSubject(top, 1)!.top).toBeLessThan(0.125);
+    // …so the cover is taken on another strong panel instead
+    expect(coverAt(top).t).toBeGreaterThan(4);
+    expect(gridCheck(top)?.level).not.toBe('warn');
   });
 });

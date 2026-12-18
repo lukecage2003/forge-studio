@@ -261,6 +261,8 @@ import { heavy } from './jobs';
 export interface VoiceProcessing { denoise: DenoiseMode; preset: VoicePreset; mic?: MicKind; eq?: { f: number; g: number }[] }
 const vkey = (id: string, v: VoiceProcessing) => `${id}:${v.denoise}:${v.preset}:${v.mic ?? 'studio'}:${(v.eq ?? []).map((b) => `${b.f}${b.g}`).join(',')}`;
 const untouched = (v: VoiceProcessing) => v.denoise === 'off' && v.preset !== 'radio';
+/** level of the processed voice alone (the mix then lands on the project target, −14 by default) */
+export const VOICE_LUFS = -16;
 const cleaned = new Map<string, { buf: AudioBuffer; report: NoiseReport | null; voice: VoiceReport | null }>();
 const cleaning = new Map<string, Promise<NoiseReport | null>>();
 
@@ -298,6 +300,9 @@ export function ensureClean(id: string, v: VoiceProcessing): Promise<NoiseReport
     }
     // the compression raised the room between words: brought back down, gently
     if (v.preset === 'radio' && v.denoise !== 'off') { const { analyseNoise } = await import('./denoise'); const n = analyseNoise(ch[0], src.sampleRate); ch = ch.map((c) => expandPauses(c, src.sampleRate, n.noiseDb)); }
+    // the finished voice at its broadcast level (−16 LUFS: −14 once mixed with music), so the preview is as
+    // loud and clear as the export; peaks held under −1.5 dBFS
+    if (v.preset === 'radio') { const { normalize } = await import('./loudness'); ch = normalize(ch, src.sampleRate, VOICE_LUFS, -1.5).channels; }
     const buf = new AudioBuffer({ length: src.length, numberOfChannels: src.numberOfChannels, sampleRate: src.sampleRate });
     ch.forEach((c, i) => buf.copyToChannel(c as Float32Array<ArrayBuffer>, i));
     cleaned.set(key, { buf, report, voice });

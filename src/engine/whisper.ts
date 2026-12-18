@@ -109,5 +109,20 @@ export function mergeWindows(windows: WhisperWindow[]): Word[] {
       if (s >= from && s < to) out.push({ w, s: +s.toFixed(3), e: +Math.max(s + 0.05, e).toFixed(3) });
     }
   });
+  return joinElisions(out);
+}
+
+/**
+ * Whisper cuts « c'est », « l'ombre », « Spider-Man » into two pieces (« c » + « 'est »): put back together
+ * as the speaker said them, so the subtitles never read « c 'est ».
+ */
+export function joinElisions(words: Word[]): Word[] {
+  const out: Word[] = [];
+  for (const w of words) {
+    const prev = out[out.length - 1];
+    const glue = prev && w.s - prev.e < 0.35 && (/^['’-]/.test(w.w) || /['’-]$/.test(prev.w) || (/^[cdjlmnstq]$|^qu$|^jusqu$|^lorsqu$|^puisqu$/i.test(prev.w) && /^['’]/.test(w.w)));
+    if (glue) out[out.length - 1] = { ...prev, w: prev.w + w.w, e: w.e };
+    else out.push({ ...w });
+  }
   return out;
 }
