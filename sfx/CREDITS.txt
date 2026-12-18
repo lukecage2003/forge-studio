@@ -1,0 +1,8 @@
+Forge sound pack. Every sound is CC0 (public domain), from OpenGameArt.org.
+Trimmed, faded and level-matched for Forge (mono MP3).
+
+impact.mp3  "Impact"  by qubodup         https://opengameart.org/content/impact
+punch.mp3   "Punch"   by qubodup         https://opengameart.org/content/punch
+whoosh.mp3  "Air Whoosh" by pyranostudios https://opengameart.org/content/air-whoosh
+boom.mp3    "Muffled Distant Explosion" by NenadSimic https://opengameart.org/content/muffled-distant-explosion
+swish.mp3   "Swishes Sound Pack" (swish-3) by artisticdude https://opengameart.org/content/swishes-sound-pack

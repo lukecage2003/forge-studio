@@ -1,0 +1,1 @@
+var e=class extends Error{kind;retryAfter;status;constructor(e,t,n={}){super(t),this.kind=e,this.retryAfter=n.retryAfter,this.status=n.status}};export{e as t};
