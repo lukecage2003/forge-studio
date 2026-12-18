@@ -129,6 +129,24 @@ export function onPage(v: View, pw: number, ph: number, aspect: number): View {
  * scaled to fill the height (0.78..1.35: a little cropped at the sides rather than an empty band).
  * Never a blurred or dark background, never a travel across the page.
  */
+/** a subtitle word without punctuation (TikTok style): « MEURT. » → MEURT ; inner apostrophes and hyphens stay */
+export function bareWord(w: string): string {
+  return w.replace(/[«»"“”„.,;:!?…()[\]]/g, '').replace(/^[-–—']+|[-–—]+$/g, '').trim();
+}
+const bareMemo = new WeakMap<Subtitle[], Subtitle[]>();
+/** the subtitles as shown when punctuation is off: empty words (a lone « ») dropped, times kept */
+export function bareSubtitles(list: Subtitle[]): Subtitle[] {
+  let out = bareMemo.get(list);
+  if (!out) {
+    out = list.map((s) => {
+      const words = s.words.map((w) => ({ ...w, w: bareWord(w.w) })).filter((w) => w.w);
+      return { ...s, words, text: words.length ? words.map((w) => w.w).join(' ') : bareWord(s.text) };
+    });
+    bareMemo.set(list, out);
+  }
+  return out;
+}
+
 export function cutoutBoxes(plan: CutoutPlan, pw: number, ph: number, W: number, H: number) {
   const px = (c: number[]) => ({ x: c[0] * pw, y: c[1] * ph, w: c[2] * pw, h: c[3] * ph });
   if (plan.kind !== 'pile') {
@@ -2423,10 +2441,12 @@ export function createRenderer(W: number, H: number): Renderer {
       if (!(ts && ts.shot.caption.text.trim())) drawLettreur(ctx, project, t, ts, spotBox);
     } else if (project.subtitleStyle.on && project.subtitles.length) {
       const simple = project.subtitleStyle.mode === 'simple';
-      const sc = simple ? chunkAt(chunksOf(project.subtitles), t) : null;
+      // TikTok: the words alone, without punctuation, when the style asks for it
+      const subs = project.subtitleStyle.noPunct ? bareSubtitles(project.subtitles) : project.subtitles;
+      const sc = simple ? chunkAt(chunksOf(subs), t) : null;
       const sub: Subtitle | undefined = simple
         ? (sc ? { s: sc.c.s, e: sc.c.e, text: sc.c.words.map((w) => w.w).join(' '), words: sc.c.words } : undefined)
-        : project.subtitles.find((s) => t >= s.s && t < s.e);
+        : subs.find((s) => t >= s.s && t < s.e);
       if (sub) {
         const lay = st.kind === 'shot' && st.ts.shot.pageId ? effectiveLayout(st.ts.shot, !!project.aroll) : null;
         const hasShotCaption = st.kind === 'shot' && st.ts.shot.caption.text.trim();

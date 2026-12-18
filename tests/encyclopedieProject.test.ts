@@ -25,3 +25,17 @@ describe('DJI Mic 2 recognised by the names Windows gives its receiver', () => {
     expect(isLavalier('Microphone (Realtek(R) Audio)')).toBe(false);
   });
 });
+
+import { bareSubtitles, bareWord } from '../src/engine/render';
+describe('TikTok subtitles without punctuation', () => {
+  it('strips punctuation, keeps apostrophes inside words, drops empty words', () => {
+    expect(bareWord('MEURT.')).toBe('MEURT');
+    expect(bareWord('«')).toBe('');
+    expect(bareWord("T'Challa,")).toBe("T'Challa");
+    expect(bareWord('elle-même…')).toBe('elle-même');
+    const [s] = bareSubtitles([{ s: 0, e: 2, text: '« Tout meurt. »', words: [{ w: '«', s: 0, e: 0.1 }, { w: 'Tout', s: 0.1, e: 0.5 }, { w: 'meurt.', s: 0.5, e: 1 }, { w: '»', s: 1, e: 1.1 }] }]);
+    expect(s.text).toBe('Tout meurt');
+    expect(s.words.map((w) => w.w)).toEqual(['Tout', 'meurt']);
+    expect(projectSettings({ subtitleStyle: { noPunct: true } }).subtitleStyle?.noPunct).toBe(true);
+  });
+});

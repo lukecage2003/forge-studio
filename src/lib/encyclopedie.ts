@@ -46,7 +46,12 @@ export function projectSettings(x: unknown): Partial<Project> {
   for (const k of ['sourceTag', 'progressBar', 'loopEnd'] as const) if (typeof q[k] === 'boolean') out[k] = q[k] as boolean;
   if (typeof q.accent === 'string' && HEX.test(q.accent)) out.accent = q.accent;
   const st = q.subtitleStyle as Record<string, unknown> | undefined;
-  if (st && typeof st === 'object' && typeof st.keywords === 'boolean') out.subtitleStyle = { ...p.subtitleStyle, keywords: st.keywords };
+  if (st && typeof st === 'object') {
+    const s2 = { ...p.subtitleStyle };
+    if (typeof st.keywords === 'boolean') s2.keywords = st.keywords;
+    if (typeof st.noPunct === 'boolean') s2.noPunct = st.noPunct;
+    if (typeof st.keywords === 'boolean' || typeof st.noPunct === 'boolean') out.subtitleStyle = s2;
+  }
   const sfx = q.autoSfx as Record<string, unknown> | undefined;
   if (sfx && typeof sfx === 'object' && typeof sfx.on === 'boolean') {
     const v = typeof sfx.volume === 'number' ? Math.max(0, Math.min(1, sfx.volume)) : p.autoSfx?.volume ?? 0.6;
