@@ -5,7 +5,7 @@ export function isPlan(p: unknown): p is CutoutPlan {
   const q = p as CutoutPlan;
   return !!q && (q.kind === 'seule' || q.kind === 'pile' || q.kind === 'page') && Array.isArray(q.rows) && q.rows.length > 0
     && q.rows.every((r) => Array.isArray(r) && r.length > 0 && r.every((c) => Array.isArray(c) && c.length === 4
-      && c.every((v) => typeof v === 'number' && v >= -0.01 && v <= 1.01) && c[2] > 0.01 && c[3] > 0.01));
+      && c.every((v) => typeof v === 'number' && v >= -0.01 && v <= 1.01) && c[2] > 0.01 && c[3] > 0.01)) && (q.focus === undefined || (Number.isInteger(q.focus) && q.focus >= 0 && q.focus < q.rows.length));
 }
 import type { StoryPlan } from './story';
 import { TRANSITION } from './effects';
@@ -57,7 +57,7 @@ const MOTIONS: Motion[] = ['static', 'zoom-in', 'zoom-out', 'pan-left', 'pan-rig
 export function applyCueMontage(shots: Shot[], cues: ScriptCue[]): Shot[] {
   if (!cues.some((c) => c.cut || c.camera || c.sound || c.shake || c.inner || c.flow?.length || c.layout || typeof c.intensity === 'number' || c.linear || c.framing || c.plans?.length)) return shots;
   const seen = new Map<ScriptCue, number>();          // shots of each passage already met
-  return shots.map((s) => {
+  const out = shots.map((s) => {
     if (!s.match?.sentence) return s;
     const c = cueOf(s.match.sentence, cues);
     if (!c) return s;
@@ -76,7 +76,7 @@ export function applyCueMontage(shots: Shot[], cues: ScriptCue[]): Shot[] {
       x = { ...x, motion: m, ...(x.auto ? { auto: { ...x.auto, motion: m } } : {}) };
       why.push(`caméra ${m}`);
     };
-    const plan = c.plans?.[k];
+    const plan = c.plans?.length ? c.plans[Math.min(k, c.plans.length - 1)] : undefined;   // more shots than plans: the last one is held
     if (plan && isPlan(plan)) { x = { ...x, cutout: plan }; why.push(plan.kind === 'pile' ? 'cases découpées empilées' : plan.kind === 'seule' ? 'case seule plein écran' : 'page entière'); }
     if (c.framing === 'fit' || c.framing === 'fill') { x = { ...x, framing: c.framing, keepFrame: c.framing === 'fit' }; why.push(c.framing === 'fit' ? 'case entière' : 'case plein cadre'); }
     if (c.linear) { x = { ...x, linear: true }; if (!why.length) why.push('dérive régulière'); }
@@ -97,6 +97,12 @@ export function applyCueMontage(shots: Shot[], cues: ScriptCue[]): Shot[] {
     }
     if (x === s) return s;
     return { ...x, why: `montage décidé dans l’Encyclopédie${c.why ? ` (${c.why})` : ''} : ${why.join(', ') || 'son'}` };
+  });
+  // the same stack of panels on two shots in a row: the camera goes on from one panel to the next, no transition
+  return out.map((s, i) => {
+    const p = out[i - 1];
+    if (!i || !s.cutout || !p?.cutout || p.pageId !== s.pageId || JSON.stringify(p.cutout.rows) !== JSON.stringify(s.cutout.rows)) return s;
+    return { ...s, transition: 'cut', transitionDur: 0, sfx: 'none', shake: 0 };
   });
 }
 

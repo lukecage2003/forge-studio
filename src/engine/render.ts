@@ -163,28 +163,39 @@ function drawCutout(ctx: Ctx, project: Project, shot: Shot, W: number, H: number
   ctx.fillRect(0, 0, W, H);
   if (!asset || !shot.cutout) return;
   const boxes = cutoutBoxes(shot.cutout, asset.width, asset.height, W, H);
-  const rows = Math.max(1, ...boxes.map((b) => b.row + 1));
-  // the same plan held over several shots (the next passages cite the same page): one continuous move, the
-  // rows snap in only on its first shot
-  const key = JSON.stringify(shot.cutout), i = project.shots.indexOf(shot);
-  let before = 0, after = 0, first = true;
-  for (let j = i - 1; j >= 0 && project.shots[j].pageId === shot.pageId && JSON.stringify(project.shots[j].cutout) === key; j--) { before += project.shots[j].duration; first = false; }
-  for (let j = i + 1; j < project.shots.length && project.shots[j].pageId === shot.pageId && JSON.stringify(project.shots[j].cutout) === key; j++) after += project.shots[j].duration;
-  // barely moving: a slow push of 4 % over the held image (the model videos hold their images)
-  const u = clamp((before + local) / Math.max(0.01, before + shot.duration + after), 0, 1);
-  const z = shot.motion === 'static' ? 1 : shot.motion === 'zoom-out' ? 1.04 - 0.04 * u : 1 + 0.04 * u;
+  // the camera (the model videos hold their images, but they live): a pile opens on the whole stack and moves
+  // slowly to the row the voice talks about; when the shot before showed the same stack, it starts where that one
+  // ended (one continuous move from panel to panel, no cut). A panel alone or a page: a slow 10 % push.
+  const same = (s?: Shot) => !!s && s.pageId === shot.pageId && !!s.cutout && JSON.stringify(s.cutout.rows) === JSON.stringify(shot.cutout!.rows);
+  const i = project.shots.indexOf(shot), prev = i > 0 ? project.shots[i - 1] : undefined;
+  const first = !same(prev);
+  const focusView = (f?: number) => {
+    if (f === undefined || shot.cutout!.kind !== 'pile') return { z: 1, cy: H / 2 };
+    const bs = boxes.filter((b) => b.row === f);
+    if (!bs.length) return { z: 1, cy: H / 2 };
+    const y0 = Math.min(...bs.map((b) => b.dst.y)), y1 = Math.max(...bs.map((b) => b.dst.y + b.dst.h));
+    const z = clamp((H * 0.8) / Math.max(1, y1 - y0), 1.06, 1.22);   // at most 1.22: the bubbles at the sides stay in
+    return { z, cy: clamp((y0 + y1) / 2, H / 2 / z, H - H / 2 / z) };
+  };
+  const end = focusView(shot.cutout.focus);
+  const start = !first && prev!.cutout!.focus !== undefined ? focusView(prev!.cutout!.focus) : { z: 1, cy: H / 2 };
+  const e = easeInOutSine(clamp(local / Math.max(0.6, shot.duration * 0.85), 0, 1));
+  let z = lerp(start.z, end.z, e), cy = lerp(start.cy, end.cy, e);
+  if (shot.cutout.focus === undefined) {
+    // one slow push over the whole time the image stays (held over several shots: no jump)
+    const key = JSON.stringify(shot.cutout);
+    let before = 0, after = 0;
+    for (let j = i - 1; j >= 0 && project.shots[j].pageId === shot.pageId && JSON.stringify(project.shots[j].cutout) === key; j--) before += project.shots[j].duration;
+    for (let j = i + 1; j < project.shots.length && project.shots[j].pageId === shot.pageId && JSON.stringify(project.shots[j].cutout) === key; j++) after += project.shots[j].duration;
+    const u = clamp((before + local) / Math.max(0.01, before + shot.duration + after), 0, 1);
+    z = shot.motion === 'zoom-out' ? 1.1 - 0.1 * u : 1 + 0.1 * u; cy = H / 2;
+  }
   void p;
   ctx.save();
-  ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-W / 2, -H / 2);
+  ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-W / 2, -cy);
   ctx.imageSmoothingQuality = SMOOTH;
   for (const b of boxes) {
-    // the row the voice reaches « snaps » in (3.5 % bigger, back in 0.3 s)
-    const t0 = shot.duration * b.row / rows, q = local - t0;
-    const pop = first && b.row && q >= 0 && q < 0.3 ? 1 + 0.035 * (1 - easeOutCubic(q / 0.3)) : 1;
-    ctx.save();
-    ctx.translate(b.dst.x + b.dst.w / 2, b.dst.y + b.dst.h / 2); ctx.scale(pop, pop);
-    ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, -b.dst.w / 2, -b.dst.h / 2, b.dst.w, b.dst.h);
-    ctx.restore();
+    ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, b.dst.x, b.dst.y, b.dst.w, b.dst.h);
   }
   ctx.restore();
 }

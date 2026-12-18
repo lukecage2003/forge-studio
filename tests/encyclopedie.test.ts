@@ -135,7 +135,13 @@ describe('Encyclopédie Comics', () => {
     const pile = { kind: 'pile' as const, rows: [[[0, 0, 1, 0.3]], [[0, 0.32, 0.5, 0.3], [0.5, 0.32, 0.5, 0.3]], [[0, 0.66, 1, 0.3]]] };
     const seule = { kind: 'seule' as const, rows: [[[0.1, 0.4, 0.4, 0.6]]] };
     const cut = applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', plans: [pile, seule, { kind: 'nope', rows: [] } as never] }]);
-    expect(cut.map((s) => s.cutout?.kind)).toEqual(['pile', 'seule', undefined]);
+    expect(cut.map((s) => s.cutout?.kind)).toEqual(['pile', 'seule', undefined]);   // the malformed plan is ignored
+    const held = applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', plans: [pile, seule] }]);
+    expect(held.map((s) => s.cutout?.kind)).toEqual(['pile', 'seule', 'seule']);   // more shots than plans: the last is held
+    // the same stack twice in a row, the camera moving to another row: no transition between them
+    const move = applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', inner: 'whip', plans: [{ ...pile, focus: 0 }, { ...pile, focus: 2 }] }]);
+    expect(move[1].transition).toBe('cut');
+    expect(move[1].cutout?.focus).toBe(2);
     // the stack fills the frame: rows edge to edge, no overlap, height covered (a little cropped at the sides)
     const boxes = cutoutBoxes(pile, 1300, 2000, 1080, 1920);
     const top = Math.min(...boxes.map((b) => b.dst.y)), bottom = Math.max(...boxes.map((b) => b.dst.y + b.dst.h));
