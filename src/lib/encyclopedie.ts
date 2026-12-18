@@ -1,7 +1,7 @@
 import { getState, setUI, update } from '../store';
 import { toast } from '../components/Toast';
 import { cueLook } from '../engine/sourceHints';
-import type { Background } from '../types';
+import type { Background, Project } from '../types';
 
 const BACKGROUNDS: Background[] = ['blur', 'color', 'page', 'halftone', 'paper'];
 
@@ -31,6 +31,33 @@ export interface EncycloPackage {
   /** background behind a panel that does not fill the frame: 'color' (+ bgColor) instead of the blurred page */
   background?: string;
   bgColor?: string;
+  /** the project settings chosen for a series part (Forge's own tools): only known keys with valid values are kept */
+  project?: Record<string, unknown>;
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+/** the part of `project` Forge understands: name, episode, comic name on screen, progress bar, loop, accent,
+ *  key words in colour, automatic sound design, voice clean-up and loudness. Anything else is ignored. */
+export function projectSettings(x: unknown): Partial<Project> {
+  if (!x || typeof x !== 'object') return {};
+  const q = x as Record<string, unknown>, p = getState().project, out: Partial<Project> = {};
+  if (typeof q.name === 'string' && q.name.trim()) out.name = q.name.trim().slice(0, 120);
+  if (Number.isInteger(q.episode) && (q.episode as number) > 0 && (q.episode as number) < 1000) out.episode = q.episode as number;
+  for (const k of ['sourceTag', 'progressBar', 'loopEnd'] as const) if (typeof q[k] === 'boolean') out[k] = q[k] as boolean;
+  if (typeof q.accent === 'string' && HEX.test(q.accent)) out.accent = q.accent;
+  const st = q.subtitleStyle as Record<string, unknown> | undefined;
+  if (st && typeof st === 'object' && typeof st.keywords === 'boolean') out.subtitleStyle = { ...p.subtitleStyle, keywords: st.keywords };
+  const sfx = q.autoSfx as Record<string, unknown> | undefined;
+  if (sfx && typeof sfx === 'object' && typeof sfx.on === 'boolean') {
+    const v = typeof sfx.volume === 'number' ? Math.max(0, Math.min(1, sfx.volume)) : p.autoSfx?.volume ?? 0.6;
+    out.autoSfx = { ...(p.autoSfx ?? { on: true, volume: 0.6 }), on: sfx.on, volume: v };
+  }
+  const mix = q.mix as Record<string, unknown> | undefined;
+  if (mix && typeof mix === 'object' && typeof mix.voiceClean === 'boolean') {
+    const t = typeof mix.target === 'number' && mix.target >= -30 && mix.target <= -6 ? mix.target : null;
+    out.mix = { ...(p.mix ?? { voiceClean: true, target: -14 }), voiceClean: mix.voiceClean, target: t };
+  }
+  return out;
 }
 
 /** a short French line per source: « Black Panther #27 (1998), p. 12 — scénario Christopher Priest » */
@@ -60,7 +87,8 @@ export async function applyEncyclopedie(pkg: EncycloPackage, getImage: (pg: Ency
   const lang = /^en/i.test(pkg.lang ?? '') ? 'en' : /^fr/i.test(pkg.lang ?? '') ? 'fr' : detectLang(pkg.narration);
   update((p) => ({ ...p, script: pkg.narration, comicSources: pkg.sources ?? [], scriptCues: pkg.cues ?? [], scriptLook: pkg.look ? cueLook(pkg.look) : undefined, ...(lang ? { lang } : {}),
     ...(BACKGROUNDS.includes(pkg.background as Background) ? { background: pkg.background as Background } : {}),
-    ...(typeof pkg.bgColor === 'string' && /^#[0-9a-f]{6}$/i.test(pkg.bgColor) ? { bgColor: pkg.bgColor } : {}) }), 'script');
+    ...(typeof pkg.bgColor === 'string' && /^#[0-9a-f]{6}$/i.test(pkg.bgColor) ? { bgColor: pkg.bgColor } : {}),
+    ...projectSettings(pkg.project) }), 'script');
   const have = new Set(getState().project.pages.map((pg) => pg.name.replace(/\.jpe?g$/i, '')));
   const files: File[] = [];
   let missing = 0;
