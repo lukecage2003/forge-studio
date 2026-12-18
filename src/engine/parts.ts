@@ -4,7 +4,7 @@
  * a question, so part 1 ends on suspense. Nothing is written on screen (no title card): the part
  * number goes in the publication text only. Pure: the project given is never changed.
  */
-import type { AudioClip, Project, Shot } from '../types';
+import type { AudioClip, CutoutPlan, Project, Shot } from '../types';
 import { videoDuration } from './timeline';
 
 export const LONG = 90;
@@ -34,15 +34,76 @@ export function splitPoint(p: Project): SplitPoint | null {
   return best;
 }
 
+const sameRows = (a?: Shot, b?: Shot) => !!a?.cutout && !!b?.cutout && a.pageId === b.pageId && JSON.stringify(a.cutout.rows) === JSON.stringify(b.cutout.rows);
+
+/** the last row already on screen when a shot with a cut-out plan opens (what the renderer uses) */
+export function shownBefore(shots: Shot[], i: number): number {
+  const plan = shots[i].cutout!;
+  if (!sameRows(shots[i - 1], shots[i])) return plan.from ?? (plan.beats?.length || plan.slam ? -1 : Infinity);
+  return shots[i - 1].cutout!.upto ?? Infinity;
+}
+
+/**
+ * The cut-out plan of a shot of duration D kept from lo to hi of its own time. The rows arrive at the same
+ * moments of the voice as in the whole video: beats are re-based on the piece kept; rows that would only
+ * arrive after the cut are left out (upto); when the piece opens a part (`opening`), the rows already shown
+ * stay on screen (from) instead of arriving again, and only the ones still to come land (with their shock).
+ */
+export function cutPlan(plan: CutoutPlan, prevUp: number, D: number, lo: number, hi: number, opening: boolean): CutoutPlan {
+  const last = plan.rows.length - 1;
+  const up = plan.kind === 'pile' ? Math.min(plan.upto ?? last, last) : 0;
+  const beats = plan.beats?.length ? plan.beats : null;
+  const arr = (r: number) => (r <= prevUp ? -Infinity : beats ? beats[Math.max(0, Math.min(beats.length - 1, r - prevUp - 1))] * D : 0);
+  const L = Math.max(0.01, hi - lo);
+  // a row landing in the last 0.15 s of a part would only flash: it waits for the next part
+  const inTime = (r: number) => arr(r) < hi - 0.15 || arr(r) <= lo;
+  let newUp = -1;
+  for (let r = 0; r <= up && inTime(r); r++) newUp = r;
+  if (!opening) {
+    if (!Number.isFinite(prevUp) || (prevUp >= up && hi >= D - 0.001)) return plan;
+    const fresh: number[] = [];
+    for (let r = Math.max(0, prevUp + 1); r <= newUp; r++) fresh.push(Math.min(1, Math.max(0, arr(r) / L)));
+    const out: CutoutPlan = { ...plan, ...(plan.kind === 'pile' ? { upto: Math.max(newUp, Math.min(prevUp, up)) } : {}) };
+    if (beats) { if (fresh.length) out.beats = fresh; else delete out.beats; }
+    return out;
+  }
+  // opening a part: what was on screen at lo stays, the rest arrives in time
+  let shown = -1;
+  for (let r = 0; r <= newUp; r++) if (arr(r) <= lo + 1e-6 && (lo > 0 || arr(r) === -Infinity)) shown = r;
+  const fresh: number[] = [];
+  for (let r = shown + 1; r <= newUp; r++) fresh.push(Math.min(1, Math.max(0, (arr(r) - lo) / L)));
+  const out: CutoutPlan = { ...plan };
+  if (plan.kind === 'pile') out.upto = Math.max(newUp, shown);
+  if (shown >= 0) out.from = shown; else delete out.from;
+  if (fresh.length && (beats || plan.slam)) { if (beats) out.beats = fresh; else delete out.beats; }
+  else { delete out.beats; if (!fresh.length) delete out.slam; if (shown < 0 && !fresh.length) delete out.from; }
+  return out;
+}
+
 /** the shots of [a, b), cut at the edges, starting at 0 */
 function shotsBetween(shots: Shot[], a: number, b: number): Shot[] {
   const out: Shot[] = [];
-  let t = 0;
-  for (const s of shots) {
+  let t = 0, held: { key: string; plan: CutoutPlan } | null = null;
+  for (let i = 0; i < shots.length; i++) {
+    const s = shots[i];
     const s0 = t, s1 = t + s.duration; t = s1;
     const lo = Math.max(a, s0), hi = Math.min(b, s1);
     if (hi - lo < 0.05) continue;
-    out.push(hi - lo < s.duration - 0.01 ? { ...s, duration: +(hi - lo).toFixed(3) } : s);
+    let x: Shot = hi - lo < s.duration - 0.01 ? { ...s, duration: +(hi - lo).toFixed(3) } : s;
+    if (s.cutout) {
+      const key = JSON.stringify(s.cutout);
+      // the same plan held over the next shots follows the change (the slow push of a held image goes on)
+      if (held && held.key === key && sameRows(out[out.length - 1], s)) x = { ...x, cutout: held.plan };
+      else {
+        held = null;
+        const opening = !out.length && a > 0 && sameRows(shots[i - 1], s) || (!out.length && a > 0 && lo > s0 + 0.001);
+        if (opening || hi - lo < s.duration - 0.01) {
+          const plan = cutPlan(s.cutout, shownBefore(shots, i), s.duration, lo - s0, hi - s0, opening);
+          if (plan !== s.cutout) { x = { ...x, cutout: plan }; held = { key, plan }; }
+        }
+      }
+    } else held = null;
+    out.push(x);
   }
   return out;
 }

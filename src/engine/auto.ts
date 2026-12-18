@@ -17,7 +17,7 @@ import { narration } from './narration';
 import { planStory, type StoryPlan } from './story';
 import { applyCueMontage, cueLook, cueOf } from './sourceHints';
 import { applyBoardChoices, boardToPlan, type Board } from './storyboard';
-import { pickFor, resolvePick } from './twin';
+import { applyTwinLooks, pickFor, resolvePick } from './twin';
 import { emphasisTimes } from './emphasis';
 import { brandOf } from './brand';
 import type { FxItem } from '../types';
@@ -1091,6 +1091,8 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     pages: proj.pages.map((pg) => { const panels = p.shots.filter((s) => s.pageId === pg.id && !s.diagram).map((s) => s.rect); return panels.length ? { ...pg, panels } : pg; }) };
   // the edit the Encyclopédie decided for each passage wins over the director; the storyboard (the user's) wins over both
   if (proj.scriptCues?.length) proj = { ...proj, shots: applyCueMontage(proj.shots, proj.scriptCues, proj.pages) };
+  // the copy in the other language: the same cut-out panels and framing as the original, sentence by sentence
+  else if (proj.twin?.picks.length && narr.sentences.length) proj = { ...proj, shots: applyTwinLooks(proj.shots, narr.sentences, proj.twin.picks) };
   // and the look of the series (grade, grain, speed lines…) over the profile's
   if (proj.scriptLook) proj = { ...proj, look: { ...proj.look, ...cueLook(proj.scriptLook) } };
   // camera and sound chosen in the storyboard win over the director's choice (stamped after: they are the user's)

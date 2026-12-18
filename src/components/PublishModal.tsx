@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Copy, Languages, Loader2, Rocket, Scissors, Split, Wand2, X, XCircle } from 'lucide-react';
+import { AlertTriangle, BarChart3, CalendarDays, CheckCircle2, Copy, Download, Languages, Loader2, Rocket, Scissors, Split, Wand2, X, XCircle } from 'lucide-react';
 import { getState, setUI, update, useStore } from '../store';
 import { toast } from './Toast';
 import { readiness, readyToExport, type Check } from '../engine/readiness';
@@ -9,6 +9,9 @@ import { buildPost, postText } from '../engine/publish';
 import { detectLang, langOf } from '../engine/lang';
 import { scriptSentences } from '../engine/narration';
 import type { PlatformId } from '../engine/delivery';
+import { addWins, hookLesson, hookTests, readStats, type HookTest } from '../engine/hookStats';
+import { toIcs, weekPlan, type Slot } from '../engine/schedule';
+import { getChannel, setChannel } from '../lib/channel';
 
 /**
  * READY TO PUBLISH — the end of the road from the prompter: every check of the video (engine/readiness)
@@ -29,6 +32,11 @@ export function PublishModal() {
   const sp = useMemo(() => splitPoint(project), [project]);
   const post = useMemo(() => buildPost(project, tab), [project, tab]);
   const ok = readyToExport(checks);
+  const [tests, setTests] = useState<HookTest[] | null>(null);
+  const [wins, setWins] = useState(() => getChannel().hooks?.wins ?? { A: 0, B: 0, C: 0 });
+  const lesson = hookLesson(wins);
+  const [hours, setHours] = useState(() => getChannel().postHours ?? { fr: '18:00', en: '23:00' });
+  const [plan, setPlan] = useState<Slot[] | null>(null);
   const close = () => { if (!busy) setUI({ publishOpen: false }); };
 
   const run = async (label: string, f: () => Promise<void>) => {
@@ -89,6 +97,76 @@ export function PublishModal() {
     toast(`Version ${other === 'en' ? 'anglaise' : 'française'} créée avec les mêmes images, phrase par phrase : le prompteur est prêt.`);
   });
 
+  /* ---- which hook won: the statistics exported from TikTok / Instagram, read here only */
+  const readCsv = (f: File | undefined) => f && run('Statistiques', async () => {
+    const rows = readStats(await f.text());
+    if (!rows.length) { toast('Fichier non reconnu : exporte les statistiques des vidéos (CSV) depuis TikTok Studio ou Instagram.', 'error'); return; }
+    const t = hookTests(rows);
+    setTests(t);
+    const prev = getChannel().hooks ?? { wins: { A: 0, B: 0, C: 0 }, seen: [] };
+    const next = addWins(prev, t);
+    setChannel({ hooks: next }); setWins(next.wins);
+    toast(t.length ? `${rows.length} vidéos lues, ${t.length} test${t.length > 1 ? 's' : ''} d’accroche trouvé${t.length > 1 ? 's' : ''}. Rien n’a quitté ton ordinateur.` : `${rows.length} vidéos lues, aucun test d’accroche (même texte publié plusieurs fois).`);
+  });
+  const applyLesson = () => {
+    if (!lesson?.rank) return;
+    void import('../engine/pro').then(({ withHookVariant }) => {
+      const v = withHookVariant(getState().project, lesson.rank);
+      if (!v) { toast('Pas d’autre image assez forte pour cette accroche.', 'error'); return; }
+      update(() => ({ ...v, name: getState().project.name }));
+      toast('La vidéo s’ouvre maintenant comme l’accroche qui gagne sur ta chaîne (Ctrl+Z annule).');
+    });
+  };
+
+  /* ---- the week of posts */
+  const makePlan = () => run('Planning', async () => {
+    const { listProjects } = await import('../lib/studio');
+    // the open project as it is now (its last save may be older), the others as saved
+    const here = getState().project;
+    const list = [{ id: here.id, name: here.name }, ...(await listProjects()).filter((m) => m.id !== here.id && m.status !== 'publie' && m.shots > 0)];
+    const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+    setChannel({ postHours: hours });
+    const chLang = getChannel().lang;
+    setPlan(weekPlan(list.map((m) => ({ id: m.id, name: m.name })), tomorrow, hours, (i) => (i.id === here.id ? langOf(here) : chLang)));
+  });
+  const saveIcs = () => {
+    if (!plan?.length) return;
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([toIcs(plan, stamp)], { type: 'text/calendar' }));
+    a.download = 'planning-publications.ics'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+
+  /* ---- both languages in one click: this video, then its copy in the other language */
+  const bothLangs = () => run('Export des deux langues', async () => {
+    const S = await import('../lib/studio');
+    const K = await import('../production/kinds');
+    const here = getState().project;
+    let otherId: string | null = here.twin?.from ?? null;
+    if (!otherId) {
+      const base = here.name.replace(/\s*\((FR|EN)\)$/i, '').trim().toLowerCase();
+      for (const m of await S.listProjects()) {
+        if (m.id === here.id || m.name.replace(/\s*\((FR|EN)\)$/i, '').trim().toLowerCase() !== base) continue;
+        const r = await S.workspace()?.readProject(m.id);
+        if (r?.project.twin?.from === here.id) { otherId = m.id; break; }
+      }
+    }
+    if (!otherId) { toast('Pas encore de version dans l’autre langue : crée-la ci-dessous, enregistre sa voix, puis reviens ici.', 'error'); return; }
+    const file = (p: { name: string }) => `${p.name.replace(/[\\/:*?"<>|]/g, '_')}.mp4`;
+    setBusy(`Export de « ${here.name} »`);
+    await K.deliverAndWait({ name: file(here), quality: 'high', fps: 30, burn: true, platforms: pfs });
+    if (!(await S.openProject(otherId))) throw new Error('version dans l’autre langue introuvable');
+    const there = getState().project;
+    try {
+      if (!readyToExport(readiness(there))) { toast(`« ${there.name} » n’est pas prête (voix ou montage manquant) : elle est ouverte, règle les points en rouge.`, 'error'); return; }
+      setBusy(`Export de « ${there.name} »`);
+      await K.deliverAndWait({ name: file(there), quality: 'high', fps: 30, burn: true, platforms: pfs });
+      await S.openProject(here.id);
+      toast(`Les deux langues sont exportées : « ${here.name} » et « ${there.name} », avec leurs textes, dans « exports ».`);
+    } catch (e) { await S.openProject(here.id); throw e; }
+  });
+
   const otherLang = otherScript.trim() ? detectLang(otherScript) : null;
   const otherN = otherScript.trim() ? scriptSentences(otherScript).length : 0;
   const hereN = project.script ? scriptSentences(project.script).length : 0;
@@ -146,6 +224,11 @@ export function PublishModal() {
               <b><Wand2 size={14} /> Accroches à tester</b>
               <p>Deux copies de la vidéo qui s’ouvrent sur une autre case forte. Publie-les à des jours différents et garde celle qui retient le plus.</p>
               <button className="btn sm" disabled={!!busy || !project.shots.length} onClick={() => void hooks()}>Créer les accroches B et C</button>
+              <p className="muted"><BarChart3 size={12} /> Quelle accroche a gagné ? Exporte les statistiques de tes vidéos (CSV) depuis TikTok Studio ou Instagram et ouvre le fichier ici : il est lu sur ton ordinateur, rien n’est envoyé. Les publications au même texte sont comptées dans l’ordre A, B, C.</p>
+              <label className="btn sm ghost"><input type="file" accept=".csv,text/csv" hidden onChange={(e) => { void readCsv(e.target.files?.[0]); e.target.value = ''; }} />Lire mes statistiques…</label>
+              {tests?.map((t, i) => <p key={i} className="ok">« {t.title.slice(0, 40)} » : l’accroche <b>{t.winner}</b> gagne{t.gain > 0.03 ? ` (+${Math.round(t.gain * 100)} % de ${t.by})` : ' de peu (égalité, non comptée)'}.</p>)}
+              {lesson && <p className={lesson.rank ? 'ok' : 'muted'}>{lesson.text}</p>}
+              {!!lesson?.rank && <button className="btn sm" disabled={!!busy} onClick={applyLesson}>Ouvrir cette vidéo comme l’accroche {'ABC'[lesson.rank]}</button>}
             </div>
             <div className="pub-card" id="pub-parts">
               <b><Split size={14} /> Deux parties</b>
@@ -162,6 +245,18 @@ export function PublishModal() {
                 {otherLang && otherLang !== other ? `Ce texte semble en ${otherLang === 'en' ? 'anglais' : 'français'}, comme la vidéo actuelle.` : `${otherN} phrases (${hereN} dans l’original)${otherN && hereN && otherN !== hereN ? ' : les images suivront l’ordre de l’histoire' : ' : une image par phrase, comme l’original'}.`}
               </p>}
               <button className="btn sm" disabled={!!busy || otherN < 1 || (!!otherLang && otherLang !== other)} onClick={() => void twin()}>Créer la version {other.toUpperCase()}</button>
+              <button className="btn sm ghost" disabled={!!busy || !ok || !pfs.length} title="Cette vidéo puis sa version dans l’autre langue, chacune avec ses textes" onClick={() => void bothLangs()}><Rocket size={13} /> Exporter les deux langues</button>
+            </div>
+            <div className="pub-card">
+              <b><CalendarDays size={14} /> Planning de la semaine</b>
+              <p>Une vidéo par jour et par langue : la partie 2 le lendemain de la partie 1, le français et l’anglais le même jour, les accroches les jours suivants. Heures à ajuster selon tes statistiques.</p>
+              <div className="pub-hours">
+                <label>FR <input type="time" className="input" value={hours.fr} onChange={(e) => setHours((h) => ({ ...h, fr: e.target.value }))} /></label>
+                <label>EN <input type="time" className="input" value={hours.en} onChange={(e) => setHours((h) => ({ ...h, en: e.target.value }))} /></label>
+                <button className="btn sm" disabled={!!busy} onClick={() => void makePlan()}>Préparer</button>
+              </div>
+              {plan && <ul className="pub-plan">{plan.map((x, i) => <li key={i}><span className="mono">{new Date(`${x.date}T00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} {x.time}</span> {x.name} <em className="muted">· {x.why}</em></li>)}</ul>}
+              {!!plan?.length && <button className="btn sm ghost" onClick={saveIcs}><Download size={13} /> Ajouter à mon agenda (.ics)</button>}
             </div>
           </section>
         </div>

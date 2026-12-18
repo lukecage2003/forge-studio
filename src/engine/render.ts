@@ -218,7 +218,7 @@ function drawCutout(ctx: Ctx, project: Project, shot: Shot, W: number, H: number
   // slam (the opening): each one lands with a shock, scaled down from 125 %, a white flash and a shake
   const plan = shot.cutout, beats = plan.beats?.length ? plan.beats : null;
   const up = plan.kind === 'pile' ? (plan.upto ?? Infinity) : 0;
-  const prevUp = first ? (beats || plan.slam ? -1 : Infinity) : (prev!.cutout!.upto ?? Infinity);
+  const prevUp = first ? (plan.from ?? (beats || plan.slam ? -1 : Infinity)) : (prev!.cutout!.upto ?? Infinity);
   const arriveOf = (row: number) => (row > prevUp && beats ? beats[clamp(row - prevUp - 1, 0, beats.length - 1)] * shot.duration : 0);
   let lastArrive = -1;
   for (const b of boxes) if (b.row <= up && b.row > prevUp && arriveOf(b.row) <= local) lastArrive = Math.max(lastArrive, arriveOf(b.row));

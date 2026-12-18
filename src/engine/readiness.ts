@@ -10,8 +10,9 @@ import { firstSecondIssues } from './pro';
 import { videoDuration } from './timeline';
 import { detectLang, langOf } from './lang';
 import { LONG, splitPoint } from './parts';
+import { gridCheck } from './grid';
 
-export type CheckId = 'voice' | 'edit' | 'length' | 'lang' | 'subs' | 'first' | 'sound' | 'review';
+export type CheckId = 'voice' | 'edit' | 'length' | 'lang' | 'subs' | 'first' | 'sound' | 'grid' | 'review';
 export interface Check { id: CheckId; level: 'ok' | 'warn' | 'error'; text: string; fix?: Issue['fix']; action?: 'record' | 'edit' | 'split' | 'measure' }
 
 export function readiness(p: Project): Check[] {
@@ -35,6 +36,9 @@ export function readiness(p: Project): Check[] {
   const first = firstSecondIssues(p);
   if (first.length) for (const i of first) out.push({ id: 'first', level: 'warn', text: i.text, fix: i.fix });
   else if (p.shots.length) out.push({ id: 'first', level: 'ok', text: 'Première seconde : case forte, coupe nette, voix tout de suite' });
+  // the cover on the Instagram profile grid (cropped to 3:4)
+  const g = gridCheck(p);
+  if (g) out.push({ id: 'grid', level: g.level, text: g.text });
   const voice = p.mix?.voice ?? (p.mix?.voiceClean === false ? 'off' : 'radio');
   if (hasVoice) {
     if (voice !== 'radio') out.push({ id: 'sound', level: 'warn', text: 'Voix sans la chaîne radio (choisie à l’export).', fix: { label: 'Voix radio', apply: (x) => ({ ...x, mix: { voiceClean: true, target: -14, ...(x.mix ?? {}), voice: 'radio' } }) } });

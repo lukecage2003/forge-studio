@@ -8,6 +8,7 @@ import { detectLang, langOf } from '../engine/lang';
 import { uid } from '../lib/util';
 import { listMics, micId, openMic, setMicId, type MicInfo } from '../lib/mic';
 import { isLavalier } from '../engine/voicepro';
+import { LAV_TEXT, LavWatch, levelMatch, speechLevel, type LavAlert } from '../engine/lavWatch';
 import { saveSeriesVoice, seriesVoice, seriesVoiceBlob, type SeriesPart } from '../lib/channel';
 import type { AudioClip, Cut, Word } from '../types';
 
@@ -21,8 +22,8 @@ import type { AudioClip, Cut, Word } from '../types';
  * recordings (breaths softened, not cut), subtitles on the script's exact words.
  */
 type Phase = 'ready' | 'test' | 'rec' | 'clean' | 'review';
-interface Take { mediaId: string; s: number; e: number; cuts: Cut[]; words: Word[]; breaths: { s: number; e: number }[]; score: number; failed: boolean }
-interface Line { text: string; takes: Take[]; chosen: number; missed: string[] }
+interface Take { mediaId: string; s: number; e: number; cuts: Cut[]; words: Word[]; breaths: { s: number; e: number }[]; score: number; failed: boolean; /** what the mic watch heard during it */ alerts?: LavAlert[] }
+interface Line { text: string; takes: Take[]; chosen: number; missed: string[]; /** level of a take recorded again, matched to its neighbours */ gain?: number }
 interface Session { id: string; at: number; lines: Line[]; subsAuto: boolean }
 
 /* ---------------------------------------------------------------- live recording (no React) */
@@ -30,6 +31,8 @@ class LiveRec {
   ctx?: AudioContext; stream?: MediaStream; proc?: ScriptProcessorNode; label = '';
   sr = 48000; chunks: Float32Array[] = []; n = 0; floor = -60; spoken = 0; silent = 0; silences = 0;
   onFrame: (db: number, voice: boolean, dt: number) => void = () => {};
+  /** the chest-mic watch (clipping, plosives, rubbing, distance), heard live */
+  watch?: LavWatch; onAlert: (a: LavAlert, t: number) => void = () => {};
   async start() {
     // the raw voice: Forge cleans it itself (the browser's processing smears consonants)
     this.stream = await openMic({ echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1, sampleRate: 48000 });
@@ -48,6 +51,8 @@ class LiveRec {
       const voice = db > this.floor + 12 && db > -52;
       if (voice) { this.spoken += dt; if (this.silent > 0.6) this.silences++; this.silent = 0; } else this.silent += dt;
       this.onFrame(db, voice, dt);
+      const a = this.watch?.feed(x, this.t - dt);
+      if (a) this.onAlert(a, this.t - dt);
     };
     src.connect(this.proc); this.proc.connect(this.ctx.destination);
   }
@@ -110,12 +115,40 @@ function clipsOf(se: Session): AudioClip[] {
       for (const b of inside) { if (b.s - c > 0.03) pieces.push({ s: c, e: b.s, v: 1 }); pieces.push({ s: b.s, e: b.e, v: 0.3 }); c = b.e; }
       if (g.e - c > 0.03) pieces.push({ s: c, e: g.e, v: 1 });
       for (const pc of pieces) {
-        out.push({ id: uid('a_'), kind: 'voice', name: `Voix · phrase ${i + 1}${pc.v < 1 ? ' (respiration)' : ''}`, mediaId: tk.mediaId, start: +t.toFixed(3), offset: +pc.s.toFixed(3), duration: +(pc.e - pc.s).toFixed(3), sourceDuration: tk.e + 60, volume: pc.v, fadeIn: 0.01, fadeOut: 0.02, words: tk.words.filter((w) => w.s >= pc.s - 0.02 && w.e <= pc.e + 0.02), rec: se.id, sentence: i });
+        out.push({ id: uid('a_'), kind: 'voice', name: `Voix · phrase ${i + 1}${pc.v < 1 ? ' (respiration)' : ''}`, mediaId: tk.mediaId, start: +t.toFixed(3), offset: +pc.s.toFixed(3), duration: +(pc.e - pc.s).toFixed(3), sourceDuration: tk.e + 60, volume: +(pc.v * (l.gain ?? 1)).toFixed(3), fadeIn: 0.01, fadeOut: 0.02, words: tk.words.filter((w) => w.s >= pc.s - 0.02 && w.e <= pc.e + 0.02), rec: se.id, sentence: i });
         t += pc.e - pc.s;
       }
     }
   });
   return out;
+}
+
+/** a take from `from` to its end; resolves when it has played */
+async function play(tk: Take, from: number): Promise<void> {
+  const { ensureMedia, getAudio } = await import('../engine/media');
+  await ensureMedia(tk.mediaId, 'audio');
+  const buf = getAudio(tk.mediaId); if (!buf) return;
+  const ctx = new AudioContext(), src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+  await new Promise<void>((res) => { src.onended = () => { void ctx.close(); res(); }; src.start(0, from, Math.max(0.05, tk.e - from)); });
+}
+
+/** the gain that puts sentence i's chosen take at the level of its neighbours' (null: already there) */
+async function matchLevel(se: Session, i: number): Promise<number | null> {
+  const { ensureMedia, getAudio } = await import('../engine/media');
+  const level = async (l?: Line) => {
+    const tk = l?.takes[l.chosen];
+    if (!tk) return null;
+    await ensureMedia(tk.mediaId, 'audio');
+    const b = getAudio(tk.mediaId);
+    const v = b ? speechLevel(b.getChannelData(0), b.sampleRate, tk.s, tk.e) : null;
+    return v == null ? null : v + 20 * Math.log10(l!.gain ?? 1);
+  };
+  const own = se.lines[i]?.takes[se.lines[i].chosen];
+  if (!own) return null;
+  await ensureMedia(own.mediaId, 'audio');
+  const b = getAudio(own.mediaId);
+  const mine = b ? speechLevel(b.getChannelData(0), b.sampleRate, own.s, own.e) : null;
+  return levelMatch(mine, [await level(se.lines[i - 1]), await level(se.lines[i + 1])]);
 }
 
 async function place(se: Session) {
@@ -146,12 +179,14 @@ export function RecordModal() {
   const [mic, setMic] = useState<{ m: MicMeasure; tips: string[] } | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [redo, setRedo] = useState<number | null>(null);
+  const [alert, setAlert] = useState<{ kind: LavAlert; n: number } | null>(null);
+  const [preroll, setPreroll] = useState(false);
   const [, bump] = useState(0);
   const close = () => { if (phase === 'ready' || phase === 'review') setUI({ recordOpen: false }); };
 
   // live state (the audio callback runs outside React)
-  const R = useRef<{ rec?: LiveRec; marks: Mark[]; cur: number; auto: boolean; lines: string[]; chain: Promise<void>; words: Word[]; done: number; sent: number; segStart: number; readWords: number; readSec: number; sentSpoken: number; redo: number | null }>(
-    { marks: [], cur: 0, auto: true, lines: [], chain: Promise.resolve(), words: [], done: 0, sent: 0, segStart: 0, readWords: 0, readSec: 0, sentSpoken: 0, redo: null });
+  const R = useRef<{ rec?: LiveRec; marks: Mark[]; cur: number; auto: boolean; lines: string[]; chain: Promise<void>; words: Word[]; done: number; sent: number; segStart: number; readWords: number; readSec: number; sentSpoken: number; redo: number | null; alerts: { t: number; kind: LavAlert }[] }>(
+    { marks: [], cur: 0, auto: true, lines: [], chain: Promise.resolve(), words: [], done: 0, sent: 0, segStart: 0, readWords: 0, readSec: 0, sentSpoken: 0, redo: null, alerts: [] });
   R.current.auto = auto; R.current.lines = lines;
   const secPerWord = () => { const r = R.current; return r.readWords >= 8 ? r.readSec / r.readWords : 0.3; };
 
@@ -227,7 +262,16 @@ export function RecordModal() {
     const rec = new LiveRec();
     try { await rec.start(); } catch { toast('Micro inaccessible : autorise-le dans ton navigateur.', 'error'); return; }
     const first = only ?? 0;
-    Object.assign(R.current, { rec, marks: [{ t: 0, i: first, kind: 'start' }], cur: first, chain: Promise.resolve(), words: [], done: 0, sent: 0, segStart: 0, sentSpoken: 0, redo: only ?? null });
+    Object.assign(R.current, { rec, marks: [{ t: 0, i: first, kind: 'start' }], cur: first, chain: Promise.resolve(), words: [], done: 0, sent: 0, segStart: 0, sentSpoken: 0, redo: only ?? null, alerts: [] });
+    // the mic watch: said live, once, then quiet a few seconds (engine/lavWatch)
+    rec.watch = new LavWatch(rec.sr);
+    let shown = 0;
+    rec.onAlert = (kind, t) => {
+      R.current.alerts.push({ t, kind });
+      const n = ++shown; setAlert({ kind, n });
+      setTimeout(() => setAlert((a) => (a?.n === n ? null : a)), 4500);
+    };
+    setAlert(null);
     setCur(first); setRedo(only ?? null); setStats((x) => ({ ...x, silences: 0, done: 0, sent: 0 })); setElapsed(0);
     rec.onFrame = (db, voice, dt) => {
       const r = R.current;
@@ -259,7 +303,8 @@ export function RecordModal() {
       for (const m of takesFromMarks(marks, c.duration)) {
         const words = c.words.filter((w) => w.s >= m.s - 0.05 && w.e <= m.e + 0.05);
         const cuts = c.cuts.filter((x) => x.e > m.s && x.s < m.e).map((x) => ({ ...x, s: Math.max(x.s, m.s), e: Math.min(x.e, m.e) }));
-        const tk: Take = { mediaId: c.mediaId, s: m.s, e: m.e, cuts, words, breaths: breathRegions(c.an, c.words, m.s, m.e), score: takeScore(lines[m.i] ?? '', words, cuts) - (m.failed ? 1 : 0), failed: m.failed };
+        const tk: Take = { mediaId: c.mediaId, s: m.s, e: m.e, cuts, words, breaths: breathRegions(c.an, c.words, m.s, m.e), score: takeScore(lines[m.i] ?? '', words, cuts) - (m.failed ? 1 : 0), failed: m.failed,
+          alerts: [...new Set(r.alerts.filter((a) => a.t >= m.s && a.t < m.e).map((a) => a.kind))] };
         takesOf.set(m.i, [...(takesOf.get(m.i) ?? []), tk]);
       }
       if (only != null && session) {
@@ -273,9 +318,12 @@ export function RecordModal() {
           const chosen = nt.length ? takes.length - 1 : l.chosen;
           return { ...l, takes, chosen, missed: takes[chosen] ? missedWords(l.text, takes[chosen].words) : l.missed };
         }) };
+        // the new take at the level of the sentences around it (another day, another distance to the mic)
+        const g = await matchLevel(se, only);
+        if (g) se.lines[only] = { ...se.lines[only], gain: g };
         setSession(se); await place(se);
         R.current.redo = null; setRedo(null);
-        toast(`Phrase ${only + 1} remplacée par la nouvelle prise (les anciennes restent au choix).`);
+        toast(`Phrase ${only + 1} remplacée par la nouvelle prise (les anciennes restent au choix)${g ? `, remise au niveau des phrases voisines (${g > 1 ? '+' : ''}${(20 * Math.log10(g)).toFixed(1)} dB)` : ''}.`);
       } else {
         const p = getState().project;
         const after = p.audio.filter((x) => x.kind === 'voice').reduce((m, x) => Math.max(m, x.start + x.duration), -1);
@@ -306,6 +354,8 @@ export function RecordModal() {
           if (eq && !getState().project.mix?.voiceEq) update((x) => ({ ...x, mix: { voiceClean: true, target: -14, ...(x.mix ?? {}), voiceEq: eq } }));
         }
         const s = cutSummary(c.cuts);
+        const heard = [...new Set(r.alerts.map((a) => a.kind))];
+        if (heard.length) toast(`Pendant la prise : ${heard.map((k) => ({ saturation: 'saturation', plosive: 'plosives', frottement: 'frottements', distance: 'voix qui s’éloigne' })[k]).join(', ')}. Les phrases concernées sont marquées : réécoute-les.`);
         toast(`Voix posée · ${s.silence} blancs, ${s.filler} « uh/um », ${s.hesitation} sons tenus, ${s.retake + marks.filter((m) => m.kind === 'retry').length} reprises écartés. L’original est intact ; Ctrl+Z annule.`);
       }
       setPhase('review');
@@ -315,17 +365,23 @@ export function RecordModal() {
     } finally { setBusy(''); }
   };
 
-  /* ---- review: listen, switch takes, record one sentence again */
-  const listen = async (tk: Take) => {
-    const { ensureMedia, getAudio } = await import('../engine/media');
-    await ensureMedia(tk.mediaId, 'audio');
-    const buf = getAudio(tk.mediaId); if (!buf) return;
-    const ctx = new AudioContext(), src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
-    src.start(0, tk.s, tk.e - tk.s); src.onended = () => void ctx.close();
+  /* ---- one sentence again: hear the end of the one before (same tone, same distance), then the mic opens */
+  const redoLine = async (i: number) => {
+    const prev = session?.lines[i - 1], tk = prev?.takes[prev.chosen];
+    if (tk) {
+      setPreroll(true);
+      try { await play(tk, Math.max(tk.s, tk.e - 2.5)); } catch { /* no preview: record anyway */ } finally { setPreroll(false); }
+    }
+    await start(i);
   };
+
+  /* ---- review: listen, switch takes, record one sentence again */
+  const listen = (tk: Take) => play(tk, tk.s);
   const choose = async (i: number, k: number) => {
     if (!session) return;
-    const se = { ...session, lines: session.lines.map((l, j) => (j === i ? { ...l, chosen: k, missed: missedWords(l.text, l.takes[k].words) } : l)) };
+    const se = { ...session, lines: session.lines.map((l, j) => (j === i ? { ...l, chosen: k, missed: missedWords(l.text, l.takes[k].words), gain: undefined } : l)) };
+    const g = await matchLevel(se, i);
+    if (g) se.lines[i] = { ...se.lines[i], gain: g };
     setSession(se); await place(se);
   };
   /* ---- 8. the edit on the voice, right away */
@@ -455,7 +511,8 @@ export function RecordModal() {
                     <button key={k} className={`chip ${k === l.chosen ? 'on' : ''}`} title={t.failed ? 'prise écartée (Reprendre)' : `note ${Math.round(Math.max(0, t.score) * 100)}`} onClick={() => void choose(i, k)}>{k === l.chosen && <Check size={11} />} Prise {k + 1}{t.failed ? ' ✗' : ''}</button>
                   ))}
                   {l.takes[l.chosen] && <button className="icon-btn ghost sm" title="Écouter la prise choisie" onClick={() => void listen(l.takes[l.chosen])}><Play size={13} /></button>}
-                  {l.text && <button className="btn sm" onClick={() => void start(i)}><RotateCcw size={13} /> Réenregistrer</button>}
+                  {!!l.takes[l.chosen]?.alerts?.length && <span className="chip warn" title={l.takes[l.chosen].alerts!.map((k) => LAV_TEXT[k]).join(' ')}>⚠ {l.takes[l.chosen].alerts!.join(', ')}</span>}
+                  {l.text && <button className="btn sm" disabled={preroll} title="Tu entends d’abord la fin de la phrase d’avant, pour garder le même ton" onClick={() => void redoLine(i)}><RotateCcw size={13} /> Réenregistrer</button>}
                 </span>
               </div>
             ))}
@@ -480,6 +537,8 @@ export function RecordModal() {
           </>}
           {phase !== 'review' && <div className="rec-meter" aria-label="Niveau du micro"><div style={{ width: `${level * 100}%` }} /></div>}
           {phase === 'rec' && <span className="rec-dot">REC</span>}
+          {phase === 'rec' && alert && <span className="rec-alert" role="status">⚠ {LAV_TEXT[alert.kind]}</span>}
+          {preroll && <span className="rec-busy"><Play size={14} /> Fin de la phrase d’avant… le micro s’ouvre juste après.</span>}
           {phase !== 'review' && <span className="mono">{fmt(elapsed)}</span>}
         </div>
         <div className="rec-foot">

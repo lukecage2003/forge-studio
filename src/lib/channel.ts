@@ -5,7 +5,9 @@ import type { VideoLang } from '../engine/lang';
  * videos and whether the channel shows a face. Kept in this browser; the user
  * changes them in the settings. Faceless hides the face camera, it removes nothing.
  */
-export interface Channel { lang: VideoLang; faceless: boolean; /** the speaker's mic and room, measured by the mic check: the same cleaning on every take */ mic?: { floor: number; speech: number; denoise: 'light' | 'auto' | 'strong'; at: string }; /** the speaker's own voice correction, measured on a real take (engine/voiceMatch) */ voiceEq?: { f: number; g: number }[] }
+export interface Channel { lang: VideoLang; faceless: boolean; /** the speaker's mic and room, measured by the mic check: the same cleaning on every take */ mic?: { floor: number; speech: number; denoise: 'light' | 'auto' | 'strong'; at: string }; /** the speaker's own voice correction, measured on a real take (engine/voiceMatch) */ voiceEq?: { f: number; g: number }[];
+  /** the hook A/B tests read from the statistics (engine/hookStats): wins per opening, tests already counted */ hooks?: { wins: { A: number; B: number; C: number }; seen: string[] };
+  /** the hours of the posts, per language (the week plan) */ postHours?: { fr: string; en: string } }
 const KEY = 'forge.channel';
 const DEFAULT: Channel = { lang: 'en', faceless: true };
 const subs = new Set<() => void>();

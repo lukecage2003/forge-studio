@@ -10,7 +10,7 @@ export function isPlan(p: unknown): p is CutoutPlan {
     && (q.upto === undefined || (Number.isInteger(q.upto) && q.upto >= 0 && q.upto < q.rows.length))
     && (q.capY === undefined || (typeof q.capY === 'number' && q.capY >= 0.05 && q.capY <= 0.9))
     && (q.beats === undefined || (Array.isArray(q.beats) && q.beats.length <= 12 && q.beats.every((v) => typeof v === 'number' && v >= 0 && v <= 1)))
-    && (q.slam === undefined || typeof q.slam === 'boolean') && (q.page === undefined || typeof q.page === 'string');
+    && (q.slam === undefined || typeof q.slam === 'boolean') && (q.from === undefined || (Number.isInteger(q.from) && q.from >= -1 && q.from < q.rows.length)) && (q.page === undefined || typeof q.page === 'string');
 }
 import type { StoryPlan } from './story';
 import { TRANSITION } from './effects';

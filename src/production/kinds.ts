@@ -424,6 +424,15 @@ export function registerKinds(q: TaskQueue) {
       const base = p.name.replace(/\.mp4$/i, '');
       files[`${base}.mp4`] = [new Uint8Array(await video.arrayBuffer()), { level: 0 }];
       if (cover) files['couverture.png'] = [new Uint8Array(await cover.arrayBuffer()), { level: 0 }];
+      // what the Instagram profile grid shows of it: the middle 3:4
+      if (cover && typeof createImageBitmap === 'function' && typeof OffscreenCanvas !== 'undefined') {
+        try {
+          const bmp = await createImageBitmap(cover);
+          const h = Math.min(bmp.height, Math.round((bmp.width * 4) / 3)), oc = new OffscreenCanvas(bmp.width, h);
+          oc.getContext('2d')!.drawImage(bmp, 0, (bmp.height - h) / 2, bmp.width, h, 0, 0, bmp.width, h);
+          files['couverture-grille-3x4.png'] = [new Uint8Array(await (await oc.convertToBlob({ type: 'image/png' })).arrayBuffer()), { level: 0 }];
+        } catch { /* the full cover is enough */ }
+      }
       if (project.subtitles.length) files[`${base}.srt`] = strToU8(exportSrt(project));
       const checks: Record<string, import('../engine/delivery').DeliveryIssue[]> = {};
       const qcLines: string[] = [`Fichier : ${report.width}×${report.height}, ${report.fps.toFixed(2)} i/s, ${report.duration.toFixed(1)} s, ${report.sizeMB.toFixed(1)} Mo, ${report.mbps.toFixed(1)} Mb/s`, `Vidéo : ${report.videoCodec} · Son : ${report.audioCodec ?? 'aucun'}${report.sampleRate ? ` ${report.sampleRate} Hz` : ''}`, `Volume : ${report.lufs?.toFixed(1) ?? '—'} LUFS · crête ${report.truePeakDb?.toFixed(1) ?? '—'} dBTP · ${report.clipped} échantillon(s) saturé(s)`, ''];
@@ -528,6 +537,15 @@ export const scriptHash = () => hashOf(getState().project.script ?? '');
 export async function deliver(o: { name: string; quality: 'publish' | 'high' | 'max'; fps: number; burn: boolean; platforms: import('../engine/delivery').PlatformId[] }) {
   const r = await renderVideo({ name: o.name, quality: o.quality, fps: o.fps, scale: 1, burn: o.burn, format: '9:16' });
   return { render: r, kit: enqueue('deliver', { platforms: o.platforms, name: o.name }, { group: 'render', after: [r.id] }) };
+}
+
+/** the export and its kit, awaited (to export another project after this one) */
+export async function deliverAndWait(o: Parameters<typeof deliver>[0]) {
+  const d = await deliver(o);
+  await queue.idle([d.kit.id]);
+  const t = queue.get(d.kit.id);
+  if (t?.state !== 'done') throw new Error(t?.error?.message ?? 'export interrompu');
+  return t;
 }
 
 export async function planBoard(engine: 'local' | 'google' = 'local') {

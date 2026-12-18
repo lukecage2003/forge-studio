@@ -34,6 +34,22 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   await p.getByRole('tab', { name: 'Instagram Reels' }).click();
   check(/#/.test(await p.locator('.pub-post').innerText()), 'texte de publication Reels avec hashtags');
   if (shot) await p.screenshot({ path: shot });
+  // which hook won: a TikTok statistics export read here (three posts of the same video, B holds best)
+  const csv = ['Video title,Post time,Total views,Average watch time', '"Galactus, the devourer",2026-12-01 18:00,"12,400",8.1s', '"Galactus, the devourer",2026-12-02 18:00,"9,800",11.4s', '"Galactus, the devourer",2026-12-03 18:00,"10,100",9.0s'].join('\n');
+  await p.locator('.publish-modal input[type=file][accept*="csv"]').setInputFiles({ name: 'stats.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await p.getByText(/l’accroche B gagne/).first().waitFor({ timeout: 10000 });
+  check(/\+27 % de durée moyenne regardée/.test(await p.locator('.publish-modal').innerText()), 'statistiques lues : l’accroche B gagne (+27 % de durée moyenne)');
+  // the week of posts, and its calendar file
+  await p.getByRole('button', { name: 'Préparer' }).click();
+  await p.locator('.pub-plan li').first().waitFor({ timeout: 10000 });
+  const dl = p.waitForEvent('download', { timeout: 10000 });
+  await p.getByRole('button', { name: /Ajouter à mon agenda/ }).click();
+  const ics = require('fs').readFileSync(await (await dl).path(), 'utf8');
+  check(/BEGIN:VCALENDAR/.test(ics) && /SUMMARY:Publier : Galactus/.test(ics) && /T230000/.test(ics), `planning : fichier agenda avec la vidéo à 23:00 (anglais) ${/T230000/.test(ics) ? '' : ics.slice(0, 600)}`);
+  // both languages: no copy in the other language yet → said, nothing exported
+  await p.getByRole('button', { name: 'Exporter les deux langues' }).click();
+  check(await p.getByText(/Pas encore de version dans l’autre langue/).first().waitFor({ timeout: 10000 }).then(() => true, () => false), 'deux langues sans version traduite : message clair, rien d’exporté');
+  if (shot) await p.screenshot({ path: shot.replace(/\.png$/, '-croissance.png') });
   // hook variants: copies saved next to the project (or a clear message when no other strong panel exists)
   await p.getByRole('button', { name: 'Créer les accroches B et C' }).click();
   const said = await p.getByText(/Accroches? B.* créées|Pas d’autre image assez forte/).first().innerText({ timeout: 20000 });
