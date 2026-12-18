@@ -17,3 +17,11 @@ describe('Encyclopédie: project settings of a series part', () => {
     expect(projectSettings(null)).toEqual({});
   });
 });
+
+import { isLavalier } from '../src/engine/voicepro';
+describe('DJI Mic 2 recognised by the names Windows gives its receiver', () => {
+  it('knows the receiver', () => {
+    for (const n of ['Microphone (DJI MIC 2)', 'Wireless Microphone RX', 'Micro (2- Wireless Microphone RX)', 'DJI Mic 2 RX']) expect(isLavalier(n)).toBe(true);
+    expect(isLavalier('Microphone (Realtek(R) Audio)')).toBe(false);
+  });
+});

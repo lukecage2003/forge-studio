@@ -25,6 +25,29 @@ export async function listMics(): Promise<MicInfo[]> {
   } catch { return []; }
 }
 
+/** true while the browser hides the mics (no permission yet): it lists them without id nor name */
+export async function micsHidden(): Promise<boolean> {
+  try {
+    const ins = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+    return !ins.length || ins.every((d) => !d.label);
+  } catch { return true; }
+}
+
+/** asks the browser for the mic once (then closes it at once): afterwards every mic shows with its real name,
+ *  a wireless receiver plugged in later (DJI Mic…) included */
+export async function revealMics(): Promise<MicInfo[]> {
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+    s.getTracks().forEach((t) => t.stop());
+  } catch (e) {
+    toast((e as Error).name === 'NotAllowedError'
+      ? 'Le navigateur refuse le micro : clique le cadenas à gauche de l’adresse, autorise « Micro », puis recharge.'
+      : 'Aucun micro trouvé : branche le récepteur (USB-C), vérifie qu’il est choisi dans les paramètres son de Windows.', 'error');
+    return [];
+  }
+  return listMics();
+}
+
 /** opens the chosen mic; if it was unplugged, the default one, and says so */
 export async function openMic(audio: MediaTrackConstraints): Promise<MediaStream> {
   const id = micId();

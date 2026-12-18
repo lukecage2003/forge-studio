@@ -6,7 +6,7 @@ import { sentencesOf, keptSegments, cutSummary, shouldAdvance, takesFromMarks, t
 import { bestTake, breathRegions, hookAdvice, measureMic, micAdvice, missedWords, paceAdvice, paceWpm, prepSentence, takeScore, type MicMeasure } from '../engine/voiceCoach';
 import { detectLang, langOf } from '../engine/lang';
 import { uid } from '../lib/util';
-import { listMics, micId, openMic, setMicId, type MicInfo } from '../lib/mic';
+import { listMics, micId, micsHidden, openMic, revealMics, setMicId, type MicInfo } from '../lib/mic';
 import { isLavalier } from '../engine/voicepro';
 import { LAV_TEXT, LavWatch, levelMatch, speechLevel, type LavAlert } from '../engine/lavWatch';
 import { saveSeriesVoice, seriesVoice, seriesVoiceBlob, type SeriesPart } from '../lib/channel';
@@ -577,8 +577,9 @@ export function RecordModal() {
 function MicPicker({ refreshKey }: { refreshKey: unknown }) {
   const [mics, setMics] = useState<MicInfo[]>([]);
   const [id, setId] = useState(micId());
+  const [hidden, setHidden] = useState(false);
   useEffect(() => {
-    const load = () => void listMics().then(setMics);
+    const load = () => { void listMics().then(setMics); void micsHidden().then(setHidden); };
     load();
     navigator.mediaDevices?.addEventListener?.('devicechange', load);
     return () => navigator.mediaDevices?.removeEventListener?.('devicechange', load);
@@ -591,6 +592,15 @@ function MicPicker({ refreshKey }: { refreshKey: unknown }) {
         <option value="">Micro par défaut du système</option>
         {mics.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
       </select>
+      {/* before the first permission the browser hides the mics: a DJI Mic or any USB mic only shows after it */}
+      <button type="button" className="btn sm ghost" title="Autorise le micro une fois : tous tes micros apparaissent avec leur nom (DJI Mic, USB…)"
+        onClick={() => void revealMics().then((l) => {
+          if (!l.length) return;
+          setMics(l); setHidden(false);
+          const lav = l.find((m) => isLavalier(m.label));
+          if (lav && !id) { setId(lav.id); setMicId(lav.id); lavCheck(lav.label); }
+          toast(lav ? `${lav.label} trouvé et choisi.` : `${l.length} micro${l.length > 1 ? 's' : ''} trouvé${l.length > 1 ? 's' : ''}. Choisis le tien dans la liste.`);
+        })}>{hidden ? 'Afficher mes micros' : 'Rafraîchir'}</button>
     </label>
   );
 }

@@ -27,7 +27,8 @@ export function toneEq(sr: number, mic: MicKind = 'studio'): Bq[] {
 
 /** lavalier transmitters and receivers, by the name the computer gives them */
 export function isLavalier(label: string): boolean {
-  return /\b(dji|wireless\s*(go|pro|me)|rode\s*wireless|hollyland|lark|saramonic|boya\s*link|mic\s*2\b|lav)/i.test(label);
+  // the DJI Mic 2 receiver often shows on Windows as « Wireless Microphone RX » or « DJI MIC 2 »
+  return /\b(dji|wireless\s*(go|pro|me|mic(rophone)?)|rode\s*wireless|hollyland|lark|saramonic|boya\s*link|mic\s*2\b|lav|rx\b)/i.test(label);
 }
 
 export interface Bq { b0: number; b1: number; b2: number; a1: number; a2: number }
