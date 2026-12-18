@@ -54,7 +54,7 @@ export async function fetchEncyclopedie(base = ENCYCLO): Promise<EncycloPackage>
 }
 
 /** Puts a received script and its pages in the open project (undoable; pages already there are not doubled). */
-export async function applyEncyclopedie(pkg: EncycloPackage, getImage: (pg: EncycloPage, i: number) => Promise<Blob | null>) {
+export async function applyEncyclopedie(pkg: EncycloPackage, getImage: (pg: EncycloPage, i: number) => Promise<Blob | null>, o: { prompter?: boolean } = {}) {
   // the video speaks the script's language (transcription, subtitles, publication text)
   const { detectLang } = await import('../engine/lang');
   const lang = /^en/i.test(pkg.lang ?? '') ? 'en' : /^fr/i.test(pkg.lang ?? '') ? 'fr' : detectLang(pkg.narration);
@@ -73,6 +73,7 @@ export async function applyEncyclopedie(pkg: EncycloPackage, getImage: (pg: Ency
   if (files.length) { const { importPages } = await import('../actions'); await importPages(files); }
   const words = pkg.narration.split(/\s+/).filter(Boolean).length;
   // the script waits in the prompter, with the chosen mic: one click on « Démarrer » records it
+  if (o.prompter === false) return { pages: files.length, missing, words };
   setUI({ recordOpen: true });
   toast(`Depuis l’Encyclopédie : script de ${words} mots et ${files.length} page${files.length > 1 ? 's' : ''}${missing ? ` (${missing} illisible${missing > 1 ? 's' : ''})` : ''}. Le prompteur est prêt : clique « Démarrer » pour enregistrer.`);
   return { pages: files.length, missing, words };

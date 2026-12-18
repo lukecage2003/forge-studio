@@ -20,7 +20,12 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   const w = await p.locator('.welcome-card').innerText();
   check(/Ta voix/.test(w) && /Tes planches/.test(w) && !/rush face caméra/.test(w), 'accueil : « Ta voix » et « Tes planches », plus de « rush face caméra »');
   // the voice first (from the welcome slot), named like a DJI Mic 2 recording
+  // the words of that voice (what the transcription gives): one misheard, a restart (« Sauf un… sauf un
+  // homme seul. ») and a long blank after the first sentence; the sound has voice under the words only
+  const S = ['Galactus arrive sur Terre.', 'Personne ne peut l’arrêter.', 'Sauf un sauf un homme seul.', 'Il va tout risquer.'];
+  const heard = []; { let t = 0.2; for (const sen of S) { for (const ww of sen.split(' ')) { heard.push({ w: ww === 'l’arrêter.' ? 'la rêter.' : ww, s: +t.toFixed(2), e: +(t + 0.4).toFixed(2) }); t += 0.5; } if (sen.startsWith('Galactus')) t += 1.4; } }
   const tone = toneWav(10);
+  for (let i = 0, sr = 44100; i < 10 * sr; i++) { const t = i / sr; if (!heard.some((w) => t >= w.s && t < w.e + 0.04)) tone.buffer.writeInt16LE(0, 44 + i * 2); }
   await p.evaluate(async ({ b64 }) => {
     const D = await import('/src/lib/direct.ts');
     await D.importAudioAuto([new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'DJI_28_20261218_195527.WAV', { type: 'audio/wav' })]);
@@ -28,13 +33,7 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   const a = await p.evaluate(() => { const x = window.__forge.getState().project; return { kinds: x.audio.map((c) => c.kind), mic: x.mix?.mic, voice: x.mix?.voice }; });
   check(a.kinds.join() === 'voice' && a.mic === 'lav' && a.voice === 'radio', `fichier DJI rangé comme voix, micro-cravate, voix radio (${JSON.stringify(a)})`);
   // the words of that voice (what the transcription gives), then the comics dropped on the window
-  await p.evaluate(() => import('/src/store.ts').then((s) => s.update((x) => {
-    const S = ['Galactus arrive sur Terre.', 'Personne ne peut l’arrêter.', 'Sauf un homme seul.', 'Il va tout risquer.'];
-    let t = 0.2; const words = [];
-    // heard as the transcription would: one word misheard, and a long blank after the first sentence
-    for (const sen of S) { for (const ww of sen.split(' ')) { words.push({ w: ww === 'l’arrêter.' ? 'la rêter.' : ww, s: t, e: t + 0.4 }); t += 0.5; } if (sen.startsWith('Galactus')) t += 1.4; }
-    return { ...x, audio: x.audio.map((c) => ({ ...c, words })) };
-  })));
+  await p.evaluate((words) => import('/src/store.ts').then((s) => s.update((x) => ({ ...x, audio: x.audio.map((c) => ({ ...c, words })) }))), heard);
   await p.evaluate(async (pages) => {
     const dt = new DataTransfer(); const bin = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
     for (const pg of pages) dt.items.add(new File([bin(pg.b64)], pg.name, { type: 'image/png' }));
@@ -51,14 +50,23 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   check(st.st.step === 'fini' && !st.st.error, `montage fait tout seul (${st.st.detail || st.st.error})`);
   check(st.shots >= 4 && st.subs > 0 && st.mode === 'preview', `chaque phrase a sa case, sous-titres, aperçu ouvert (${st.shots} plans associés, ${st.subs} sous-titres)`);
   if (shot) await p.screenshot({ path: shot });
-  // one undoable change
+  // the voice cleaned by itself: the restart and the long blank are gone, and « Remettre » gives them back
+  await p.locator('.finishing .cleaned').waitFor({ timeout: 10000 });
+  const cl = await p.locator('.finishing .cleaned').innerText();
+  const v1 = await p.evaluate(() => { const x = window.__forge.getState().project; return { voice: x.audio.filter((a) => a.kind === 'voice').length, subs: x.subtitles.map((y) => y.text).join(' ') }; });
+  check(/1 répétition/.test(cl) && /1 blanc/.test(cl) && v1.voice === 3 && !/[Ss]auf un sauf un/.test(v1.subs) && /Sauf un homme seul/.test(v1.subs), `voix nettoyée toute seule : « ${cl.replace(/\s+/g, ' ')} », sous-titres « …${v1.subs.slice(40, 100)}… »`);
+  await p.locator('.finishing .cleaned button', { hasText: 'Remettre' }).click();
+  await p.waitForFunction(() => window.__forge.getState().project.audio.filter((a) => a.kind === 'voice').length === 1, null, { timeout: 5000 }).catch(() => undefined);
+  const v2 = await p.evaluate(() => window.__forge.getState().project.audio.filter((a) => a.kind === 'voice').length);
+  check(v2 === 1, `« Remettre » rend la voix telle qu’enregistrée (${v2} morceau)`);
+  // then one more step back: before the edit
   await p.evaluate(() => import('/src/store.ts').then((s) => s.undo()));
-  check(await p.evaluate(() => !window.__forge.getState().project.shots.some((s) => s.match)), 'Ctrl+Z revient à l’état d’avant le montage');
+  check(await p.evaluate(() => !window.__forge.getState().project.shots.some((s) => s.match)), 'Ctrl+Z revient ensuite à l’état d’avant le montage');
   await p.evaluate(() => import('/src/store.ts').then((s) => s.redo()));
   // finishing: your text, the blanks, your voice before / after
   await p.locator('.finishing').waitFor({ timeout: 10000 });
   const fin = await p.locator('.finishing').innerText();
-  check(/Coller mon texte/.test(fin) && /Resserrer 1 blanc/.test(fin) && /Avant/.test(fin) && /Après/.test(fin), `bandeau Finitions : texte, blancs, avant / après (${fin.replace(/\s+/g, ' ').slice(0, 120)})`);
+  check(/Coller mon texte/.test(fin) && /Resserrer 2 passages/.test(fin) && /Avant/.test(fin) && /Après/.test(fin), `bandeau Finitions : texte, blancs, avant / après (${fin.replace(/\s+/g, ' ').slice(0, 120)})`);
   await p.locator('.finishing .ab button', { hasText: 'Avant' }).click();
   const raw = await p.evaluate(() => import('/src/engine/audio.ts').then((A) => A.rawVoicePreview()));
   await p.locator('.finishing .ab button', { hasText: 'Après' }).click();
@@ -72,10 +80,10 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   const rev = await p.evaluate(() => window.__forge.getState().project.shots.filter((x) => x.match).map((x) => x.match.sentence).join(' | '));
   check(!/la rêter/.test(rev) && /l’arrêter/.test(rev), `les phrases à vérifier lisent ton texte aussi (« ${rev.slice(0, 80)} »)`);
   const before = await p.evaluate(() => import('/src/engine/timeline.ts').then((T) => T.videoDuration(window.__forge.getState().project)));
-  await p.locator('.finishing button', { hasText: /Resserrer 1 blanc/ }).click();
+  await p.locator('.finishing button', { hasText: /Resserrer 2 passages/ }).click();
   await p.locator('.tight-list button.primary').click();
   const after = await p.evaluate(() => import('/src/engine/timeline.ts').then((T) => { const x = window.__forge.getState().project; return { d: T.videoDuration(x), voice: x.audio.filter((a) => a.kind === 'voice').length }; }));
-  check(before - after.d > 1 && after.voice === 2, `blanc resserré : ${before.toFixed(1)} s → ${after.d.toFixed(1)} s, voix coupée dans le blanc seulement`);
+  check(before - after.d > 1.5 && after.voice === 3, `blanc et répétition resserrés à la main : ${before.toFixed(1)} s → ${after.d.toFixed(1)} s, voix coupée dans le blanc seulement`);
   if (shot) await p.screenshot({ path: shot.replace(/\.png$/, '-finitions.png') });
   check(errs.length === 0, `aucune erreur de page ${errs.slice(0, 2).join(' | ')}`);
   await b.close();

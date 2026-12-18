@@ -8,7 +8,7 @@
 import type { AudioClip, Project, Shot, Word } from '../types';
 import { isFiller } from './speech';
 
-export interface Tight { t: number; d: number; before: string; after: string; why: string }
+export interface Tight { t: number; d: number; before: string; after: string; why: string; kind?: 'blanc' | 'hésitation' | 'répétition' }
 
 /** what a pause keeps: a breath inside a sentence, a beat between sentences */
 const KEEP_IN = 0.28, KEEP_COMMA = 0.35, KEEP_END = 0.45;
@@ -31,11 +31,18 @@ function voiceWords(p: Project): (Word & { filler?: boolean })[] {
   return out.sort((a, b) => a.s - b.s);
 }
 
-/** the blanks worth shortening, in time order */
-export function tightPoints(p: Project): Tight[] {
+/** a span heard in the sound (engine/voiceClean): a real silence, a held « euuuh », a filler word, a restart */
+export interface HeardCut { s: number; e: number; reason: string; label?: string }
+
+/**
+ * What to take out, in time order. With `heard` (the sound measured), blanks are the real silences and
+ * hesitations and restarts are heard, not guessed from the transcription; without it, word timings are used.
+ */
+export function tightPoints(p: Project, heard?: HeardCut[]): Tight[] {
   if (p.aroll || !p.audio.some((a) => a.kind === 'voice')) return [];
   const words = voiceWords(p);
   const real = words.filter((w) => !w.filler);
+  if (heard) return fromHeard(heard, real);
   const out: Tight[] = [];
   for (let i = 0; i < real.length - 1; i++) {
     const a = real[i], b = real[i + 1];
@@ -52,7 +59,42 @@ export function tightPoints(p: Project): Tight[] {
     const t = +(a.e + Math.max(MARGIN, (gap - d) / 2)).toFixed(3);
     if (t + d > b.s - MARGIN + 1e-3) continue;
     const ctx = (k: number, dir: -1 | 1) => real.slice(dir < 0 ? Math.max(0, k - 3) : k, dir < 0 ? k + 1 : k + 4).map((w) => w.w).join(' ');
-    out.push({ t, d, before: ctx(i, -1), after: ctx(i + 1, 1), why: hes ? `hésitation de ${gap.toFixed(1)} s` : end ? `blanc de ${gap.toFixed(1)} s entre deux phrases` : `blanc de ${gap.toFixed(1)} s au milieu d’une phrase` });
+    out.push({ t, d, before: ctx(i, -1), after: ctx(i + 1, 1), kind: hes ? 'hésitation' : 'blanc', why: hes ? `hésitation de ${gap.toFixed(1)} s` : end ? `blanc de ${gap.toFixed(1)} s entre deux phrases` : `blanc de ${gap.toFixed(1)} s au milieu d’une phrase` });
+  }
+  // repetitions: the first take of a repeated group goes, the blanks inside it with it
+  const reps = retakePoints(real);
+  return mergeSpans([...reps, ...out.filter((b) => !reps.some((r) => b.t < r.t + r.d + 0.05 && b.t + b.d > r.t - 0.05))]);
+}
+
+const tokN = (w: string) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+/** a short word said twice by accident (« le le », « de de »); a word said twice on purpose (« très très », « non, non ») stays */
+const STUTTER = new Set(['le', 'la', 'les', 'l', 'de', 'du', 'des', 'd', 'un', 'une', 'et', 'il', 'elle', 'ils', 'on', 'je', 'j', 'tu', 'que', 'qu', 'qui', 'en', 'a', 'au', 'aux', 'ce', 'c', 'se', 's', 'ne', 'n', 'y', 'mais', 'pour', 'dans', 'sur', 'par', 'the', 'an', 'and', 'to', 'of', 'i', 'he', 'she', 'it', 'they', 'we', 'you', 'in', 'on', 'is', 'was', 'that', 'but']);
+
+/**
+ * A group of words said again right away (« les hommes les hommes les plus puissants »): the speaker
+ * restarted. The first take is removed, from just before its first word to just before the second take,
+ * so the kept take is whole. A group that ends a sentence is never a restart (« Tout meurt. Tout meurt. »).
+ */
+export function retakePoints(real: Word[]): Tight[] {
+  const out: Tight[] = [];
+  const n0 = real.map((w) => tokN(w.w));
+  for (let i = 0; i < real.length; i++) {
+    for (let n = Math.min(6, Math.floor((real.length - i) / 2)); n >= 1; n--) {
+      const j = i + n;
+      let same = true;
+      for (let k = 0; k < n && same; k++) same = !!n0[i + k] && n0[i + k] === n0[j + k];
+      if (!same) continue;
+      if (n === 1 && !STUTTER.has(n0[i])) continue;
+      if (real.slice(i, j).some((w) => SENT_END.test(w.w.trim()))) continue;
+      if (real[j].s - real[j - 1].e > 2) continue;
+      const t = Math.max(real[i].s - 0.03, i > 0 ? real[i - 1].e + 0.02 : 0);
+      const d = +(real[j].s - 0.03 - t).toFixed(3);
+      if (d < 0.1) continue;
+      const said = real.slice(i, j).map((w) => w.w.replace(/[,;:]$/, '')).join(' ');
+      out.push({ t: +t.toFixed(3), d, kind: 'répétition', before: real.slice(Math.max(0, i - 3), i).map((w) => w.w).join(' '), after: real.slice(j, j + 4).map((w) => w.w).join(' '), why: `répétition : « ${said} » dit deux fois, la 2e prise est gardée` });
+      i = j - 1;
+      break;
+    }
   }
   return out;
 }
@@ -77,16 +119,28 @@ export function removeSpan(p: Project, t: number, d: number): Project {
     if (end <= t) { audio.push(a); continue; }
     if (a.start >= t1) { audio.push({ ...a, start: r(a.start - d) }); continue; }
     // the clip overlaps the span: keep what is before it and what is after it, back to back
-    if (a.start < t) audio.push({ ...a, duration: r(t - a.start), fadeOut: 0 });
+    // a word the transcription stretched over the removed span ends where the span begins (it still belongs to a piece)
+    const f0 = a.offset + (t - a.start), f1 = a.offset + (t1 - a.start);
+    const words = a.words?.map((w) => (w.s < f0 && w.e > f0 ? { ...w, e: +f0.toFixed(3) } : w.s >= f0 && w.s < f1 && w.e > f1 ? { ...w, s: +f1.toFixed(3) } : w));
+    const b = words ? { ...a, words } : a;
+    if (a.start < t) audio.push({ ...b, duration: r(t - a.start), fadeOut: 0 });
     if (end > t1) {
       const k = t1 - a.start;
-      audio.push({ ...a, id: a.start < t ? a.id + '_t' + Math.round(t * 1000) : a.id, start: r(t), offset: r(a.offset + k), duration: r(a.duration - k), fadeIn: 0 });
+      audio.push({ ...b, id: a.start < t ? a.id + '_t' + Math.round(t * 1000) : a.id, start: r(t), offset: r(a.offset + k), duration: r(a.duration - k), fadeIn: 0 });
     }
   }
-  const subtitles = p.subtitles.map((s) => {
-    if (s.e <= t) return s;
-    const words = s.words.map((w) => ({ ...w, s: shift(w.s), e: Math.max(shift(w.s), shift(w.e)) }));
-    return { ...s, words, s: shift(s.s), e: Math.max(shift(s.s) + 0.05, shift(s.e)) };
+  const subtitles = p.subtitles.flatMap((s) => {
+    if (s.e <= t) return [s];
+    // words said inside the removed span (a first take) leave the subtitles with it
+    const gone = (w: Word) => w.s >= t - 0.02 && w.e <= t1 + 0.06 && (w.s + w.e) / 2 < t1;
+    const kept = s.words.filter((w) => !gone(w));
+    if (s.words.length && !kept.length) return [];
+    // a removed first take that opened the sentence hands its capital to the kept take
+    const k0 = s.words.findIndex(gone);
+    const cap = k0 >= 0 && /^\p{Lu}/u.test(s.words[k0].w) ? s.words.slice(k0).find((w) => !gone(w)) : undefined;
+    const words = kept.map((w) => ({ ...w, w: w === cap ? w.w.charAt(0).toUpperCase() + w.w.slice(1) : w.w, s: shift(w.s), e: Math.max(shift(w.s), shift(w.e)) }));
+    const text = kept.length !== s.words.length ? words.map((w) => w.w).join(' ') : s.text;
+    return [{ ...s, text, words, s: words.length ? Math.min(...words.map((w) => w.s)) : shift(s.s), e: Math.max((words.length ? Math.max(...words.map((w) => w.e)) : shift(s.e)), shift(s.s) + 0.05) }];
   });
   const fx = (p.fx ?? []).map((f) => (f.start >= t ? { ...f, start: shift(f.start) } : f));
   const stress = p.subtitleStyle.stress ? Object.fromEntries(Object.entries(p.subtitleStyle.stress).map(([k, v]) => [String(Math.round(shift(Number(k) / 1000) * 1000)), v])) : undefined;
@@ -114,4 +168,45 @@ export function removeSpan(p: Project, t: number, d: number): Project {
     });
   }
   return { ...p, audio, subtitles, fx, shots, emphasis: p.emphasis?.map(shift), subtitleStyle: stress ? { ...p.subtitleStyle, stress } : p.subtitleStyle };
+}
+
+/** the measured spans as cuts: a silence keeps a breath (more after a sentence), the rest goes whole */
+function fromHeard(heard: HeardCut[], real: Word[]): Tight[] {
+  const out: Tight[] = [];
+  const ctx = (t: number, dir: -1 | 1) => (dir < 0 ? real.filter((w) => w.s < t).slice(-3) : real.filter((w) => w.s >= t).slice(0, 4)).map((w) => w.w).join(' ');
+  for (const h of heard) {
+    if (h.reason === 'silence') {
+      // the silence left after the rough cut's padding (≈ 0.18 s) grows to the breath this place needs
+      const last = [...real].reverse().find((w) => w.s < h.s + 0.05);
+      const first = !last;
+      const end = !last || SENT_END.test(last.w.trim());
+      const comma = !!last && !end && /[,;:]["”’)]?$/.test(last.w.trim());
+      const keep = first ? 0.12 : end ? KEEP_END : comma ? KEEP_COMMA : KEEP_IN;
+      const grow = Math.max(0, (keep - 0.18) / 2);
+      const t = h.s + (first ? 0 : grow), d = h.e - grow - t;
+      if (d < 0.2) continue;
+      const gap = h.e - h.s + 0.18;
+      out.push({ t: +t.toFixed(3), d: +d.toFixed(3), kind: 'blanc', before: ctx(h.s, -1), after: ctx(h.e, 1), why: first ? `blanc de ${gap.toFixed(1)} s avant ta première phrase` : `blanc de ${gap.toFixed(1)} s ${end ? 'entre deux phrases' : 'au milieu d’une phrase'}` });
+    } else {
+      const rep = h.reason === 'retake';
+      out.push({ t: +h.s.toFixed(3), d: +(h.e - h.s).toFixed(3), kind: rep ? 'répétition' : 'hésitation', before: ctx(h.s, -1), after: ctx(h.e, 1), why: rep ? (h.label ?? 'reprise').replace(/^reprise/, 'reprise (la 2e prise est gardée)') : `hésitation : ${h.label ?? 'son tenu'}` });
+    }
+  }
+  // the stutters the rough cut leaves (« le le »): from the words
+  const reps = retakePoints(real).filter((r) => !out.some((o) => r.t < o.t + o.d && r.t + r.d > o.t));
+  return mergeSpans([...out, ...reps]);
+}
+
+/** overlapping or touching spans become one (two cuts over the same time would eat the speech after them) */
+export function mergeSpans(list: Tight[]): Tight[] {
+  const out: Tight[] = [];
+  for (const q of [...list].sort((a, b) => a.t - b.t)) {
+    const last = out[out.length - 1];
+    if (last && q.t <= last.t + last.d + 0.05) {
+      const e = Math.max(last.t + last.d, q.t + q.d);
+      const kind = last.kind === 'répétition' || q.kind === 'répétition' ? 'répétition' : last.kind === 'hésitation' || q.kind === 'hésitation' ? 'hésitation' : 'blanc';
+      out[out.length - 1] = { ...last, d: +(e - last.t).toFixed(3), kind, after: q.after, why: `${last.why} + ${q.why}` };
+    } else out.push({ ...q });
+  }
+  return out;
 }

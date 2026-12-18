@@ -103,3 +103,40 @@ describe('Coupes sur ta voix : la case change juste avant le mot appuyé', () =>
     expect(x.shots[0].duration + x.shots[1].duration).toBeCloseTo(4, 3);
   });
 });
+
+describe('Répétitions : la première prise part, la seconde reste entière', () => {
+  const clipOf = (words: Word[], dur: number) => ({ id: 'v', kind: 'voice', name: 'v', mediaId: 'm', start: 0, offset: 0, duration: dur, volume: 1, words } as AudioClip);
+  it('« les hommes les hommes les plus puissants » → « les hommes les plus puissants »', () => {
+    const p = newProject();
+    const words = W('Il y a des années, les hommes les hommes les plus puissants de la Terre.', 0, 0.4);
+    const subtitles = [{ id: 's', text: words.map((w) => w.w).join(' '), s: 0, e: words[words.length - 1].e, words }];
+    const x0 = { ...p, audio: [clipOf(words, 6.5)], subtitles, shots: [{ ...p.shots[0], id: 'a', duration: 6.5, start: undefined }] } as typeof p;
+    const pts = tightPoints(x0);
+    expect(pts.map((q) => q.kind)).toEqual(['répétition']);
+    expect(pts[0].why).toMatch(/« les hommes » dit deux fois/);
+    const x = withTightening(x0, pts);
+    expect(narrationWords(x).map((w) => w.w).join(' ')).toBe('Il y a des années, les hommes les plus puissants de la Terre.');
+    expect(x.subtitles[0].text).toBe('Il y a des années, les hommes les plus puissants de la Terre.');
+    // the kept take starts whole: its first word is still inside the voice clip
+    const second = x.audio.find((a) => a.start > 0)!;
+    expect(second.offset).toBeLessThan(words[7].s);
+  });
+  it('« le le roi » → « le roi » ; « très très fort », « Tout meurt. Tout meurt. » restent', () => {
+    const p = newProject();
+    expect(tightPoints({ ...p, audio: [clipOf(W('le le roi du Wakanda', 0, 0.4), 3)] }).map((q) => q.kind)).toEqual(['répétition']);
+    expect(tightPoints({ ...p, audio: [clipOf(W('très très fort', 0, 0.4), 2)] })).toEqual([]);
+    // « Sauf un sauf un homme seul. » → « Sauf un homme seul. » (the capital stays at the start)
+    const ws = W('Sauf un sauf un homme seul.', 0, 0.4);
+    const y0 = { ...p, audio: [clipOf(ws, 3)], subtitles: [{ id: 's', text: ws.map((w) => w.w).join(' '), s: 0, e: 2.3, words: ws }] } as typeof p;
+    expect(withTightening(y0, tightPoints(y0)).subtitles[0].text).toBe('Sauf un homme seul.');
+    expect(tightPoints({ ...p, audio: [clipOf(W('Tout meurt. Tout meurt.', 0, 0.4), 2)] })).toEqual([]);
+  });
+});
+
+describe('Passages qui se chevauchent', () => {
+  it('fusionnés en un seul : la parole après eux n’est jamais mangée', async () => {
+    const { mergeSpans } = await import('../src/engine/tighten');
+    const m = mergeSpans([{ t: 10, d: 2, before: '', after: '', why: 'a', kind: 'répétition' }, { t: 11.5, d: 1.5, before: '', after: '', why: 'b', kind: 'blanc' }, { t: 20, d: 1, before: '', after: '', why: 'c', kind: 'blanc' }]);
+    expect(m.map((q) => [q.t, q.d, q.kind])).toEqual([[10, 3, 'répétition'], [20, 1, 'blanc']]);
+  });
+});

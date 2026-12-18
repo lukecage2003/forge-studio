@@ -9,9 +9,15 @@ import { getState, setUI, update } from '../store';
 import { toast } from '../components/Toast';
 
 export type DirectStep = 'transcription' | 'planches' | 'montage' | 'voix' | 'fini';
-export interface DirectState { running: boolean; step: DirectStep | null; detail: string; error?: string }
+export interface DirectState { running: boolean; step: DirectStep | null; detail: string; error?: string;
+  /** the voice is there, the pages not yet: the edit waits for them */ waitPages?: boolean;
+  /** what the edit took out of the voice by itself (repetitions, hesitations, long blanks), undoable with « Remettre » */
+  cleaned?: { reps: number; hes: number; blanks: number; seconds: number };
+  /** where the text came from */ scriptFrom?: 'encyclopedie' }
 
 let state: DirectState = { running: false, step: null, detail: '' };
+/** the project just before the cleaning: « Remettre » only while it is still the last undo step */
+let beforeClean: unknown = null;
 const subs = new Set<() => void>();
 const set = (s: Partial<DirectState>) => { state = { ...state, ...s }; subs.forEach((f) => f()); };
 export const directState = () => state;
@@ -85,15 +91,46 @@ export async function repairVoices(kinds: import('../engine/lavWatch').LavAlert[
 /** run the direct edit when voice and pages are both there and nothing was edited yet */
 export function maybeDirect() {
   const m = missing();
-  if (m.voice || m.pages || state.running || edited()) return;
+  // the voice alone is enough to start: it is transcribed while the pages come (dropped, or from the Encyclopédie)
+  if (m.voice || state.running || edited()) return;
   void directEdit();
+}
+
+/**
+ * The text of this voice from the Encyclopédie Comics (its last « Envoyer à Forge »): taken only when it is
+ * what was said (the words line up with the voice), with the pages it cites, i.e. the right issue.
+ */
+async function fromEncyclopedie(): Promise<boolean> {
+  const p = getState().project;
+  if (p.script?.trim()) return false;
+  try {
+    const E = await import('./encyclopedie');
+    const pkg = await Promise.race([E.fetchEncyclopedie(), new Promise<never>((_, no) => setTimeout(() => no(new Error('délai')), 4000))]);
+    const { alignScript } = await import('../engine/align');
+    const heard = p.audio.filter((a) => a.kind === 'voice').flatMap((a) => (a.words ?? []).map((w) => ({ ...w, s: a.start + w.s - a.offset, e: a.start + w.e - a.offset })));
+    if (heard.length && alignScript(pkg.narration, heard).coverage < 0.35) return false;
+    set({ detail: `Ton texte et tes pages depuis l’Encyclopédie (${pkg.title || pkg.topic})…`, scriptFrom: 'encyclopedie' });
+    await E.applyEncyclopedie(pkg, async (pg) => { const r = await fetch(E.ENCYCLO + pg.url); return r.ok ? r.blob() : null; }, { prompter: false });
+    toast(`Texte et pages pris dans l’Encyclopédie : « ${pkg.title || pkg.topic} ». Les sous-titres suivent tes mots exacts.`);
+    return true;
+  } catch { return false; }
+}
+
+/** give back what the edit took out of the voice (one step back, only while nothing else was changed since) */
+export async function restoreCleaned() {
+  const c = state.cleaned;
+  const { undo } = await import('../store');
+  if (!c || getState().past[getState().past.length - 1] !== beforeClean) return false;
+  undo();
+  set({ cleaned: undefined });
+  return true;
 }
 
 export async function directEdit(): Promise<boolean> {
   if (state.running) return false;
   const m = missing();
-  if (m.voice || m.pages) { toast(m.voice ? 'Il manque ta voix : dépose ton fichier audio ou enregistre-toi au prompteur.' : 'Il manque tes planches : dépose ton PDF, CBZ ou tes images.', 'error'); return false; }
-  set({ running: true, step: 'transcription', detail: '', error: undefined });
+  if (m.voice) { toast('Il manque ta voix : dépose ton fichier audio ou enregistre-toi au prompteur.', 'error'); return false; }
+  set({ running: true, step: 'transcription', detail: '', error: undefined, waitPages: false, cleaned: undefined, scriptFrom: undefined });
   try {
     const K = await import('../production/kinds');
     const { queue, startOrchestrator } = await import('../production/orchestrator');
@@ -117,8 +154,16 @@ export async function directEdit(): Promise<boolean> {
       const words = count();
       if (!words && !getState().project.script?.trim()) throw new Error('la transcription de ta voix a échoué (réseau ?) : colle ton script dans « Script » et relance, le montage suivra ton texte');
     }
-    // 2. the pages: every reading task of this project done
+    // 2. your text and the pages it cites, from the Encyclopédie when it is what you said
     set({ step: 'planches', detail: '' });
+    await fromEncyclopedie();
+    // no pages yet: wait for them (dropped, chosen) instead of failing
+    for (let k = 0; missing().pages; k++) {
+      if (k > 3600) throw new Error('il manque tes planches : dépose ton PDF, CBZ ou tes images, puis « Réessayer »');
+      set({ waitPages: true, detail: 'Il manque tes planches : dépose le PDF du bon numéro (ou envoie-le depuis l’Encyclopédie). Ta voix est déjà écoutée.' });
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    set({ waitPages: false, detail: '' });
     const pid = getState().project.id;
     for (let k = 0; k < 600; k++) {
       const active = queue.active(pid).filter((t) => t.kind.startsWith('pages.') || t.kind === 'comics.read');
@@ -140,7 +185,22 @@ export async function directEdit(): Promise<boolean> {
     const aligned = await alignMusicOnReveal(finished);
     update(() => aligned?.project ?? finished);
     setUI({ mode: 'preview', playhead: 0, selection: null });
-    // 4. the voice through the radio chain now, so the first listen already sounds finished
+    // 4. the voice cleaned by itself: repetitions (first take out), hesitations and long blanks shortened.
+    // Its own undo step: « Remettre » in the Finitions bar gives the voice back as recorded.
+    set({ step: 'voix', detail: 'Répétitions, hésitations, blancs…' });
+    const T = await import('../engine/tighten');
+    const V = await import('../engine/voiceClean');
+    // heard in the sound itself: real silences, held « euuuh », restarts (the transcription smooths them away)
+    await V.analyseVoices(getState().project).catch(() => undefined);
+    const heard = (p: import('../types').Project) => (V.voicesMeasured(p) ? V.voiceCuts(p) : undefined);
+    const pts = T.tightPoints(getState().project, heard(getState().project));
+    if (pts.length) {
+      beforeClean = getState().project;
+      update((p) => T.withTightening(p, T.tightPoints(p, heard(p))), 'tighten');
+      const reps = pts.filter((q) => q.kind === 'répétition').length, hes = pts.filter((q) => q.kind === 'hésitation').length;
+      set({ cleaned: { reps, hes, blanks: pts.length - reps - hes, seconds: pts.reduce((n, q) => n + q.d, 0) } });
+    }
+    // 5. the voice through the radio chain now, so the first listen already sounds finished
     set({ step: 'voix', detail: 'Plosives (« p », « b » soufflés)…' });
     const fixedN = await repairVoices(['plosive']).catch(() => 0);
     if (fixedN) toast(`${fixedN} plosive${fixedN > 1 ? 's' : ''} atténuée${fixedN > 1 ? 's' : ''} dans ta voix (l’original reste dans le projet ; Ctrl+Z).`);
@@ -158,3 +218,6 @@ export async function directEdit(): Promise<boolean> {
     return false;
   }
 }
+
+/** true while « Remettre » can still give the voice back as recorded */
+export const canRestore = () => !!state.cleaned && getState().past[getState().past.length - 1] === beforeClean;

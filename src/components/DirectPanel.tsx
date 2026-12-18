@@ -1,11 +1,15 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { AudioLines, BookOpen, Check, Loader2, Mic, Wand2, AlertTriangle, FileText, Scissors, Play, X } from 'lucide-react';
 import { getState, setUI, update, useStore } from '../store';
 import { toast } from './Toast';
 import { onRawVoice, rawVoicePreview } from '../engine/audio';
 import { play, seek, voiceAB } from '../engine/transport';
 import { tightPoints, withTightening } from '../engine/tighten';
-import { directEdit, directState, importAudioAuto, maybeDirect, onDirect, STEPS } from '../lib/direct';
+import { voiceCuts, voicesMeasured } from '../engine/voiceClean';
+import type { Project } from '../types';
+
+const heardOf = (p: Project) => (voicesMeasured(p) ? voiceCuts(p) : undefined);
+import { canRestore, directEdit, directState, importAudioAuto, maybeDirect, onDirect, restoreCleaned, STEPS } from '../lib/direct';
 import { importPages } from '../actions';
 
 /**
@@ -34,6 +38,7 @@ export function DirectSteps() {
         <div key={s.id} className={`ds ${i < at || d.step === 'fini' ? 'done' : i === at ? (d.error ? 'err' : 'now') : ''}`}>
           <span>{i < at || d.step === 'fini' ? <Check size={13} /> : i === at && d.running ? <Loader2 size={13} className="spin" /> : i === at && d.error ? <AlertTriangle size={13} /> : i + 1}</span>
           <b>{s.label}</b>{i === at && d.detail && <small>{d.detail}</small>}
+          {i === at && d.waitPages && <button className="btn primary sm" onClick={choosePages}>Choisir mes planches</button>}
         </div>
       ))}
       {d.error && <p className="err">{d.error} <button className="btn sm" onClick={() => void directEdit()}>Réessayer</button></p>}
@@ -89,7 +94,7 @@ export function Welcome({ mark }: { mark: React.ReactNode }) {
             <span className="wn">2</span>
             <BookOpen size={26} />
             <b>Tes planches</b>
-            <small>PDF, CBZ ou images</small>
+            <small>PDF, CBZ ou images · ou rien : celles de ton script de l’Encyclopédie</small>
           </button>
         </div>
         <ScriptBox compact />
@@ -148,6 +153,8 @@ export function ScriptBox({ compact }: { compact?: boolean }) {
 
 /** after the edit: your text, the blanks, and your voice before / after, in one line */
 function Finishing() {
+  const d = useDirect();
+  useStore((s) => s.past.length);
   const pid = useStore((s) => s.project.id);
   const project = useStore((s) => s.project);
   const raw = useSyncExternalStore(onRawVoice, rawVoicePreview);
@@ -155,7 +162,7 @@ function Finishing() {
   const [tight, setTight] = useState(false);
   const [off, setOff] = useState<Set<number>>(new Set());
   if (closed === pid || project.aroll) return null;
-  const pts = tightPoints(project);
+  const pts = useMemo(() => tightPoints(project, heardOf(project)), [project]);
   const kept = pts.filter((_, i) => !off.has(i));
   const gain = kept.reduce((n, q) => n + q.d, 0);
   const listen = (t: number) => { seek(Math.max(0, t - 1.6)); if (!getState().ui.playing) play(); };
@@ -163,8 +170,10 @@ function Finishing() {
     <div className="direct-panel finishing">
       <div className="fin-row">
         <b>Finitions</b>
+        {d.cleaned && <span className="cleaned"><Check size={13} /> Voix nettoyée : {[d.cleaned.reps ? `${d.cleaned.reps} répétition${d.cleaned.reps > 1 ? 's' : ''}` : '', d.cleaned.hes ? `${d.cleaned.hes} hésitation${d.cleaned.hes > 1 ? 's' : ''}` : '', d.cleaned.blanks ? `${d.cleaned.blanks} blanc${d.cleaned.blanks > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ')} retirés (−{d.cleaned.seconds.toFixed(1)} s)
+          {canRestore() && <button className="link-btn" onClick={() => void restoreCleaned().then((ok) => toast(ok ? 'Ta voix est remise telle qu’enregistrée (répétitions et blancs compris).' : 'Impossible : tu as modifié le montage depuis (Ctrl+Z plusieurs fois).'))}>Remettre</button>}</span>}
         <ScriptBox />
-        {pts.length > 0 && <button className="btn sm" onClick={() => setTight((v) => !v)}><Scissors size={13} /> Resserrer {pts.length} blanc{pts.length > 1 ? 's' : ''} (−{pts.reduce((n, q) => n + q.d, 0).toFixed(1)} s)</button>}
+        {pts.length > 0 && <button className="btn sm" onClick={() => setTight((v) => !v)}><Scissors size={13} /> Resserrer {pts.length} passage{pts.length > 1 ? 's' : ''} (−{pts.reduce((n, q) => n + q.d, 0).toFixed(1)} s)</button>}
         <span className="ab" role="group" aria-label="Ta voix avant ou après le traitement">
           <span>Ta voix :</span>
           <button className={raw ? 'on' : ''} onClick={() => voiceAB(true)} title="Ta voix telle qu’enregistrée (dans l’aperçu seulement)">Avant</button>
@@ -184,8 +193,8 @@ function Finishing() {
             </label>
           ))}
           <div className="row">
-            <button className="btn primary sm" disabled={!kept.length} onClick={() => { update((p) => withTightening(p, tightPoints(p).filter((_, i) => !off.has(i))), 'tighten'); toast(`${kept.length} blanc${kept.length > 1 ? 's' : ''} resserré${kept.length > 1 ? 's' : ''} : vidéo plus courte de ${gain.toFixed(1)} s. Aucun mot coupé · Ctrl+Z pour annuler.`); setTight(false); setOff(new Set()); }}>Resserrer ({kept.length}) · −{gain.toFixed(1)} s</button>
-            <small className="muted">Aucun mot n’est coupé : chaque blanc garde un temps (une respiration dans la phrase, un battement entre deux phrases). La musique ne bouge pas.</small>
+            <button className="btn primary sm" disabled={!kept.length} onClick={() => { update((p) => withTightening(p, tightPoints(p, heardOf(p)).filter((_, i) => !off.has(i))), 'tighten'); toast(`${kept.length} passage${kept.length > 1 ? 's' : ''} resserré${kept.length > 1 ? 's' : ''} : vidéo plus courte de ${gain.toFixed(1)} s. Aucun mot coupé · Ctrl+Z pour annuler.`); setTight(false); setOff(new Set()); }}>Resserrer ({kept.length}) · −{gain.toFixed(1)} s</button>
+            <small className="muted">Aucun mot gardé n’est coupé : une répétition perd sa première prise, chaque blanc garde un temps (une respiration, un battement entre deux phrases). La musique ne bouge pas.</small>
           </div>
         </div>
       )}

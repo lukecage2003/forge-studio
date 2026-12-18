@@ -1209,3 +1209,6 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .tight-list .tq em { color: var(--accent, #FF5A1F); font-style: normal; font-weight: 700; }
 .tight-list small { color: var(--text-2); }
 .tight-list .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.fin-row .cleaned { display: inline-flex; align-items: center; gap: 6px; color: #3fbf6f; }
+.fin-row .cleaned .link-btn { color: var(--text-2); }
+.direct-steps .ds .btn { margin-left: auto; }
