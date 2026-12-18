@@ -575,19 +575,26 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         const k = order.indexOf(a.shotId);
         if (a.conf < 0.2 || k < lo || k > hi) return;
       }
+      // a sentence of an Encyclopédie script stays on the page that proves it (its cue): its panels are never
+      // swapped for another page's, even to avoid a repeat (the cue's own plan decides what that page shows)
+      const cuePage = (() => {
+        const c = cueOf(se.text, proj.scriptCues ?? []);
+        return c ? proj.pages.find((pg) => pg.name.replace(/\.jpe?g$/i, '') === c.page.replace(/\.jpe?g$/i, ''))?.id : undefined;
+      })();
+      const onCue = (id: string) => !cuePage || byId.get(id)?.shot.pageId === cuePage;
       // a panel already shown is not shown again while the pages still hold unseen ones: the matcher's
       // unused runner-up first, else the nearest unseen panel in story order (forward first)
       let firstId = a.shotId;
       if (used.has(firstId)) {
         const k0 = order.indexOf(firstId);
-        let alt = a.alts.find((id) => byId.has(id) && !used.has(id)) ?? null;
+        let alt = a.alts.find((id) => byId.has(id) && !used.has(id) && onCue(id)) ?? null;
         for (let d = 1; !alt && d < order.length; d++) {
-          if (k0 + d < order.length && !used.has(order[k0 + d])) alt = order[k0 + d];
-          else if (k0 - d >= 0 && !used.has(order[k0 - d])) alt = order[k0 - d];
+          if (k0 + d < order.length && !used.has(order[k0 + d]) && onCue(order[k0 + d])) alt = order[k0 + d];
+          else if (k0 - d >= 0 && !used.has(order[k0 - d]) && onCue(order[k0 - d])) alt = order[k0 - d];
         }
-        if (alt) { firstId = alt; swapped++; } else repeated++;
+        if (alt) { firstId = alt; swapped++; } else if (!cuePage) repeated++;
       }
-      let ids = [firstId, ...a.more].filter((id) => byId.has(id) && (id === firstId || !used.has(id)));
+      let ids = [firstId, ...a.more].filter((id) => byId.has(id) && (id === firstId || (!used.has(id) && onCue(id))));
       // long sentence: an important image (revelation, splash, many details) is kept and
       // explored in stages; an ordinary one hands over to the next panels of the story
       const main = byId.get(ids[0])!;
@@ -595,7 +602,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         { seq: seqTypeOf(se.text, i, sents.length), density: clamp((main.w - 0.65) / 0.9, 0, 1.5), ranges: proj.holds, pace: 0.6, narrated: true });
       const keepOne = important(hold) && len <= hold.max * 1.3;
       const want = keepOne ? 1 : Math.max(1, Math.min(3, Math.round(len / (st.base * pace * 1.1))));
-      for (let k = order.indexOf(ids[ids.length - 1]) + 1; ids.length < want && k < order.length; k++) if (!used.has(order[k])) ids.push(order[k]);
+      for (let k = order.indexOf(ids[ids.length - 1]) + 1; ids.length < want && k < order.length; k++) if (!used.has(order[k]) && onCue(order[k])) ids.push(order[k]);
       ids = ids.slice(0, want);
       const per = len / ids.length;
       ids.forEach((id, k) => {
@@ -1073,7 +1080,17 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     const end = Math.max(segsDuration(segmentsOf(proj.aroll!)), ...sh.map((x) => (x.start ?? 0) + x.duration));
     if (br.outro && proj.format === '16:9') sh = [...sh, { ...card('outro', '', 10, end), transition: 'fade', transitionDur: 0.5 }];
   }
-  proj = { ...proj, shots: sh, accent: br.bg };
+  // the accent colours the key words of the subtitles: it must stand out on the dark frame. The channel's colour
+  // when it is bright (yellow by default); a black channel background never: then the project's own bright accent
+  // (the Encyclopédie's violet) stays, else the channel's ink (a black-and-yellow channel: its yellow)
+  const lum = (c?: string) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(c ?? '');
+    if (!m) return -1;
+    const n = parseInt(m[1], 16);
+    return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
+  };
+  const accent = lum(br.bg) >= 90 ? br.bg : lum(proj.accent) >= 90 ? proj.accent : lum(br.ink) >= 90 ? br.ink : '#FFD400';
+  proj = { ...proj, shots: sh, accent };
 
   // punch-ins on the stressed moments of the voice
   try { proj = { ...proj, emphasis: await emphasisTimes(proj) }; } catch { /* no audio */ }

@@ -244,10 +244,21 @@ function drawCutout(ctx: Ctx, project: Project, shot: Shot, W: number, H: number
     const a = Math.min(W, H) * 0.018 * Math.exp(-(local - lastArrive) * 9);
     ctx.translate(a * Math.sin(local * 61), a * Math.cos(local * 47));
   }
+  // the rows still to come are not a black hole: the whole stack is there, dimmed, and each row lights up when
+  // the voice reaches it (no empty half-screen while the panels arrive)
+  const DIM = 0.16;
   for (const b of boxes) {
-    if (b.row > up) continue;
     const fresh = b.row > prevUp, at = arriveOf(b.row);
-    if (fresh && local < at) continue;
+    if (b.row > up || (fresh && local < at)) {
+      ctx.globalAlpha = DIM;
+      ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, b.dst.x, b.dst.y, b.dst.w, b.dst.h);
+      continue;
+    }
+    if (fresh) {
+      // the dimmed row stays under the one landing on it
+      ctx.globalAlpha = DIM;
+      ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, b.dst.x, b.dst.y, b.dst.w, b.dst.h);
+    }
     const ea = fresh ? 1 - (1 - clamp((local - at) / (plan.slam ? 0.22 : 0.35), 0, 1)) ** 3 : 1;
     ctx.globalAlpha = ea;
     if (fresh && plan.slam) {
