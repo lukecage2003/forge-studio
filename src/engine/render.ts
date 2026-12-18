@@ -164,15 +164,23 @@ function drawCutout(ctx: Ctx, project: Project, shot: Shot, W: number, H: number
   if (!asset || !shot.cutout) return;
   const boxes = cutoutBoxes(shot.cutout, asset.width, asset.height, W, H);
   const rows = Math.max(1, ...boxes.map((b) => b.row + 1));
-  // barely moving: a slow push of 4 % over the shot (the model videos hold their images)
-  const u = clamp(p, 0, 1), z = shot.motion === 'static' ? 1 : shot.motion === 'zoom-out' ? 1.04 - 0.04 * u : 1 + 0.04 * u;
+  // the same plan held over several shots (the next passages cite the same page): one continuous move, the
+  // rows snap in only on its first shot
+  const key = JSON.stringify(shot.cutout), i = project.shots.indexOf(shot);
+  let before = 0, after = 0, first = true;
+  for (let j = i - 1; j >= 0 && project.shots[j].pageId === shot.pageId && JSON.stringify(project.shots[j].cutout) === key; j--) { before += project.shots[j].duration; first = false; }
+  for (let j = i + 1; j < project.shots.length && project.shots[j].pageId === shot.pageId && JSON.stringify(project.shots[j].cutout) === key; j++) after += project.shots[j].duration;
+  // barely moving: a slow push of 4 % over the held image (the model videos hold their images)
+  const u = clamp((before + local) / Math.max(0.01, before + shot.duration + after), 0, 1);
+  const z = shot.motion === 'static' ? 1 : shot.motion === 'zoom-out' ? 1.04 - 0.04 * u : 1 + 0.04 * u;
+  void p;
   ctx.save();
   ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-W / 2, -H / 2);
   ctx.imageSmoothingQuality = SMOOTH;
   for (const b of boxes) {
     // the row the voice reaches « snaps » in (3.5 % bigger, back in 0.3 s)
     const t0 = shot.duration * b.row / rows, q = local - t0;
-    const pop = b.row && q >= 0 && q < 0.3 ? 1 + 0.035 * (1 - easeOutCubic(q / 0.3)) : 1;
+    const pop = first && b.row && q >= 0 && q < 0.3 ? 1 + 0.035 * (1 - easeOutCubic(q / 0.3)) : 1;
     ctx.save();
     ctx.translate(b.dst.x + b.dst.w / 2, b.dst.y + b.dst.h / 2); ctx.scale(pop, pop);
     ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, -b.dst.w / 2, -b.dst.h / 2, b.dst.w, b.dst.h);
