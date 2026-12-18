@@ -142,6 +142,11 @@ describe('Encyclopédie Comics', () => {
     const move = applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', inner: 'whip', plans: [{ ...pile, focus: 0 }, { ...pile, focus: 2 }] }]);
     expect(move[1].transition).toBe('cut');
     expect(move[1].cutout?.focus).toBe(2);
+    // a whole page: the camera aims at a panel or a bubble (box); a box out of the page is refused
+    const page = { kind: 'page' as const, rows: [[[0, 0, 1, 1]]] };
+    const aim = applyCueMontage(shots, [{ text: 'Six heures.', page: 'x', plans: [{ ...page, box: [0.1, 0.2, 0.5, 0.3] }, { ...page, box: [0.4, 0.6, 2, 0.3] }] }]);
+    expect(aim[0].cutout?.box).toEqual([0.1, 0.2, 0.5, 0.3]);
+    expect(aim[1].cutout).toBeUndefined();   // the bad plan is ignored
     // the stack fills the frame: rows edge to edge, no overlap, height covered (a little cropped at the sides)
     const boxes = cutoutBoxes(pile, 1300, 2000, 1080, 1920);
     const top = Math.min(...boxes.map((b) => b.dst.y)), bottom = Math.max(...boxes.map((b) => b.dst.y + b.dst.h));

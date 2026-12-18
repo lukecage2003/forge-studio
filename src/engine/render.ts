@@ -169,30 +169,43 @@ function drawCutout(ctx: Ctx, project: Project, shot: Shot, W: number, H: number
   const same = (s?: Shot) => !!s && s.pageId === shot.pageId && !!s.cutout && JSON.stringify(s.cutout.rows) === JSON.stringify(shot.cutout!.rows);
   const i = project.shots.indexOf(shot), prev = i > 0 ? project.shots[i - 1] : undefined;
   const first = !same(prev);
-  const focusView = (f?: number) => {
-    if (f === undefined || shot.cutout!.kind !== 'pile') return { z: 1, cy: H / 2 };
-    const bs = boxes.filter((b) => b.row === f);
-    if (!bs.length) return { z: 1, cy: H / 2 };
-    const y0 = Math.min(...bs.map((b) => b.dst.y)), y1 = Math.max(...bs.map((b) => b.dst.y + b.dst.h));
-    const z = clamp((H * 0.8) / Math.max(1, y1 - y0), 1.06, 1.22);   // at most 1.22: the bubbles at the sides stay in
-    return { z, cy: clamp((y0 + y1) / 2, H / 2 / z, H - H / 2 / z) };
+  // where the camera ends: the row (pile) or the panel / bubble (whole page) the voice talks about
+  const viewOf = (plan: CutoutPlan) => {
+    const whole = { z: 1, cx: W / 2, cy: H / 2 };
+    let r: Rect | null = null;
+    if (plan.kind === 'pile' && plan.focus !== undefined) {
+      const bs = boxes.filter((b) => b.row === plan.focus);
+      if (bs.length) {
+        const y0 = Math.min(...bs.map((b) => b.dst.y)), y1 = Math.max(...bs.map((b) => b.dst.y + b.dst.h));
+        r = { x: 0, y: y0, w: W, h: y1 - y0 };
+      }
+    } else if (plan.box && boxes.length === 1) {
+      const b = boxes[0], sx = b.dst.w / b.src.w, sy = b.dst.h / b.src.h;
+      r = { x: b.dst.x + (plan.box[0] * asset.width - b.src.x) * sx, y: b.dst.y + (plan.box[1] * asset.height - b.src.y) * sy,
+            w: plan.box[2] * asset.width * sx, h: plan.box[3] * asset.height * sy };
+    }
+    if (!r) return whole;
+    // at most 1.22 on a stack (the bubbles at the sides stay in), 1.5 on a page (beyond, the art turns blurry)
+    const z = clamp(Math.min((W * 0.92) / Math.max(1, r.w), (H * 0.8) / Math.max(1, r.h)), 1.06, plan.kind === 'pile' ? 1.22 : 1.5);
+    return { z, cx: clamp(r.x + r.w / 2, W / 2 / z, W - W / 2 / z), cy: clamp(r.y + r.h / 2, H / 2 / z, H - H / 2 / z) };
   };
-  const end = focusView(shot.cutout.focus);
-  const start = !first && prev!.cutout!.focus !== undefined ? focusView(prev!.cutout!.focus) : { z: 1, cy: H / 2 };
+  const aimed = (c: CutoutPlan) => c.focus !== undefined || !!c.box;
+  const end = viewOf(shot.cutout);
+  const start = !first && aimed(prev!.cutout!) ? viewOf(prev!.cutout!) : { z: 1, cx: W / 2, cy: H / 2 };
   const e = easeInOutSine(clamp(local / Math.max(0.6, shot.duration * 0.85), 0, 1));
-  let z = lerp(start.z, end.z, e), cy = lerp(start.cy, end.cy, e);
-  if (shot.cutout.focus === undefined) {
+  let z = lerp(start.z, end.z, e), cx = lerp(start.cx, end.cx, e), cy = lerp(start.cy, end.cy, e);
+  if (!aimed(shot.cutout)) {
     // one slow push over the whole time the image stays (held over several shots: no jump)
     const key = JSON.stringify(shot.cutout);
     let before = 0, after = 0;
     for (let j = i - 1; j >= 0 && project.shots[j].pageId === shot.pageId && JSON.stringify(project.shots[j].cutout) === key; j--) before += project.shots[j].duration;
     for (let j = i + 1; j < project.shots.length && project.shots[j].pageId === shot.pageId && JSON.stringify(project.shots[j].cutout) === key; j++) after += project.shots[j].duration;
     const u = clamp((before + local) / Math.max(0.01, before + shot.duration + after), 0, 1);
-    z = shot.motion === 'zoom-out' ? 1.1 - 0.1 * u : 1 + 0.1 * u; cy = H / 2;
+    z = shot.motion === 'zoom-out' ? 1.1 - 0.1 * u : 1 + 0.1 * u; cx = W / 2; cy = H / 2;
   }
   void p;
   ctx.save();
-  ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-W / 2, -cy);
+  ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-cx, -cy);
   ctx.imageSmoothingQuality = SMOOTH;
   for (const b of boxes) {
     ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, b.dst.x, b.dst.y, b.dst.w, b.dst.h);

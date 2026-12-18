@@ -105,7 +105,8 @@ export interface Caption {
   size: number; // 0.5 – 2 multiplier
 }
 
-export interface CutoutPlan { kind: 'seule' | 'pile' | 'page'; rows: number[][][]; /** the row the voice talks about: the camera moves to it */ focus?: number }
+export interface CutoutPlan { kind: 'seule' | 'pile' | 'page'; rows: number[][][]; /** the row the voice talks about: the camera moves to it */ focus?: number;
+  /** on a whole page: the panel or bubble the voice talks about (x, y, w, h in page fractions): the camera moves to it */ box?: number[] }
 
 export interface Shot {
   id: string;
