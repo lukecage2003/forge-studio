@@ -226,6 +226,19 @@ export function update(fn: (p: Project) => Project, key?: string) {
   scheduleSave();
 }
 
+/**
+ * Derived analysis data (balloon boxes found on the shots, measures): applied to the current state without an
+ * undo step of its own, so Ctrl+Z after an edit undoes the edit, not a background detection.
+ */
+export function amend(fn: (p: Project) => Project) {
+  const next = fn(state.project);
+  if (next === state.project) return;
+  histDirty = true;
+  state = { ...state, project: next, ui: { ...state.ui, saved: 'dirty' } };
+  emit();
+  scheduleSave();
+}
+
 export function setUI(patch: Partial<UIState>) {
   state = { ...state, ui: { ...state.ui, ...patch } };
   emit();

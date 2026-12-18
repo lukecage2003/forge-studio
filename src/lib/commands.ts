@@ -93,7 +93,7 @@ export function commands(): Cmd[] {
     { id: 'phrase-review', studios: ['editing','motion'], label: 'Relire phrase par phrase : image finale, case, mots forts, encadré', group: 'Montage', run: () => setUI({ reviewOpen: true }) },
     { id: 'live', studios: ['editing'], label: 'Montage en direct', group: 'Montage', run: () => setUI({ liveOpen: true }) },
     { id: 'roughcut', studios: ['editing','audio'], label: 'Couper silences et hésitations du rush', group: 'Rush', run: () => void import('../rush').then((m) => m.roughCut()), when: hasFace },
-    { id: 'subs', studios: ['motion'], label: 'Recréer les sous-titres depuis la transcription', group: 'Sous-titres', run: () => void import('../rush').then((m) => m.rebuildSubtitles()) },
+    { id: 'subs', studios: ['motion'], label: 'Recréer les sous-titres depuis la transcription', group: 'Sous-titres', run: () => void import('../rush').then((m) => m.rebuildSubtitles({ voice: true })) },
     { id: 'subs-style', studios: ['motion'], label: 'Appliquer le style de sous-titre à tous les plans', group: 'Sous-titres', run: () => void import('../actions').then((m) => m.applyDefaultCaptionToAll()) },
     { id: 'motion-prep', studios: ['motion'], label: 'Préparer les mouvements (profondeur, détourage)', group: 'Animation', run: () => void import('../actions').then((m) => m.prepareMotion()) },
     { id: 'ov-suggest', studios: ['editing', 'motion'], label: 'Proposer des calques d’après le script (à valider)', group: 'Superposition', run: () => setUI({ assistantOpen: true, assistantAsk: 'Propose des calques d’après le script' }) },

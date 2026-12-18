@@ -29,7 +29,7 @@ export function narrationWords(p: Project): Word[] {
   // a voice-over with a pasted script: the script's words (exact spelling, names, punctuation)
   // on the transcript's timing, as for a rush (engine/align)
   if (!p.aroll && voice.length && p.script?.trim()) {
-    const al = alignScript(p.script, voice);
+    const al = alignScript(p.script, voice, { keepExtra: true });
     if (al.coverage >= 0.35) return al.words;
   }
   out.push(...voice);

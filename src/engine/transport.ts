@@ -1,5 +1,5 @@
 import { getState, setUI } from '../store';
-import { startPreviewAudio, stopPreviewAudio } from './audio';
+import { setRawVoicePreview, startPreviewAudio, stopPreviewAudio } from './audio';
 import { audioCtx } from './media';
 import { segmentsOf, videoDuration } from './timeline';
 import { toSource } from './speech';
@@ -55,4 +55,10 @@ export function seek(t: number) {
   if (was) pause();
   setUI({ playhead: Math.max(0, Math.min(dur, t)) });
   if (was) play();
+}
+
+/** « Avant / Après » on the voice: switch while playing, from the same moment */
+export function voiceAB(raw: boolean) {
+  setRawVoicePreview(raw);
+  if (getState().ui.playing) { pause(); play(); }
 }

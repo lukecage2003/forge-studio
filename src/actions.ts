@@ -2,7 +2,7 @@ import type { DiagramKind, FxItem, FxKind } from './types';
 import { tr } from './engine/lang';
 import type { AudioClip, AudioKind, Overlay, OverlaySource, Page, Project, Rect, Shot } from './types';
 import { FORMATS } from './types';
-import { getState, newShot, setUI, update } from './store';
+import { amend, getState, newShot, setUI, update } from './store';
 import { getAudio, getImage, importAudio, importImage, importVideo } from './engine/media';
 import { bestPlace, chooseCorner, detailOf } from './engine/overlays';
 import { createRenderer, fullView } from './engine/render';
@@ -653,7 +653,7 @@ export async function prepareMotion(opts: { quiet?: boolean; step?: (i: number, 
   }
   // only a real change becomes an undo step (otherwise Ctrl+Z after an edit would seem to do nothing)
   const changed = (s: Shot) => withBalloons.has(s.id) && JSON.stringify(s.balloons ?? null) !== JSON.stringify(withBalloons.get(s.id) ?? null);
-  update((x) => (x.shots.some(changed) ? { ...x, shots: x.shots.map((s) => (changed(s) ? { ...s, balloons: withBalloons.get(s.id) } : s)) } : x), 'balloons');
+  amend((x) => (x.shots.some(changed) ? { ...x, shots: x.shots.map((s) => (changed(s) ? { ...s, balloons: withBalloons.get(s.id) } : s)) } : x));
   if (p.look?.parallax === false) return;
   const todo = getState().project.shots.filter((s) => s.pageId && !s.zone && s.layout === 'full').slice(0, 120);
   for (let i = 0; i < todo.length; i++) {

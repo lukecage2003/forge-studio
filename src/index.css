@@ -1188,3 +1188,24 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .direct-steps .ds small { color: var(--text-2); font-size: 12px; }
 .direct-steps .err { color: #ff6b5d; margin: 4px 0 0; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 640px) { .welcome-slots { grid-template-columns: 1fr; } }
+
+.script-box { width: 100%; display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.script-box textarea { width: 100%; resize: vertical; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg, #0b0b0d); color: var(--text); font: inherit; font-size: 13px; }
+.script-box .row { display: flex; gap: 8px; }
+.link-btn.script-ok { color: #3fbf6f; display: inline-flex; align-items: center; gap: 4px; }
+.direct-panel.finishing { padding: 6px 10px; }
+.fin-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.fin-row > b { color: var(--accent, #FF5A1F); text-transform: uppercase; font-size: 11px; letter-spacing: .08em; }
+.fin-row .script-box { flex-basis: 100%; }
+.fin-row .ab { display: inline-flex; align-items: center; gap: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.fin-row .ab > span { padding: 0 8px; color: var(--text-2); font-size: 12px; }
+.fin-row .ab button { border: 0; background: transparent; color: var(--text-2); padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.fin-row .ab button.on { background: var(--accent, #FF5A1F); color: #0b0b0d; font-weight: 700; }
+.fin-row .ic, .tight-list .ic { border: 0; background: transparent; color: var(--text-2); cursor: pointer; padding: 4px; display: inline-grid; place-items: center; }
+.fin-row .close { margin-left: auto; }
+.tight-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; max-height: 190px; overflow: auto; }
+.tight-list label { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 8px; font-size: 12.5px; padding: 3px 4px; border-radius: 6px; }
+.tight-list label.off { opacity: .45; }
+.tight-list .tq em { color: var(--accent, #FF5A1F); font-style: normal; font-weight: 700; }
+.tight-list small { color: var(--text-2); }
+.tight-list .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }

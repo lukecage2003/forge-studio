@@ -1,3 +1,4 @@
+import { narrationWords } from './engine/narration';
 import { transcriptQuality } from './engine/transcriptCheck';
 import { langOf } from './engine/lang';
 import type { ARoll, Cut, Word } from './types';
@@ -154,11 +155,15 @@ export const patchAroll = (patch: Partial<ARoll>, key?: string) => setAroll((a) 
 export const patchRoughSettings = (patch: Partial<ARoll['settings']>) =>
   setAroll((a) => ({ ...a, settings: { ...a.settings, ...patch } }), 'rough-' + Object.keys(patch).join());
 
-export function rebuildSubtitles() {
+/** `voice`: also for a voice-over (explicit request only, so edited subtitles are never replaced by a background task) */
+export function rebuildSubtitles(o: { voice?: boolean } = {}) {
   const p = getState().project;
-  if (!p.aroll?.words.length) return;
   const max = p.subtitleStyle.maxWords || (p.format === '16:9' ? STYLES.explainer.maxWords : 3);
-  update((x) => ({ ...x, subtitles: buildSubtitles(timelineWords(x), max) }), 'subs');
+  if (p.aroll?.words.length) { update((x) => ({ ...x, subtitles: buildSubtitles(timelineWords(x), max) }), 'subs'); return; }
+  if (!o.voice) return;
+  // a voice-over: its words, or the script's words on its timing when a script is there (engine/narration)
+  const words = narrationWords(p);
+  if (words.length) update((x) => ({ ...x, subtitles: buildSubtitles(words, max) }), 'subs');
 }
 
 export function removeRush() {

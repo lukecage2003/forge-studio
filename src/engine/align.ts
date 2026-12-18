@@ -29,7 +29,12 @@ export function wordSim(a: string, b: string): number {
 }
 
 /** script words with the timing of the transcript; `coverage` = share of script words matched with confidence */
-export function alignScript(script: string, words: Word[]): { words: Word[]; coverage: number } {
+/**
+ * `keepExtra`: a voice-over is never cut, so words heard but absent from the script (an ad-lib,
+ * a sentence said twice) stay in the subtitles when they make a run of at least two words;
+ * a lone extra word is most likely a misheard filler and is dropped.
+ */
+export function alignScript(script: string, words: Word[], o: { keepExtra?: boolean } = {}): { words: Word[]; coverage: number; extra?: number } {
   const S = script.replace(/[«»"“”]/g, ' ').split(/\s+/).filter((w) => /[\p{L}\d]/u.test(w));
   const T = words.filter((w) => norm(w.w));
   const n = S.length, m = T.length;
@@ -65,5 +70,17 @@ export function alignScript(script: string, words: Word[]): { words: Word[]; cov
     out[k] = { w: S[k], s: t0 + ((t1 - t0) * (pos - 1)) / Math.max(1, steps - 1), e: t0 + ((t1 - t0) * pos) / Math.max(1, steps - 1) };
   }
   for (let k = 1; k < n; k++) if (out[k].s < out[k - 1].s) out[k].s = out[k - 1].s;
-  return { words: out.map((w) => ({ ...w, e: Math.max(w.e, w.s + 0.05) })), coverage: sure.reduce((a, b) => a + b, 0) / n };
+  const done = out.map((w) => ({ ...w, e: Math.max(w.e, w.s + 0.05) }));
+  const coverage = sure.reduce((a, b) => a + b, 0) / n;
+  if (!o.keepExtra) return { words: done, coverage };
+  const used = new Uint8Array(m);
+  for (const l of link) if (l >= 0) used[l] = 1;
+  const extra: Word[] = [];
+  for (let a = 0; a < m;) {
+    if (used[a]) { a++; continue; }
+    let b = a; while (b < m && !used[b]) b++;
+    if (b - a >= 2) extra.push(...T.slice(a, b).map((w) => ({ w: w.w, s: w.s, e: w.e })));
+    a = b;
+  }
+  return { words: [...done, ...extra].sort((x, y) => x.s - y.s), coverage, extra: extra.length };
 }

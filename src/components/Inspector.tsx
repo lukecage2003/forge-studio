@@ -368,7 +368,7 @@ function ProjectPanel() {
         </label>
       </Section>
       {(p.aroll || p.subtitles.length > 0) && (
-        <Section title="Sous-titres auto" aside={p.aroll ? <button className="link-btn" onClick={rebuildSubtitles}>Régénérer</button> : undefined}>
+        <Section title="Sous-titres auto" aside={p.aroll ? <button className="link-btn" onClick={() => rebuildSubtitles()}>Régénérer</button> : undefined}>
           <label className="toggle">
             <input type="checkbox" checked={p.subtitleStyle.on} onChange={(e) => set({ subtitleStyle: { ...p.subtitleStyle, on: e.target.checked } })} />
             <span className="switch" />

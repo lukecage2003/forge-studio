@@ -207,13 +207,13 @@ const STOP = new Set(('le la les un une des de du d l au aux et ou mais donc or 
 
 const norm = (w: string) => w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
 
-export interface Doc { id: string; order: number; text: string; chars: string[] }
+export interface Doc { id: string; order: number; text: string; chars: string[]; /** the page it is on: a name said on a neighbouring panel counts a little for it */ page?: string | null }
 
 /** one searchable document per panel: what it says, what it shows, who is in it, the page context */
 export function panelDocs(p: Project, panels: Shot[]): Doc[] {
   return panels.map((s, order) => {
     const pg = p.pages.find((x) => x.id === s.pageId);
-    return { id: s.id, order, text: [s.text, s.desc, (s.chars ?? []).join(' '), pg?.summary].filter(Boolean).join(' '), chars: s.chars ?? [] };
+    return { id: s.id, order, text: [s.text, s.desc, (s.chars ?? []).join(' '), pg?.summary].filter(Boolean).join(' '), chars: s.chars ?? [], page: s.pageId };
   });
 }
 
@@ -252,6 +252,10 @@ export function matchLocal(sentences: Sentence[], docs: Doc[], sim?: Float32Arra
   const sdf = new Map<string, number>();
   for (const s of dstems) for (const t of s) sdf.set(t, (sdf.get(t) ?? 0) + 1);
   const sidf = (t: string) => Math.log(1 + M / (sdf.get(t) ?? M));
+  // a character rarely says their own name: it is in the other balloons of the scene. The page's words let a
+  // name said in the sentence count (less than on the panel itself) for every panel of that page.
+  const pageToks = new Map<string, Set<string>>();
+  docs.forEach((d, j) => { if (!d.page) return; const s = pageToks.get(d.page) ?? new Set<string>(); dtoks[j].forEach((t) => s.add(t)); pageToks.set(d.page, s); });
   const names: Uint8Array[] = [];
   const emit: Float32Array[] = sentences.map((se) => {
     const row = new Float32Array(M);
@@ -261,6 +265,7 @@ export function matchLocal(sentences: Sentence[], docs: Doc[], sim?: Float32Arra
       let sc = 0;
       for (const t of st) {
         if (!dtoks[j].has(t.n)) {
+          if (/^\p{Lu}/u.test(t.raw) && t.raw.length > 2 && docs[j].page && pageToks.get(docs[j].page!)?.has(t.n)) { sc += idf(t.n) * 1.2; continue; }
           // translated word, else cognate stem: weaker evidence than the same word
           const tr = translations(t.o).map(ocrCanon).filter((x) => dtoks[j].has(x));
           if (tr.length) { sc += Math.max(...tr.map(idf)) * 0.8; continue; }

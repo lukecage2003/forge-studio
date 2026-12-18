@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { alignScript } from '../src/engine/align';
+import { tightPoints, withTightening } from '../src/engine/tighten';
+import { narrationWords } from '../src/engine/narration';
+import { newProject } from '../src/store';
+import type { AudioClip, Word } from '../src/types';
+
+const W = (txt: string, t0 = 0, step = 0.35): Word[] => txt.split(' ').map((w, i) => ({ w, s: t0 + i * step, e: t0 + i * step + 0.3 }));
+
+describe('Sous-titres exacts depuis ton texte', () => {
+  it('« Il a des années » entendu → « Il y a des années » écrit, aux bons moments', () => {
+    const heard = W('Il a des années, Galactus est venu');
+    const al = alignScript('Il y a des années, Galactus est venu.', heard, { keepExtra: true });
+    expect(al.words.map((w) => w.w).join(' ')).toBe('Il y a des années, Galactus est venu.');
+    expect(al.words[3].s).toBeCloseTo(heard[2].s, 3);
+  });
+  it('une phrase improvisée hors du texte reste sous-titrée ; un mot isolé de trop non', () => {
+    const heard = [...W('Tout meurt un jour', 0), ...W('franchement je vous jure', 2), ...W('même les dieux', 4), { w: 'euh', s: 5.5, e: 5.7 }];
+    const al = alignScript('Tout meurt un jour. Même les dieux.', heard, { keepExtra: true });
+    expect(al.words.map((w) => w.w).join(' ')).toBe('Tout meurt un jour. franchement je vous jure Même les dieux.');
+    expect(al.extra).toBe(4);
+  });
+  it('le texte du projet passe dans les mots de la voix (montage et sous-titres)', () => {
+    const p = newProject();
+    const clip: AudioClip = { id: 'v', kind: 'voice', name: 'v', mediaId: 'm', start: 0, offset: 0, duration: 4, volume: 1, words: W('Il a des années') } as AudioClip;
+    const x = { ...p, script: 'Il y a des années.', audio: [clip] };
+    expect(narrationWords(x).map((w) => w.w).join(' ')).toBe('Il y a des années.');
+  });
+});
+
+describe('Blancs et hésitations resserrés, aucun mot coupé', () => {
+  const proj = () => {
+    const p = newProject();
+    // « Tout meurt. » [1.6 s de blanc] « Même les dieux » [0.9 s au milieu, « euh »] « tombent. »
+    const words: Word[] = [...W('Tout meurt.', 0), ...W('Même les dieux', 2.25), { w: 'euh', s: 3.3, e: 3.5, filler: true }, ...W('tombent.', 3.95)];
+    const clip = { id: 'v', kind: 'voice', name: 'v', mediaId: 'm', start: 0, offset: 0, duration: 4.5, volume: 1, words } as AudioClip;
+    const music = { id: 'mu', kind: 'music', name: 'm', mediaId: 'mm', start: 0, offset: 0, duration: 10, volume: 0.3 } as AudioClip;
+    const subtitles = [{ id: 's1', text: 'Tout meurt.', s: 0, e: 0.65, words: words.slice(0, 2) }, { id: 's2', text: 'Même les dieux tombent.', s: 2.25, e: 4.25, words: words.filter((w) => !w.filler).slice(2) }];
+    return { ...p, audio: [clip, music], subtitles, shots: [{ ...p.shots[0], id: 'a', duration: 2.2 }, { ...p.shots[0], id: 'b', duration: 2.3 }].map((s) => ({ ...s, start: undefined })) } as typeof p;
+  };
+  it('repère le blanc entre phrases et l’hésitation, garde un temps à chacun', () => {
+    const pts = tightPoints(proj());
+    expect(pts.length).toBe(2);
+    expect(pts[0].why).toMatch(/entre deux phrases/);
+    expect(pts[1].why).toMatch(/hésitation/);
+    expect(pts[0].d).toBeCloseTo(1.6 - 0.45, 2);
+  });
+  it('après resserrage : chaque mot entendu reste sous son sous-titre, la musique ne bouge pas', () => {
+    const p = proj(), pts = tightPoints(p), x = withTightening(p, pts);
+    const removed = pts.reduce((n, q) => n + q.d, 0);
+    const voice = x.audio.filter((a) => a.kind === 'voice');
+    expect(voice.length).toBe(3);
+    expect(voice.reduce((n, a) => n + a.duration, 0)).toBeCloseTo(4.5 - removed, 2);
+    expect(x.audio.find((a) => a.kind === 'music')!.start).toBe(0);
+    // every heard word: its new timeline time matches the subtitle word
+    const heard = narrationWords(x).map((w) => w.s);
+    const subw = x.subtitles.flatMap((s) => s.words).map((w) => w.s);
+    heard.forEach((t, i) => expect(t).toBeCloseTo(subw[i], 2));
+    // pictures shortened by the same amount
+    expect(x.shots.reduce((n, s) => n + s.duration, 0)).toBeCloseTo(4.5 - removed, 2);
+    // no cut inside a word: each clip boundary is away from words
+    for (const a of voice) for (const w of a.words!) if (w.s >= a.offset && w.e <= a.offset + a.duration) expect(w.s).toBeGreaterThanOrEqual(a.offset);
+  });
+  it('une virgule est une pause voulue : 0,6 s après « le but, » reste tel quel', () => {
+    const p = newProject();
+    const words = [...W('le but,', 0), ...W('dirigé le monde', 1.25)];
+    const clip = { id: 'v', kind: 'voice', name: 'v', mediaId: 'm', start: 0, offset: 0, duration: 3, volume: 1, words } as AudioClip;
+    expect(tightPoints({ ...p, audio: [clip] })).toEqual([]);
+  });
+  it('rythme normal : rien à resserrer', () => {
+    const p = newProject();
+    const clip = { id: 'v', kind: 'voice', name: 'v', mediaId: 'm', start: 0, offset: 0, duration: 3, volume: 1, words: W('Un deux trois quatre cinq six') } as AudioClip;
+    expect(tightPoints({ ...p, audio: [clip] })).toEqual([]);
+  });
+});
+
+describe('Bonne case : un nom cité compte aussi pour les cases voisines de la même page', () => {
+  it('« Galactus » nommé dans une bulle de la page 2 : l’autre case de la page 2 devient candidate, pas la page 1', async () => {
+    const { matchLocal } = await import('../src/engine/understand');
+    const docs = [
+      { id: 'a', order: 0, text: 'THE CITY SLEEPS', chars: [], page: 'p1' },
+      { id: 'b', order: 1, text: 'WHAT IS THAT SHADOW', chars: [], page: 'p2' },
+      { id: 'c', order: 2, text: 'IT IS GALACTUS', chars: [], page: 'p2' },
+    ];
+    const r = matchLocal([{ text: 'Galactus regarde la Terre.', s: 0, e: 2, words: [] }], docs);
+    expect(r[0].shotId).toBe('c');
+    expect(r[0].alts).toContain('b');
+    expect(r[0].alts).not.toContain('a');
+  });
+});
+
+describe('Coupes sur ta voix : la case change juste avant le mot appuyé', () => {
+  it('sans début de phrase proche, la coupe recule sur le mot que la voix pousse', async () => {
+    const { withPhraseCuts } = await import('../src/engine/pro');
+    const p = newProject();
+    const words = W('Personne ne peut arrêter Galactus sauf un homme seul', 0, 0.4);
+    const subs = [{ id: 's', text: words.map((w) => w.w).join(' '), s: 0, e: 4, words }];
+    const auto = (d: number) => ({ duration: d, why: '', panel: null } as never);
+    const shots = [{ ...p.shots[0], id: 'a', duration: 1.75, auto: auto(1.75) }, { ...p.shots[0], id: 'b', duration: 2.25, auto: auto(2.25) }].map((s) => ({ ...s, start: undefined }));
+    // the voice pushes on « Galactus » (word 4, starts at 1.6 s)
+    const x = withPhraseCuts({ ...p, shots, subtitles: subs, emphasis: [1.7], subtitleStyle: { ...p.subtitleStyle, mode: 'simple' } } as typeof p);
+    expect(x.shots[0].duration).toBeCloseTo(1.56, 2);
+    expect(x.shots[0].duration + x.shots[1].duration).toBeCloseTo(4, 3);
+  });
+});

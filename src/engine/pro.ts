@@ -595,15 +595,23 @@ export const PRO_ALL: ProOptions = { impacts: true, emotion: true, names: false,
 export function withPhraseCuts(p: Project): Project {
   if ((p.subtitleStyle.mode !== 'lettreur' && p.subtitleStyle.mode !== 'simple') || !p.subtitles.length || p.aroll || p.shots.some((s) => s.start != null)) return p;
   const marks = phrasesOf(p.subtitles).map((ph) => ph.s - 0.04).filter((t) => t > 0.5);
-  if (!marks.length) return p;
+  // second choice: just before a word the voice pushes (engine/emphasis), so the new picture lands on it
+  const words = p.subtitles.flatMap((x) => x.words);
+  const stressed = (p.emphasis ?? []).map((e) => {
+    const w = words.find((x) => e >= x.s - 0.05 && e <= x.e) ?? [...words].reverse().find((x) => x.s <= e && e - x.s < 0.35);
+    return w ? w.s - 0.04 : null;
+  }).filter((t): t is number => t != null && t > 0.5);
+  if (!marks.length && !stressed.length) return p;
+  const near = (list: number[], c: number) => (list.length ? list.reduce((best, x) => (Math.abs(x - c) < Math.abs(best - c) ? x : best), list[0]) : Infinity);
   const shots = p.shots.map((s) => ({ ...s }));
   let t = 0, moved = 0;
   for (let i = 0; i < shots.length - 1; i++) {
     const a = shots[i], b = shots[i + 1];
     const cut = t + a.duration;
-    const m = marks.reduce((best, x) => (Math.abs(x - cut) < Math.abs(best - cut) ? x : best), marks[0]);
+    const m0 = near(marks, cut), m1 = near(stressed, cut);
+    const m = Math.abs(m0 - cut) <= 0.3 ? m0 : Math.abs(m1 - cut) <= 0.25 ? m1 : m0;
     const d = m - cut;
-    if (Math.abs(d) > 0.02 && Math.abs(d) <= 0.3 && untouched(a) && untouched(b) && a.duration + d >= 0.8 && b.duration - d >= 0.8) {
+    if (Number.isFinite(d) && Math.abs(d) > 0.02 && Math.abs(d) <= 0.3 && untouched(a) && untouched(b) && a.duration + d >= 0.8 && b.duration - d >= 0.8) {
       a.duration = +(a.duration + d).toFixed(3); a.auto = { ...a.auto!, duration: a.duration };
       b.duration = +(b.duration - d).toFixed(3); b.auto = { ...b.auto!, duration: b.duration };
       moved++;

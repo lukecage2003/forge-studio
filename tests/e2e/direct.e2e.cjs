@@ -31,7 +31,8 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   await p.evaluate(() => import('/src/store.ts').then((s) => s.update((x) => {
     const S = ['Galactus arrive sur Terre.', 'Personne ne peut l’arrêter.', 'Sauf un homme seul.', 'Il va tout risquer.'];
     let t = 0.2; const words = [];
-    for (const sen of S) for (const ww of sen.split(' ')) { words.push({ w: ww, s: t, e: t + 0.4 }); t += 0.5; }
+    // heard as the transcription would: one word misheard, and a long blank after the first sentence
+    for (const sen of S) { for (const ww of sen.split(' ')) { words.push({ w: ww === 'l’arrêter.' ? 'la rêter.' : ww, s: t, e: t + 0.4 }); t += 0.5; } if (sen.startsWith('Galactus')) t += 1.4; }
     return { ...x, audio: x.audio.map((c) => ({ ...c, words })) };
   })));
   await p.evaluate(async (pages) => {
@@ -53,6 +54,29 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   // one undoable change
   await p.evaluate(() => import('/src/store.ts').then((s) => s.undo()));
   check(await p.evaluate(() => !window.__forge.getState().project.shots.some((s) => s.match)), 'Ctrl+Z revient à l’état d’avant le montage');
+  await p.evaluate(() => import('/src/store.ts').then((s) => s.redo()));
+  // finishing: your text, the blanks, your voice before / after
+  await p.locator('.finishing').waitFor({ timeout: 10000 });
+  const fin = await p.locator('.finishing').innerText();
+  check(/Coller mon texte/.test(fin) && /Resserrer 1 blanc/.test(fin) && /Avant/.test(fin) && /Après/.test(fin), `bandeau Finitions : texte, blancs, avant / après (${fin.replace(/\s+/g, ' ').slice(0, 120)})`);
+  await p.locator('.finishing .ab button', { hasText: 'Avant' }).click();
+  const raw = await p.evaluate(() => import('/src/engine/audio.ts').then((A) => A.rawVoicePreview()));
+  await p.locator('.finishing .ab button', { hasText: 'Après' }).click();
+  check(raw && !(await p.evaluate(() => import('/src/engine/audio.ts').then((A) => A.rawVoicePreview()))), 'Avant / Après bascule l’écoute de la voix (aperçu seulement)');
+  await p.locator('.finishing button', { hasText: 'Coller mon texte' }).click();
+  await p.locator('.finishing textarea').fill('Galactus arrive sur Terre. Personne ne peut l’arrêter. Sauf un homme seul. Il va tout risquer.');
+  await p.locator('.finishing button', { hasText: 'Utiliser mon texte' }).click();
+  await p.waitForTimeout(300);
+  const subs = await p.evaluate(() => window.__forge.getState().project.subtitles.map((x) => x.text).join(' '));
+  check(/l’arrêter/.test(subs) && !/rêter/.test(subs.replace('l’arrêter', '')), `sous-titres recalés sur ton texte (« ${subs.slice(0, 90)} »)`);
+  const rev = await p.evaluate(() => window.__forge.getState().project.shots.filter((x) => x.match).map((x) => x.match.sentence).join(' | '));
+  check(!/la rêter/.test(rev) && /l’arrêter/.test(rev), `les phrases à vérifier lisent ton texte aussi (« ${rev.slice(0, 80)} »)`);
+  const before = await p.evaluate(() => import('/src/engine/timeline.ts').then((T) => T.videoDuration(window.__forge.getState().project)));
+  await p.locator('.finishing button', { hasText: /Resserrer 1 blanc/ }).click();
+  await p.locator('.tight-list button.primary').click();
+  const after = await p.evaluate(() => import('/src/engine/timeline.ts').then((T) => { const x = window.__forge.getState().project; return { d: T.videoDuration(x), voice: x.audio.filter((a) => a.kind === 'voice').length }; }));
+  check(before - after.d > 1 && after.voice === 2, `blanc resserré : ${before.toFixed(1)} s → ${after.d.toFixed(1)} s, voix coupée dans le blanc seulement`);
+  if (shot) await p.screenshot({ path: shot.replace(/\.png$/, '-finitions.png') });
   check(errs.length === 0, `aucune erreur de page ${errs.slice(0, 2).join(' | ')}`);
   await b.close();
   if (fails.length) { console.error('✗ ' + fails.length + ' échec(s)'); process.exit(1); }

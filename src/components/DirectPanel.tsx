@@ -1,6 +1,10 @@
-import { useSyncExternalStore } from 'react';
-import { AudioLines, BookOpen, Check, Loader2, Mic, Wand2, AlertTriangle } from 'lucide-react';
-import { setUI, useStore } from '../store';
+import { useState, useSyncExternalStore } from 'react';
+import { AudioLines, BookOpen, Check, Loader2, Mic, Wand2, AlertTriangle, FileText, Scissors, Play, X } from 'lucide-react';
+import { getState, setUI, update, useStore } from '../store';
+import { toast } from './Toast';
+import { onRawVoice, rawVoicePreview } from '../engine/audio';
+import { play, seek, voiceAB } from '../engine/transport';
+import { tightPoints, withTightening } from '../engine/tighten';
 import { directEdit, directState, importAudioAuto, maybeDirect, onDirect, STEPS } from '../lib/direct';
 import { importPages } from '../actions';
 
@@ -44,6 +48,7 @@ export function DirectPanel() {
   const hasPages = useStore((s) => s.project.pages.some((pg) => !pg.skip));
   const edited = useStore((s) => s.project.shots.some((x) => x.auto && x.match));
   const show = d.running || !!d.error || (!edited && hasPages !== hasVoice) || (!edited && hasPages && hasVoice);
+  if (!show && edited && hasVoice) return <Finishing />;
   if (!show || (!hasPages && !hasVoice)) return null;
   return (
     <div className="direct-panel">
@@ -87,12 +92,103 @@ export function Welcome({ mark }: { mark: React.ReactNode }) {
             <small>PDF, CBZ ou images</small>
           </button>
         </div>
+        <ScriptBox compact />
         <div className="welcome-actions">
           <button className="btn ghost" onClick={() => setUI({ recordOpen: true })}><Mic size={15} /> Pas encore de voix ? M’enregistrer au prompteur</button>
         </div>
         <span className="muted">ou glisse les deux d’un coup n’importe où dans la fenêtre · le montage démarre dès que les deux sont là</span>
         <DirectSteps />
       </div>
+    </div>
+  );
+}
+
+const nrm = (w: string) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+
+/** your text, optional: the subtitles then take its exact words on your voice's timing (engine/align) */
+export function ScriptBox({ compact }: { compact?: boolean }) {
+  const script = useStore((s) => s.project.script ?? '');
+  const [open, setOpen] = useState(false);
+  const [txt, setTxt] = useState('');
+  if (!open) return script.trim()
+    ? <button className="link-btn script-ok" onClick={() => { setTxt(script); setOpen(true); }}><Check size={13} /> Sous-titres sur ton texte ({script.trim().split(/\s+/).length} mots) · modifier</button>
+    : <button className={compact ? 'link-btn' : 'btn sm'} onClick={() => { setTxt(''); setOpen(true); }}><FileText size={13} /> {compact ? 'Ajouter ton texte (facultatif) : sous-titres exacts, sans faute d’écoute' : 'Coller mon texte'}</button>;
+  const apply = async () => {
+    const before = getState().project.subtitles.flatMap((x) => x.words.map((w) => nrm(w.w)));
+    const { narration } = await import('../engine/narration');
+    const oldS = narration(getState().project).sentences.map((x) => x.text);
+    update((p) => {
+      const x = { ...p, script: txt.trim() };
+      // the sentences shown with each picture (review list, « Correction express ») read your text too
+      const newS = narration(x).sentences.map((y) => y.text);
+      if (newS.length !== oldS.length) return x;
+      const map = new Map(oldS.map((o, i) => [o, newS[i]]));
+      return { ...x, shots: x.shots.map((sh) => (sh.match && map.has(sh.match.sentence) ? { ...sh, match: { ...sh.match, sentence: map.get(sh.match.sentence)! } } : sh)) };
+    });
+    let fixed = 0;
+    if (getState().project.subtitles.length) {
+      const { rebuildSubtitles } = await import('../rush');
+      rebuildSubtitles({ voice: true });
+      const after = getState().project.subtitles.flatMap((x) => x.words.map((w) => nrm(w.w)));
+      const pool = new Map<string, number>(); before.forEach((w) => pool.set(w, (pool.get(w) ?? 0) + 1));
+      for (const w of after) { const n = pool.get(w) ?? 0; if (n > 0) pool.set(w, n - 1); else fixed++; }
+    }
+    setOpen(false);
+    toast(getState().project.subtitles.length
+      ? `Sous-titres recalés sur ton texte : ${fixed} mot${fixed > 1 ? 's' : ''} corrigé${fixed > 1 ? 's' : ''} (Ctrl+Z pour revenir).`
+      : 'Ton texte est gardé : les sous-titres prendront ses mots exacts.');
+  };
+  return (
+    <div className="script-box">
+      <textarea autoFocus value={txt} onChange={(e) => setTxt(e.target.value)} rows={compact ? 4 : 5} placeholder="Colle ici le texte que tu as lu. Les sous-titres prendront tes mots exacts (noms, orthographe), calés sur ta voix. Ce que tu as improvisé reste sous-titré." />
+      <div className="row"><button className="btn primary sm" disabled={!txt.trim()} onClick={() => void apply()}>Utiliser mon texte</button><button className="btn sm ghost" onClick={() => setOpen(false)}>Annuler</button></div>
+    </div>
+  );
+}
+
+/** after the edit: your text, the blanks, and your voice before / after, in one line */
+function Finishing() {
+  const pid = useStore((s) => s.project.id);
+  const project = useStore((s) => s.project);
+  const raw = useSyncExternalStore(onRawVoice, rawVoicePreview);
+  const [closed, setClosed] = useState<string | null>(null);
+  const [tight, setTight] = useState(false);
+  const [off, setOff] = useState<Set<number>>(new Set());
+  if (closed === pid || project.aroll) return null;
+  const pts = tightPoints(project);
+  const kept = pts.filter((_, i) => !off.has(i));
+  const gain = kept.reduce((n, q) => n + q.d, 0);
+  const listen = (t: number) => { seek(Math.max(0, t - 1.6)); if (!getState().ui.playing) play(); };
+  return (
+    <div className="direct-panel finishing">
+      <div className="fin-row">
+        <b>Finitions</b>
+        <ScriptBox />
+        {pts.length > 0 && <button className="btn sm" onClick={() => setTight((v) => !v)}><Scissors size={13} /> Resserrer {pts.length} blanc{pts.length > 1 ? 's' : ''} (−{pts.reduce((n, q) => n + q.d, 0).toFixed(1)} s)</button>}
+        <span className="ab" role="group" aria-label="Ta voix avant ou après le traitement">
+          <span>Ta voix :</span>
+          <button className={raw ? 'on' : ''} onClick={() => voiceAB(true)} title="Ta voix telle qu’enregistrée (dans l’aperçu seulement)">Avant</button>
+          <button className={!raw ? 'on' : ''} onClick={() => voiceAB(false)} title="Ta voix traitée : c’est elle qui part à l’export">Après</button>
+          {!project.audio.length ? null : <button className="ic" title="Écouter" onClick={() => { if (!getState().ui.playing) play(); }}><Play size={12} /></button>}
+        </span>
+        <button className="ic close" title="Fermer" onClick={() => { voiceAB(false); setClosed(pid); }}><X size={14} /></button>
+      </div>
+      {tight && pts.length > 0 && (
+        <div className="tight-list">
+          {pts.map((q, i) => (
+            <label key={q.t} className={off.has(i) ? 'off' : ''}>
+              <input type="checkbox" checked={!off.has(i)} onChange={() => setOff((o) => { const n = new Set(o); if (n.has(i)) n.delete(i); else n.add(i); return n; })} />
+              <span className="tq">… {q.before} <em>⟨−{q.d.toFixed(1)} s⟩</em> {q.after} …</span>
+              <small>{q.why}</small>
+              <button className="ic" title="Écouter ce passage" onClick={(e) => { e.preventDefault(); listen(q.t); }}><Play size={12} /></button>
+            </label>
+          ))}
+          <div className="row">
+            <button className="btn primary sm" disabled={!kept.length} onClick={() => { update((p) => withTightening(p, tightPoints(p).filter((_, i) => !off.has(i))), 'tighten'); toast(`${kept.length} blanc${kept.length > 1 ? 's' : ''} resserré${kept.length > 1 ? 's' : ''} : vidéo plus courte de ${gain.toFixed(1)} s. Aucun mot coupé · Ctrl+Z pour annuler.`); setTight(false); setOff(new Set()); }}>Resserrer ({kept.length}) · −{gain.toFixed(1)} s</button>
+            <small className="muted">Aucun mot n’est coupé : chaque blanc garde un temps (une respiration dans la phrase, un battement entre deux phrases). La musique ne bouge pas.</small>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

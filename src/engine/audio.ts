@@ -79,16 +79,16 @@ function applyKfs(param: AudioParam, kfs: KF[], t0: number, T0: number) {
  * Schedule every clip of the project on `ctx`, as if timeline time `t0` happens at context time `T0`.
  * Returns the created source nodes so preview playback can stop them.
  */
-export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0: number, T0: number, until = Infinity) {
+export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0: number, T0: number, until = Infinity, o: { raw?: boolean } = {}) {
   const nodes: AudioBufferSourceNode[] = [];
   const duck = p.ducking ? duckKfs(p) : null;
   // radio: the processed take is already finished; natural: the light live chain; off: as recorded
   const radioReady = (id?: string) => !!id && voiceReady(id, voiceOf(p));
   const vpre = voiceOf(p).preset;
-  const voiceIn = vpre === 'natural' || (vpre === 'radio' && !radioReady(p.aroll?.mediaId ?? p.audio.find((c) => c.kind === 'voice')?.mediaId)) ? voiceChain(ctx, dest) : dest;
+  const voiceIn = o.raw ? dest : vpre === 'natural' || (vpre === 'radio' && !radioReady(p.aroll?.mediaId ?? p.audio.find((c) => c.kind === 'voice')?.mediaId)) ? voiceChain(ctx, dest) : dest;
   const vp = voiceOf(p);
   for (const c of p.audio) {
-    const buf = c.kind === 'voice' ? voiceBuffer(c.mediaId, vp) : getAudio(c.mediaId);
+    const buf = c.kind === 'voice' ? (o.raw ? getAudio(c.repairedFrom ?? c.mediaId) ?? getAudio(c.mediaId) : voiceBuffer(c.mediaId, vp)) : getAudio(c.mediaId);
     if (!buf) continue;
     const end = Math.min(c.start + c.duration, until);
     if (end <= t0) continue;
@@ -117,7 +117,7 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
   }
   // face-cam rush: each kept segment, with 6 ms micro-fades so jump cuts never click
   const ar = p.aroll;
-  const abuf = ar && voiceBuffer(ar.mediaId, vp);
+  const abuf = ar && (o.raw ? getAudio(ar.mediaId) : voiceBuffer(ar.mediaId, vp));
   if (ar && abuf) {
     const bus = ctx.createGain();
     bus.gain.value = ar.volume;
@@ -153,6 +153,12 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
 
 let live: AudioBufferSourceNode[] = [];
 let master: GainNode | null = null;
+/** « Avant / Après »: the preview plays the voice as recorded (never the export, which has no such switch) */
+let rawVoice = false;
+const rawSubs = new Set<() => void>();
+export const rawVoicePreview = () => rawVoice;
+export const onRawVoice = (f: () => void) => { rawSubs.add(f); return () => { rawSubs.delete(f); }; };
+export function setRawVoicePreview(on: boolean) { rawVoice = on; rawSubs.forEach((f) => f()); }
 
 export function startPreviewAudio(p: Project, t0: number) {
   stopPreviewAudio();
@@ -163,7 +169,7 @@ export function startPreviewAudio(p: Project, t0: number) {
   master = ctx.createGain();
   master.connect(ctx.destination);
   const T0 = ctx.currentTime + 0.05;
-  live = schedule(ctx, master, p, t0, T0);
+  live = schedule(ctx, master, p, t0, T0, Infinity, { raw: rawVoice });
   return T0;
 }
 
