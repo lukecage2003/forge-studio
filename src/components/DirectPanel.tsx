@@ -161,8 +161,10 @@ function Finishing() {
   const [closed, setClosed] = useState<string | null>(null);
   const [tight, setTight] = useState(false);
   const [off, setOff] = useState<Set<number>>(new Set());
-  if (closed === pid || project.aroll) return null;
-  const pts = useMemo(() => tightPoints(project, heardOf(project)), [project]);
+  const hidden = closed === pid || !!project.aroll;
+  // every hook runs before the early return: closing the bar must not change their number (React error #300)
+  const pts = useMemo(() => (hidden ? [] : tightPoints(project, heardOf(project))), [project, hidden]);
+  if (hidden) return null;
   const kept = pts.filter((_, i) => !off.has(i));
   const gain = kept.reduce((n, q) => n + q.d, 0);
   const listen = (t: number) => { seek(Math.max(0, t - 1.6)); if (!getState().ui.playing) play(); };

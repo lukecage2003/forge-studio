@@ -85,6 +85,14 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   const after = await p.evaluate(() => import('/src/engine/timeline.ts').then((T) => { const x = window.__forge.getState().project; return { d: T.videoDuration(x), voice: x.audio.filter((a) => a.kind === 'voice').length }; }));
   check(before - after.d > 1.5 && after.voice === 3, `blanc et répétition resserrés à la main : ${before.toFixed(1)} s → ${after.d.toFixed(1)} s, voix coupée dans le blanc seulement`);
   if (shot) await p.screenshot({ path: shot.replace(/\.png$/, '-finitions.png') });
+  // closing the bar leaves the editor in place (it used to blank the whole app)
+  await p.locator('.finishing .close').click();
+  await p.locator('.finishing').waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined);
+  check(await p.locator('.finishing').count() === 0 && await p.locator('.timeline').count() > 0 && await p.locator('.crash').count() === 0, 'la croix ferme le bandeau Finitions, l’éditeur reste affiché');
+  // « Exporter » stays inside the window at the usual widths
+  const cut = [];
+  for (const w of [1280, 1366, 1440, 1536, 1600, 1680, 1920]) { await p.setViewportSize({ width: w, height: 870 }); const r = await p.locator('.topbar .btn.primary').boundingBox(); if (!r || r.x + r.width > w) cut.push(w); }
+  check(cut.length === 0, `« Exporter » entier de 1280 à 1920 px ${cut.join(', ')}`);
   check(errs.length === 0, `aucune erreur de page ${errs.slice(0, 2).join(' | ')}`);
   await b.close();
   if (fails.length) { console.error('✗ ' + fails.length + ' échec(s)'); process.exit(1); }
