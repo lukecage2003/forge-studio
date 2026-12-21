@@ -11,12 +11,12 @@ Comic video editor (TikTok, Shorts, YouTube) in the browser: React 19 + TypeScri
 |---|---|
 | Typecheck | `npx tsc -p tsconfig.app.json --noEmit` (the root `tsc -p .` checks nothing: it only has references) |
 | Unit tests | `npm test` (vitest, about 90 tests, under 10 s) |
-| Visual regression | `npm run test:visual`, then `npm run test:visual:update` after an intended change. CI compares against the previous commit; put `[visuel]` in the commit message to accept a change. |
+| Visual regression | `npm run test:visual`, then `npm run test:visual:update` after an intended change. CI compares against the previous commit; put `[visuel]` in the commit message (pull request: in its title) to accept a change. |
 | Live services | `FORGE_LIVE=1 npx vitest run tests/live.test.ts` (no key needed) |
 | Build | `npm run build` |
 | Dev server | `npx vite --port 5199 --strictPort` (end-to-end scripts drive it with Playwright) |
 | Published files | `node scripts/check-build.mjs dist` (or the live URL): every file the page, the build manifest and the JS reference must exist. |
-| End-to-end | `node tests/e2e/studio.e2e.cjs`, `orchestrator.e2e.cjs`, `delivery.e2e.cjs` and `production.e2e.cjs` (the whole production, empty project to export and reopening) (shared test material in `tests/e2e/fixtures.cjs`) against the dev server (CI runs them on Linux and Windows before every deploy). `FORGE_OFFLINE=1 node tests/e2e/direct.e2e.cjs` makes the direct edit with every model download refused (`FORGE_OFFLINE=langues`: only Tesseract's language files). `node tests/e2e/update.e2e.cjs` builds two versions itself and serves them under `/forge-studio/` (`scripts/static-server.cjs`) to test a publication while a tab is open. Restart the dev server after editing sources first: Vite's HMR timestamps can load a second copy of a module (two stores), which breaks scripts that import modules directly. |
+| End-to-end | `node tests/e2e/studio.e2e.cjs`, `orchestrator.e2e.cjs`, `delivery.e2e.cjs` and `production.e2e.cjs` (the whole production, empty project to export and reopening) (shared test material in `tests/e2e/fixtures.cjs`) against the dev server (CI runs them on Linux and Windows on every pull request and before every deploy). `FORGE_OFFLINE=1 node tests/e2e/direct.e2e.cjs` makes the direct edit with every model download refused (`FORGE_OFFLINE=langues`: only Tesseract's language files). `node tests/e2e/update.e2e.cjs` builds two versions itself and serves them under `/forge-studio/` (`scripts/static-server.cjs`) to test a publication while a tab is open. Restart the dev server after editing sources first: Vite's HMR timestamps can load a second copy of a module (two stores), which breaks scripts that import modules directly. |
 
 ## Invariants (never break)
 - **Preview equals export.** One renderer, `createRenderer().draw(ctx, project, t)` in `src/engine/render.ts`, and it is a pure function of time.
