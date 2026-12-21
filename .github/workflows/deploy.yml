@@ -76,6 +76,7 @@ jobs:
           npx vite --port 5199 --strictPort > vite.log 2>&1 &
           for i in $(seq 1 90); do curl -s -o /dev/null http://localhost:5199/ && break; sleep 2; done
           node tests/e2e/studio.e2e.cjs
+          FORGE_OFFLINE=1 node tests/e2e/direct.e2e.cjs
           node tests/e2e/orchestrator.e2e.cjs
           node tests/e2e/delivery.e2e.cjs
           node tests/e2e/storyboard.e2e.cjs

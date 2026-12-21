@@ -175,7 +175,7 @@ export async function directEdit(): Promise<boolean> {
     set({ step: 'montage', detail: '' });
     const { analyzeComics, withAutoOverlays, alignMusicOnReveal } = await import('../actions');
     if (!getState().project.shots.some((x) => x.desc || x.text)) { set({ detail: 'Lecture des bulles…' }); await analyzeComics('local'); }
-    const { autoMontage } = await import('../engine/auto');
+    const { autoMontage, BALLOONS_UNREAD } = await import('../engine/auto');
     const { withProFinish } = await import('../engine/pro');
     let profile: import('../engine/direction').ProfileId = 'premium';
     try { const v = localStorage.getItem('forge.profile'); if (v && v !== 'none') profile = v as typeof profile; } catch { /* storage off */ }
@@ -210,6 +210,7 @@ export async function directEdit(): Promise<boolean> {
     const fin = getState().project, n = fin.shots.length;
     set({ step: 'fini', running: false, detail: `${n} plans · ${report.duration.toFixed(0)} s · ${fin.subtitles.length} sous-titres` });
     toast(`Montage prêt : ${n} plans sur ta voix, ${report.duration.toFixed(0)} s. Appuie sur Espace pour regarder ; Ctrl+Z revient en arrière.`);
+    if (report.notes.includes(BALLOONS_UNREAD)) toast(BALLOONS_UNREAD, 'error');
     void K.runTask('motion.prepare', { shots: getState().project.shots.length }, false).catch(() => undefined);
     return true;
   } catch (e) {

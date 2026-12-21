@@ -1,4 +1,5 @@
 import { noteDevice } from './hardware';
+import { LOAD_LIMIT_MS } from './modelWait';
 import type { Rect } from '../types';
 import { cutPage, type PageCut } from './detect';
 import { heavy, onRelease } from './jobs';
@@ -91,6 +92,8 @@ export async function detectWithAI(key: string, img: CanvasImageSource, width: n
   x.drawImage(img, 0, 0, width, height, px, py, w, h);
   const rgba = x.getImageData(0, 0, N, N).data;
   const res = await heavy('panels', () => new Promise<PanelDetection | null>((resolve) => {
+    // found broken while this page waited its turn: a dead worker would never answer
+    if (broken) { resolve(null); return; }
     if (!worker) {
       worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' });
       worker.onmessage = (ev) => {
@@ -101,10 +104,17 @@ export async function detectWithAI(key: string, img: CanvasImageSource, width: n
         if (d.device) noteDevice('Détection des cases et bulles (YOLO)', d.device);
         done?.({ panels: d.panels, bubbles: d.bubbles, ms: d.ms, device: d.device });
       };
-      worker.onerror = () => { broken = true; for (const f of waiting.values()) f(null); waiting.clear(); };
+      worker.onerror = () => { broken = true; worker?.terminate(); worker = null; for (const f of waiting.values()) f(null); waiting.clear(); };
     }
     const id = ++seq;
-    waiting.set(id, resolve);
+    // a stalled download gives no error: past the limit the fallback takes over
+    const limit = setTimeout(() => {
+      if (!waiting.delete(id)) return;
+      broken = true; worker?.terminate(); worker = null;
+      console.warn('découpe IA : aucune réponse, abandon');
+      resolve(null);
+    }, LOAD_LIMIT_MS);
+    waiting.set(id, (v) => { clearTimeout(limit); resolve(v); });
     worker.postMessage({ id, url: modelUrl(), rgba, k, px, py }, [rgba.buffer]);
   }));
   if (res) cache.set(key, res);

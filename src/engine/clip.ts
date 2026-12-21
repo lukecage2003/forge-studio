@@ -12,6 +12,7 @@ const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 const MODEL = 'Xenova/clip-vit-base-patch32';
 
 import { GPU_PICK, noteDevice } from './hardware';
+import { QUIET_MS, watchWorker } from './modelWait';
 
 const code = `
 import { AutoProcessor, CLIPVisionModelWithProjection, AutoTokenizer, CLIPTextModelWithProjection, RawImage, env } from '${LIB}';
@@ -53,13 +54,16 @@ function call(kind: 'image' | 'text', items: (Blob | string)[], onProgress?: (la
   return heavy('clip', () => new Promise<number[][]>((res, rej) => {
     worker ??= new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' });
     const id = ++seq, w = worker;
+    const fail = (m: string) => { watch.done(); w.removeEventListener('message', h); rej(new Error('Modèle image ↔ texte : ' + m)); };
+    const watch = watchWorker(w, (e) => { w.terminate(); if (worker === w) worker = null; fail(e.message); }, QUIET_MS);
     const h = (ev: MessageEvent) => {
       const d = ev.data;
       if (d.id !== id) return;
+      watch.alive();
       if (d.type === 'load') onProgress?.(`Chargement du modèle image ↔ texte (${d.what})…`, d.p);
       if (d.type === 'step') onProgress?.('Analyse des images…', d.p);
-      if (d.type === 'error') { w.removeEventListener('message', h); rej(new Error('Modèle image ↔ texte : ' + d.message)); }
-      if (d.type === 'done') { w.removeEventListener('message', h); if (d.device) noteDevice('Recherche visuelle (CLIP)', d.device); res(d.out); }
+      if (d.type === 'error') fail(d.message);
+      if (d.type === 'done') { watch.done(); w.removeEventListener('message', h); if (d.device) noteDevice('Recherche visuelle (CLIP)', d.device); res(d.out); }
     };
     w.addEventListener('message', h);
     w.postMessage({ id, kind, items });

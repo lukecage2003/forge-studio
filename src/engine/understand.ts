@@ -4,6 +4,7 @@ import { cachedDetection } from './panelAI';
 import { stem, translations } from './bridge-fr-en';
 import type { Sentence } from './narration';
 import { readLines, type TextLine } from './paddleOcr';
+import { withQuietLimit } from './modelWait';
 
 /* =========================================================================
    1. Reading the comics
@@ -12,17 +13,34 @@ import { readLines, type TextLine } from './paddleOcr';
 const TESS = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js';
 type TWorker = { recognize: (img: HTMLCanvasElement) => Promise<{ data: { words: { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } }[] } }>; terminate: () => Promise<void> };
 let worker: TWorker | null = null;
+let starting: Promise<TWorker> | null = null;
+let down: { until: number; error: Error } | null = null;
+const RETRY_MS = 60_000;
 
-async function ocrWorker(): Promise<TWorker> {
-  if (worker) return worker;
+/** one reader for every page; after a failure the next pages don't wait again for a minute */
+function ocrWorker(): Promise<TWorker> {
+  if (worker) return Promise.resolve(worker);
+  if (down && Date.now() < down.until) return Promise.reject(down.error);
+  starting ??= withQuietLimit(startReader).then((w) => { down = null; return (worker = w); }, (e: Error) => {
+    const error = Object.assign(new Error(`Lecture de secours (Tesseract) indisponible : ${e.message}`), { kind: 'network' });
+    down = { until: Date.now() + RETRY_MS, error };
+    throw error;
+  }).finally(() => { starting = null; });
+  return starting;
+}
+
+async function startReader(alive: () => void, fail: (e: Error) => void): Promise<TWorker> {
   const M = await import(/* @vite-ignore */ TESS);
+  alive();
   const T = M.createWorker ? M : M.default; // the ESM build exports the API as default
-  worker = (await T.createWorker(['eng', 'fra'], 1, {
+  return (await T.createWorker(['eng', 'fra'], 1, {
+    logger: alive,
+    // createWorker swallows a language file that can't be downloaded and never answers: only this handler tells
+    errorHandler: (e: unknown) => fail(e instanceof Error ? e : new Error(String(e))),
     workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
     corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
     langPath: 'https://tessdata.projectnaptha.com/4.0.0',
   })) as TWorker;
-  return worker;
 }
 
 const inside = (x: number, y: number, r: Rect) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;

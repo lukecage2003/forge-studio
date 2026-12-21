@@ -14,7 +14,12 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
 (async () => {
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1896, height: 870 } });
   const imgs = await comicPages(ctx, 3);
-  const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  const p = await ctx.newPage();
+  // FORGE_OFFLINE=1: no model can be downloaded (every CDN refused); FORGE_OFFLINE=langues: Tesseract itself
+  // arrives but not its language files. The edit must still finish, without the balloons.
+  const off = process.env.FORGE_OFFLINE;
+  if (off) await ctx.route(off === 'langues' ? /tessdata\.projectnaptha\.com|onnxruntime-web|huggingface/ : /cdn\.jsdelivr\.net|tessdata\.projectnaptha\.com|huggingface\.co/, (r) => r.abort());
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(`http://localhost:${port}/`); await p.waitForFunction(() => !!globalThis.__forgeQueue, null, { timeout: 60000 });
   await p.locator('.welcome-slots').waitFor({ timeout: 20000 });
   const w = await p.locator('.welcome-card').innerText();
@@ -48,6 +53,7 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   }
   const st = await p.evaluate(async () => { const D = await import('/src/lib/direct.ts'); const x = window.__forge.getState().project; return { st: D.directState(), shots: x.shots.filter((s) => s.match).length, subs: x.subtitles.length, mode: window.__forge.getState().ui.mode }; });
   check(st.st.step === 'fini' && !st.st.error, `montage fait tout seul (${st.st.detail || st.st.error})`);
+  if (off) check(await p.locator('.toast', { hasText: 'Bulles non lues' }).count() > 0, 'hors ligne : Forge dit que les bulles n’ont pas été lues');
   check(st.shots >= 4 && st.subs > 0 && st.mode === 'preview', `chaque phrase a sa case, sous-titres, aperçu ouvert (${st.shots} plans associés, ${st.subs} sous-titres)`);
   if (shot) await p.screenshot({ path: shot });
   // the voice cleaned by itself: the restart and the long blank are gone, and « Remettre » gives them back
