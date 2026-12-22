@@ -741,6 +741,14 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 /* AI control center, assistant, consent */
 .ai-center { width: min(980px, 96vw); }
 .assistant-modal { width: min(760px, 96vw); }
+.chat { display: flex; flex-direction: column; gap: 12px; max-height: min(52vh, 560px); overflow-y: auto; }
+.chat-me { align-self: flex-end; max-width: 80%; margin: 0; padding: 8px 12px; border-radius: var(--r); background: var(--surface-2, var(--bg-2)); border: 1px solid var(--border-2); overflow-wrap: anywhere; }
+.chat-forge { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.chat-text { margin: 0; white-space: pre-line; line-height: 1.5; overflow-wrap: anywhere; }
+.chat-cmd, .chat-forge > .btn { align-self: flex-start; }
+.chat-found { display: flex; gap: 6px; align-items: center; padding: 4px 0; border: 0; background: none; color: var(--text-2); text-align: left; cursor: pointer; font: inherit; font-size: 12.5px; }
+.chat-found:hover { color: var(--text); }
+.chat-wait { display: flex; gap: 6px; align-items: center; margin: 0; }
 .ai-tabs { flex-wrap: wrap; }
 .ai-body { display: flex; flex-direction: column; gap: 12px; }
 .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }

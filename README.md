@@ -49,9 +49,9 @@ Dans Réglages, colle une clé Gemini (gratuite sur aistudio.google.com). Forge 
 
 La clé est stockée dans ce navigateur et les appels partent directement vers Google.
 
-## 5. Import de comics : PDF, CBZ, images
+## 5. Import de comics : PDF, CBZ, CBR, images
 
-Glisse un ou plusieurs **PDF**, **CBZ/ZIP** ou images. Chaque page est rendue en haute définition, puis découpée :
+Glisse un ou plusieurs **PDF**, **CBZ/ZIP**, **CBR/RAR**, CB7, CBT ou images (lus dans ton navigateur, rien n'est envoyé). Chaque page est rendue en haute définition, puis découpée :
 
 - **Doubles pages** : coupées en deux, lecture dans l’ordre (BD ou manga).
 - **Contrôles** : petites zones, cases imbriquées, couverture insuffisante, marge non uniforme ou gouttières « sales ».
@@ -257,6 +257,19 @@ Le workflow `.github/workflows/deploy.yml` publie Forge sur la branche `gh-pages
 Au-dessus de la piste principale, trois pistes de calques reçoivent une case, une image ou une vidéo, à n'importe quel moment : *Ctrl K → Superposer la case sélectionnée* ou *Superposer une image ou une vidéo* (au curseur). Dans l'inspecteur : piste, placement (plein écran, incrustation, moitiés), début, durée, départ dans la vidéo, fondu, zoom lent. La piste la plus haute passe devant ; tout s'annule avec Ctrl+Z. À l'ajout, le placement conseillé pour la forme de la case est choisi (une case large en moitié haute ou basse…) ; une case qui serait trop rognée est montrée entière, et en incrustation le cadre prend sa forme. Dans l'aperçu, glisse le cadre du calque pour le placer librement et son coin pour la taille ; « Faire bouger : régler la fin » le fait aller d'un point à l'autre. Entrées et sorties : fondu, glissé, pop, volet encré. Une incrustation prend la forme de sa case et environ un cinquième de l'image (bandeau pour une case large, colonne pour une case haute, jamais une miette), et se place là où elle ne cache ni bulle ni texte (texte lu localement par PaddleOCR) ni sous-titres, sur toute sa durée ; une moitié d'écran range la case principale dans l'autre moitié (écran partagé). Une vidéo en calque peut garder son son (case à cocher) : il devient un bruitage qui suit le calque ; une vidéo plus grande que 720p reçoit un aperçu léger.
 
 **Diagnostic de ton PC** : *Réglages → Performance de cet ordinateur → Mesurer*, puis *Rapport « mon PC »* : mesures, carte graphique, encodeurs, place disponible, conseils, dans un fichier texte (rien n'est envoyé). L'aperçu et l'export sont identiques (même moteur de rendu, vérifié image par image dans `tests/e2e/overlays.e2e.cjs`).
+
+## Forge pour PC (Windows)
+
+*Fichier → Télécharger Forge pour PC*, ou directement [Forge-Installation.exe](https://github.com/lukecage2003/forge-studio/releases/download/pc/Forge-Installation.exe). C'est le même Forge, dans sa propre fenêtre et avec ses fichiers sur le PC : il s'ouvre sans internet. Les modèles qui viennent d'internet (transcription, profondeur, détourage) se téléchargent une fois : *Réglages → Modèles hors ligne*.
+
+- L'application n'est pas signée : Windows peut afficher « Windows a protégé votre ordinateur ». Clique « Informations complémentaires », puis « Exécuter quand même ».
+- Ses projets sont séparés de ceux du navigateur. Pour en déplacer un : *Fichier → Enregistrer le projet (.forge)* d'un côté, *Ouvrir* de l'autre.
+- Quand une nouvelle version existe, elle le propose ; rien ne se télécharge sans accord.
+- Le code est dans `desktop/` ; `.github/workflows/pc.yml` construit et essaie l'installateur sur Windows après chaque publication du site.
+
+## Parler à l'assistant
+
+*Outils → Assistant de montage* : une vraie conversation. Sans aucune IA branchée, il répond déjà sur le montage (« où je parle de Thor ? »), dit ce qui ne va pas avec les corrections à appliquer, lit les demandes précises (« plan 3 : 4 s, transition fondu ») et ouvre les outils de Forge demandés en français. Avec une IA activée (carte graphique ou offre gratuite), il discute aussi du script. Rien ne change sans ton accord ; « oui » applique ce qu'il vient de proposer.
 
 ## Installer Forge comme une application (Windows)
 

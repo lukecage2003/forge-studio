@@ -53,8 +53,12 @@ Zones : tl (haut gauche), tr (haut droite), ml (milieu gauche), mr (milieu droit
 Renvoie {"plans":[{"i":numéro de l'image,"zones":["tl",…]}]}.`;
 }
 
-export function assistantPrompt(command: string, context: string) {
-  return `Demande de l'utilisateur : « ${command} »
+/** what the conversation adds to a request: the last exchanges, the known problems, Forge's own commands */
+export interface ChatContext { history: { from: 'user' | 'forge'; text: string }[]; problems: string[]; commands: { id: string; label: string }[] }
+
+export function assistantPrompt(command: string, context: string, chat?: ChatContext) {
+  const before = chat?.history.slice(-6).map((m) => `${m.from === 'user' ? 'Utilisateur' : 'Toi'} : ${m.text.slice(0, 400)}`).join('\n');
+  return `${before ? `Début de la conversation :\n${before}\n\n` : ''}Demande de l'utilisateur : « ${command} »${chat?.problems.length ? `\nProblèmes déjà repérés par Forge :\n${chat.problems.map((x) => '- ' + x).join('\n')}` : ''}
 Contexte du montage (temps en secondes) :
 ${context}
 Actions autorisées (rien d'autre) :
@@ -63,8 +67,15 @@ Actions autorisées (rien d'autre) :
 - {"type":"title.add","at":secondes,"text":"mot-clé court","raison":"…"}
 - {"type":"visual.suggest","at":secondes,"kind":"chronologie|reseau|versus|echelle|citation","title":"…","items":[{"label":"…","sub":"…"}],"raison":"…"}
 - {"type":"rush.cut","s":secondes,"e":secondes,"raison":"…"} (dans le rush, temps source)
-- {"type":"note","text":"conseil sans modification"}
-Renvoie {"resume":"une phrase","propositions":[…]} avec au plus 8 propositions utiles.`;
+- {"type":"shot.delete","shotId":"…","raison":"…"}
+- {"type":"shot.layout","shotId":"…","layout":"full|split|pip|grid|page","raison":"…"}
+- {"type":"shot.motion","shotId":"…","motion":"zoom-in|zoom-out|pan-left|pan-right|pan-up|pan-down|static","raison":"…"}
+- {"type":"subtitle.replace","from":"texte exact","to":"correction","raison":"…"}
+- {"type":"music.volume","factor":0.5 à 2,"raison":"…"}
+- {"type":"subs.size","factor":0.5 à 2,"raison":"…"}
+- {"type":"note","text":"conseil sans modification"}${chat?.commands.length ? `\n- {"type":"command","id":"…","raison":"…"} pour lancer un outil de Forge, parmi : ${chat.commands.map((c) => `${c.id} (${c.label})`).join(' ; ')}` : ''}
+${chat ? `Réponds comme dans une conversation : "resume" est ta réponse à l'utilisateur, en 1 à 5 phrases simples et concrètes. Si c'est une question, réponds-y et laisse "propositions" vide. Si tu ne sais pas, dis-le : n'invente ni fait, ni numéro de comics.
+Renvoie {"resume":"ta réponse","propositions":[…]} avec au plus 8 propositions utiles.` : 'Renvoie {"resume":"une phrase","propositions":[…]} avec au plus 8 propositions utiles.'}`;
 }
 
 export function numbered(script: string) {
