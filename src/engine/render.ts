@@ -160,7 +160,7 @@ export function cutoutBoxes(plan: CutoutPlan, pw: number, ph: number, W: number,
     return { cs, h: (W - gap * (cs.length - 1)) / a };
   });
   const T = rows.reduce((t, r) => t + r.h, 0) + gap * (rows.length - 1);
-  const k = clamp(H / T, 0.78, 1.35);
+  const k = clamp(H / T, 0.78, plan.whole ? 1 : 1.35);
   const out: { src: Rect; dst: Rect; row: number }[] = [];
   let y = (H - T * k) / 2;
   rows.forEach((r, ri) => {
