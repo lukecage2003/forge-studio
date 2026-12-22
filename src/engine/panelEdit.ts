@@ -71,8 +71,10 @@ export const splitAxis = (r: Rect): 'h' | 'v' => (r.w > r.h * 1.15 ? 'v' : 'h');
 export function reframe(s: Shot, rect: Rect, balloons?: Rect[]): Shot {
   const pool = balloons ?? s.balloons ?? [];
   const kept = pool.filter((b) => inside(b, rect));
-  const { shape: _shape, path: _path, focus: _focus, shared: _shared, inPage: _inPage, ...rest } = s;
-  void _shape; void _path; void _focus; void _shared; void _inPage;
+  const { shape: _shape, path: _path, focus: _focus, shared: _shared, inPage: _inPage, stage: _stage, ...rest } = s;
+  void _shape; void _path; void _focus; void _shared; void _inPage; void _stage;
+  // rows dropped by the staging belong to it; a stack from the Encyclopédie stays
+  if (_stage) delete rest.cutout;
   return { ...rest, rect, balloons: kept.length ? kept : undefined, auto: undefined };
 }
 

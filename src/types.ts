@@ -170,6 +170,8 @@ export interface Shot {
   shape?: { x: number; y: number }[];
   /** point of interest inside the panel (0..1 of rect): zooms aim here instead of the centre */
   focus?: { x: number; y: number };
+  /** put on stage by engine/staging: the treatment, and the panel the shot is about (kept when the frame shows the whole page) */
+  stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect };
   /** why the auto editor made this shot like this (shown in the live view) */
   why?: string;
   /** set by the auto editor; used by Forge Brain to learn from corrections */
@@ -392,10 +394,12 @@ export interface Project {
   part?: { n: 1 | 2; of: 2 };
   /** the same video in the other language (engine/twin): the picture chosen for each sentence of the original */
   twin?: { from: string; fromName: string; picks: ({ pageId: string; rect: Rect } | null)[]; sentences: number };
+  /** how the ideas are put on screen (engine/staging); absent: the classic finish */
+  staging?: 'cinema' | 'percutant' | 'pose';
   /** automatic sound design: whooshes on transitions, impacts on splashes */
   autoSfx?: { on: boolean; volume: number; /** whooshes allowed per minute (creative profile) */ perMin?: number; /** 'real' recorded CC0 sounds (default) or the synthesised ones */ pack?: 'real' | 'synth' };
   /** sound engine: voice clean-up and loudness target of the export (LUFS, null = untouched) */
-  mix?: { voiceClean: boolean; target: number | null; /** adaptive noise reduction of the voice (engine/denoise) */ denoise?: 'off' | 'auto' | 'light' | 'strong'; /** radio = broadcast chain computed on the take; natural = light live chain */ voice?: 'radio' | 'natural' | 'off'; /** lav = lavalier on the chest (DJI Mic…): the radio chain's EQ puts back presence and body (engine/voicepro toneEq) */ mic?: 'studio' | 'lav'; /** the speaker's own correction (engine/voiceMatch), measured on a take: gain per band, dB */ voiceEq?: { f: number; g: number }[] };
+  mix?: { voiceClean: boolean; target: number | null; /** adaptive noise reduction of the voice (engine/denoise) */ denoise?: 'off' | 'auto' | 'light' | 'strong'; /** radio = broadcast chain computed on the take; natural = light live chain */ voice?: 'radio' | 'natural' | 'off'; /** lav = lavalier on the chest (DJI Mic…): the radio chain's EQ puts back presence and body (engine/voicepro toneEq) */ mic?: 'studio' | 'lav'; /** the radio voice taken further (engine/radio): tone tuned on this voice, silence between phrases, warmth and density */ rich?: boolean; /** the speaker's own correction (engine/voiceMatch), measured on a take: gain per band, dB */ voiceEq?: { f: number; g: number }[] };
   /** creative direction profile used by the last auto edit */
   /** display time ranges by kind of image (seconds), used by the review: simple, panel, page, reveal */
   holds?: { simple: readonly [number, number]; panel: readonly [number, number]; page: readonly [number, number]; reveal: readonly [number, number] };

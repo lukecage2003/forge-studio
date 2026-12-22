@@ -59,7 +59,7 @@ export async function importPages(files: File[], opts: { autoCut?: boolean } = {
  * them into shots, from the panel readings and page texts of the tasks.
  * Pages the user already cut by hand meanwhile (or removed) are left alone.
  */
-export function applyPageAnalysis(pageIds: string[], cuts: Map<string, PageCut & { by: 'ia' | 'algo'; bubbles: number }>, texts: Map<string, PageText>) {
+export function applyPageAnalysis(pageIds: string[], cuts: Map<string, PageCut & { by: 'ia' | 'algo'; bubbles: number }>, texts: Map<string, PageText>, nots: Map<string, { kind: PageKind; why: string }> = new Map()) {
   let zones = 0, byAI = 0, dups = 0, done = 0;
   const kinds: Partial<Record<PageKind, number>> = {};
   update((p) => {
@@ -97,6 +97,8 @@ export function applyPageAnalysis(pageIds: string[], cuts: Map<string, PageCut &
       const byText = pt && !(pg.kindWhy && cls.why === 'ComicInfo.xml') ? kindFromText(pt, cut.bubbles, cut.diag?.biggest ?? (cut.kind === 'splash' ? 1 : 0), cut.kind === 'panels' ? cut.rects.length : 0) : null;
       // the first page of a file stays its cover even when it names its authors
       if (byText && !(cls.kind === 'cover' && pg.srcIndex === 0)) { cls.kind = byText.kind; cls.why = byText.why; }
+      // letters, catalogue, logo: seen from where the text stands (the archive's own label still wins)
+      else if (nots.has(pg.id) && cls.kind !== 'cover' && cls.why !== 'ComicInfo.xml') { const x = nots.get(pg.id)!; cls.kind = x.kind; cls.why = x.why; }
       // front matter with names and no balloons: the cast / team roster page, not story
       else if (!byText && pt && (pg.srcIndex ?? 9) <= 5 && cut.bubbles === 0 && pt.words >= 20 && cls.kind === 'story') { cls.kind = 'text'; cls.why = `page de présentation (${pt.words} mots, aucune bulle, début du numéro)`; }
       // opening page: panels that sit on the credits block are not story
@@ -1256,4 +1258,26 @@ export async function measureMyVoice(): Promise<string | null> {
   const d = describeEq(m.eq);
   toast(`Voix mesurée : ${d}. Gardé pour tes prochaines prises ; Ctrl+Z annule.`);
   return d;
+}
+
+/**
+ * Every page still in the edit is checked once more before it is used: the ones in the middle of an issue (an ad in
+ * prose, a letters page) are not suspected at import. The reading is kept: the matching uses it right after.
+ * A kind chosen by hand or given by the archive is never changed.
+ */
+export async function skipNonComics(onProgress?: (i: number, n: number) => void): Promise<string[]> {
+  const { readLines } = await import('./engine/paddleOcr');
+  const { notComics, pageStats } = await import('./engine/classify');
+  const pages = getState().project.pages.filter((g) => !g.skip && g.kind !== 'cover' && g.kindWhy !== 'choisi à la main' && g.kindWhy !== 'ComicInfo.xml');
+  const found = new Map<string, { kind: PageKind; why: string }>();
+  for (const [i, g] of pages.entries()) {
+    onProgress?.(i, pages.length);
+    const a = getImage(g.mediaId);
+    const lines = a && await readLines(g.mediaId, a.img, a.width, a.height).catch(() => null);
+    if (!a || !lines) continue;
+    const x = notComics(lines, a.width, a.height, pageStats(a.img, a.width, a.height).flat, g.bubbles ?? -1);
+    if (x) found.set(g.id, x);
+  }
+  if (found.size) update((p) => ({ ...p, pages: p.pages.map((g) => { const x = found.get(g.id); return x ? { ...g, kind: x.kind, kindWhy: x.why, skip: true } : g; }) }));
+  return pages.filter((g) => found.has(g.id)).map((g) => g.name);
 }

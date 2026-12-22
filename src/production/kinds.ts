@@ -10,6 +10,8 @@ import { yieldToUI } from '../engine/resources';
 import { toast } from '../components/Toast';
 import { enqueue, startOrchestrator, queue } from './orchestrator';
 
+type NotComics = { kind: import('../types').PageKind; why: string };
+
 /**
  * The production tasks. Each one calls the engine that already does the work
  * (panel AI, OCR, Whisper or the AI orchestrator, face tracking, depth model,
@@ -51,7 +53,7 @@ export function registerKinds(q: TaskQueue) {
   });
 
   // pages that may not be story pages (few balloons, first or last pages of a file): their text says what they are
-  q.register<{ pageId: string; mediaId: string; srcIndex: number; srcCount: number }, { pageId: string; text: PageText | null; note?: string }>({
+  q.register<{ pageId: string; mediaId: string; srcIndex: number; srcCount: number }, { pageId: string; text: PageText | null; not?: NotComics; note?: string }>({
     kind: 'pages.text', lane: 'heavy', family: 'tesseract', keepResult: true, priority: 55, maxAttempts: 2,
     label: () => 'Lecture du texte de la page',
     key: (p) => p.mediaId,
@@ -63,6 +65,12 @@ export function registerKinds(q: TaskQueue) {
       await ensureMedia(p.mediaId, 'image');
       const a = getImage(p.mediaId);
       if (!a) return { pageId: p.pageId, text: null };
+      // where the text stands says at once that a page is not comics (letters, catalogue, logo); read by the built-in reader
+      const { readLines } = await import('../engine/paddleOcr');
+      const { notComics, pageStats } = await import('../engine/classify');
+      const lines = await readLines(p.mediaId, a.img, a.width, a.height).catch(() => null);
+      const not = lines && notComics(lines, a.width, a.height, pageStats(a.img, a.width, a.height).flat, det?.cut.bubbles ?? -1);
+      if (not) return { pageId: p.pageId, text: null, not };
       try {
         const { pageText } = await import('../engine/understand');
         const { readPageText } = await import('../engine/classify');
@@ -72,12 +80,14 @@ export function registerKinds(q: TaskQueue) {
       } catch (e) {
         // the text only refines the page kind: after one retry, classify from the picture alone
         if (classifyError(e) === 'network' && ctx.task.attempts < 2) throw e;
+        // the other reader is not there: what the built-in one read says as much about the kind (without its word boxes)
+        if (lines?.length) { const { readPageText } = await import('../engine/classify'); return { pageId: p.pageId, text: readPageText(lines.map((l) => l.text).join('\n')) }; }
         return { pageId: p.pageId, text: null, note: 'lecture du texte indisponible : classement par l’image' };
       }
     },
   });
 
-  q.register<{ pageIds: string[] }, { cuts: [string, Cut][]; texts: [string, PageText][] }>({
+  q.register<{ pageIds: string[] }, { cuts: [string, Cut][]; texts: [string, PageText][]; nots?: [string, NotComics][] }>({
     kind: 'pages.classify', lane: 'light', priority: 58,
     label: (p) => `Classement et découpe de ${p.pageIds.length} page${p.pageIds.length > 1 ? 's' : ''}`,
     key: (p) => p.pageIds.join(','),
@@ -85,9 +95,10 @@ export function registerKinds(q: TaskQueue) {
     run: async (ctx) => ({
       cuts: ctx.input<{ pageId: string; cut: Cut }>('pages.detect').map((d) => [d.pageId, d.cut]),
       texts: ctx.input<{ pageId: string; text: PageText | null }>('pages.text').filter((t) => t.text).map((t) => [t.pageId, t.text!]),
+      nots: ctx.input<{ pageId: string; not?: NotComics }>('pages.text').filter((t) => t.not).map((t) => [t.pageId, t.not!]),
     }),
     // per page, pages the user already cut by hand are left alone (actions.applyPageAnalysis)
-    commit: (r, p) => { void import('../actions').then((A) => A.applyPageAnalysis(p.pageIds, new Map(r.cuts), new Map(r.texts))); },
+    commit: (r, p) => { void import('../actions').then((A) => A.applyPageAnalysis(p.pageIds, new Map(r.cuts), new Map(r.texts), new Map(r.nots ?? []))); },
   });
 
   /* ---------------------------------------------------- face-cam rush */

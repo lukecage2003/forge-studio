@@ -56,6 +56,13 @@ Comic video editor (TikTok, Shorts, YouTube) in the browser: React 19 + TypeScri
 - **Test UI end to end** with a Playwright script against the dev server. Use a Watchmen PDF or a synthetic project from `tests/visual/scene.ts`.
 - **Never claim untested results.** Say "non testé" when a check could not be run, for example with no API key or no real GPU.
 
+## Staging (« Mise en scène »)
+
+- `engine/staging` decides HOW each idea of the voice is shown (travel, push, open, page, tilt, card, split, stack), after the matching decided WHICH panel. Three variants (`STAGINGS`): « Cinéma » (default), « Percutant », « Posé »; « Classique » is `withProFinish`. `lib/stagingChoice` keeps the last choice; `shot.stage.aim` keeps the panel, so a variant can be swapped at any time and running one twice changes nothing.
+- Staged shots are filmed in the page (`shared` + `path`), never alone (`isAlone`), and may go up to `STAGE_UPSCALE`. A cut sits 50 ms before its word, an impact on the word itself.
+- Nothing is heard just before a phrase: `sfxEvents` drops a whoosh that rises into a first word. `engine/radio` (`mix.rich`, « Voix d’antenne ») closes the silences, tunes the tone on what leaves the chain, adds warmth and density.
+- A sentence started then said again goes (`tighten.draftPoints`); a refrain stays.
+
 ## Quality first, adapted to the machine
 
 - **Large models come from `engine/hfModel`**: pinned revision, one cache. In onnxruntime-web, 8-bit convolutions exist in uint8 only: an `_int8` export of a network with convolutions fails there although it runs natively. Always try a model in the browser, not only in Python.

@@ -103,6 +103,12 @@ function make(ctx: BaseAudioContext, kind: Kind, real = true): AudioBuffer {
 
 export interface SfxEvent { t: number; kind: Kind; gain: number }
 
+/** when the voice starts again after a silence (seconds on the timeline) */
+export function phraseStarts(p: Project): number[] {
+  const ws = p.audio.filter((a) => a.kind === 'voice').flatMap((a) => (a.words ?? []).filter((w) => w.s >= a.offset - 0.01 && w.e <= a.offset + a.duration + 0.01).map((w) => ({ s: a.start + w.s - a.offset, e: a.start + w.e - a.offset }))).sort((a, b) => a.s - b.s);
+  return ws.filter((w, i) => !i || w.s - ws[i - 1].e >= 0.12).map((w) => w.s);
+}
+
 export function sfxEvents(p: Project): SfxEvent[] {
   if (!p.autoSfx?.on) return [];
   const ev: SfxEvent[] = [];
@@ -121,7 +127,9 @@ export function sfxEvents(p: Project): SfxEvent[] {
   for (const f of p.fx ?? []) if (f.kind === 'callout') ev.push({ t: f.start, kind: 'impact', gain: 0.6 });
   // the punches on shock words hit; a dark moment is announced by a rising whoosh just before
   for (const f of p.fx ?? []) if (f.kind === 'punch') ev.push({ t: f.start, kind: 'punch', gain: 0.55 }); else if (f.kind === 'duo') { ev.push({ t: Math.max(0, f.start - 0.5), kind: 'whoosh', gain: 0.5 }); ev.push({ t: f.start, kind: 'boom', gain: 0.45 }); }
-  return budget(ev.filter((e) => e.t >= 0).sort((a, b) => a.t - b.t), p.autoSfx.perMin);
+  // nothing may be heard just before a phrase but silence: a sound that rises into its first word is taken for noise
+  const starts = phraseStarts(p), leads = (e: SfxEvent) => (e.kind === 'whoosh' || e.kind === 'swish') && starts.some((t) => t > e.t + 0.02 && t < e.t + 0.6);
+  return budget(ev.filter((e) => e.t >= 0 && !leads(e)).sort((a, b) => a.t - b.t), p.autoSfx.perMin);
 }
 
 /**

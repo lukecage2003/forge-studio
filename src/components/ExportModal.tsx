@@ -162,6 +162,12 @@ export function ExportModal() {
                   ))}
                 </div>
               )}
+              {(mix.voice ?? 'radio') === 'radio' && (
+                <label className="toggle">
+                  <input type="checkbox" checked={!!mix.rich} onChange={(e) => setMix({ rich: e.target.checked })} disabled={busy} />
+                  <span className="switch" /><span>Voix d’antenne<small>Timbre réglé sur ta voix, silence net entre les phrases (clics et souffles retirés), voix plus chaude et plus dense</small></span>
+                </label>
+              )}
               <p className="help">Radio : graves parasites coupés, voix plus présente, « s » adoucis, phrases fortes et faibles égalisées, compression. Musique et bruitages baissent quand tu parles, dans tous les cas.</p>
             </div>
             {project.subtitles.length > 0 && (

@@ -279,6 +279,8 @@ function drawCutout(ctx: Ctx, project: Project, shot: Shot, W: number, H: number
 /** the view a full-frame shot really shows: its camera, kept on its page (what the renderer draws) */
 /** never more than 1.6 screen pixels per page pixel: beyond, the comic art turns blurry */
 export const MAX_UPSCALE = 1.6;
+/** a staged shot (engine/staging) may go closer: a short, moving view of a printed page stays pleasant up to here */
+export const STAGE_UPSCALE = 2.2;
 export function fullView(project: Project, shot: Shot, p: number, aspect: number): View {
   const rtl = project.readingOrder === 'rtl';
   let v = cameraAt(shot, p, aspect, rtl);
@@ -290,7 +292,7 @@ export function fullView(project: Project, shot: Shot, p: number, aspect: number
   const outW = FORMATS[project.format]?.w ?? 1080;
   // …but never wider than the whole panel (a low-resolution page shows its panel entire, not a tiny panel in its page)
   const r = shot.rect, fitVw = Math.max(r.w, r.h * aspect) * 1.08;
-  const minVw = Math.min(outW / MAX_UPSCALE, fitVw, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
+  const minVw = Math.min(outW / (shot.stage ? STAGE_UPSCALE : MAX_UPSCALE), fitVw, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
   if (v.vw < minVw) v = { ...v, vw: minVw };
   return pg?.width && pg.height ? onPage(v, pg.width, pg.height, aspect) : v;
 }
@@ -2254,7 +2256,7 @@ export function createRenderer(W: number, H: number): Renderer {
         }
         // balloons pop on the words the voice says over the shot (engine/polish), else at a fixed rhythm
         // right after a page reveal the balloons were just read on the page: they stay, no pop-in again
-        const balloons = !override && project.look?.balloonPop && shot.balloons?.length && !ts.shot.why?.includes('planche entière') && !prevWasPage(project, ts) ? { rects: shot.balloons, local, dur: shot.duration, follow: resolveMotion(shot, W / H, rtl).motion === 'read', times: balloonTimes(project, shot.id, ts.start, shot.duration, shot.balloons.length), mode: project.look?.balloonMode ?? 'accent' } : undefined;
+        const balloons = !override && project.look?.balloonPop && !shot.stage && shot.balloons?.length && !ts.shot.why?.includes('planche entière') && !prevWasPage(project, ts) ? { rects: shot.balloons, local, dur: shot.duration, follow: resolveMotion(shot, W / H, rtl).motion === 'read', times: balloonTimes(project, shot.id, ts.start, shot.duration, shot.balloons.length), mode: project.look?.balloonMode ?? 'accent' } : undefined;
         // shared composition: filmed inside the whole page, the neighbouring art stays
         const alone = isAlone(project, shot);
         const pg = shot.shared && !alone ? project.pages.find((x) => x.id === shot.pageId) : null;

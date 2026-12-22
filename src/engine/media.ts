@@ -273,8 +273,8 @@ export const registerTempImage = (id: string, blob: Blob) => decodeImage(id, blo
 import type { DenoiseMode, NoiseReport } from './denoise';
 import type { MicKind, VoicePreset, VoiceReport } from './voicepro';
 import { heavy } from './jobs';
-export interface VoiceProcessing { denoise: DenoiseMode; preset: VoicePreset; mic?: MicKind; eq?: { f: number; g: number }[] }
-const vkey = (id: string, v: VoiceProcessing) => `${id}:${v.denoise}:${v.preset}:${v.mic ?? 'studio'}:${(v.eq ?? []).map((b) => `${b.f}${b.g}`).join(',')}`;
+export interface VoiceProcessing { denoise: DenoiseMode; preset: VoicePreset; mic?: MicKind; eq?: { f: number; g: number }[]; /** the radio voice taken further (engine/radio) */ rich?: boolean }
+const vkey = (id: string, v: VoiceProcessing) => `${id}:${v.denoise}:${v.preset}:${v.mic ?? 'studio'}:${(v.eq ?? []).map((b) => `${b.f}${b.g}`).join(',')}${v.rich ? ':rich' : ''}`;
 const untouched = (v: VoiceProcessing) => v.denoise === 'off' && v.preset !== 'radio';
 /** level of the processed voice alone (the mix then lands on the project target, −14 by default) */
 export const VOICE_LUFS = -16;
@@ -310,8 +310,13 @@ export function ensureClean(id: string, v: VoiceProcessing): Promise<NoiseReport
     if (v.denoise !== 'off') { const r = cleanVoice(ch, src.sampleRate, v.denoise); ch = r.channels; report = r.report; }
     let voice: VoiceReport | null = null;
     if (v.preset === 'radio') {
-      const own = v.eq?.length ? (await import('./voiceMatch')).voiceEqFilters(v.eq, src.sampleRate) : undefined;
+      const R = v.rich ? await import('./radio') : null;
+      // clicks and breaths out before anything is made louder
+      if (R) ch = R.closeGaps(ch, src.sampleRate).channels;
+      const eq = v.eq?.length ? v.eq : R?.tuneTone(ch[0], src.sampleRate, v.mic ?? 'studio')?.eq;
+      const own = eq?.length ? (await import('./voiceMatch')).voiceEqFilters(eq, src.sampleRate) : undefined;
       const r = polishVoice(ch, src.sampleRate, 'radio', v.mic ?? 'studio', own); ch = r.channels; voice = r.report;
+      if (R) { ch = R.enrich(ch, src.sampleRate); const { speechSpread } = await import('./voicepro'); voice = { ...voice, levelSpreadAfter: speechSpread(ch[0], src.sampleRate) }; }
     }
     // the compression raised the room between words: brought back down, gently
     if (v.preset === 'radio' && v.denoise !== 'off') { const { analyseNoise } = await import('./denoise'); const n = analyseNoise(ch[0], src.sampleRate); ch = ch.map((c) => expandPauses(c, src.sampleRate, n.noiseDb)); }

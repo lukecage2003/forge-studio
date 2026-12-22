@@ -168,7 +168,9 @@ export async function directEdit(): Promise<boolean> {
     }
     // 3. the edit, sentence by sentence (the same as « Montage auto » with its best settings)
     set({ step: 'montage', detail: '' });
-    const { analyzeComics, withAutoOverlays, alignMusicOnReveal } = await import('../actions');
+    const { analyzeComics, withAutoOverlays, alignMusicOnReveal, skipNonComics } = await import('../actions');
+    const notComics = await skipNonComics((i, n) => set({ detail: `Vérification des pages ${i + 1}/${n}…` }));
+    if (notComics.length) toast(`${notComics.length} page${notComics.length > 1 ? 's' : ''} hors récit écartée${notComics.length > 1 ? 's' : ''} : ${notComics.join(', ')}.`);
     if (!getState().project.shots.some((x) => x.desc || x.text)) { set({ detail: 'Lecture des bulles…' }); await analyzeComics('local'); }
     const { autoMontage, BALLOONS_UNREAD } = await import('../engine/auto');
     const { withProFinish } = await import('../engine/pro');
@@ -179,7 +181,14 @@ export async function directEdit(): Promise<boolean> {
     const { project: ready, out: blurry, kept: allBlurry } = withoutBlurryPages({ ...getState().project, alone: getState().project.alone ?? true });
     const { project, report } = await autoMontage(ready, { style: 'dynamic', profile, length: 'voice', hook: '', redetect: false, beatSync: true, captionStyle: true, subtitles: true, story: 'local', onProgress: (l, x) => set({ detail: `${l} ${Math.round(x * 100)} %` }) });
     try { const { takeVersion } = await import('./studio'); await takeVersion('Avant le montage direct', true); } catch { /* no workspace: undo still works */ }
-    const finished = withProFinish(await withAutoOverlays(project));
+    const dressed = await withAutoOverlays(project);
+    const { withStagedFinish } = await import('../engine/staging');
+    const { stagingChoice } = await import('./stagingChoice');
+    // how the ideas are put on screen: the variant the user chose last (« Cinéma » at first), else the classic finish
+    const choice = stagingChoice(), staged = choice === 'classique' || dressed.alone === 'always' ? dressed : withStagedFinish(dressed, choice);
+    const cut = staged.staging ? staged : withProFinish(dressed);
+    // the radio voice goes further on a take given as it is (engine/radio); a choice already made stays
+    const finished = (cut.mix?.voice ?? 'radio') === 'radio' ? { ...cut, mix: { voiceClean: true, target: -14, ...(cut.mix ?? {}), rich: cut.mix?.rich ?? true } } : cut;
     const aligned = await alignMusicOnReveal(finished);
     update(() => aligned?.project ?? finished);
     setUI({ mode: 'preview', playhead: 0, selection: null });

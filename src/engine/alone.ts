@@ -9,7 +9,7 @@ import type { View } from './camerapath';
 import { lowResPages } from './channelPro';
 
 /** a composition the user made by hand inside the page stays as they made it */
-export const isAlone = (p: Project, s: Shot) => !!p.alone && !!s.pageId && !s.cutout && s.layout === 'full' && !(s.shared && !s.auto) && !(s.inPage && p.alone !== 'always');
+export const isAlone = (p: Project, s: Shot) => !!p.alone && !!s.pageId && !s.cutout && !s.stage && s.layout === 'full' && !(s.shared && !s.auto) && !(s.inPage && p.alone !== 'always');
 
 /** the panel the shot is in: a close-up made by the quick cuts stays inside its own panel */
 export function aloneRect(p: Project, s: Shot): Rect {
@@ -50,7 +50,7 @@ export function withPanelsAlone(p: Project): Project {
     if (s.auto && s.id.endsWith('_page') && next?.id === s.id.slice(0, -5)) { extra = s.duration; enter = { transition: s.transition, transitionDur: s.transitionDur }; continue; }
     let x = s;
     if (enter) { const duration = +(s.duration + extra).toFixed(3); x = { ...x, ...enter, duration, auto: x.auto && { ...x.auto, duration } }; enter = null; extra = 0; }
-    if (x.auto && (x.layout === 'grid' || x.layout === 'page')) x = { ...x, layout: 'full', group: undefined };
+    if (x.auto && (x.layout === 'grid' || x.layout === 'page')) x = { ...x, layout: 'full', group: undefined, auto: { ...x.auto, layout: 'full' } };
     if (x.inPage) x = { ...x, inPage: undefined };
     shots.push(x);
   }
