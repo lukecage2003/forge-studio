@@ -14,7 +14,7 @@ const voix = fs.readFileSync(path.join(ROOT, 'tests/fixtures/voix.wav'));
 (async () => {
   const server = built ? spawn(process.execPath, [path.join(ROOT, 'scripts/static-server.cjs'), path.join(ROOT, 'dist'), port], { stdio: 'ignore' }) : null;
   if (server) await new Promise((r) => setTimeout(r, 1500));
-  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+  const b = await chromium.launch({ args: ['--js-flags=--expose-gc'] }); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
   const imgs = await comicPages(ctx, 2);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   try {
@@ -23,6 +23,8 @@ const voix = fs.readFileSync(path.join(ROOT, 'tests/fixtures/voix.wav'));
     const idle = () => p.waitForFunction(() => { const q = globalThis.__forgeQueue; return !q || q.active(window.__forge.getState().project.id).length === 0; }, null, { timeout: 180000, polling: 250 });
     await p.locator('input[type=file][accept*="pdf"]').setInputFiles(imgs);
     await p.waitForFunction(() => window.__forge.getState().project.shots.length > 1, null, { timeout: 180000 }); await idle();
+    // the browser cleans its memory just after the file window opens: the choice must still arrive
+    await p.evaluate(() => { const click = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { click.call(this); if (this.type === 'file') setTimeout(() => window.gc(), 0); }; });
     const chooser = p.waitForEvent('filechooser');
     await p.keyboard.press('Control+k'); await p.keyboard.type('Importer la voix off'); await p.keyboard.press('Enter');
     await (await chooser).setFiles({ name: 'voix.wav', mimeType: 'audio/wav', buffer: voix });

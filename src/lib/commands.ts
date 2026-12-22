@@ -1,3 +1,4 @@
+import { pickFiles } from './util';
 import { getState, redo, setUI, undo, update } from '../store';
 import { addDiagram, addFx, addTitleCard, classifyWithGoogle } from '../actions';
 import { detectFace, transcribe } from '../rush';
@@ -32,12 +33,7 @@ export const PC_APP = 'https://github.com/lukecage2003/forge-studio/releases/dow
 export const inPcApp = () => typeof location !== 'undefined' && location.protocol === 'app:';
 export function downloadPcApp() { window.open(PC_APP, '_blank', 'noopener'); }
 
-export const pick = (accept: string, multiple: boolean, fn: (f: File[]) => void) => {
-  const i = document.createElement('input');
-  i.type = 'file'; i.accept = accept; i.multiple = multiple;
-  i.onchange = () => fn([...(i.files ?? [])]);
-  i.click();
-};
+export const pick = pickFiles;
 
 export function commands(): Cmd[] {
   const hasVoiceOff = () => !getState().project.aroll && getState().project.audio.some((a) => a.kind === 'voice');

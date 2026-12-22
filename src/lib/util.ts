@@ -31,3 +31,15 @@ export function download(blob: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+
+/** the field of the file window that is open: outside the page, the browser may throw it away and lose the choice */
+let picking: HTMLInputElement | null = null;
+/** ask the user for files */
+export function pickFiles(accept: string, multiple: boolean, fn: (f: File[]) => void) {
+  const i = document.createElement('input');
+  i.type = 'file'; i.accept = accept; i.multiple = multiple;
+  i.onchange = () => { picking = null; if (i.files?.length) fn([...i.files]); };
+  i.oncancel = () => { picking = null; };
+  picking = i;
+  picking.click();
+}

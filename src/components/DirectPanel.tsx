@@ -1,3 +1,4 @@
+import { pickFiles } from '../lib/util';
 import { PAGE_ACCEPT } from '../engine/importers';
 import { framingMode, withFramingMode, type FramingMode } from '../engine/pageMoves';
 import { useMemo, useState, useSyncExternalStore } from 'react';
@@ -18,12 +19,6 @@ import { importPages } from '../actions';
  * The direct edit, in plain sight: the two things the user gives (their voice, their comics), what is still
  * missing, and the steps while Forge edits. Shown on the welcome screen and over the editor.
  */
-export const pickFiles = (accept: string, multiple: boolean, fn: (f: File[]) => void) => {
-  const i = document.createElement('input');
-  i.type = 'file'; i.accept = accept; i.multiple = multiple;
-  i.onchange = () => fn([...(i.files ?? [])]);
-  i.click();
-};
 export const chooseVoice = () => pickFiles('audio/*,.wav,.WAV,.mp3,.m4a', true, (f) => void importAudioAuto(f).then(maybeDirect));
 export const choosePages = () => pickFiles(PAGE_ACCEPT, true, (f) => void importPages(f).then(maybeDirect));
 
