@@ -366,7 +366,7 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .trim { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; }
 .trim.l { left: 0; } .trim.r { right: 0; }
 .trim:hover { background: currentColor; opacity: 0.5; }
-.tl-playhead { position: absolute; top: 0; bottom: 0; width: 1.5px; background: #fff; pointer-events: none; z-index: 10; box-shadow: 0 0 6px rgba(0, 0, 0, 0.8); }
+.tl-playhead { position: absolute; top: 0; bottom: 0; left: 0; will-change: transform; width: 1.5px; background: #fff; pointer-events: none; z-index: 10; box-shadow: 0 0 6px rgba(0, 0, 0, 0.8); }
 .tl-playhead span { position: absolute; top: 0; left: 50%; width: 11px; height: 13px; transform: translateX(-50%); background: #fff; clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%); }
 
 /* --------------------------------------------------------------- modal */
@@ -1247,3 +1247,9 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .menu-btn { gap: 4px; white-space: nowrap; flex: none; }
 .menu-btn > svg { color: var(--muted); }
 @media (pointer: coarse) { .ctx-menu button { padding: 10px 8px; } .page-item .icon-btn { opacity: 1; } }
+.watch { display: grid; gap: 12px; margin-top: 12px; }
+.watch h3 { margin: 0; font-size: 14px; }
+.watch-graph { width: 100%; height: 64px; display: block; background: var(--ember-soft); border-radius: var(--r-sm); }
+.watch-graph rect { fill: var(--ember); }
+.watch .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.watch .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--ember-soft); color: var(--ember); }

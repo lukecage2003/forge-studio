@@ -1,3 +1,4 @@
+import { pickFiles } from './util';
 import { getState, redo, setUI, undo, update } from '../store';
 import { addDiagram, addFx, addTitleCard, classifyWithGoogle } from '../actions';
 import { detectFace, transcribe } from '../rush';
@@ -32,12 +33,7 @@ export const PC_APP = 'https://github.com/lukecage2003/forge-studio/releases/dow
 export const inPcApp = () => typeof location !== 'undefined' && location.protocol === 'app:';
 export function downloadPcApp() { window.open(PC_APP, '_blank', 'noopener'); }
 
-export const pick = (accept: string, multiple: boolean, fn: (f: File[]) => void) => {
-  const i = document.createElement('input');
-  i.type = 'file'; i.accept = accept; i.multiple = multiple;
-  i.onchange = () => fn([...(i.files ?? [])]);
-  i.click();
-};
+export const pick = pickFiles;
 
 export function commands(): Cmd[] {
   const hasVoiceOff = () => !getState().project.aroll && getState().project.audio.some((a) => a.kind === 'voice');
@@ -97,6 +93,7 @@ export function commands(): Cmd[] {
     { id: 'voice-faster', studios: ['audio'], label: 'Voix 10 % plus rapide (même timbre)', group: 'Son', run: () => void import('./voiceSpeed').then((m) => m.setVoiceSpeed(voiceSpeedOf(getState().project) * 1.1)), when: hasVoiceOff },
     { id: 'voice-slower', studios: ['audio'], label: 'Voix 10 % plus lente (même timbre)', group: 'Son', run: () => void import('./voiceSpeed').then((m) => m.setVoiceSpeed(voiceSpeedOf(getState().project) * 0.9)), when: hasVoiceOff },
     { id: 'voice-normal', studios: ['audio'], label: 'Voix à sa vitesse d’origine', group: 'Son', run: () => void import('./voiceSpeed').then((m) => m.setVoiceSpeed(1)), when: () => hasVoiceOff() && voiceSpeedOf(getState().project) !== 1 },
+    { id: 'watch', studios: ['editing', 'production'], label: 'Analyser une vidéo modèle : coupes, rythme, caméra, musique', group: 'Montage', run: () => setUI({ watchOpen: true }) },
     { id: 'music', studios: ['audio'], label: 'Bibliothèque musicale', group: 'Son', run: () => setUI({ libraryOpen: true }) },
     { id: 'music-file', studios: ['audio'], label: 'Importer une musique', group: 'Importer', run: () => pick('audio/*', true, (f) => void import('../actions').then((m) => m.importAudioFiles('music', f))) },
     { id: 'media', studios: ['visual','production'], label: 'Médiathèque : médias de tous les projets', group: 'Visuel', run: () => setUI({ mediaOpen: true }) },

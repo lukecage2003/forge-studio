@@ -9,7 +9,7 @@ import { hasGoogle } from '../engine/google';
 import { WHISPER_MODELS, type WhisperModel } from '../engine/whisper';
 import { faceAt } from '../engine/faces';
 import { useMediaVersion } from '../lib/hooks';
-import { clamp } from '../lib/util';
+import { clamp, pickFiles } from '../lib/util';
 
 const REASON: Record<Cut['reason'], { label: string; cls: string }> = {
   silence: { label: 'Silence', cls: 'r-silence' },
@@ -33,13 +33,7 @@ export function RushEditor() {
 }
 
 function RushEmpty() {
-  const pick = () => {
-    const i = document.createElement('input');
-    i.type = 'file';
-    i.accept = 'video/*';
-    i.onchange = () => i.files?.[0] && void importRush(i.files[0]);
-    i.click();
-  };
+  const pick = () => pickFiles('video/*', false, ([f]) => void importRush(f));
   return (
     <div className="stage empty">
       <div className="empty-card rush-empty">

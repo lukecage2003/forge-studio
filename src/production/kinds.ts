@@ -29,6 +29,9 @@ export const renders = new Map<string, Blob>();
 /** extra reports of a render the export window shows while open (encoder, sync check, loudness) */
 export const renderHooks = new Map<string, { onCheck?: (c: import('../engine/export').SyncCheck) => void; onEncoder?: (e: { codec: string; mbps: number; hardware: boolean; audio: string | null }) => void; onMix?: (m: import('../engine/audio').MixInfo) => void }>();
 
+/** videos chosen for analysis, in memory only: the file itself is never kept */
+export const toWatch = new Map<string, Blob>();
+
 export function registerKinds(q: TaskQueue) {
   /* ---------------------------------------------------- comics pages */
   q.register<{ pageId: string; mediaId: string; name: string; rtl: boolean }, { pageId: string; cut: Cut }>({
@@ -239,6 +242,21 @@ export function registerKinds(q: TaskQueue) {
         update((p) => withSeen(p, r));
         toast(`${r.length} cases décrites : le montage auto s’en sert pour choisir les images. Ctrl+Z pour annuler.`);
       });
+    },
+  });
+
+  q.register<{ id: string; name: string }, import('../engine/watch').WatchedVideo>({
+    kind: 'video.watch', lane: 'heavy', family: 'media', keepResult: true, priority: 60, maxAttempts: 2,
+    label: (p) => `Analyse de « ${p.name} »`,
+    key: (p) => p.id,
+    run: async (ctx, p) => {
+      const f = toWatch.get(p.id);
+      if (!f) throw Object.assign(new Error('Vidéo à choisir de nouveau (elle n’est pas gardée)'), { kind: 'input' });
+      return (await import('../engine/watch')).watchVideo(f, p.name, (l, x) => ctx.progress(x, l), () => ctx.checkpoint());
+    },
+    commit: (r, p) => {
+      toWatch.delete(p.id);
+      void import('../engine/watch').then((W) => { W.keepWatched(r); toast(`« ${r.name} » analysée : ${r.cuts.length + 1} plans, ${r.rhythm.mid.toLocaleString('fr-FR')} s par plan.`); });
     },
   });
 

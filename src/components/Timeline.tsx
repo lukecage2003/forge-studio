@@ -32,7 +32,6 @@ export function Timeline() {
   const project = useStore((s) => s.project);
   const showFace = !useChannel().faceless || !!project.aroll;
   const pps = useStore((s) => s.ui.pxPerSec);
-  const playhead = useStore((s) => s.ui.playhead);
   const sel = useStore((s) => s.ui.selection);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [drop, setDrop] = useState<number | null>(null);
@@ -61,15 +60,6 @@ export function Timeline() {
     window.addEventListener('pointermove', mv);
     window.addEventListener('pointerup', up);
   };
-
-  // follow the playhead while playing
-  const playing = useStore((s) => s.ui.playing);
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el || !playing) return;
-    const x = playhead * pps;
-    if (x > el.scrollLeft + el.clientWidth - 80 || x < el.scrollLeft) el.scrollLeft = x - 120;
-  }, [playhead, playing, pps]);
 
   const zoom = (f: number) => setUI({ pxPerSec: clamp(pps * f, 8, 400) });
   const fitAll = () => {
@@ -312,12 +302,25 @@ export function Timeline() {
               </div>
             ))}
 
-            <div className="tl-playhead" style={{ left: playhead * pps }}><span /></div>
+            <Playhead pps={pps} scroll={scrollRef} />
           </div>
         </div>
       </div>
     </section>
   );
+}
+
+/** the playhead alone follows every frame: the shots, subtitles and sounds are not drawn again while it plays */
+function Playhead({ pps, scroll }: { pps: number; scroll: React.RefObject<HTMLDivElement | null> }) {
+  const playhead = useStore((s) => s.ui.playhead);
+  const playing = useStore((s) => s.ui.playing);
+  useEffect(() => {
+    const el = scroll.current;
+    if (!el || !playing) return;
+    const x = playhead * pps;
+    if (x > el.scrollLeft + el.clientWidth - 80 || x < el.scrollLeft) el.scrollLeft = x - 120;
+  }, [playhead, playing, pps, scroll]);
+  return <div className="tl-playhead" style={{ transform: `translateX(${playhead * pps}px)` }}><span /></div>;
 }
 
 function ShotBlock({ shot, project, left, width, on, index, onMove, onResize }: {
@@ -334,7 +337,7 @@ function ShotBlock({ shot, project, left, width, on, index, onMove, onResize }: 
     const tw = Math.max(8, shot.rect.w * k);
     const style: React.CSSProperties = {
       width: tw, height: H,
-      backgroundImage: `url(${a.url})`,
+      backgroundImage: `url(${a.thumb ?? a.url})`,
       backgroundSize: `${page.width * k}px ${page.height * k}px`,
       backgroundPosition: `${-shot.rect.x * k}px ${-shot.rect.y * k}px`,
       backgroundRepeat: 'no-repeat',

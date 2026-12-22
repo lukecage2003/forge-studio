@@ -1,3 +1,4 @@
+import { pickFiles } from '../lib/util';
 import { X, Crown, Wand2, ImagePlus } from 'lucide-react';
 import { setUI, update, useStore } from '../store';
 import { brandOf } from '../engine/brand';
@@ -8,18 +9,11 @@ export function ChannelModal() {
   const b = brandOf(project);
   const set = (patch: Partial<typeof b>) => update((p) => ({ ...p, brand: { ...p.brand, ...patch } }));
   const close = () => setUI({ channelOpen: false });
-  const uploadLogo = () => {
-    const i = document.createElement('input');
-    i.type = 'file'; i.accept = 'image/*';
-    i.onchange = () => {
-      const f = i.files?.[0];
-      if (!f) return;
-      const r = new FileReader();
-      r.onload = () => set({ logo: r.result as string });
-      r.readAsDataURL(f);
-    };
-    i.click();
-  };
+  const uploadLogo = () => pickFiles('image/*', false, ([f]) => {
+    const r = new FileReader();
+    r.onload = () => set({ logo: r.result as string });
+    r.readAsDataURL(f);
+  });
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal channel-modal" role="dialog" aria-labelledby="ch-title">

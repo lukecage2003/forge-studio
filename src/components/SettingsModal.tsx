@@ -168,9 +168,29 @@ export function SettingsModal() {
               </div>
             );
           })}
+          <TasteReport />
           {canUndoReset() && <button className="btn sm ghost" onClick={() => toast(undoReset() ? 'Effacement annulé : préférences rétablies' : 'Rien à rétablir', 'info')}>Annuler le dernier effacement</button>}
         </section>
       </div>
+    </div>
+  );
+}
+
+/** what the finished videos taught, whether it is used, and the file to train a language model outside Forge */
+function TasteReport() {
+  const [text, setText] = useState('Calcul…');
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    void import('../engine/taste').then(async (t) => setText(t.tasteText(await t.tasteReady()))).catch(() => setText('Indisponible'));
+    void import('../lib/verdicts').then((v) => setN(v.verdicts().length));
+  }, []);
+  return (
+    <div className="brain-scope" aria-label="Appris de tes vidéos finies">
+      <div className="brain-scope-head"><b>Appris de tes vidéos finies</b>
+        <button className="btn sm ghost" onClick={() => void import('../engine/taste').then((t) => { t.forgetChoices(); setText(t.tasteText({ n: 0, changed: 0, layout: null, motion: null })); })}>Effacer</button></div>
+      <p className="muted">{text}</p>
+      <div className="brain-scope-head"><b>Propositions de l’assistant</b><span className="muted">{n} acceptée{n > 1 ? 's' : ''} ou refusée{n > 1 ? 's' : ''}</span>
+        <button className="btn sm" disabled={!n} title="Fichier à donner à l’outil d’entraînement (dossier outils/entrainement du dépôt)" onClick={() => void import('../lib/verdicts').then((v) => v.exportVerdicts())}>Exporter pour entraîner</button></div>
     </div>
   );
 }

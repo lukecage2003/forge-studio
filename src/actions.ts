@@ -952,8 +952,8 @@ export async function alignMusicOnReveal(p: Project): Promise<{ project: Project
   const music = p.audio.find((c) => c.kind === 'music');
   const buf = music && getAudio(music.mediaId);
   if (!rev || !music || !buf || rev.start < music.start || rev.start > music.start + music.duration) return null;
-  const { detectBeats } = await import('./engine/beats');
-  const g = detectBeats(buf, music.offset, Math.min(buf.duration, music.offset + 600));
+  const { trackBeats } = await import('./engine/beats');
+  const g = await trackBeats(buf, music.offset, Math.min(buf.duration, music.offset + 600));
   if (!g || g.confidence <= 1.15) return null;
   let step = 60 / g.bpm; while (step < 0.3) step *= 2;
   const bar = step * 4;
@@ -1213,6 +1213,8 @@ export function editStats(p: Project) {
   return { at: new Date().toISOString(), name: p.name, duration: +dur.toFixed(1), shots: timed.length, perShot: pics.length ? +(dur / pics.length).toFixed(2) : 0, cutsPerMin: dur ? +((timed.length / dur) * 60).toFixed(1) : 0, voice: dur ? Math.round((voiced / dur) * 100) : 0 };
 }
 export function saveStats(p: Project) {
+  // what became of each automatic decision, once the video is finished (engine/taste)
+  void import('./engine/taste').then((t) => t.noteChoices(p));
   try { const all = JSON.parse(localStorage.getItem('forge.stats') ?? '[]'); all.push(editStats(p)); localStorage.setItem('forge.stats', JSON.stringify(all.slice(-50))); } catch { /* storage blocked */ }
 }
 export function showStats() {

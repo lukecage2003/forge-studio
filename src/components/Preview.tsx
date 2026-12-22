@@ -26,6 +26,16 @@ let baseScale = 0.5;
 let warmCanvas: HTMLCanvasElement | undefined;
 void detectHardware().then((h) => { baseScale = advise(h).previewScale; });
 
+/**
+ * The preview definition for the frames just played: one step down when they come slower than 24 per second
+ * (middle value of 12, so one late frame changes nothing), never below 35 %. The export is not concerned.
+ */
+export function lowerScale(gaps: number[], scale: number): number {
+  if (gaps.length > 12) gaps.splice(0, gaps.length - 12);
+  if (gaps.length < 12 || scale <= 0.35) return scale;
+  return [...gaps].sort((x, y) => x - y)[6] > 42 ? Math.max(0.35, +(scale * 0.8).toFixed(2)) : scale;
+}
+
 export function Preview() {
   const mv = useMediaVersion();
   const project = useStore((s) => s.project);
@@ -36,6 +46,9 @@ export function Preview() {
   const screenRef = useRef<HTMLDivElement>(null);
   const { w, h } = FORMATS[project.format];
   const [liveScale, setLiveScale] = useState(baseScale);
+  /** definition this computer can play, found during the last playback: the next one starts there */
+  const playScale = useRef(1);
+  const lastFrame = useRef(0);
   const scale = playing ? liveScale : Math.max(liveScale, baseScale);
   const W = Math.round(w * scale), H = Math.round(h * scale);
   const drawMs = useRef<number[]>([]);
@@ -81,20 +94,22 @@ export function Preview() {
     }
     const face = ar ? () => arollPlayer.frame(ar.mediaId) : undefined;
     if (!ctx) return;
-    const t0 = performance.now();
     // video overlays: only those on screen play
     const ovIds = new Set((project.overlays ?? []).filter((o) => o.source.kind === 'video' && t >= o.start && t < o.start + o.duration).map((o) => (o.source as { mediaId: string }).mediaId));
     overlayVideos.pauseExcept(ovIds);
     renderer.live = playing;
     renderer.draw(ctx, project, t, face, ovIds.size ? (id, src) => overlayVideos.frame(id, src, playing) : undefined);
     if (playing) {
-      // keep playback fluid: average draw time over 12 frames, step the resolution down (never below 35 %)
-      const a = drawMs.current; a.push(performance.now() - t0); if (a.length > 12) a.shift();
-      const avg = a.reduce((x, y) => x + y, 0) / a.length;
-      if (a.length >= 12 && avg > 45 && liveScale > 0.36) { drawMs.current = []; setLiveScale(Math.max(0.35, +(liveScale * 0.8).toFixed(2))); }
+      // keep playback fluid: the time BETWEEN frames (the browser draws after this code returns, so timing the
+      // calls says nothing: 0.1 ms measured for 10 ms real)
+      const now = performance.now(), a = drawMs.current;
+      if (lastFrame.current) a.push(now - lastFrame.current);
+      lastFrame.current = now;
+      const next = lowerScale(a, liveScale);
+      if (next < liveScale) { drawMs.current = []; lastFrame.current = 0; playScale.current = next; setLiveScale(next); }
     }
   }, [renderer, project, t, mv, fontsReady, playing, ready3D]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!playing) { drawMs.current = []; setLiveScale(baseScale); } }, [playing]);
+  useEffect(() => { drawMs.current = []; lastFrame.current = 0; setLiveScale(playing ? Math.min(baseScale, playScale.current) : baseScale); }, [playing]);
 
   // 2.5D layers of the shot on screen (and the next one) are prepared on the fly
   useEffect(() => {

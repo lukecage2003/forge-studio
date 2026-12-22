@@ -54,6 +54,11 @@ export const MODEL_PACKS: ModelPack[] = [
     warm: async () => (await import('../engine/samCut')).samReady('__warm', blank()) },
   { id: 'align', label: 'Calage des mots', what: 'chaque mot sur l’instant où tu le dis (wav2vec 2.0, français)', mb: 355,
     warm: async () => { const t = 16000, x = new Float32Array(t); for (let i = 0; i < t; i++) x[i] = Math.sin(i * 0.05) * 0.1; if (!(await (await import('../engine/wordAlign')).alignWords(x, [{ w: 'essai', s: 0.2, e: 0.8 }], 'fr'))) throw new Error('modèle indisponible'); } },
+  { id: 'media', label: 'Analyse de vidéos et de musiques', what: 'coupes (TransNetV2), temps (Beat This!), ambiance (CLAP)', mb: 81,
+    warm: async () => {
+      const M = await import('../engine/mediaAI'), b = new AudioBuffer({ length: 22050 * 2, sampleRate: 22050, numberOfChannels: 1 });
+      await M.shotChances(new Uint8Array(48 * 27 * 3)); await M.musicBeats(b, 0, 2); await M.musicMood(b);
+    } },
   { id: 'sfx', label: 'Bruitages', what: 'sons enregistrés du montage', mb: 1,
     warm: () => Promise.all(['impact', 'punch', 'whoosh', 'boom', 'swish'].map((n) => fetch(baseUrl() + `sfx/${n}.mp3`).then((r) => r.arrayBuffer()))) },
   { id: 'whisper', label: 'Transcription de ta voix', what: 'Whisper, en local, à la taille de cette machine', mb: 250,

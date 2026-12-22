@@ -3,7 +3,7 @@ import { Download, ImagePlus, Loader2, Scissors, Search, X, Clipboard } from 'lu
 import { getState } from '../store';
 import { brandOf, drawThumbnail, sticker, trimAlpha, THUMB_PALETTES, type ThumbLayout, type ThumbPalette } from '../engine/brand';
 import { getImage, onMediaChange } from '../engine/media';
-import { download } from '../lib/util';
+import { download, pickFiles } from '../lib/util';
 import { magicTouchCutout } from '../engine/segment';
 import { cutoutOf, depthCutout, hasWebGPU } from '../engine/vision';
 import { panelFocus } from '../engine/auto';
@@ -294,7 +294,7 @@ export function ThumbnailStudio() {
         </div>
         <p className="help"><Clipboard size={12} /> Sur Google Images : clic droit sur l’image → <b>Copier l’image</b>, puis <b>Ctrl+V</b> ici. Ou glisse un fichier sur l’aperçu.</p>
         <div className="row-btns gap">
-          <button className="btn sm ghost" onClick={() => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => i.files?.[0] && void fromBlob(i.files[0], i.files[0].name); i.click(); }}><ImagePlus size={14} /> Fichier</button>
+          <button className="btn sm ghost" onClick={() => pickFiles('image/*', false, ([f]) => void fromBlob(f, f.name))}><ImagePlus size={14} /> Fichier</button>
           <button className="btn sm" disabled={!!busy} onClick={() => void autoCover()}>Choix auto</button>
           <button className="btn sm ghost" onClick={() => setPicking(!picking)}>Prendre une case</button>
           <div className="seg sm">

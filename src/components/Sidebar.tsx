@@ -56,7 +56,7 @@ export function Sidebar() {
                 onContextMenu={(e) => contextMenu(e, pageMenu(pg.id), pg.name)}
                 onKeyDown={(e) => e.key === 'Enter' && setUI({ activePageId: pg.id, mode: 'cut' })}
               >
-                <div className="page-thumb">{a && <img src={a.url} alt="" draggable={false} />}</div>
+                <div className="page-thumb">{a && <img src={a.thumb ?? a.url} alt="" draggable={false} />}</div>
                 <div className="page-meta">
                   <span className="page-num">P.{String(i + 1).padStart(2, '0')}</span>
                   <span className="page-name" title={pg.name}>{pg.name}</span>

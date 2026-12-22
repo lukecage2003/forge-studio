@@ -9,7 +9,7 @@
  */
 import type { AudioClip, Project } from '../types';
 import { uid } from '../lib/util';
-import { detectBeats } from './beats';
+import { detectBeats, gridOf } from './beats';
 import { measureLoudness } from './loudness';
 
 export type Mood = 'calme' | 'tension' | 'epique' | 'energique';
@@ -31,6 +31,16 @@ export function analyseTrack(buf: AudioBuffer): Omit<Track, 'id' | 'name' | 'med
   const fast = (bpm ?? 90) >= 115;
   const mood: Mood = fast && energy > 0.35 ? 'energique' : dynamics > 9 && (bpm ?? 0) < 115 ? 'epique' : energy > 0.3 ? 'tension' : 'calme';
   return { duration: buf.duration, lufs: Number.isFinite(L.integrated) ? L.integrated : -30, bpm, energy, dynamics, mood };
+}
+
+/** the same, with the tempo and the mood heard by the local models; what a model can't give keeps its measure */
+export async function listenTrack(buf: AudioBuffer): Promise<ReturnType<typeof analyseTrack>> {
+  const base = analyseTrack(buf);
+  const { musicBeats, musicMood } = await import('./mediaAI');
+  const beats = await musicBeats(buf, 0, Math.min(buf.duration, 90)).then((r) => r.beats, () => null);
+  const mood = await musicMood(buf).catch(() => null);
+  const grid = beats && gridOf(beats);
+  return { ...base, bpm: grid ? Math.round(grid.bpm) : beats ? null : base.bpm, mood: mood && mood in MOOD_FR ? (mood as Mood) : base.mood };
 }
 
 /* ----------------------------------------------------------- storage */
