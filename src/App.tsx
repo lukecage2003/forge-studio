@@ -199,7 +199,7 @@ export default function App() {
               <MonitorPlay size={15} /> Aperçu
             </button>
           </div>
-          {(hasPages || hasRush) && <DirectPanel />}
+          {(hasPages || hasRush) && <ErrorBoundary area="montage direct"><DirectPanel /></ErrorBoundary>}
           <ErrorBoundary area={mode}>{mode === 'rush' ? <RushEditor /> : !hasPages && !hasRush ? <Welcome mark={<Mark size={64} />} /> : mode === 'cut' ? <PageEditor /> : <Preview />}</ErrorBoundary>
         </main>
         <ErrorBoundary area="inspecteur"><Inspector /></ErrorBoundary>
