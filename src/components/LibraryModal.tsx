@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Music2, X, Play, Square, Trash2, Plus, Loader2, Wand2 } from 'lucide-react';
 import { getState, setUI, update, useStore } from '../store';
-import { analyseTrack, deleteTrack, listTracks, MOOD_FR, pickTrack, saveTrack, storyMood, withMusic, type Mood, type Track } from '../engine/library';
+import { deleteTrack, listenTrack, listTracks, MOOD_FR, pickTrack, saveTrack, storyMood, withMusic, type Mood, type Track } from '../engine/library';
 import { importAudio, mediaBlob } from '../engine/media';
 import { videoDuration } from '../engine/timeline';
 import { uid } from '../lib/util';
@@ -27,7 +27,7 @@ export function LibraryModal() {
       setBusy(`Analyse ${i + 1}/${files.length} : ${f.name}`);
       try {
         const { id, buffer } = await importAudio(f);
-        const a = analyseTrack(buffer);
+        const a = await listenTrack(buffer);
         await saveTrack({ id: uid('t_'), name: f.name.replace(/\.[^.]+$/, ''), mediaId: id, tags: [], added: new Date().toISOString(), ...a });
       } catch (e) { toast(`${f.name} : ${(e as Error).message}`, 'error'); }
     }

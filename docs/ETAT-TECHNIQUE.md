@@ -70,6 +70,14 @@ Aucun trouvé. La recherche de « TODO », « bientôt », « simulé » et « m
 | BiRefNet lite | MIT | |
 | wllama (llama.cpp) | MIT | |
 | Qwen3-VL 2B, Qwen2.5 1.5B (GGUF), SAM 2.1 tiny, wav2vec 2.0 français et anglais | Apache-2.0 | version exacte figée dans le code |
+| TransNetV2, Beat This! | MIT | coupes et temps ; versions figées dans le code |
+| CLAP (laion/clap-htsat-unfused) | Apache-2.0 | ambiance ; seule la partie son est téléchargée |
+| ml-random-forest | MIT | |
+| TRL, PEFT | Apache-2.0 | outil séparé (`outils/entrainement`), pas dans l'application |
+| PySceneDetect, ReelMimic | BSD-3, MIT | règle et idée reprises, aucun code |
+| AutoShot | MIT (code) | **écarté** : modèle seulement sur Baidu ou Google Drive, impossible à figer ; TransNetV2 fait le même travail |
+| All-In-One | MIT (code) | **écarté** : dépend de madmom, dont les modèles sont CC BY-NC-SA (non commercial) |
+| V-JEPA 2 | MIT / Apache-2.0 | **écarté** : 1 Go ou plus, reconnaît des actions, ne mesure pas un montage |
 | Depth Anything 3 | Apache-2.0 (small, base) | essayé et **écarté** : relief flou sur des dessins, la V2 small reste nette |
 | Aligneur MMS multilingue | CC-BY-NC | **refusé** : usage commercial interdit |
 | YOLOv13n cases et bulles | Apache-2.0 déclarée | Ultralytics est sous AGPL : à revérifier avant un usage commercial |
@@ -78,3 +86,18 @@ Aucun trouvé. La recherche de « TODO », « bientôt », « simulé » et « m
 | IA locale WebLLM : Llama 3.1 / 3.2 | Llama Community License | commercial autorisé sous conditions, mention requise |
 
 `npm audit --omit=dev` : 0 vulnérabilité. Aucune clé d'API dans le code ni dans le dépôt : les tests utilisent des clés factices.
+
+## Analyse et vitesse — mesures du 22 décembre 2026
+Machine de test : 4 cœurs, sans carte graphique.
+
+| Mesure | Avant | Après |
+|---|---|---|
+| Temps d'une musique, 40 extraits GTZAN annotés (F-mesure) | 0,42 | 0,89 |
+| Tempo exact, mêmes extraits | 48 % | 85 % |
+| Lecture de 120 plans et 220 sous-titres, processeur ralenti 4 fois | 8,7 à 10,2 images/s | 15,2 à 16,2 images/s |
+
+- **Coupes** : 67 transitions sur 69 trouvées dans trois vidéos fabriquées, aucune inventée ; la mesure simple en trouve 51.
+- **Durée d'une analyse** : 50 s pour 24 s de vidéo avec un cœur. Le travail est partagé entre 4 copies au plus selon la machine, avec un résultat identique au bit près.
+- **Montage auto** : modèle à 1,2 s par plan → 1,19 s ; modèle à 5 s → 4,43 s ; sans modèle 2,16 s.
+- **Ambiance (CLAP)** : juste sur les styles énergiques, moins sûre sur le classique et le jazz. Aucune musique étiquetée « ambiance » n'a servi à la noter.
+- **Limites** : aucune vraie vidéo YouTube ou TikTok n'a été analysée dans ces tests ; Forge ne télécharge pas de vidéo, l'utilisateur donne un fichier.

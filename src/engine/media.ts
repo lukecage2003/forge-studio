@@ -9,6 +9,8 @@ export interface ImageAsset {
   /** tiny downscaled copy, upscaled at draw time = cheap, filter-free blur */
   blur: HTMLCanvasElement;
   url: string;
+  /** the page in small, for the lists and the timeline: they never decode the full page a second time */
+  thumb?: string;
 }
 
 const images = new Map<string, ImageAsset>();
@@ -48,6 +50,18 @@ function makeBlur(img: CanvasImageSource, w: number, h: number) {
   return c;
 }
 
+/** the small copy, made after the page is shown */
+function makeThumb(a: ImageAsset) {
+  const s = Math.min(1, 900 / Math.max(a.width, a.height));
+  if (s > 0.7) return;
+  const c = document.createElement('canvas');
+  c.width = Math.round(a.width * s); c.height = Math.round(a.height * s);
+  const x = c.getContext('2d')!;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(a.img, 0, 0, c.width, c.height);
+  c.toBlob((b) => { if (b) { a.thumb = URL.createObjectURL(b); emit(); } }, 'image/webp', 0.85);
+}
+
 async function decodeImage(id: string, blob: Blob): Promise<ImageAsset> {
   const url = URL.createObjectURL(blob);
   let img: ImageBitmap | HTMLImageElement;
@@ -66,6 +80,7 @@ async function decodeImage(id: string, blob: Blob): Promise<ImageAsset> {
   const a: ImageAsset = { img, width, height, blur: makeBlur(img, width, height), url };
   images.set(id, a);
   emit();
+  makeThumb(a);
   return a;
 }
 

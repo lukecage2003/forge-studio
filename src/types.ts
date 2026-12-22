@@ -398,6 +398,8 @@ export interface Project {
   /** creative direction profile used by the last auto edit */
   /** display time ranges by kind of image (seconds), used by the review: simple, panel, page, reveal */
   holds?: { simple: readonly [number, number]; panel: readonly [number, number]; page: readonly [number, number]; reveal: readonly [number, number] };
+  /** rhythm taken from a video the user analysed (engine/watch): shot lengths in seconds, followed by the auto edit */
+  rhythm?: { name: string; mid: number; short: number; long: number; open: number };
   /** storyboard: the plan of the video sentence by sentence, edited before the auto edit (engine/storyboard) */
   storyboard?: import('./engine/storyboard').Board;
   /** production management (studio): where the video stands, its checklist, notes */

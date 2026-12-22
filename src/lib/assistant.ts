@@ -13,6 +13,7 @@ import { INFO } from '../ai/providers';
 import { readiness } from '../engine/readiness';
 import { parsePrecise, splitRequest } from '../engine/precise';
 import { commands } from './commands';
+import { noteVerdict } from './verdicts';
 import type { Transition } from '../types';
 
 /**
@@ -112,7 +113,7 @@ export function applyAll(m: ChatMsg): { done: ChatMsg['done']; count: number; ch
 function applyEach(m: ChatMsg): { done: ChatMsg['done']; count: number } {
   const done = { ...m.done };
   let count = 0;
-  m.proposals.forEach((p, i) => { if (!done['p' + i] && p.type !== 'note' && p.type !== 'command') { applyProposal(p); done['p' + i] = 'ok'; count++; } });
+  m.proposals.forEach((p, i) => { if (!done['p' + i] && p.type !== 'note' && p.type !== 'command') { noteVerdict(getState().project, p, true); applyProposal(p); done['p' + i] = 'ok'; count++; } });
   m.fixes.forEach((f, i) => { if (!done['f' + i]) { update(f.apply); done['f' + i] = 'ok'; count++; } });
   // a single tool offered: « oui » opens it
   const cmds = m.proposals.map((p, i) => ({ p, i })).filter((x) => x.p.type === 'command' && !done['p' + x.i]);

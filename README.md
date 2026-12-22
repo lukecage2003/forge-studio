@@ -560,6 +560,14 @@ Une légende apparaît dès que les degrés sont mélangés. Un nouveau schéma 
 
 **Mots calés sur la voix** (`src/engine/wordAlign.ts`) : après la transcription, un second modèle (wav2vec 2.0, méthode de WhisperX) replace chaque mot sur l'instant où il est dit. Un mot dont il n'est pas sûr garde son temps d'origine, et rien ne change si le modèle ne peut pas tourner. Mesuré sur 6 phrases françaises (FLEURS), aux 9 débuts de mots nets après une pause : 110 ms d'écart moyen avant, 45 ms après. Un seul téléchargement : 355 Mo en français, 95 Mo en anglais. Sur le site, compter environ deux fois la durée de la voix ; il faut 4 Go de mémoire.
 
+**Analyser une vidéo modèle** (`src/engine/watch.ts`, Ctrl+K « Analyser une vidéo modèle ») : donne une vidéo que tu aimes, Forge mesure ses coupes (TransNetV2), la durée des plans, l'ouverture, les mouvements de caméra, le tempo et les coupes sur le temps, et les compare à ton montage. « Suivre ce rythme » règle le montage auto dessus. Seules les mesures sont gardées : ni image, ni son, ni texte. Sans le modèle, une mesure simple (règle de PySceneDetect) trouve les coupes franches.
+
+**Musique écoutée par deux modèles** (`src/engine/mediaAI.ts`) : Beat This! trouve les temps (montage auto, bibliothèque, chute calée sur la révélation), CLAP l'ambiance. Hors ligne sans les modèles, l'ancienne mesure répond.
+
+**Goût appris de tes vidéos finies** (`src/engine/taste.ts`) : à chaque export, Forge note ce que tu as gardé ou changé. Une forêt aléatoire apprend tes choix de mise en page et de mouvement ; elle ne sert que si elle devine mieux que le montage auto sur des vidéos qu'elle n'a pas vues. Réglages, « Forge apprend de toi », dit où elle en est.
+
+**Entraîner un modèle de langage sur tes choix** (`outils/entrainement`) : export des propositions acceptées ou refusées, et script TRL. Hors de Forge, facultatif.
+
 **Détourage à la main** (`src/engine/samCut.ts`, miniatures) : encadre le personnage, clique pour ajouter un morceau, clic droit pour en retirer (SAM 2.1, 62 Mo). S'ouvre seul quand le détourage automatique ne trouve pas de personnage.
 
 **Description des cases** (`src/engine/seePanels.ts`, menu de lecture des planches) : un modèle local regarde chaque case (Qwen3-VL 2B, 1,6 Go, 8 Go de mémoire) et le montage auto s'en sert pour choisir les images. Mesuré sur une page récente de 7 cases, 3 phrases à placer parmi les 7 (35 combinaisons) : bonne case 39 fois sur 105 avec les bulles seules, 91 fois avec les descriptions. C'est long (environ 55 s par case sur un seul cœur, comme sur le site), et c'est un indice : il se trompe parfois de personnage, donc aucun nom n'est inscrit sur la case.

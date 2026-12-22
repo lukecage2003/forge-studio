@@ -1,3 +1,4 @@
+import { withTaste } from './taste';
 import { withPanelsAlone } from './alone';
 import { withStoryReveals, withStoryTravels } from './pageMoves';
 import type { FxItem, Motion, Page, Project, Rect, Shot, Transition } from '../types';
@@ -326,10 +327,12 @@ export function withQuickCuts(p: Project): Project {
   // 3. the moments a revelation lands: cuts speed up in the seconds before it
   const reveals = [...(p.direction?.sequences ?? []).filter((q) => q.type === 'revelation').map((q) => q.start), ...darkMoments(p).map((f) => f.start)];
   const beforeReveal = (s: Shot) => { const e = (startOf.get(s.id) ?? 0) + s.duration; return reveals.some((r) => r - e >= -0.2 && r - e < 2.5); };
+  // the thresholds are those of a video at 2.3 s per picture; a rhythm taken from another video stretches or tightens them
+  const K = p.rhythm ? Math.max(0.4, Math.min(4, p.rhythm.mid / 2.3)) : 1;
   const page = (s: Shot) => p.pages.find((x) => x.id === s.pageId);
   for (const s of p.shots) {
     // a long camera journey (page glide, pan): cut in the middle of the move, the camera goes on after the cut
-    if (s.pageId && !s.diagram && s.path && s.path.length >= 2 && untouched(s) && s.duration > 4.5) {
+    if (s.pageId && !s.diagram && s.path && s.path.length >= 2 && untouched(s) && s.duration > 4.5 * K) {
       const k = 0.5, mid = evalPath(s.path as CamKey[], k);
       const a = [...s.path.filter((q) => q.t < k).map((q) => ({ ...q, t: q.t / k })), { t: 1, cx: mid.cx, cy: mid.cy, vw: mid.vw, ease: 'linear' as const }];
       const b = [{ t: 0, cx: mid.cx, cy: mid.cy, vw: mid.vw, ease: 'linear' as const }, ...s.path.filter((q) => q.t > k).map((q) => ({ ...q, t: (q.t - k) / (1 - k) }))];
@@ -341,7 +344,7 @@ export function withQuickCuts(p: Project): Project {
     // 4. a full page or a double page breathes: a slow pull-back, held (up to 6 s), not cut up
     const big = page(s)?.kind === 'splash' || page(s)?.kind === 'spread' || s.zone === 'splash';
     if (big && untouched(s) && !s.path?.length && s.duration <= 6) { shots.push({ ...s, motion: 'zoom-out', intensity: Math.min(s.intensity, 0.25), auto: { ...s.auto!, motion: 'zoom-out' }, why: why(s, 'pleine page : on la laisse respirer') }); continue; }
-    if (!s.pageId || s.diagram || s.path?.length || !untouched(s) || s.layout !== 'full' || s.duration <= 3.4) { shots.push(s); continue; }
+    if (!s.pageId || s.diagram || s.path?.length || !untouched(s) || s.layout !== 'full' || s.duration <= 3.4 * K) { shots.push(s); continue; }
     // the neighbours on the same page, in reading order: a long shot becomes several pictures (2–2.5 s each)
     const pg = p.pages.find((x) => x.id === s.pageId);
     const all = pg?.panels ?? [];
@@ -350,9 +353,9 @@ export function withQuickCuts(p: Project): Project {
     const shown = (r: Rect) => p.shots.some((o) => o.id !== s.id && o.pageId === s.pageId && Math.abs(o.rect.x - r.x) < 6 && Math.abs(o.rect.y - r.y) < 6);
     const near = at >= 0 ? [...all.slice(at + 1), ...all.slice(0, at).reverse()].filter((r) => r.w * r.h > 0.02 * (pg!.width * pg!.height) && !shown(r)) : [];
     const tense = beforeReveal(s);
-    const n = tense ? 3 : Math.min(4, Math.max(2, Math.round(s.duration / 2.3)));
+    const n = tense ? 3 : Math.min(4, Math.max(2, Math.round(s.duration / (2.3 * K))));
     // not enough neighbours on the page: close-ups on other parts of the same panel fill in (left, right, top)
-    if (near.length < n - 1 && s.duration > 4.6) {
+    if (near.length < n - 1 && s.duration > 4.6 * K) {
       const crops = interestCrops(s, pg?.faces);
       while (near.length < n - 1 && crops.length) near.push(crops.shift()!);
     }
@@ -625,6 +628,8 @@ export function withPhraseCuts(p: Project): Project {
 }
 
 export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
+  // the choices the user keeps changing, made ahead (engine/taste, only once it has proved better)
+  p = withTaste(p).project;
   let x = p.alone ? withPanelsAlone(p) : p;
   if (o.impacts) x = withImpacts(x);
   if (o.emotion) x = withEmotionRhythm(x);

@@ -5,7 +5,7 @@ import { cachedDetection, comicOrder, cutPageSmart } from './panelAI';
 import { directSequences, seqTypeOf, variety, type DirectorOptions } from './director';
 import { holdFor, important } from './hold';
 import { artProfile, resolveArt, type ArtMix } from './styles';
-import { detectBeats } from './beats';
+import { trackBeats } from './beats';
 import { ensureMedia, getAudio, getImage } from './media';
 import { newShot } from '../store';
 import { resolveMotion } from './render';
@@ -415,8 +415,13 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     base: prof.rhythm.base, min: prof.rhythm.min, max: prof.rhythm.max, intensity: prof.rhythm.intensity, maxWords: prof.rhythm.maxWords,
     preset: prof.type.preset, anim: prof.type.anim, splashShake: prof.camera.shake, soloLayouts: prof.layouts,
   } : { ...STYLES[o.style] };
+  // the rhythm of a video the user likes replaces the style's own shot lengths
+  const model = p.rhythm;
+  if (model) Object.assign(st, { base: clamp(model.mid, 0.7, 12), min: clamp(model.short, 0.6, 6), max: clamp(model.long * 1.15, 1.5, 15) });
   if (o.model === 'face') Object.assign(st, { block: [2.5, 4] as [number, number], faceDur: [12, 20] as [number, number] });
   const notes: string[] = [];
+  // the forest that applies the learned choices (engine/pro) is ready before the edit ends
+  await import('./taste').then((t) => t.tasteReady()).catch(() => null);
   await Promise.all([
     ...p.pages.map((pg) => ensureMedia(pg.mediaId, 'image')),
     ...p.audio.map((a) => ensureMedia(a.mediaId, 'audio')),
@@ -603,7 +608,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
       const hold = holdFor({ ...main.shot, balloons: Array.from({ length: Math.max(0, main.bubbles) }, () => ({ x: 0, y: 0, w: 1, h: 1 })) },
         { seq: seqTypeOf(se.text, i, sents.length), density: clamp((main.w - 0.65) / 0.9, 0, 1.5), ranges: proj.holds, pace: 0.6, narrated: true });
       const keepOne = important(hold) && len <= hold.max * 1.3;
-      const want = keepOne ? 1 : Math.max(1, Math.min(3, Math.round(len / (st.base * pace * 1.1))));
+      const want = keepOne ? 1 : Math.max(1, model ? Math.min(6, Math.round(len / ((ws < 10 ? Math.max(0.7, model.open) : st.base) * pace))) : Math.min(3, Math.round(len / (st.base * pace * 1.1))));
       for (let k = order.indexOf(ids[ids.length - 1]) + 1; ids.length < want && k < order.length; k++) if (!used.has(order[k]) && onCue(order[k])) ids.push(order[k]);
       ids = ids.slice(0, want);
       const per = len / ids.length;
@@ -926,7 +931,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     const music = proj.audio.find((c) => c.kind === 'music');
     const musicBuf = music && getAudio(music.mediaId);
     if (o.beatSync && music && musicBuf && !followedVoice) {
-      const grid = detectBeats(musicBuf, music.offset, Math.min(musicBuf.duration, music.offset + 600));
+      const grid = await trackBeats(musicBuf, music.offset, Math.min(musicBuf.duration, music.offset + 600));
       if (grid && grid.confidence > 1.15) {
         let step = 60 / grid.bpm;
         while (step < 0.3) step *= 2;
@@ -935,9 +940,11 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         let tt = 0;
         shots = shots.map((s) => {
           const end = tt + s.duration;
+          // the real beat when one was heard there (a live tempo drifts), else the regular grid
+          const near = (x: number) => { const b = grid.beats.reduce((a, q) => (Math.abs(q - music.offset - x) < Math.abs(a - x) ? q - music.offset : a), Infinity); return Math.abs(b - x) < step * 0.35 ? b : x; };
           const k = Math.max(1, Math.round((end - first) / step));
-          let snapped = first + k * step;
-          while (snapped - tt < minLen - 1e-6) snapped += step;
+          let on = first + k * step, snapped = near(on);
+          while (snapped - tt < minLen * 0.9) { on += step; snapped = near(on); }
           const d = snapped - tt;
           tt = snapped;
           return { ...s, duration: +d.toFixed(3), transitionDur: Math.min(s.transitionDur, d * 0.45), auto: s.auto ? { ...s.auto, duration: d } : undefined };
@@ -962,6 +969,8 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
   }) };
 
   o.onProgress?.('Direction créative : transitions selon le récit…', 0.8);
+  if (model) notes.push(`Rythme de « ${model.name} » : environ ${model.mid.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} s par plan.`);
+
   /* creative direction: transitions from the narration, under the effects budget */
   if (prof) {
     const d = direct(proj.shots, prof);

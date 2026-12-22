@@ -1,1 +1,2 @@
 - `voix.wav` : 5 secondes de voix française, extrait de FLEURS (Google), `15876271433438494397.wav`, licence CC BY 4.0 — https://huggingface.co/datasets/google/fleurs. Niveau ajusté, rien d’autre.
+- `modele.webm` : 24 secondes fabriquées pour Forge (formes tirées au hasard, sons calculés) : 17 changements de plan connus, tous sur le temps d'une musique à 120 BPM, dont un fondu à 10,75 s.
