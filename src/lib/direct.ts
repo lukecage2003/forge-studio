@@ -209,7 +209,7 @@ export async function directEdit(): Promise<boolean> {
     set({ step: 'fini', running: false, detail: `${n} plans · ${report.duration.toFixed(0)} s · ${fin.subtitles.length} sous-titres` });
     toast(`Montage prêt : ${n} plans sur ta voix, ${report.duration.toFixed(0)} s. Appuie sur Espace pour regarder ; Ctrl+Z revient en arrière.`);
     if (blurry.length) toast(`${blurry.length > 1 ? `${blurry.length} pages floues écartées` : '1 page floue écartée'} du montage (${blurry.slice(0, 3).map((x) => x.name).join(', ')}${blurry.length > 3 ? '…' : ''}). L’œil à côté de la page la remet.`, 'error');
-    if (allBlurry) toast('Toutes tes pages sont en basse définition : je les ai gardées, mais vise des scans d’au moins 2000 px de large.', 'error');
+    if (allBlurry) toast('Tes pages sont en basse définition : je les ai gardées, mais vise des scans d’au moins 2000 px de large.', 'error');
     if (report.notes.includes(BALLOONS_UNREAD)) toast(BALLOONS_UNREAD, 'error');
     void K.runTask('motion.prepare', { shots: getState().project.shots.length }, false).catch(() => undefined);
     return true;

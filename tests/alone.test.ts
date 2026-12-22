@@ -60,4 +60,10 @@ describe('case seule : le projet', () => {
     const all = withoutBlurryPages(proj({ pages: [page('a', { width: 900 })] }));
     expect(all.out).toEqual([]); expect(all.kept).toBe(1);
   });
+
+  it('un numéro entier en 1431 px avec une double page plus large : aucune page n’est écartée', () => {
+    const small = Array.from({ length: 24 }, (_, i) => page(`p${i}`, { width: 1431, height: 2200 }));
+    const r = withoutBlurryPages(proj({ pages: [...small, page('titre', { width: 2200, height: 1691 })] }));
+    expect(r.out).toEqual([]); expect(r.project.pages.some((x) => x.skip)).toBe(false); expect(r.kept).toBe(24);
+  });
 });
