@@ -61,16 +61,17 @@ export function registerKinds(q: TaskQueue) {
     run: async (ctx, p) => {
       const det = ctx.input<{ cut: Cut }>('pages.detect')[0];
       const suspect = (det?.cut.bubbles ?? -1) <= 2 || p.srcIndex < 6 || p.srcIndex >= p.srcCount - 4;
-      if (!suspect) return { pageId: p.pageId, text: null, note: 'page de récit : pas besoin' };
       await ensureMedia(p.mediaId, 'image');
       const a = getImage(p.mediaId);
       if (!a) return { pageId: p.pageId, text: null };
-      // where the text stands says at once that a page is not comics (letters, catalogue, logo); read by the built-in reader
-      const { readLines } = await import('../engine/paddleOcr');
+      // where the text stands says at once that a page is not comics (letters, catalogue, logo). Reading takes seconds:
+      // here only a page packed with small strokes, or nearly empty; the direct edit checks the others (skipNonComics)
       const { notComics, pageStats } = await import('../engine/classify');
-      const lines = await readLines(p.mediaId, a.img, a.width, a.height).catch(() => null);
-      const not = lines && notComics(lines, a.width, a.height, pageStats(a.img, a.width, a.height).flat, det?.cut.bubbles ?? -1);
+      const st = pageStats(a.img, a.width, a.height);
+      const lines = st.flat >= 0.8 || st.edges >= 0.3 ? await (await import('../engine/paddleOcr')).readLines(p.mediaId, a.img, a.width, a.height).catch(() => null) : null;
+      const not = lines && notComics(lines, a.width, a.height, st.flat, det?.cut.bubbles ?? -1);
       if (not) return { pageId: p.pageId, text: null, not };
+      if (!suspect) return { pageId: p.pageId, text: null, note: 'page de récit : pas besoin' };
       try {
         const { pageText } = await import('../engine/understand');
         const { readPageText } = await import('../engine/classify');
