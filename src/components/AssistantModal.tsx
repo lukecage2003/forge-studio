@@ -1,119 +1,106 @@
-import { PLACE_FR } from '../engine/overlays';
-import { LAYOUT_FR } from '../engine/brain';
-import { TRANSITION } from '../engine/effects';
-const MOTION_FR: Record<string, string> = { 'zoom-in': 'zoom avant', 'zoom-out': 'zoom arrière', 'pan-left': 'vers la gauche', 'pan-right': 'vers la droite', 'pan-up': 'vers le haut', 'pan-down': 'vers le bas', static: 'fixe', read: 'lecture des bulles', tour: 'exploration' };
-import { addOverlay } from '../actions';
-import { useEffect, useState } from 'react';
-import { MessageSquareText, X, Loader2, Check, Lightbulb, Send } from 'lucide-react';
-import { useStore, getState, setUI, update } from '../store';
-import { aiAssistant, type Proposal } from '../ai/tasks';
-import { INFO } from '../ai/providers';
-import { addFx, addTitleCard, acceptSuggestion } from '../actions';
-import { addManualCut } from '../rush';
+import { useEffect, useRef, useState } from 'react';
+import { MessageSquareText, X, Loader2, Check, Lightbulb, Send, Play, Wand2 } from 'lucide-react';
+import { useStore, setUI, update } from '../store';
+import { aiReady, applyAll, applyProposal, describe, message, reply, type ChatMsg } from '../lib/assistant';
 import { seek } from '../engine/transport';
 import { toast } from './Toast';
-import type { Transition } from '../types';
 
-const QUICK = ['Analyse cette vidéo', 'Trouve les passages trop longs', 'Propose un montage plus dynamique', 'Identifie les moments où je dois afficher une image', 'Prépare les sous-titres', 'Vérifie la cohérence de mon script', 'Propose une meilleure introduction'];
+const QUICK = ['Que faire ensuite ?', 'Analyse cette vidéo', 'Trouve les passages trop longs', 'Propose un montage plus dynamique', 'Identifie les moments où je dois afficher une image', 'Prépare les sous-titres', 'Vérifie la cohérence de mon script', 'Propose une meilleure introduction'];
 
-/** what a proposal changes, said plainly */
-function describe(p: Proposal): string {
-  const shot = 'shotId' in p ? getState().project.shots.find((s) => s.id === p.shotId) : null;
-  const where = shot ? `le plan ${getState().project.shots.indexOf(shot) + 1}` : '';
-  switch (p.type) {
-    case 'shot.duration': return `Mettre ${where} à ${p.seconds.toFixed(1)} s (au lieu de ${shot?.duration.toFixed(1)} s)`;
-    case 'shot.transition': return `Transition ${where.replace(/^le /, 'du ')} : ${TRANSITION[p.transition as Transition]?.label ?? p.transition}`;
-    case 'title.add': return `Mot-clé « ${p.text} » à ${p.at.toFixed(1)} s`;
-    case 'visual.suggest': return `${p.kind === 'chronologie' ? 'Frise' : p.kind === 'reseau' ? 'Carte des relations' : p.kind === 'versus' ? 'Duel' : p.kind === 'echelle' ? 'Échelle' : 'Citation'} « ${p.title} » à ${p.at.toFixed(1)} s (${p.items.map((i) => i.label).join(', ')})`;
-    case 'rush.cut': return `Couper le rush de ${p.s.toFixed(2)} à ${p.e.toFixed(2)} s`;
-    case 'note': return p.text;
-    case 'shot.delete': return `Supprimer ${where}`;
-    case 'shot.layout': return `${where} en ${LAYOUT_FR[p.layout].toLowerCase()}`;
-    case 'shot.motion': return `Mouvement ${where.replace(/^le /, 'du ')} : ${MOTION_FR[p.motion] ?? p.motion}`;
-    case 'subtitle.replace': return `Sous-titres : « ${p.from} » → « ${p.to} » (${p.count} fois)`;
-    case 'music.volume': return `Musique ${p.factor > 1 ? 'plus forte' : 'moins forte'} (×${p.factor})`;
-    case 'subs.size': return `Sous-titres ${p.factor > 1 ? 'plus gros' : 'plus petits'} (×${p.factor})`;
-    case 'overlay.add': return `Calque ${PLACE_FR[p.place].toLowerCase()} à ${p.at.toFixed(1)} s pendant ${p.duration.toFixed(1)} s`;
-  }
-}
-
-/** apply one accepted proposal (each one is a single undo step) */
-function apply(p: Proposal) {
-  switch (p.type) {
-    case 'shot.duration': update((x) => ({ ...x, shots: x.shots.map((s) => (s.id === p.shotId ? { ...s, duration: p.seconds, transitionDur: Math.min(s.transitionDur, p.seconds * 0.45) } : s)) })); break;
-    case 'shot.transition': update((x) => ({ ...x, shots: x.shots.map((s) => (s.id === p.shotId ? { ...s, transition: p.transition as Transition, transitionDur: p.transition === 'cut' ? 0 : Math.max(s.transitionDur, 0.4), tp: undefined } : s)) })); break;
-    case 'title.add': if (getState().project.aroll) addFx('callout', { start: p.at, duration: 1.4, text: p.text.toUpperCase() }); else { setUI({ playhead: p.at }); addTitleCard(p.text.toUpperCase()); } break;
-    case 'visual.suggest': acceptSuggestion({ id: 'as' + Date.now(), kind: p.kind as 'chronologie', passages: [], title: p.title, detail: p.raison ?? '', items: p.items, at: p.at }); break;
-    case 'rush.cut': addManualCut(p.s, p.e, 'assistant'); break;
-    case 'note': break;
-    case 'shot.delete': update((x) => ({ ...x, shots: x.shots.filter((s) => s.id !== p.shotId) })); break;
-    case 'shot.layout': update((x) => ({ ...x, shots: x.shots.map((s) => (s.id === p.shotId ? { ...s, layout: p.layout } : s)) })); break;
-    case 'shot.motion': update((x) => ({ ...x, shots: x.shots.map((s) => (s.id === p.shotId ? { ...s, motion: p.motion, path: undefined } : s)) })); break;
-    case 'subtitle.replace': update((x) => ({ ...x, subtitles: x.subtitles.map((s) => ({ ...s, text: s.text.split(p.from).join(p.to), words: s.words.map((w) => ({ ...w, w: w.w.split(p.from).join(p.to) })) })) })); break;
-    case 'music.volume': update((x) => ({ ...x, audio: x.audio.map((a) => (a.kind === 'music' ? { ...a, volume: Math.min(1.5, Math.max(0.05, a.volume * p.factor)) } : a)) })); break;
-    case 'subs.size': update((x) => ({ ...x, subtitleStyle: { ...x.subtitleStyle, size: Math.min(2, Math.max(0.5, (x.subtitleStyle.size ?? 1) * p.factor)) } })); break;
-    case 'overlay.add': addOverlay({ kind: 'panel', pageId: p.pageId, rect: p.rect }, { start: p.at, duration: p.duration, place: p.place, enter: p.place === 'pip' ? 'pop' : 'slide', fade: 0.35 }); break;
-  }
-}
+/** the conversation of each project stays while Forge is open */
+const kept = new Map<string, ChatMsg[]>();
 
 export function AssistantModal() {
+  const project = useStore((s) => s.project.id);
   const [cmd, setCmd] = useState('');
   const [busy, setBusy] = useState(false);
-  const [res, setRes] = useState<{ resume: string; proposals: Proposal[]; by: string; sent?: string } | null>(null);
-  const [done, setDone] = useState<Record<number, 'ok' | 'no'>>({});
+  const [msgs, setMsgs] = useState<ChatMsg[]>(() => kept.get(project) ?? []);
+  const live = useRef(msgs);
+  const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLInputElement>(null);
+  const smart = aiReady();
   const close = () => setUI({ assistantOpen: false });
+  const set = (m: ChatMsg[]) => { live.current = m; kept.set(project, m); setMsgs(m); };
+  const mark = (id: number, done: ChatMsg['done']) => set(live.current.map((m) => (m.id === id ? { ...m, done: { ...m.done, ...done } } : m)));
   const ask = async (c: string) => {
-    if (!c.trim()) return;
-    setBusy(true); setRes(null); setDone({});
+    const text = c.trim();
+    if (!text || busy) return;
+    const before = live.current;
+    set([...before, message('user', text)]); setCmd(''); setBusy(true);
     try {
-      const sel = getState().ui.selection; const r = await aiAssistant(c, getState().project, sel?.kind === 'shot' ? sel.id : null);
-      setRes({ resume: r.resume, proposals: r.proposals, by: r.via.provider === 'local' ? 'assistant hors ligne de Forge' : `${INFO[r.via.provider].label} · ${r.via.model}`,
-        sent: r.via.provider === 'local' ? undefined : `Envoyé à l’IA : ${r.context.kept.join(', ') || 'durée et format'} — ${r.context.chars.toLocaleString('fr-FR')} caractères${r.context.chars < r.context.fullChars ? ` au lieu de ${r.context.fullChars.toLocaleString('fr-FR')}` : ''}.` });
-    } catch (e) { toast((e as Error).message, 'error'); }
-    setBusy(false);
+      const r = await reply(text, before);
+      if (r.last) mark(r.last.id, r.last.done);
+      set([...live.current, r.msg]);
+    } catch (e) { toast((e as Error).message, 'error'); set([...live.current, message('forge', `Je n’ai pas pu répondre : ${(e as Error).message}`)]); }
+    setBusy(false); box.current?.focus();
   };
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy]);
   // opened by a command with a request: run it at once
   const pending = useStore((s) => s.ui.assistantAsk);
-  useEffect(() => { if (pending) { setCmd(pending); setUI({ assistantAsk: undefined }); void ask(pending); } }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (pending) { setUI({ assistantAsk: undefined }); void ask(pending); } }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal assistant-modal" role="dialog" aria-labelledby="as-title">
         <header className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><MessageSquareText size={18} /></span>
-            <div><h2 id="as-title">Assistant de montage</h2><p>Il propose, tu valides chaque changement. Tout s’annule avec Ctrl+Z.</p></div>
+            <div><h2 id="as-title">Assistant de montage</h2><p>Parle-lui normalement. Il propose, tu valides, tout s’annule avec Ctrl+Z.</p></div>
           </div>
           <button className="icon-btn ghost" onClick={close} aria-label="Fermer"><X size={18} /></button>
         </header>
-        <div className="chips">{QUICK.map((q) => <button key={q} className="chip" disabled={busy} onClick={() => { setCmd(q); void ask(q); }}>{q}</button>)}</div>
-        <div className="key-row">
-          <input className="input" value={cmd} placeholder="Ta demande…" onChange={(e) => setCmd(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void ask(cmd)} aria-label="Demande à l’assistant" />
-          <button className="btn primary" onClick={() => void ask(cmd)} disabled={busy || !cmd.trim()}>{busy ? <Loader2 size={15} className="spin" /> : <Send size={15} />}</button>
+        <div className="chat" role="log" aria-live="polite">
+          {!msgs.length && <p className="muted">Pose une question sur ta vidéo ou dis ce que tu veux changer.</p>}
+          {msgs.map((m) => <Message key={m.id} m={m} mark={(d) => mark(m.id, d)} close={close} />)}
+          {busy && <p className="muted chat-wait"><Loader2 size={14} className="spin" /> Je regarde…</p>}
+          <div ref={end} />
         </div>
-        {res && (
-          <div className="sg-list">
-            <p className="muted">{res.resume || `${res.proposals.length} proposition(s)`} · par {res.by}</p>
-            {res.sent && <p className="help">{res.sent}</p>}
-            {!res.proposals.length && <p className="muted">Aucune proposition applicable.</p>}
-            {res.proposals.map((p, i) => (
-              <div key={i} className={`sg ${done[i] ?? ''}`}>
-                {p.type === 'note' ? <Lightbulb size={16} /> : <Check size={16} />}
-                <div className="sg-body">
-                  <strong>{describe(p)}</strong>
-                  {'raison' in p && p.raison && <span>{p.raison}</span>}
-                </div>
-                {p.type === 'note' ? null : done[i] ? <span className="muted">{done[i] === 'ok' ? 'Appliqué' : 'Refusé'}</span> : (
-                  <div className="sg-btns">
-                    {'at' in p && <button className="btn sm ghost" onClick={() => seek(p.at)}>Voir</button>}
-                    <button className="btn sm primary" onClick={() => { apply(p); setDone({ ...done, [i]: 'ok' }); }}>Appliquer</button>
-                    <button className="btn sm ghost" onClick={() => setDone({ ...done, [i]: 'no' })}>Refuser</button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+        {!msgs.length && <div className="chips">{QUICK.map((q) => <button key={q} className="chip" disabled={busy} onClick={() => void ask(q)}>{q}</button>)}</div>}
+        <div className="key-row">
+          <input ref={box} autoFocus className="input" value={cmd} placeholder="Ta demande…" onChange={(e) => setCmd(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void ask(cmd)} aria-label="Demande à l’assistant" />
+          <button className="btn primary" onClick={() => void ask(cmd)} disabled={busy || !cmd.trim()} aria-label="Envoyer">{busy ? <Loader2 size={15} className="spin" /> : <Send size={15} />}</button>
+        </div>
+        {!smart && <p className="help">Il répond ici sans internet, en lisant ton projet. Pour discuter librement du script : <button className="link-btn" onClick={() => { close(); setUI({ aiOpen: true }); }}>activer une IA gratuite</button> (sur ta carte graphique ou en ligne).</p>}
       </div>
+    </div>
+  );
+}
+
+function Message({ m, mark, close }: { m: ChatMsg; mark: (d: ChatMsg['done']) => void; close: () => void }) {
+  if (m.from === 'user') return <p className="chat-me">{m.text}</p>;
+  const waiting = m.fixes.filter((_, i) => !m.done['f' + i]).length + m.proposals.filter((p, i) => p.type !== 'note' && p.type !== 'command' && !m.done['p' + i]).length;
+  const buttons = (key: string, run: () => void, at?: number) => m.done[key]
+    ? <span className="muted">{m.done[key] === 'ok' ? 'Appliqué' : 'Refusé'}</span>
+    : (
+      <div className="sg-btns">
+        {at != null && <button className="btn sm ghost" onClick={() => seek(at)}>Voir</button>}
+        <button className="btn sm primary" onClick={() => { run(); mark({ [key]: 'ok' }); }}>Appliquer</button>
+        <button className="btn sm ghost" onClick={() => mark({ [key]: 'no' })}>Refuser</button>
+      </div>
+    );
+  return (
+    <div className="chat-forge">
+      <p className="chat-text">{m.text}</p>
+      {m.found.map((f) => (
+        <button key={f.at + f.text} className="chat-found" onClick={() => { seek(f.at); setUI({ mode: 'preview' }); close(); }}><Play size={12} /> {f.at.toFixed(1)} s · {f.text}</button>
+      ))}
+      {m.fixes.map((f, i) => (
+        <div key={'f' + i} className={`sg ${m.done['f' + i] ?? ''}`}>
+          <Check size={16} />
+          <div className="sg-body"><strong>{f.label}</strong><span>{f.text}</span></div>
+          {buttons('f' + i, () => update(f.apply))}
+        </div>
+      ))}
+      {m.proposals.map((p, i) => p.type === 'command' ? (
+        <button key={i} className="btn sm chat-cmd" onClick={() => { mark({ ['p' + i]: 'ok' }); close(); applyProposal(p); }}><Wand2 size={14} /> {describe(p)}</button>
+      ) : (
+        <div key={i} className={`sg ${m.done['p' + i] ?? ''}`}>
+          {p.type === 'note' ? <Lightbulb size={16} /> : <Check size={16} />}
+          <div className="sg-body"><strong>{describe(p)}</strong>{'raison' in p && p.raison && <span>{p.raison}</span>}</div>
+          {p.type !== 'note' && buttons('p' + i, () => applyProposal(p), 'at' in p ? p.at : undefined)}
+        </div>
+      ))}
+      {waiting > 1 && <button className="btn sm" onClick={() => mark(applyAll(m).done)}>Tout appliquer ({waiting})</button>}
+      {m.by && <p className="help">{m.by}{m.sent ? ` · ${m.sent}` : ''}</p>}
     </div>
   );
 }

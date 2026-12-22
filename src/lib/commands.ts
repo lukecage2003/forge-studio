@@ -2,6 +2,7 @@ import { getState, redo, setUI, undo, update } from '../store';
 import { addDiagram, addFx, addTitleCard, classifyWithGoogle } from '../actions';
 import { detectFace, transcribe } from '../rush';
 import { toggle } from '../engine/transport';
+import { PAGE_ACCEPT } from '../engine/importers';
 import type { Format } from '../types';
 
 /**
@@ -24,6 +25,12 @@ async function installApp() {
   if (r.outcome === 'accepted') installEvt = null;
 }
 
+/** the Windows app (desktop/), built and put online after each publication of the site */
+export const PC_APP = 'https://github.com/lukecage2003/forge-studio/releases/download/pc/Forge-Installation.exe';
+/** true inside that app */
+export const inPcApp = () => typeof location !== 'undefined' && location.protocol === 'app:';
+export function downloadPcApp() { window.open(PC_APP, '_blank', 'noopener'); }
+
 export const pick = (accept: string, multiple: boolean, fn: (f: File[]) => void) => {
   const i = document.createElement('input');
   i.type = 'file'; i.accept = accept; i.multiple = multiple;
@@ -40,7 +47,7 @@ export function commands(): Cmd[] {
     { id: 'play', label: 'Lecture / pause', group: 'Montage', keys: 'Espace', run: toggle },
     { id: 'undo', label: 'Annuler', group: 'Montage', keys: 'Ctrl Z', run: undo },
     { id: 'redo', label: 'Rétablir', group: 'Montage', keys: 'Ctrl Maj Z', run: redo },
-    { id: 'pages', studios: ['visual'], label: 'Importer des planches (PDF, CBZ, images)', group: 'Importer', run: () => pick('image/*,.pdf,.cbz,.zip', true, (f) => void import('../actions').then((m) => m.importPages(f))) },
+    { id: 'pages', studios: ['visual'], label: 'Importer des planches (PDF, CBZ, CBR, images)', group: 'Importer', run: () => pick(PAGE_ACCEPT, true, (f) => void import('../actions').then((m) => m.importPages(f))) },
     { id: 'encyclo', studios: ['script','visual'], label: 'Importer le script de l’Encyclopédie Comics', group: 'Importer', run: () => void import('./encyclopedie').then((m) => m.importFromEncyclopedie()) },
     { id: 'rush', studios: ['editing','script'], label: 'Importer le rush face caméra', group: 'Importer', run: () => pick('video/*', false, (f) => f[0] && void import('../rush').then((m) => m.importRush(f[0]))) },
     { id: 'tab-rush', studios: ['editing'], label: 'Aller à l’onglet Rush', group: 'Navigation', keys: '1', run: () => setUI({ mode: 'rush' }) },
@@ -125,6 +132,7 @@ export function commands(): Cmd[] {
     { id: 'pro-finish', studios: ['editing', 'finishing'], label: 'Finition pro : image pleine, rythme rapide, impacts, musique, fin en boucle', group: 'Montage', run: () => void import('../actions').then((m) => m.applyProFinish()) },
     { id: 'my-da', studios: ['finishing', 'publishing'], label: 'Appliquer ma DA noir et jaune', group: 'Charte', run: () => void import('../actions').then((m) => m.applyMyDA()) },
     { id: 'name-focus', studios: ['motion', 'editing'], label: 'Zoomer sur les personnages nommés par la voix (IA locale, expérimental)', group: 'Animation', run: () => void import('../production/kinds').then((K) => K.runTask('camera.names', { shots: getState().project.shots.length }, true)) },
+    { id: 'pc-app', studios: ['production'], label: 'Télécharger Forge pour PC (Windows, marche sans internet)', group: 'Production', run: downloadPcApp, when: () => !inPcApp() },
     { id: 'install', studios: ['production'], label: 'Installer Forge comme application (fenêtre à part, plus de place)', group: 'Production', run: () => void installApp(), when: canInstall },
     { id: 'ov-file', studios: ['editing', 'motion'], label: 'Superposer une image ou une vidéo (au curseur)', group: 'Superposition', run: () => pick('image/*,video/*', true, (f) => void import('../actions').then((m) => m.importOverlayFiles(f))) },
     { id: 'ov-panel', studios: ['editing', 'motion'], label: 'Superposer la case sélectionnée (au curseur)', group: 'Superposition', run: () => void import('../actions').then((m) => m.overlaySelectedPanel()) },

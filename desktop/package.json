@@ -1,0 +1,25 @@
+{
+  "name": "forge-studio",
+  "productName": "Forge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Forge, montage de vidéos comics",
+  "author": "Forge",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "dependencies": { "electron-updater": "^6.6.2" },
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
+  "build": {
+    "appId": "io.github.lukecage2003.forge",
+    "productName": "Forge",
+    "electronLanguages": ["fr", "en-US"],
+    "files": ["main.cjs", "web.cjs", "package.json"],
+    "extraResources": [{ "from": "../dist", "to": "web" }],
+    "publish": [{ "provider": "generic", "url": "https://github.com/lukecage2003/forge-studio/releases/download/pc/" }],
+    "win": { "target": "nsis", "icon": "../public/icons/icon-512.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Forge-Installation.exe", "shortcutName": "Forge", "deleteAppDataOnUninstall": false }
+  }
+}

@@ -20,6 +20,7 @@
     "@fontsource/comic-neue": "^5.3.0",
     "@mlc-ai/web-llm": "0.2.87",
     "fflate": "^0.8.2",
+    "libarchive.js": "^2.0.2",
     "lucide-react": "^1.78.0",
     "mediabunny": "^1.66.2",
     "pdfjs-dist": "^4.10.38",

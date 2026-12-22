@@ -6,9 +6,9 @@
 import { aiLangLine } from '../engine/lang';
 import { suggestOverlays } from '../engine/overlaySuggest';
 import { parsePrecise } from '../engine/precise';
-import type { Project, Word } from '../types';
-import { run, extractJson, type RunResult } from './orchestrator';
-import { SYSTEM, analysePrompt, assistantPrompt, placePrompt, punctuatePrompt, reviewPrompt, stressPrompt } from './prompts';
+import type { Layout, Motion, Project, Word } from '../types';
+import { plan, run, extractJson, type RunResult } from './orchestrator';
+import { SYSTEM, analysePrompt, assistantPrompt, placePrompt, punctuatePrompt, reviewPrompt, stressPrompt, type ChatContext } from './prompts';
 import { wav } from './providers/http';
 import { analyseScript, ROLE_FR, type Role } from '../engine/scriptIntel';
 import { layoutShots, videoDuration } from '../engine/timeline';
@@ -190,6 +190,7 @@ export type Proposal =
   | { type: 'visual.suggest'; at: number; kind: string; title: string; items: { label: string; sub?: string }[]; raison?: string }
   | { type: 'rush.cut'; s: number; e: number; raison?: string }
   | { type: 'note'; text: string }
+  | { type: 'command'; id: string; raison?: string }
   | import('../engine/overlaySuggest').OverlayProposal
   | import('../engine/precise').PreciseProposal;
 
@@ -265,7 +266,7 @@ export function contextFor(command: string, p: Project): TaskContext {
 }
 
 /** checks every proposal against the real project: unknown ids, impossible times and unknown actions are dropped */
-export function validProposals(raw: unknown, p: Project): Proposal[] {
+export function validProposals(raw: unknown, p: Project, commandIds: ReadonlySet<string> = new Set()): Proposal[] {
   const ids = new Set(p.shots.map((s) => s.id));
   const T = videoDuration(p);
   const R = p.aroll?.duration ?? 0;
@@ -279,6 +280,17 @@ export function validProposals(raw: unknown, p: Project): Proposal[] {
       case 'visual.suggest': if (n(x.at) >= 0 && n(x.at) <= T && ['chronologie', 'reseau', 'versus', 'echelle', 'citation'].includes(String(x.kind))) ok.push({ type: 'visual.suggest', at: n(x.at), kind: String(x.kind), title: String(x.title ?? ''), items: asArray<{ label: string; sub?: string }>(x.items).filter((i) => i && typeof i.label === 'string').slice(0, 8), raison: String(x.raison ?? '') }); break;
       case 'rush.cut': if (R && n(x.s) >= 0 && n(x.e) > n(x.s) && n(x.e) <= R && n(x.e) - n(x.s) < 20) ok.push({ type: 'rush.cut', s: n(x.s), e: n(x.e), raison: String(x.raison ?? '') }); break;
       case 'note': if (typeof x.text === 'string') ok.push({ type: 'note', text: x.text }); break;
+      case 'command': if (commandIds.has(String(x.id))) ok.push({ type: 'command', id: String(x.id), raison: String(x.raison ?? '') }); break;
+      case 'shot.delete': if (ids.has(String(x.shotId))) ok.push({ type: 'shot.delete', shotId: String(x.shotId), raison: String(x.raison ?? '') }); break;
+      case 'shot.layout': if (ids.has(String(x.shotId)) && ['full', 'split', 'pip', 'grid', 'page'].includes(String(x.layout))) ok.push({ type: 'shot.layout', shotId: String(x.shotId), layout: x.layout as Layout, raison: String(x.raison ?? '') }); break;
+      case 'shot.motion': if (ids.has(String(x.shotId)) && ['zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'pan-up', 'pan-down', 'static'].includes(String(x.motion))) ok.push({ type: 'shot.motion', shotId: String(x.shotId), motion: x.motion as Motion, raison: String(x.raison ?? '') }); break;
+      case 'subtitle.replace': {
+        const from = String(x.from ?? ''), to = String(x.to ?? '');
+        const count = from.trim() ? p.subtitles.reduce((a, l) => a + (l.text.split(from).length - 1), 0) : 0;
+        if (count && to.trim() && to !== from) ok.push({ type: 'subtitle.replace', from, to, count, raison: String(x.raison ?? '') });
+        break;
+      }
+      case 'music.volume': case 'subs.size': if (n(x.factor) >= 0.3 && n(x.factor) <= 3) ok.push({ type: x.type, factor: n(x.factor), raison: String(x.raison ?? '') }); break;
     }
   }
   return ok.slice(0, 12);
@@ -306,19 +318,21 @@ export function localAssistant(command: string, p: Project): { resume: string; p
   return { resume: `${out.length} proposition(s) de l’assistant hors ligne.`, propositions: out };
 }
 
-export async function aiAssistant(command: string, p: Project, selected?: string | null): Promise<{ resume: string; proposals: Proposal[]; via: RunResult; context: TaskContext }> {
+export async function aiAssistant(command: string, p: Project, selected?: string | null, chat?: ChatContext): Promise<{ resume: string; proposals: Proposal[]; via: RunResult; context: TaskContext }> {
   const context = contextFor(command, p);
+  // the model on the graphics card reads about 4,000 tokens, question and answer included
+  if (plan({ kind: 'assistant', needs: ['text', 'json'], data: ['texte'] }).find((x) => !x.skip)?.provider === 'webllm' && context.text.length > 6000) { context.text = context.text.slice(0, 6000); context.chars = 6000; }
   // an exact request is read locally, without any AI: free, and always the same answer
   const exact = parsePrecise(command, p, selected);
   if (exact?.length) return { resume: `${exact.length} changement${exact.length > 1 ? 's' : ''} précis, lu${exact.length > 1 ? 's' : ''} sans IA.`, proposals: exact, via: { answer: { text: '' }, provider: 'local', model: 'forge-precise', attempts: [], cached: false } as unknown as RunResult, context };
   const via = await run({
-    kind: 'assistant', system: SYSTEM.assistant, prompt: [assistantPrompt(command, context.text), aiLangLine(p)].filter(Boolean).join('\n\n'), json: true, needs: ['text', 'json'], data: ['texte'], fresh: true,
+    kind: 'assistant', system: SYSTEM.assistant, prompt: [assistantPrompt(command, context.text, chat), aiLangLine(p)].filter(Boolean).join('\n\n'), json: true, needs: ['text', 'json'], data: ['texte'], fresh: true,
     local: async () => ({ text: JSON.stringify(localAssistant(command, p)) }),
   });
   const raw = JSON.parse(extractJson(via.answer.text));
   // overlays are proposed by the local reading of the script (deterministic, the user's own panels)
   const ov = /calque|superpos|incrust|partag|côte à côte|split/i.test(command) ? suggestOverlays(p) : [];
-  const props = validProposals(raw.propositions, p);
+  const props = validProposals(raw.propositions, p, new Set(chat?.commands.map((c) => c.id)));
   const resume = ov.length ? `${ov.length} calque${ov.length > 1 ? 's' : ''} proposé${ov.length > 1 ? 's' : ''} d’après le script${props.length ? `, et ${String(raw.resume ?? '').toLowerCase()}` : '.'}` : /calque|superpos|incrust|partag/i.test(command) ? 'Aucun passage du script n’appelle un calque (comparaison, « pendant ce temps », rappel), ou un calque y est déjà.' : String(raw.resume ?? '');
   return { resume, proposals: [...props, ...ov], via, context };
 }

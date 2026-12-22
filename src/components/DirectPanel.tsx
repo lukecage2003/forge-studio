@@ -1,3 +1,4 @@
+import { PAGE_ACCEPT } from '../engine/importers';
 import { framingMode, withFramingMode, type FramingMode } from '../engine/pageMoves';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { AudioLines, BookOpen, Check, Loader2, Mic, Wand2, AlertTriangle, FileText, Scissors, Play, X } from 'lucide-react';
@@ -24,7 +25,7 @@ export const pickFiles = (accept: string, multiple: boolean, fn: (f: File[]) => 
   i.click();
 };
 export const chooseVoice = () => pickFiles('audio/*,.wav,.WAV,.mp3,.m4a', true, (f) => void importAudioAuto(f).then(maybeDirect));
-export const choosePages = () => pickFiles('image/*,.pdf,.cbz,.zip,application/pdf', true, (f) => void importPages(f).then(maybeDirect));
+export const choosePages = () => pickFiles(PAGE_ACCEPT, true, (f) => void importPages(f).then(maybeDirect));
 
 function useDirect() { return useSyncExternalStore(onDirect, directState); }
 
@@ -63,7 +64,7 @@ export function DirectPanel() {
           <button className="btn primary sm" onClick={chooseVoice}>Choisir ma voix</button>
           <button className="btn sm" onClick={() => setUI({ recordOpen: true })}><Mic size={13} /> M’enregistrer</button></div>
       ) : !hasPages ? (
-        <div className="dp-ask"><BookOpen size={18} /><span><b>Il manque tes planches.</b> Dépose ton PDF, CBZ ou tes images : le montage se fait tout seul.</span>
+        <div className="dp-ask"><BookOpen size={18} /><span><b>Il manque tes planches.</b> Dépose ton PDF, CBZ, CBR ou tes images : le montage se fait tout seul.</span>
           <button className="btn primary sm" onClick={choosePages}>Choisir mes planches</button></div>
       ) : (
         <div className="dp-ask"><Wand2 size={18} /><span><b>Ta voix et tes planches sont là.</b></span>
@@ -95,7 +96,7 @@ export function Welcome({ mark }: { mark: React.ReactNode }) {
             <span className="wn">2</span>
             <BookOpen size={26} />
             <b>Tes planches</b>
-            <small>PDF, CBZ ou images · ou rien : celles de ton script de l’Encyclopédie</small>
+            <small>PDF, CBZ, CBR ou images · ou rien : celles de ton script de l’Encyclopédie</small>
           </button>
         </div>
         <ScriptBox compact />

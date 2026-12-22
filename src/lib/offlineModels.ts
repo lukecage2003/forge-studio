@@ -16,7 +16,7 @@ const baseUrl = () => (import.meta as unknown as { env?: { BASE_URL?: string } }
 
 /** register the model cache worker (no effect where service workers are unavailable) */
 export function registerModelCache(): Promise<ServiceWorkerRegistration | null> {
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !/^https?:/.test(location.protocol)) return Promise.resolve(null);
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !/^(https?|app):/.test(location.protocol)) return Promise.resolve(null);
   return navigator.serviceWorker.register(baseUrl() + 'sw-models.js', { scope: baseUrl() }).catch(() => null);
 }
 
@@ -44,6 +44,8 @@ export const MODEL_PACKS: ModelPack[] = [
     warm: async () => (await import('../engine/understand')).pageText(blank(), 96, 96) },
   { id: 'faces', label: 'Visages dessinés', what: 'où la caméra vise (MediaPipe)', mb: 10,
     warm: async () => (await import('../engine/faces')).faceDetector() },
+  { id: 'lama', label: 'Décor derrière les personnages', what: 'relief 2.5D (LaMa), utile avec une carte graphique', mb: 52,
+    warm: async () => { const c = blank(); const ok = await (await import('../engine/lama')).fillHole(c, { x: 0, y: 0, w: 96, h: 96 }, 1, c, { x: 0, y: 0, w: 96, h: 96 }); if (!ok) throw new Error('modèle indisponible'); } },
   { id: 'cutout', label: 'Détourage', what: 'personne devant les effets (MediaPipe)', mb: 10,
     warm: async () => (await import('../engine/segment')).loadSegmenter() },
   { id: 'sfx', label: 'Bruitages', what: 'sons enregistrés du montage', mb: 1,

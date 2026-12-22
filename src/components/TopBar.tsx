@@ -5,6 +5,7 @@ import { FORMATS, type Format } from '../types';
 import { getState, loadProject, newProject, redo, setUI, undo, update, useHistory, useStore } from '../store';
 import { download } from '../lib/util';
 import { buttonMenu } from '../lib/menu';
+import { downloadPcApp, inPcApp } from '../lib/commands';
 import { toast } from './Toast';
 import { lazy, Suspense } from 'react';
 /** only while tasks are running; the queue is otherwise in the « Fichier » menu */
@@ -67,6 +68,7 @@ export function TopBar() {
           { label: 'Storyboard', title: 'Une image par phrase, à corriger avant le montage', run: () => setUI({ storyboardOpen: true }) },
           { label: 'Médiathèque', title: 'Pages, voix et rushes de tous tes projets', run: () => setUI({ mediaOpen: true }) },
           { label: 'File de tâches', title: 'Progression, pause, relance', run: () => setUI({ tasksOpen: true }) },
+          ...(inPcApp() ? [] : ['-' as const, { label: 'Télécharger Forge pour PC', title: 'L’application Windows : sa propre fenêtre, sans internet', run: downloadPcApp }]),
         ])}>Fichier <ChevronDown size={13} /></button>
         <Suspense fallback={null}><TaskButton /></Suspense>
         <input ref={openRef} type="file" accept=".forge,application/json,application/zip" hidden onChange={(e) => { void openFile(e.target.files?.[0]); e.target.value = ''; }} />

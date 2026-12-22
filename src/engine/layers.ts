@@ -2,15 +2,20 @@ import type { Project, Rect, Shot } from '../types';
 import { getImage, notifyMedia } from './media';
 import { cutoutOf, depthOf, hasWebGPU } from './vision';
 import { idb } from '../lib/db';
+import { fillHole, holeBox, lamaAllowed } from './lama';
 
 /**
  * 2.5D motion-comic layers for a panel: the closest elements (characters,
  * foreground) are lifted onto their own layer using the depth map, and the
- * hole they leave in the background is filled with a soft blur of the
- * surroundings, so the two layers can drift apart without ghosting.
+ * hole they leave in the background is filled from the surroundings, so the two
+ * layers can drift apart without ghosting: redrawn by LaMa (lama.ts) when the
+ * PC has a graphics card, a soft blur otherwise. Only what the character hid is
+ * filled; the drawing itself is never touched.
  */
-export interface Layers { fg: HTMLCanvasElement; bg: HTMLCanvasElement }
+export interface Layers { fg: HTMLCanvasElement; bg: HTMLCanvasElement; /** the scenery behind was redrawn: the layers may part further */ redrawn?: boolean }
 const cache = new Map<string, Layers | 'pending' | 'none'>();
+/** in memory, a change of filling builds the layers again */
+const memo = (p: Project, k: string) => `${p.look?.parallaxFill ?? 'auto'}|${k}`;
 const key = (mediaId: string, r: Rect) => `${mediaId}:${Math.round(r.x)}:${Math.round(r.y)}:${Math.round(r.w)}:${Math.round(r.h)}`;
 
 /** 2.5D is for one panel, never a whole page (several panels would drift apart) */
@@ -25,7 +30,7 @@ function oneImage(p: Project, s: Shot) {
 export function layersFor(p: Project, s: Shot): Layers | null {
   const pg = oneImage(p, s);
   if (!pg) return null;
-  const v = cache.get(key(pg.mediaId, s.rect));
+  const v = cache.get(memo(p, key(pg.mediaId, s.rect)));
   return v && v !== 'pending' && v !== 'none' ? v : null;
 }
 
@@ -34,25 +39,27 @@ export async function ensureLayers(p: Project, s: Shot, onLoad?: (pr: number) =>
   const a = pg && getImage(pg.mediaId);
   if (!pg || !a) return;
   const k = key(pg.mediaId, s.rect);
-  if (cache.has(k)) return;
-  cache.set(k, 'pending');
+  const mk = memo(p, k);
+  if (cache.has(mk)) return;
+  cache.set(mk, 'pending');
   try {
     // with a graphics card: the character's real silhouette (BiRefNet cut-out) is the front layer,
     // sharper than a depth threshold; otherwise (or if it finds no clear figure) the depth map
     let L: Layers | null = null;
+    const redraw = (await lamaAllowed(p.look?.parallaxFill)) ? k : null;
     if (p.look?.parallaxCut !== 'depth' && (p.look?.parallaxCut === 'cutout' || await hasWebGPU())) {
       const cut = (await storedDepth('cut:' + k)) ?? (await cutoutOf(a.img, s.rect, onLoad).then((c) => { const m = alphaToGrey(c); void storeDepth('cut:' + k, m); return m; }).catch(() => null));
-      if (cut) L = await build(a.img, s.rect, cut, s.balloons ?? [], true);
+      if (cut) L = await build(a.img, s.rect, cut, s.balloons ?? [], true, redraw);
     }
     if (!L) {
       const depth = (await storedDepth(k)) ?? (await depthOf(a.img, s.rect, onLoad).then((d) => { if (d) void storeDepth(k, d); return d; }));
-      if (!depth) { cache.set(k, 'none'); return; }
-      L = await build(a.img, s.rect, depth, s.balloons ?? []);
+      if (!depth) { cache.set(mk, 'none'); return; }
+      L = await build(a.img, s.rect, depth, s.balloons ?? [], false, redraw);
     }
-    cache.set(k, L ?? 'none');
+    cache.set(mk, L ?? 'none');
     if (L) notifyMedia();
   } catch {
-    cache.set(k, 'none');
+    cache.set(mk, 'none');
   }
 }
 
@@ -146,7 +153,7 @@ function alphaToGrey(c: HTMLCanvasElement): HTMLCanvasElement {
   return m;
 }
 
-async function build(img: CanvasImageSource, r: Rect, depth: HTMLCanvasElement, balloons: Rect[] = [], silhouette = false): Promise<Layers | null> {
+async function build(img: CanvasImageSource, r: Rect, depth: HTMLCanvasElement, balloons: Rect[] = [], silhouette = false, redraw: string | null = null): Promise<Layers | null> {
   // long pixel passes: the interface gets a frame between each (preview and live view stay fluid)
   const { yieldToUI } = await import('./resources');
   // full resolution of the panel (up to 2400 px): a zoomed 2.5D shot is as sharp as the plain one
@@ -203,9 +210,21 @@ async function build(img: CanvasImageSource, r: Rect, depth: HTMLCanvasElement, 
   await yieldToUI();
   const fill = inpaint(img, r, wide, W, H);
   await yieldToUI();
+  let redrawn = false;
+  if (redraw) {
+    // the scenery redrawn behind the character, kept in the browser like the depth map
+    // (its own key per kind of cut-out: the hidden part is not the same)
+    const box = holeBox(wide);
+    const id = `fill1${silhouette ? 's' : 'd'}:${redraw}`;
+    let art = box && await storedDepth(id);
+    if (box && !art) { art = await fillHole(img, r, k, wide, box); if (art) void storeDepth(id, art); }
+    redrawn = !!(box && art);
+    if (box && art) { const x = fill.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(art, box.x, box.y, box.w, box.h); }
+    await yieldToUI();
+  }
   const fl = fill.getContext('2d')!;
   fl.globalCompositeOperation = 'destination-in';
   fl.drawImage(wide, 0, 0);
   bx.drawImage(fill, 0, 0);
-  return { fg, bg };
+  return { fg, bg, redrawn };
 }

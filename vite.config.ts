@@ -18,6 +18,9 @@ export default defineConfig(({ command }) => ({
   // relative paths: the same build works at / and under /forge-studio/ (GitHub Pages)
   base: './',
   plugins: [react(), versionFile()],
+  // dev server only: libarchive finds its WebAssembly file next to itself, and a library discovered
+  // late would reload the page in the middle of an import
+  optimizeDeps: { exclude: ['libarchive.js'] },
   define: { 'import.meta.env.VITE_FORGE_BUILD': JSON.stringify(command === 'build' ? build : 'dev') },
   build: {
     // list of every file of the build and of what each one imports: checked by scripts/check-build.mjs

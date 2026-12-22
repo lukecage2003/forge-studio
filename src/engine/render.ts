@@ -2245,12 +2245,12 @@ export function createRenderer(W: number, H: number): Renderer {
         if (L) {
           // 2.5D: the layers part a little in the middle of the shot and meet again at both ends, so the
           // first and last frames are exactly the drawing (no jump at a cut or a glide); small enough that
-          // the filled hole behind the subject never shows; the subject comes forward only slightly
+          // the filled hole behind the subject never shows (blur); further when the scenery was redrawn (LaMa)
           const env = Math.sin(Math.PI * clamp(p, 0, 1));
-          const A = Math.min(shot.rect.w, shot.rect.h) * 0.014 * (0.6 + 0.4 * shot.intensity) * env;
+          const A = Math.min(shot.rect.w, shot.rect.h) * (L.redrawn ? 0.03 : 0.014) * (0.6 + 0.4 * shot.intensity) * env;
           const m = resolveMotion(shot, W / H, rtl).motion;
           const dir = m === 'pan-right' ? [-1, 0] : m === 'pan-left' ? [1, 0] : m === 'pan-down' ? [0, -1] : m === 'pan-up' ? [0, 1] : [rtl ? 1 : -1, 0];
-          layers = { L, dx: dir[0] * A, dy: dir[1] * A, s: 1 + (m === 'zoom-out' ? 0.006 : 0.014) * env };
+          layers = { L, dx: dir[0] * A, dy: dir[1] * A, s: 1 + (m === 'zoom-out' ? 0.006 : L.redrawn ? 0.024 : 0.014) * env };
         }
         // balloons pop on the words the voice says over the shot (engine/polish), else at a fixed rhythm
         // right after a page reveal the balloons were just read on the page: they stay, no pop-in again
