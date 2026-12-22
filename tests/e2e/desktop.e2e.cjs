@@ -12,7 +12,8 @@ check(['app://forge/%2e%2e/%2e%2e/etc/passwd', 'app://forge/..%5c..%5cx', 'app:/
 (async () => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-pc-'));
   const start = async () => {
-    const a = await _electron.launch({ ...(exe ? { executablePath: exe, args: [] } : { executablePath: require(path.join(root, 'node_modules/electron')), args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), root] }), env: { ...process.env, FORGE_DATA: data }, timeout: 60000 });
+    const a = await _electron.launch({ ...(exe ? { executablePath: exe, args: [] } : { executablePath: require(path.join(root, 'node_modules/electron')), args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), root] }), env: { ...process.env, FORGE_DATA: data, FORGE_TEST: '1' }, timeout: 60000 });
+    await a.evaluate(() => globalThis.forgeOpen());
     const p = await a.firstWindow(); await p.waitForSelector('.topbar', { timeout: 60000 }); return [a, p];
   };
   let [a, p] = await start(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));

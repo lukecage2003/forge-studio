@@ -46,7 +46,9 @@ function open() {
   });
   win.on('close', () => { try { fs.writeFileSync(stateFile(), JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized() })); } catch { /* the size is only a comfort */ } });
   win.on('closed', () => { win = null; });
-  void win.loadURL(HOME);
+  // the isolated page moves to a new process: the test tool, attaching at that very moment, never gets an answer
+  // (Windows). Under test only, the page waits until the tool has asked for it.
+  if (process.env.FORGE_TEST) globalThis.forgeOpen = () => win.loadURL(HOME); else void win.loadURL(HOME);
 }
 
 /** a newer Forge: asked first, downloaded once accepted, installed on restart */
@@ -80,11 +82,7 @@ else {
       const h = new Headers(r.headers), t = TYPES[path.extname(f).toLowerCase()];
       if (t) h.set('content-type', t);
       // an isolated page may share memory between threads: the local AI models then use several processor cores
-      const M = process.env.FORGE_ESSAI || 'abc';
-      if (M.includes('a')) h.set('cross-origin-opener-policy', 'same-origin');
-      if (M.includes('b')) h.set('cross-origin-embedder-policy', 'credentialless');
-      if (M.includes('r')) h.set('cross-origin-embedder-policy', 'require-corp');
-      if (M.includes('c')) h.set('cross-origin-resource-policy', 'cross-origin');
+      h.set('cross-origin-opener-policy', 'same-origin'); h.set('cross-origin-embedder-policy', 'credentialless'); h.set('cross-origin-resource-policy', 'cross-origin');
       return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
     });
     // microphone, folders, clipboard…: for Forge only, never for another page
