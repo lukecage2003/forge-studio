@@ -152,3 +152,17 @@ describe('images et voix après un nettoyage', () => {
     expect(left([1, 3], 0, 0.8)).toEqual([['s1', 3.2]]);
   });
 });
+
+describe('glisser plutôt que clignoter', () => {
+  it('tout un récit sur la même page : la caméra repart d’où elle est, les cases ne tombent pas pour meubler', () => {
+    const p = edit();
+    p.shots = p.shots.map((s) => ({ ...s, pageId: 'pg1', rect: mixed[p.shots.indexOf(s) % mixed.length] }));
+    const x = withStaging(p, 'cinema'), n = stagingSummary(x);
+    expect(n.travel).toBeGreaterThan(x.shots.length / 3);
+    const piles = x.shots.filter((s) => s.cutout?.kind === 'pile');
+    expect(piles.every((s) => s === x.shots[0] || /,.*(,| et )/.test(s.match?.sentence ?? ''))).toBe(true);
+    let joined = 0;
+    x.shots.forEach((s, i) => { const a = x.shots[i - 1]?.path?.at(-1), b = s.path?.[0]; if (a && b && a.cx === b.cx && a.cy === b.cy && a.vw === b.vw) joined++; });
+    expect(joined).toBeGreaterThan(x.shots.length / 3);
+  });
+});

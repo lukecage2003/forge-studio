@@ -60,6 +60,7 @@ Comic video editor (TikTok, Shorts, YouTube) in the browser: React 19 + TypeScri
 
 - `engine/staging` decides HOW each idea of the voice is shown (travel, push, open, page, tilt, card, split, stack), after the matching decided WHICH panel. Three variants (`STAGINGS`): « Cinéma » (default), « Percutant », « Posé »; « Classique » is `withProFinish`. `lib/stagingChoice` keeps the last choice; `shot.stage.aim` keeps the panel, so a variant can be swapped at any time and running one twice changes nothing.
 - Staged shots are filmed in the page (`shared` + `path`), never alone (`isAlone`), and may go up to `STAGE_UPSCALE`. A cut sits 50 ms before its word, an impact on the word itself.
+- **Glide first.** In a page already on screen the camera starts from where it is (`samePage`), so consecutive ideas read as one movement. Panels lit one by one on a dark page (`stack`) are only for opening the video or counting things, `split` for an opposition or a list: the user finds them useless as filler.
 - Nothing is heard just before a phrase: `sfxEvents` drops a whoosh that rises into a first word. `engine/radio` (`mix.rich`, « Voix d’antenne ») closes the silences, tunes the tone on what leaves the chain, adds warmth and density.
 - A sentence started then said again goes (`tighten.draftPoints`); a refrain stays.
 

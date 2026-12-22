@@ -46,7 +46,7 @@ interface Variant {
 export const STAGINGS: Record<StagingId, Variant> = {
   cinema: { label: 'Cinéma', hint: 'La caméra voyage dans les pages, quelques chocs bien placés', min: 1.5, max: 3.6, likes: { travel: 0.5, open: 0.3 },
     enter: ['fade', 'crosszoom', 'slide', 'defocus', 'iris', 'dip', 'zoom'], enterEvery: 5, hit: ['flash', 'impact', 'flash'], hitEvery: 13, push: 0.2, shake: 0.55, dark: true },
-  percutant: { label: 'Percutant', hint: 'Plans courts, piles et écrans partagés, rythme TikTok', min: 1, max: 2.3, likes: { stack: 0.8, split: 0.8, push: 0.2 },
+  percutant: { label: 'Percutant', hint: 'Plans courts, écrans partagés, rythme TikTok', min: 1, max: 2.3, likes: { stack: 0.8, split: 0.8, push: 0.2 },
     enter: ['whip', 'slide', 'crosszoom', 'smear', 'zoom', 'wipe'], enterEvery: 3.5, hit: ['impact', 'flash'], hitEvery: 7, push: 0.3, shake: 0.8, dark: true },
   pose: { label: 'Posé', hint: 'Plans longs, mouvements lents, pour laisser parler le dessin', min: 2.6, max: 6, likes: { push: 0.4, card: 0.5, page: 0.4, split: -0.6 },
     enter: ['fade', 'dip', 'defocus'], enterEvery: 8, hit: ['flash', 'dip'], hitEvery: 28, push: 0.13, shake: 0.25, dark: false },
@@ -283,11 +283,13 @@ export function withStaging(p: Project, id: StagingId): Project {
     const can: Record<Treat, boolean> = {
       travel: !!samePage || ratio > g.A * 1.5, push: true, open: closeV.vw < wideV * 0.8, page: fresh && closeV.vw < wideV * 0.75 && d >= 1.6,
       tilt: r.h / (closeV.vw / g.A) > 1.25, card: ratio > 0.5 && ratio < 0.86 && r.h > pg.height * 0.3 && r.w > pg.width * 0.3 && r.w < pg.width * 0.97,
-      split: !!pair && d >= 1.1, stack: !!rows && !count.has('stack:' + pg.id),
+      split: !!pair && d >= 1.1 && (S('oppose') || list),
+      // panels lit one after the other on a dark page: only to open the video or to count things, never to fill time
+      stack: !!rows && !count.has('stack:' + pg.id) && (list || b.first),
     };
     const score = (t: Treat) => {
       let s = V.likes[t] ?? 0;
-      if (t === 'travel') s += 1.3 + (S('move') ? 1.4 : 0) + (S('place') ? 0.8 : 0) + (samePage ? 0.5 : 0);
+      if (t === 'travel') s += 1.3 + (S('move') ? 1.4 : 0) + (S('place') ? 0.8 : 0) + (samePage ? 1.6 : 0);
       if (t === 'push') s += 1.1 + (S('look') ? 1.6 : 0) + (b.text.includes('?') ? 1 : 0) + (S('shock') ? 0.8 : 0);
       if (t === 'open') s += 0.7 + (S('reveal') ? 2.2 : 0) + (b.last ? 2 : 0) + (pg.kind === 'splash' ? 1 : 0);
       if (t === 'page') s += 0.7 + (S('place') ? 1.6 : 0) + (b.opens ? 0.5 : 0);
@@ -296,6 +298,8 @@ export function withStaging(p: Project, id: StagingId): Project {
       if (t === 'split') s += 0.4 + (S('oppose') ? 2.6 : 0) + (list ? 1 : 0);
       if (t === 'stack') s += 0.7 + (list ? 1.6 : 0) + (b.first ? 1.6 : 0) + Math.min(2, following.length) * 0.5;
       // variety: never twice in a row unless nothing else fits, and nothing worn out
+      // (a glide that goes on in the same page is one movement, not a repeat)
+      if (t === 'travel' && samePage) return s - recent(t) * 0.2;
       return s - (used[used.length - 1] === t ? 3 : used[used.length - 2] === t ? 1.1 : 0) - recent(t) * 0.45;
     };
     const treat = (Object.keys(can) as Treat[]).filter((t) => can[t]).reduce((a, t) => (score(t) > score(a) + 1e-9 ? t : a), 'push');
@@ -330,10 +334,12 @@ export function withStaging(p: Project, id: StagingId): Project {
       go(a, Math.hypot(a.cx - z.cx, a.cy - z.cy) < vw * 0.12 && Math.abs(a.vw - z.vw) < vw * 0.1 ? onPanel(g, pg, r, at, 0.8) : z, z.cx >= a.cx ? 'pan-right' : 'pan-left');
     } else if (treat === 'push') {
       const a = inside(g, pg, { ...closeV, vw: Math.min(wideV, Math.max(closeV.vw * 1.06, tightest(g, pg) * (1 + V.push))) });
-      go(a, onPanel(g, pg, r, at, (a.vw * (1 - V.push)) / Math.max(1, Math.min(r.w, r.h * g.A))), 'zoom-in');
+      // already in this page: the camera goes there from where it is, no jump
+      if (samePage && Math.hypot(samePage.cx - closeV.cx, samePage.cy - closeV.cy) > closeV.vw * 0.12) go(samePage, closeV, 'zoom-in');
+      else go(a, onPanel(g, pg, r, at, (a.vw * (1 - V.push)) / Math.max(1, Math.min(r.w, r.h * g.A))), 'zoom-in');
     } else if (treat === 'open') {
       const z = inside(g, pg, { cx: pg.kind === 'splash' ? pg.width / 2 : mid(r).x, cy: pg.kind === 'splash' ? pg.height / 2 : mid(r).y, vw: Math.min(wideV, Math.max(closeV.vw * 1.6, wideV * 0.85)) });
-      go(onPanel(g, pg, r, at, 0.85), z, 'zoom-out');
+      go(samePage && samePage.vw < z.vw * 0.8 ? samePage : onPanel(g, pg, r, at, 0.85), z, 'zoom-out');
     } else if (treat === 'page') {
       const a = inside(g, pg, { cx: at.x, cy: at.y, vw: wideV }), hold = Math.min(0.35, 0.7 / d);
       emit({ path: [{ t: 0, ...a, hold, ease: 'smooth' }, { t: Math.min(0.92, Math.max(hold + 0.2, 1.7 / d)), ...closeV, ease: 'smooth' }, { t: 1, ...onPanel(g, pg, r, at, 0.95), ease: 'linear' }], balloons: b.base.balloons }, b.at, b.end);
@@ -358,7 +364,7 @@ export function withStaging(p: Project, id: StagingId): Project {
       // one row per idea while the voice stays on this page; alone, every row falls on a word
       count.set('stack:' + pg.id, 1);
       const capY = freeHeight(g, pg, rows), group = following.slice(0, rows.length - 1), n = rows.length;
-      if (group.length >= n - 1 || group.length >= 2) {
+      if (list && (group.length >= n - 1 || group.length >= 2)) {
         const all = [b, ...group];
         all.forEach((q, k) => { const upto = k === all.length - 1 ? n - 1 : k; emit({ shared: undefined, cutout: { kind: 'pile', rows, upto, focus: upto, capY, whole: true, ...(b.first && !k ? { slam: true } : {}) }, stage: { treat, aim: { ...q.aim } } }, q.at, q.end, k); });
         skipTo = bi + group.length;
