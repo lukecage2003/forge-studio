@@ -1,5 +1,6 @@
 import { heavy, onRelease } from './jobs';
 import { GPU_PICK, noteDevice } from './hardware';
+import { LOAD_LIMIT_MS } from './modelWait';
 
 /**
  * Local text reading with PaddleOCR (PP-OCRv3 line detection + PP-OCRv5
@@ -133,6 +134,8 @@ export async function readLines(key: string, img: CanvasImageSource, width: numb
   x.drawImage(img, 0, 0, width, height, 0, 0, W, H);
   const rgba = x.getImageData(0, 0, W, H).data;
   const res = await heavy('ocr', () => new Promise<TextLine[] | null>((resolve) => {
+    // found broken while this page waited its turn: a dead worker would never answer
+    if (broken) { resolve(null); return; }
     if (!worker) {
       worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' });
       worker.onmessage = (ev) => {
@@ -143,10 +146,17 @@ export async function readLines(key: string, img: CanvasImageSource, width: numb
         if (d.device) noteDevice('Lecture du texte (PaddleOCR, détection)', d.device);
         done?.(d.lines);
       };
-      worker.onerror = () => { broken = true; for (const f of waiting.values()) f(null); waiting.clear(); };
+      worker.onerror = () => { broken = true; worker?.terminate(); worker = null; for (const f of waiting.values()) f(null); waiting.clear(); };
     }
     const id = ++seq;
-    waiting.set(id, resolve);
+    // a stalled download gives no error: past the limit the fallback takes over
+    const limit = setTimeout(() => {
+      if (!waiting.delete(id)) return;
+      broken = true; worker?.terminate(); worker = null;
+      console.warn('lecture PaddleOCR : aucune réponse, abandon');
+      resolve(null);
+    }, LOAD_LIMIT_MS);
+    waiting.set(id, (v) => { clearTimeout(limit); resolve(v); });
     worker.postMessage({ id, base: base(), rgba, W, H }, [rgba.buffer]);
   }));
   if (!res) return null;

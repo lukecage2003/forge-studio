@@ -2,17 +2,24 @@ name: Publier Forge (GitHub Pages)
 on:
   push:
     branches: [main]
+  # Sur une pull request : les mêmes tests (visual et checks), jamais la publication.
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
-  group: pages
+  # une pull request a son propre groupe : elle ne doit jamais annuler une publication en cours
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'pages' }}
   cancel-in-progress: true
 jobs:
   # Non-régression visuelle : la version précédente sert de référence, rendue sur la
   # même machine que la nouvelle (mêmes polices, même GPU logiciel), puis les 80 images
-  # sont comparées. Un changement voulu de l'image passe avec [visuel] dans le message de commit.
+  # sont comparées. Un changement voulu de l'image passe avec [visuel] dans le message de commit
+  # (sur une pull request : dans son titre, repris par le commit de fusion).
   visual:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -33,7 +40,7 @@ jobs:
             FORGE_ROOT=../prev VISUAL_BASELINE=$RUNNER_TEMP/base node tests/visual/run.cjs --update || echo "Version précédente non rendable : comparaison ignorée"
           fi
       - name: Comparaison image par image
-        if: ${{ !contains(github.event.head_commit.message, '[visuel]') }}
+        if: ${{ !contains(github.event.head_commit.message || github.event.pull_request.title, '[visuel]') }}
         run: |
           if [ -d "$RUNNER_TEMP/base" ]; then VISUAL_BASELINE=$RUNNER_TEMP/base node tests/visual/run.cjs; else echo "Pas de références"; fi
       - name: Images différentes
@@ -45,6 +52,8 @@ jobs:
   # Vérifications sur Windows et Linux : vérification des types, tests unitaires, construction,
   # puis tests de bout en bout dans Chromium (studio et orchestrateur). Un échec bloque la mise en ligne.
   checks:
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -76,6 +85,7 @@ jobs:
           npx vite --port 5199 --strictPort > vite.log 2>&1 &
           for i in $(seq 1 90); do curl -s -o /dev/null http://localhost:5199/ && break; sleep 2; done
           node tests/e2e/studio.e2e.cjs
+          FORGE_OFFLINE=1 node tests/e2e/direct.e2e.cjs
           node tests/e2e/orchestrator.e2e.cjs
           node tests/e2e/delivery.e2e.cjs
           node tests/e2e/storyboard.e2e.cjs
@@ -92,6 +102,7 @@ jobs:
         run: tail -n 80 vite.log || true
   build:
     needs: [visual, checks]
+    if: github.event_name != 'pull_request' # verify-live, qui en dépend, est alors ignoré aussi
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

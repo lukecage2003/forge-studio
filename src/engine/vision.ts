@@ -8,6 +8,7 @@ import { heavy, onRelease } from './jobs';
 const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 
 import { GPU_PICK, noteDevice } from './hardware';
+import { watchWorker } from './modelWait';
 
 const code = `
 import { pipeline, RawImage, env } from '${LIB}';
@@ -62,10 +63,13 @@ function runNow(task: 'depth' | 'cutout', blob: Blob, onLoad?: (p: number) => vo
   const id = ++seq;
   return new Promise((res, rej) => {
     const w = worker!;
+    // no time limit here: one picture can take minutes without a graphics card and gives no progress
+    const watch = watchWorker(w, (e) => { w.removeEventListener('message', h); w.terminate(); if (worker === w) worker = null; rej(e); });
     const h = (ev: MessageEvent) => {
       const d = ev.data;
       if (d.type === 'load' && d.task === task) onLoad?.(d.p);
       if (d.id !== id) return;
+      watch.done();
       w.removeEventListener('message', h);
       if (d.type === 'error') rej(new Error(d.message)); else { if (d.device) noteDevice(task === 'depth' ? 'Relief 2.5D (profondeur)' : 'Détourage', d.device); res(d); }
     };

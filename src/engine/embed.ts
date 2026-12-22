@@ -8,6 +8,7 @@ const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 const MODEL = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
 
 import { GPU_PICK, noteDevice } from './hardware';
+import { QUIET_MS, watchWorker } from './modelWait';
 
 const code = `
 import { pipeline, env } from '${LIB}';
@@ -45,13 +46,17 @@ export async function embed(texts: string[], onProgress?: (label: string, p: num
     const id = ++seq;
     const vecs: number[][] = await new Promise((res, rej) => {
       const w = worker!;
+      const fail = (m: string) => { watch.done(); w.removeEventListener('message', h); rej(new Error('Modèle de compréhension : ' + m)); };
+      // library or model that never arrives: the worker is dropped (the next edit tries again), the match goes on without it
+      const watch = watchWorker(w, (e) => { w.terminate(); if (worker === w) worker = null; fail(e.message); }, QUIET_MS);
       const h = (ev: MessageEvent) => {
         const d = ev.data;
         if (d.id !== id) return;
+        watch.alive();
         if (d.type === 'load') onProgress?.('Chargement du modèle de compréhension…', d.p);
         if (d.type === 'step') onProgress?.('Compréhension du texte…', d.p);
-        if (d.type === 'error') { w.removeEventListener('message', h); rej(new Error('Modèle de compréhension : ' + d.message)); }
-        if (d.type === 'done') { w.removeEventListener('message', h); if (d.device) noteDevice('Compréhension des phrases (MiniLM)', d.device); res(d.out); }
+        if (d.type === 'error') fail(d.message);
+        if (d.type === 'done') { watch.done(); w.removeEventListener('message', h); if (d.device) noteDevice('Compréhension des phrases (MiniLM)', d.device); res(d.out); }
       };
       w.addEventListener('message', h);
       w.postMessage({ id, texts: todo });

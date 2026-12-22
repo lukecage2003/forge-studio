@@ -10,7 +10,7 @@ import { applySourceHints } from './sourceHints';
  * (theories, cosmology, recaps, translations); the local matcher uses names,
  * numbers and shared words with a reading-order alignment.
  */
-export interface StoryPlan { assign: (Assignment & { more: string[] })[]; schemas: SchemaIdea[]; engine: 'local' | 'google'; /** why Google was not used when it was asked for (refused by the cost mode, quota, network…) */ fallback?: string }
+export interface StoryPlan { assign: (Assignment & { more: string[] })[]; schemas: SchemaIdea[]; engine: 'local' | 'google'; /** why Google was not used when it was asked for (refused by the cost mode, quota, network…) */ fallback?: string; /** the balloons could not be read (reader not downloaded): the match used the script, the names and the order only */ unread?: boolean }
 
 /** semantic similarity sentence × panel with the local multilingual model (null if unavailable) */
 async function semantic(sentences: Sentence[], docs: Doc[], onProgress?: (l: string, p: number) => void): Promise<Float32Array[] | undefined> {
@@ -28,12 +28,13 @@ async function semantic(sentences: Sentence[], docs: Doc[], onProgress?: (l: str
 export async function planStory(p: Project, panels: Shot[], sentences: Sentence[], engine: 'auto' | 'local' | 'google', onProgress?: (l: string, p: number) => void): Promise<StoryPlan> {
   // matching needs to know what each panel SAYS: read the balloons now if nobody did (once; kept in the project)
   const unread = panels.filter((s) => !s.text?.trim() && !s.desc?.trim());
+  let blind = false;
   if (unread.length > panels.length * 0.4) {
     try {
       const { ocrPages } = await import('./understand');
       const texts = await ocrPages({ ...p, shots: unread }, (i, n) => onProgress?.(i < 0 ? 'Lecture des bulles : chargement du lecteur…' : `Lecture des bulles ${Math.min(n, i + 1)}/${n} (une seule fois)…`, n ? 0.1 + 0.25 * (i / n) : 0.1));
       for (const s of unread) { const t = texts.get(s.id); if (t) s.text = t; }
-    } catch { /* offline: names in the script and the order of the story still guide the match */ }
+    } catch { blind = true; /* offline: names in the script and the order of the story still guide the match */ }
   }
   const useGoogle = engine === 'google' || (engine === 'auto' && hasGoogle());
   let fallback: string | undefined;
@@ -63,12 +64,12 @@ export async function planStory(p: Project, panels: Shot[], sentences: Sentence[
     const local = matchLocal(sentences, docsG, await semantic(sentences, docsG, onProgress));
     for (const l of local) if (!assign.some((a) => a.sentence === l.sentence)) assign.push({ ...l, conf: Math.min(l.conf, 0.4), more: [] });
     for (const a of assign) a.alts = local[a.sentence]?.alts.filter((x) => x !== a.shotId) ?? [];
-    return applySourceHints({ assign: assign.sort((a, b) => a.sentence - b.sentence), schemas, engine: 'google' }, p, panels, sentences);
+    return applySourceHints({ assign: assign.sort((a, b) => a.sentence - b.sentence), schemas, engine: 'google', unread: blind }, p, panels, sentences);
   } catch (e) {
     // Google refused or unreachable (cost mode, budget, quota, network): the edit goes on with the local matcher, and says why
     fallback = (e as Error).message;
   }
   const docs = panelDocs(p, panels);
   const sim = await semantic(sentences, docs, onProgress);
-  return applySourceHints({ assign: matchLocal(sentences, docs, sim).map((a) => ({ ...a, more: [] })), schemas: [], engine: 'local', fallback }, p, panels, sentences);
+  return applySourceHints({ assign: matchLocal(sentences, docs, sim).map((a) => ({ ...a, more: [] })), schemas: [], engine: 'local', fallback, unread: blind }, p, panels, sentences);
 }

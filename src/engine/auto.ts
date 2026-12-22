@@ -125,6 +125,8 @@ export const STYLES: Record<AutoStyle, StyleDef> = {
   },
 };
 
+export const BALLOONS_UNREAD = 'Bulles non lues : le lecteur n’a pas pu se télécharger (connexion ?). Les cases suivent ton texte et l’ordre des pages : vérifie-les, ou relance le montage une fois connecté.';
+
 export interface AutoReport {
   shots: number; pages: number; duration: number; bpm: number | null;
   followedVoice: boolean; faceShare: number | null; subtitles: number; notes: string[];
@@ -683,6 +685,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     total = T;
     const words = narr.sentences.flatMap((x) => x.words);
     if (o.subtitles && words.length) proj = { ...proj, subtitles: buildSubtitles(words, st.maxWords), subtitleStyle: { ...proj.subtitleStyle, on: true, preset: st.preset, anim: 'words', maxWords: st.maxWords } };
+    if ('unread' in plan && plan.unread) notes.push(BALLOONS_UNREAD);
     notes.push(`Narration suivie (${narr.source === 'script' ? 'script, durées estimées' : 'voix'}) · associations ${plan.engine === 'google' ? 'Google' : 'locales'}${'fallback' in plan && plan.fallback ? ` (Google non utilisé : ${plan.fallback})` : ''} · ${used.size} cases retenues sur ${panels.length}${reviewN ? ` · ${reviewN} à vérifier` : ''}.`);
   } else if (hasFace) {
     /* ============================ face cam + comics ============================ */
