@@ -55,6 +55,22 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   check(st.st.step === 'fini' && !st.st.error, `montage fait tout seul (${st.st.detail || st.st.error})`);
   if (off) check(await p.locator('.toast', { hasText: 'Bulles non lues' }).count() > 0, 'hors ligne : Forge dit que les bulles n’ont pas été lues');
   check(st.shots >= 4 && st.subs > 0 && st.mode === 'preview', `chaque phrase a sa case, sous-titres, aperçu ouvert (${st.shots} plans associés, ${st.subs} sous-titres)`);
+  // the panel alone: in the middle of every shot, one panel colour only (each panel of a test page has its own)
+  const seen = await p.evaluate(async () => {
+    const x = window.__forge.getState().project;
+    const { createRenderer } = await import('/src/engine/render.ts'), { layoutShots } = await import('/src/engine/timeline.ts');
+    const rd = createRenderer(360, 640), c = document.createElement('canvas'); c.width = 360; c.height = 640;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    const plain = { ...x, subtitles: [], fx: [], overlays: [], look: { ...x.look, vignette: 0, grain: 0, grade: 'natural' } };
+    const COL = [[217, 83, 43], [47, 98, 201], [58, 154, 91], [166, 63, 181]];
+    return { alone: x.alone, moves: x.shots.filter((q) => q.inPage).length, shots: layoutShots(x).filter((t) => t.shot.pageId && !t.shot.inPage).map((t) => {
+      rd.draw(g, plain, t.start + t.shot.duration * 0.8);
+      const d = g.getImageData(0, 0, 360, 640).data, n = [0, 0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) { const k = COL.findIndex((q) => Math.abs(d[i] - q[0]) + Math.abs(d[i + 1] - q[1]) + Math.abs(d[i + 2] - q[2]) < 40); if (k >= 0) n[k]++; }
+      return n.filter((v) => v > 60).length;
+    }) };
+  });
+  check(seen.alone === true && seen.shots.length > 0 && seen.shots.every((n) => n === 1), `une seule case à l’écran, sauf quand la caméra voyage dans la page (cases visibles par plan : ${seen.shots.join(', ')} ; ${seen.moves} voyage(s))`);
   if (shot) await p.screenshot({ path: shot });
   // the voice cleaned by itself: the restart and the long blank are gone, and « Remettre » gives them back
   await p.locator('.finishing .cleaned').waitFor({ timeout: 10000 });

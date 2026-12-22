@@ -1,3 +1,4 @@
+import { isAlone } from './alone';
 import type { Project } from '../types';
 import { layoutShots } from './timeline';
 import { hashSeed, rng } from './rng';
@@ -114,7 +115,7 @@ export function sfxEvents(p: Project): SfxEvent[] {
     if (s.sfx === 'whoosh') { ev.push({ t: ts.start - 0.18, kind: 'whoosh', gain: 0.7 }); continue; }
     const whoosh = TRANSITION[s.transition]?.sfx ?? 0;
     if (whoosh > 0) ev.push({ t: ts.start - 0.18, kind: 'whoosh', gain: whoosh });
-    else if (s.transition === 'glide') ev.push({ t: ts.start - 0.05, kind: 'swish', gain: 0.25 });
+    else if (s.transition === 'glide' && !isAlone(p, s)) ev.push({ t: ts.start - 0.05, kind: 'swish', gain: 0.25 });
     if (s.shake > 0.3 || s.transition === 'flash') ev.push({ t: ts.start, kind: 'impact', gain: 0.5 + 0.5 * Math.min(1, s.shake) });
   }
   for (const f of p.fx ?? []) if (f.kind === 'callout') ev.push({ t: f.start, kind: 'impact', gain: 0.6 });
