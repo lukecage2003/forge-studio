@@ -3,7 +3,7 @@ import { Bot, X, KeyRound, Trash2, Loader2, CheckCircle2, XCircle, ExternalLink,
 import { setUI } from '../store';
 import { DEFAULT_ROUTES, getConfig, onConfig, setConfig } from '../ai/config';
 import { INFO, PROVIDERS } from '../ai/providers';
-import { catalogueDate, isZero, modelsOf } from '../ai/models';
+import { refreshModels, catalogueDate, isZero, modelsOf } from '../ai/models';
 import { masked, setKey, removeKey, hasKey } from '../ai/vault';
 import { clearCache, clearHistory, cooling, getHistory, onHistory, usageNow } from '../ai/ledger';
 import { plan, testProvider } from '../ai/orchestrator';
@@ -102,6 +102,33 @@ function WebllmTry() {
   );
 }
 
+function WllamaTry() {
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true); setMsg('Préparation…');
+    const m = await import('../ai/providers/wllama');
+    const off = m.onWllamaProgress((p) => setMsg(p < 1 ? `Téléchargement ${Math.round(p * 100)} %` : 'Démarrage du modèle…'));
+    try {
+      const saved = getConfig().providers.wllama.model;
+      const model = saved ?? m.wllamaFor((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? null);
+      if (!model) throw new Error('Cet ordinateur n’a pas assez de mémoire (4 Go au moins) : les IA gratuites en ligne prennent le relais.');
+      const t0 = performance.now();
+      const r = await m.askLocal(model, { prompt: 'Réponds en une phrase : qui est Thor chez Marvel ?', maxTokens: 80 });
+      setMsg(`Prêt (${((performance.now() - t0) / 1000).toFixed(0)} s) : « ${r.text.trim().slice(0, 160)} »`);
+      await refreshModels('wllama'); // what each model can do, so that images only go to the one that sees
+      setConfig((x) => ({ ...x, providers: { ...x.providers, wllama: { ...x.providers.wllama, model, enabled: true } } }));
+    } catch (e) { setMsg((e as Error).message); }
+    off(); setBusy(false);
+  };
+  return (
+    <div className="row-btns gap">
+      <button className="btn sm primary" disabled={busy} onClick={() => void go()}>{busy ? <Loader2 size={13} className="spin" /> : null} Télécharger le modèle et l’essayer</button>
+      {msg && <span className="muted">{msg}</span>}
+    </div>
+  );
+}
+
 function Dashboard() {
   const u = usageNow();
   const c = getConfig();
@@ -184,6 +211,7 @@ function Providers({ onChange }: { onChange: () => void }) {
             )}
             {!p.direct && <p className="help">Nécessite Forge Bridge (onglet Coûts et confidentialité).</p>}
             {p.id === 'webllm' && <WebllmTry />}
+            {p.id === 'wllama' && <WllamaTry />}
             <div className="row-btns gap">
               <button className="btn sm" onClick={() => void runTest(p.id)} disabled={t?.busy}>{t?.busy ? <Loader2 size={13} className="spin" /> : null} Tester la connexion</button>
               {t && !t.busy && <span className={t.ok ? 'ok-text' : 'err-text'}>{t.ok ? <CheckCircle2 size={13} /> : <XCircle size={13} />} {t.msg}</span>}

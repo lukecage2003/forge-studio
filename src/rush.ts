@@ -92,6 +92,18 @@ export async function transcribe(engine: 'whisper' | 'gemini' | 'ai', model?: Wh
 
 /** the transcription itself, without touching the project (the task applies it if nothing changed meanwhile) */
 export async function computeTranscript(engine: 'whisper' | 'gemini' | 'ai', model: WhisperModel, onProgress: (label: string, p: number) => void, signal?: AbortSignal): Promise<{ words: Word[]; via: string }> {
+  const r = await hearTranscript(engine, model, onProgress, signal);
+  const ar = getState().project.aroll;
+  return ar ? { ...r, words: await onVoice((await analysisOf(ar)).pcm, r.words, onProgress, signal) } : r;
+}
+
+/** each word on the exact moment it is said (engine/wordAlign); the transcript as it was when that can't run here */
+async function onVoice(pcm: Float32Array, words: Word[], onProgress: (label: string, p: number) => void, signal?: AbortSignal): Promise<Word[]> {
+  const { alignWords } = await import('./engine/wordAlign');
+  return (await alignWords(pcm, joinElisionsLate(words), langOf(getState().project), onProgress, signal))?.words ?? words;
+}
+
+async function hearTranscript(engine: 'whisper' | 'gemini' | 'ai', model: WhisperModel, onProgress: (label: string, p: number) => void, signal?: AbortSignal): Promise<{ words: Word[]; via: string }> {
   const ar = getState().project.aroll;
   if (!ar) throw Object.assign(new Error('Pas de rush dans le projet'), { kind: 'input' });
   const { pcm } = await analysisOf(ar);
@@ -208,7 +220,8 @@ export async function computeClipTranscript(id: string, engine: 'whisper' | 'gem
   onProgress('Préparation de la voix…', 0);
   const pcm = await toMono16k(buf);
   const lang = langOf(getState().project); // the language of the video, set per project
-  return engine === 'gemini' ? geminiTranscribe(pcm, (p) => onProgress('Transcription Google…', p), undefined, lang) : whisperTranscribe(pcm, model, lang, (label, p) => onProgress(label, p));
+  const words = await (engine === 'gemini' ? geminiTranscribe(pcm, (p) => onProgress('Transcription Google…', p), undefined, lang) : whisperTranscribe(pcm, model, lang, (label, p) => onProgress(label, p)));
+  return onVoice(pcm, words, onProgress);
 }
 export function applyClipTranscript(id: string, words: Word[]) {
   words = joinElisionsLate(words);

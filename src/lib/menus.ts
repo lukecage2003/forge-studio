@@ -1,6 +1,6 @@
 import { getState, setUI, update } from '../store';
 import {
-  addDiagram, addFx, addTitleCard, analyzeComics, aiRecut, classifyWithGoogle, clearPage, confirmMatch, deleteSelection, duplicateShot, importAudioFiles,
+  addDiagram, addFx, addTitleCard, analyzeComics, aiRecut, classifyWithGoogle, clearPage, confirmMatch, deleteSelection, describePanels, duplicateShot, importAudioFiles,
   mergeWithNext, movePanel, moveShot, overlaySelectedPanel, patchFx, patchOverlay, redetect, redetectClassic, removePage, researchComics, setCameraMode, setOverlaySound,
   setPageKind, splitAtPlayhead, splitPanel, swapAlternative, togglePageLock, togglePageSkip, trimToPlayhead, wholePage,
 } from '../actions';
@@ -161,6 +161,7 @@ export const readMenu = (): MenuItem[] => {
   const g = hasGoogle(), title = g ? undefined : 'Ajoute ta clé Google dans les réglages';
   return [
     { label: 'Lire les bulles (sur ton ordinateur)', run: () => void analyzeComics('local') },
+    { label: 'Décrire les cases (sur ton ordinateur, long)', title: 'Un modèle local regarde chaque case : le montage auto choisit mieux ses images', run: () => void describePanels() },
     '-',
     { label: 'Décrire les cases avec Google', disabled: !g, title, run: () => void analyzeComics('google') },
     { label: 'Identifier le numéro sur le web', disabled: !g, title, run: () => void researchComics() },

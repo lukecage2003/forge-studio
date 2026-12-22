@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, ImagePlus, Loader2, Search, X, Clipboard } from 'lucide-react';
+import { Download, ImagePlus, Loader2, Scissors, Search, X, Clipboard } from 'lucide-react';
 import { getState } from '../store';
 import { brandOf, drawThumbnail, sticker, trimAlpha, THUMB_PALETTES, type ThumbLayout, type ThumbPalette } from '../engine/brand';
 import { getImage, onMediaChange } from '../engine/media';
@@ -8,6 +8,7 @@ import { magicTouchCutout } from '../engine/segment';
 import { cutoutOf, depthCutout, hasWebGPU } from '../engine/vision';
 import { panelFocus } from '../engine/auto';
 import { PanelPicker } from './FxDiagram';
+import { HandCutout } from './HandCutout';
 import { cachedLines, readLines } from '../engine/paddleOcr';
 import { toast } from './Toast';
 import type { Rect } from '../types';
@@ -17,7 +18,10 @@ import type { Rect } from '../types';
  * web, dropped, or taken from a panel), done. In the channel's black and yellow, TikTok cover or YouTube thumbnail, no logo unless asked,
  * live preview, one click to save.
  */
-type Slot = { sticker: HTMLCanvasElement; label: string } | null;
+type Slot = { sticker: HTMLCanvasElement; label: string; /** the picture it comes from, to cut it again by hand */ src?: HTMLCanvasElement } | null;
+
+/** outline and margins of a cut-out character */
+const dress = (cut: HTMLCanvasElement) => { const t = trimAlpha(cut); return sticker(t, Math.max(6, Math.max(t.width, t.height) * 0.014)); };
 
 const hasAlpha = (c: HTMLCanvasElement) => {
   const x = c.getContext('2d', { willReadFrequently: true })!;
@@ -127,8 +131,7 @@ export async function toSticker(src: HTMLCanvasElement, focus = { x: 0.5, y: 0.4
   if (!cut && !(await hasWebGPU())) { try { cut = ok(await magicTouchCutout(src, r, focus)); } catch { /* next */ } }
   if (!cut) { try { cut = ok(await depthCutout(src, r)); } catch { /* next */ } }
   if (!cut) throw new Error('aucun personnage détouré dans cette image : prends une autre case ou colle un PNG du personnage');
-  const t = trimAlpha(cut);
-  return sticker(t, Math.max(6, Math.max(t.width, t.height) * 0.014));
+  return dress(cut);
 }
 
 /** balloons and lettering of a panel (page px) as rects of its crop (scale k): erased from the cut-out */
@@ -150,6 +153,7 @@ export function ThumbnailStudio() {
   const [busy, setBusy] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
+  const [hand, setHand] = useState<{ src: HTMLCanvasElement; label: string; slot: number } | null>(null);
   const preview = useRef<HTMLCanvasElement>(null);
   const [, bump] = useState(0);
   useEffect(() => { const off = onMediaChange(() => bump((x) => x + 1)); return () => { off(); }; }, []);
@@ -170,10 +174,13 @@ export function ThumbnailStudio() {
     setBusy('Détourage…');
     try {
       const st = await toSticker(src, focus, erase);
-      setSlots((s) => s.map((x, i) => (i === target ? { sticker: st, label } : x)));
+      setSlots((s) => s.map((x, i) => (i === target ? { sticker: st, label, src } : x)));
+      setHand(null);
       setTarget((t) => (t === 0 ? 1 : t));
     } catch (e) {
-      toast('Image : ' + (e as Error).message, 'error');
+      // no character isolated by itself: the user shows it
+      setHand({ src, label, slot: target });
+      toast(`Image : ${(e as Error).message}, ou encadre le personnage toi-même juste en dessous.`);
     } finally { setBusy(null); }
   };
 
@@ -195,7 +202,7 @@ export function ThumbnailStudio() {
         c.width = Math.round(s.rect.w * k); c.height = Math.round(s.rect.h * k);
         c.getContext('2d')!.drawImage(a.img, s.rect.x, s.rect.y, s.rect.w, s.rect.h, 0, 0, c.width, c.height);
         await readLines(pg!.mediaId, a.img, a.width, a.height).catch(() => null); // the lettering, to erase it
-        try { next.push({ sticker: await toSticker(c, panelFocus(a.img, s.rect), lettering(pg!.mediaId, s.rect, s.balloons, k)), label: s.chars?.[0] ?? 'Personnage' }); } catch { /* no character here: next panel */ }
+        try { next.push({ sticker: await toSticker(c, panelFocus(a.img, s.rect), lettering(pg!.mediaId, s.rect, s.balloons, k)), label: s.chars?.[0] ?? 'Personnage', src: c }); } catch { /* no character here: next panel */ }
       }
       if (!next.length) { toast('Aucun personnage n’a pu être détouré dans les cases : colle un PNG du personnage (Ctrl+V).', 'error'); return; }
       setSlots([next[0], next[1] ?? null]); setTarget(next[1] ? 1 : 0);
@@ -269,12 +276,16 @@ export function ThumbnailStudio() {
             {s ? (
               <>
                 <img src={s.sticker.toDataURL()} alt="" />
+                {s.src && <span className="ts-x cut" role="button" aria-label="Détourer à la main" title="Détourer à la main" onClick={(e) => { e.stopPropagation(); setTarget(i); setHand({ src: s.src!, label: s.label, slot: i }); }}><Scissors size={12} /></span>}
                 <span className="ts-x" role="button" aria-label="Retirer" onClick={(e) => { e.stopPropagation(); setSlots((x) => x.map((y, j) => (j === i ? null : y))); }}><X size={12} /></span>
               </>
             ) : <span>{i === 0 ? 'Personnage 1' : 'Personnage 2 (option)'}</span>}
           </button>
         ))}
       </div>
+
+      {hand && <HandCutout key={hand.label + hand.slot + hand.src.width} src={hand.src} onClose={() => setHand(null)}
+        onUse={(cut) => { const h = hand; setSlots((s) => s.map((x, i) => (i === h.slot ? { sticker: dress(cut), label: h.label, src: h.src } : x))); setTarget(h.slot === 0 ? 1 : h.slot); setHand(null); }} />}
 
       <div className="ts-add">
         <div className="ts-search">

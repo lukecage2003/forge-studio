@@ -218,6 +218,30 @@ export function registerKinds(q: TaskQueue) {
     },
   });
 
+  /* ---------------------------------------------------- what each panel shows (a local model that sees) */
+  q.register<{ n: number }, [string, import('../engine/seePanels').Seen][]>({
+    kind: 'comics.see', lane: 'heavy', family: 'llama', keepResult: true, priority: 18, maxAttempts: 2,
+    label: (p) => `Description des cases (${p.n}, sur le processeur)`,
+    key: (p) => `${pid()}|${p.n}|${Date.now()}`,
+    guard: () => pid(),
+    run: async (ctx) => {
+      const { seePanels } = await import('../engine/seePanels');
+      const { onWllamaProgress } = await import('../ai/providers/wllama');
+      const off = onWllamaProgress((x) => ctx.progress(0, x < 1 ? `Téléchargement du modèle : ${Math.round(x * 100)} %` : 'Démarrage du modèle'));
+      return seePanels(getState().project, 'qwen3-vl-2b', async (i, n, ms) => {
+        ctx.progress(i / Math.max(1, n), `Case ${i + 1} / ${n}${ms ? ` · encore ${Math.max(1, Math.round((ms * (n - i)) / 60000))} min` : ''}`);
+        await ctx.checkpoint();
+      }).finally(off);
+    },
+    commit: (r) => {
+      void import('../engine/seePanels').then(({ withSeen }) => {
+        if (!r.length) { toast('Description des cases : rien de nouveau à décrire.'); return; }
+        update((p) => withSeen(p, r));
+        toast(`${r.length} cases décrites : le montage auto s’en sert pour choisir les images. Ctrl+Z pour annuler.`);
+      });
+    },
+  });
+
   /* ---------------------------------------------------- script */
   q.register<{ hash: string }, { data: unknown; via: { provider: string; model: string } }>({
     kind: 'script.analyse', lane: 'network', keepResult: true, priority: 50,

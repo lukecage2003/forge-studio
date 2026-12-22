@@ -324,8 +324,8 @@ export function localAssistant(command: string, p: Project): { resume: string; p
 
 export async function aiAssistant(command: string, p: Project, selected?: string | null, chat?: ChatContext): Promise<{ resume: string; proposals: Proposal[]; via: RunResult; context: TaskContext }> {
   const context = contextFor(command, p);
-  // the model on the graphics card reads about 4,000 tokens, question and answer included
-  if (plan({ kind: 'assistant', needs: ['text', 'json'], data: ['texte'] }).find((x) => !x.skip)?.provider === 'webllm' && context.text.length > 6000) { context.text = context.text.slice(0, 6000); context.chars = 6000; }
+  // the models inside the browser read about 4,000 tokens, question and answer included
+  if (['webllm', 'wllama'].includes(plan({ kind: 'assistant', needs: ['text', 'json'], data: ['texte'] }).find((x) => !x.skip)?.provider ?? '') && context.text.length > 6000) { context.text = context.text.slice(0, 6000); context.chars = 6000; }
   // an exact request is read locally, without any AI: free, and always the same answer
   const exact = parsePrecise(command, p, selected);
   if (exact?.length) return { resume: `${exact.length} changement${exact.length > 1 ? 's' : ''} précis, lu${exact.length > 1 ? 's' : ''} sans IA.`, proposals: exact, via: { answer: { text: '' }, provider: 'local', model: 'forge-precise', attempts: [], cached: false } as unknown as RunResult, context };

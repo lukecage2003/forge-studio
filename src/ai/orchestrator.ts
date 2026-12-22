@@ -18,7 +18,7 @@ import { hasKey, keyOf, scrub } from './vault';
 import { lastHardware } from '../engine/hardware';
 import { cacheGet, cachePut, clearCool, coolDown, cooling, hashOf, logAttempt, monthCost, recordUse, slot } from './ledger';
 
-const LOCALS: ProviderId[] = ['local', 'webllm', 'ollama', 'lmstudio'];
+const LOCALS: ProviderId[] = ['local', 'webllm', 'wllama', 'ollama', 'lmstudio'];
 
 export type ConsentAsker = (p: ProviderId, data: string[]) => Promise<boolean>;
 let asker: ConsentAsker = async () => false;

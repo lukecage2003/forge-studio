@@ -679,6 +679,11 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .ts-slot.on { outline: 2px solid var(--ember); outline-offset: 2px; }
 .ts-slot img { max-height: 84px; max-width: 90%; }
 .ts-x { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: #111; color: #fff; }
+.ts-x.cut { right: 28px; }
+.hand-cut { display: flex; flex-direction: column; gap: 8px; }
+.hand-view { position: relative; display: grid; place-items: center; background: #000; border-radius: 8px; overflow: hidden; }
+.hand-view canvas { max-width: 100%; max-height: 52vh; display: block; cursor: crosshair; touch-action: none; }
+.hand-view canvas.wait { cursor: progress; }
 .ts-add { display: flex; flex-direction: column; gap: 8px; }
 .ts-search { display: flex; gap: 6px; }
 .ts-search .input { flex: 1; }
