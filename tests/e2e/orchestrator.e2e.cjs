@@ -37,6 +37,9 @@ const state = (p) => p.evaluate(`(() => { const q = ${Q}; const pr = window.__fo
     shotsPerPage: pr.pages.map((g) => pr.shots.filter((s) => s.pageId === g.id).length) }; })()`);
 const settle = (p, ms = 300000) => p.waitForFunction(`(() => { const q = ${Q}; const pr = window.__forge.getState().project; return q.active(pr.id).length === 0 && !pr.pages.some((x) => x.analysing) && !window.__forge.getState().ui.busy; })()`, null, { timeout: ms, polling: 250 });
 
+// an empty queue means nothing before the saved project is open again; lost pages still fail the checks below
+const reopened = (p) => p.waitForFunction(() => window.__forge.getState().project.pages.length > 0, null, { timeout: 20000 }).catch(() => {});
+
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext();
@@ -54,6 +57,7 @@ const settle = (p, ms = 300000) => p.waitForFunction(`(() => { const q = ${Q}; c
   await p.evaluate(`${Q}.flush()`);
   await p.reload();
   await p.waitForFunction(() => !!globalThis.__forgeQueue, null, { timeout: 60000 });
+  await reopened(p);
   await settle(p);
   const after = await state(p);
   check(after.pages === 8, `après rechargement : toujours 8 pages, aucune en double (${after.pages})`);
@@ -172,6 +176,7 @@ const settle = (p, ms = 300000) => p.waitForFunction(`(() => { const q = ${Q}; c
   ({ proc, br } = await launch());
   cp = br.contexts()[0].pages()[0] ?? await br.contexts()[0].newPage();
   await boot(cp);
+  await reopened(cp);
   await settle(cp);
   const crash = await state(cp);
   check(crash.pages === 6 && crash.shotsPerPage.every((n) => n >= 1), `après l’arrêt brutal du navigateur : 6 pages, toutes analysées (${crash.shotsPerPage})`);
