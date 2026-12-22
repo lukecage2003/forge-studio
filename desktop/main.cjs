@@ -20,7 +20,11 @@ const stateFile = () => path.join(app.getPath('userData'), 'window.json');
 const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { return {}; } };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const ours = (url) => { try { const u = new URL(url); return u.protocol === 'app:' && u.host === 'forge'; } catch { return false; } };
-const outside = (url) => { if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url); };
+const outside = (url) => {
+  if (!/^(https?|mailto):/i.test(url)) return;
+  if (process.env.FORGE_LINKS) fs.appendFileSync(process.env.FORGE_LINKS, url + '\n'); // tests only: noted, not opened
+  else void shell.openExternal(url);
+};
 
 let win = null;
 function open() {
