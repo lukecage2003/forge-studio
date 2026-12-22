@@ -234,7 +234,7 @@ export default function App() {
       {busy && <div className="busy-pill" role="status"><Loader2 size={15} className="spin" /> {busy}</div>}
       {dragging && (
         <div className="drop-overlay">
-          <div><Upload size={36} /><strong>Dépose tes fichiers</strong><span>Ta voix (audio) + tes planches (PDF, CBZ, images) : le montage se fait tout seul</span></div>
+          <div><Upload size={36} /><strong>Dépose tes fichiers</strong><span>Ta voix (audio) + tes planches (PDF, CBZ, CBR, images) : le montage se fait tout seul</span></div>
         </div>
       )}
       <Toasts />

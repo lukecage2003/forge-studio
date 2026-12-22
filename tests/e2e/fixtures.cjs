@@ -28,4 +28,22 @@ function toneWav(sec = 12, sr = 44100) {
   for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(9000 * Math.sin(2 * Math.PI * 220 * i / sr) * (0.7 + 0.3 * Math.sin(2 * Math.PI * 0.5 * i / sr))), 44 + i * 2);
   return { name: 'musique.wav', mimeType: 'audio/wav', buffer: b };
 }
-module.exports = { comicPages, toneWav };
+/** a RAR 4 archive with its files stored, not compressed (a real .cbr, written here: no RAR tool needed) */
+function rarOf(files) {
+  const { crc32 } = require('node:zlib');
+  const block = (type, flags, body) => {
+    const h = Buffer.alloc(7 + body.length); h[2] = type; h.writeUInt16LE(flags, 3); h.writeUInt16LE(h.length, 5); body.copy(h, 7);
+    h.writeUInt16LE(crc32(h.subarray(2)) & 0xffff, 0);
+    return h;
+  };
+  const out = [Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00]), block(0x73, 0, Buffer.alloc(6))];
+  for (const f of files) {
+    const name = Buffer.from(f.name, 'ascii'), b = Buffer.alloc(25 + name.length);
+    b.writeUInt32LE(f.buffer.length, 0); b.writeUInt32LE(f.buffer.length, 4); b[8] = 2; b.writeUInt32LE(crc32(f.buffer) >>> 0, 9);
+    b.writeUInt32LE(0x5c210000, 13); b[17] = 20; b[18] = 0x30; b.writeUInt16LE(name.length, 19); b.writeUInt32LE(0x20, 21); name.copy(b, 25);
+    out.push(block(0x74, 0x8000, b), f.buffer);
+  }
+  out.push(block(0x7b, 0x4000, Buffer.alloc(0)));
+  return Buffer.concat(out);
+}
+module.exports = { comicPages, toneWav, rarOf };

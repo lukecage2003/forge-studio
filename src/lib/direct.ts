@@ -159,7 +159,7 @@ export async function directEdit(): Promise<boolean> {
     await fromEncyclopedie();
     // no pages yet: wait for them (dropped, chosen) instead of failing
     for (let k = 0; missing().pages; k++) {
-      if (k > 3600) throw new Error('il manque tes planches : dépose ton PDF, CBZ ou tes images, puis « Réessayer »');
+      if (k > 3600) throw new Error('il manque tes planches : dépose ton PDF, CBZ, CBR ou tes images, puis « Réessayer »');
       set({ waitPages: true, detail: 'Il manque tes planches : dépose le PDF du bon numéro (ou envoie-le depuis l’Encyclopédie). Ta voix est déjà écoutée.' });
       await new Promise((r) => setTimeout(r, 500));
     }

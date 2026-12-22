@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useChannel } from '../lib/channel';
 import { ImagePlus, Mic, Music2, Square, Volume2, AudioLines, FileVideo, Eye, EyeOff, MoreHorizontal, Plus, ScanText } from 'lucide-react';
+import { PAGE_ACCEPT } from '../engine/importers';
 import { getImage } from '../engine/media';
 import { useMediaVersion } from '../lib/hooks';
 import { setUI, useStore } from '../store';
@@ -39,7 +40,7 @@ export function Sidebar() {
           <ImagePlus size={16} /> Importer des planches
         </button>
         <button className="link-btn" onClick={() => void import('../lib/encyclopedie').then((m) => m.importFromEncyclopedie())} title="Le dernier script envoyé depuis le Studio vidéo de l’Encyclopédie Comics, avec ses pages">Depuis l’Encyclopédie Comics</button>
-        <input ref={pageRef} type="file" accept="image/*,.pdf,.cbz,.zip,application/pdf" multiple hidden
+        <input ref={pageRef} type="file" accept={PAGE_ACCEPT} multiple hidden
           onChange={(e) => { void importPages([...(e.target.files ?? [])]); e.target.value = ''; }} />
         <div className="page-list">
           {pages.map((pg, i) => {
@@ -78,7 +79,7 @@ export function Sidebar() {
               </div>
             );
           })}
-          {!pages.length && <p className="empty-hint">Glisse tes planches (PDF, CBZ, JPG, PNG) n’importe où dans la fenêtre.</p>}
+          {!pages.length && <p className="empty-hint">Glisse tes planches (PDF, CBZ, CBR, JPG, PNG) n’importe où dans la fenêtre.</p>}
         </div>
         <div className="two-btns">
           <button className="btn ghost" aria-haspopup="menu" disabled={!pages.length} onClick={(e) => buttonMenu(e, readMenu())} title="Texte des bulles, personnages, numéro"><ScanText size={15} /> Lire les pages</button>
