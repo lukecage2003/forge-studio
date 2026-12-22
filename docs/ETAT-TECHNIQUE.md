@@ -68,6 +68,10 @@ Aucun trouvé. La recherche de « TODO », « bientôt », « simulé » et « m
 | Whisper, CLIP | MIT | modèles chargés au premier usage |
 | MiniLM multilingue, depth-anything-v2-small, PaddleOCR, Tesseract | Apache-2.0 | |
 | BiRefNet lite | MIT | |
+| wllama (llama.cpp) | MIT | |
+| Qwen3-VL 2B, Qwen2.5 1.5B (GGUF), SAM 2.1 tiny, wav2vec 2.0 français et anglais | Apache-2.0 | version exacte figée dans le code |
+| Depth Anything 3 | Apache-2.0 (small, base) | essayé et **écarté** : relief flou sur des dessins, la V2 small reste nette |
+| Aligneur MMS multilingue | CC-BY-NC | **refusé** : usage commercial interdit |
 | YOLOv13n cases et bulles | Apache-2.0 déclarée | Ultralytics est sous AGPL : à revérifier avant un usage commercial |
 | IA locale WebLLM : Qwen2.5 0,5 / 1,5 / 7 B, SmolLM2 | Apache-2.0 | |
 | IA locale WebLLM : Qwen2.5-3B | Qwen Research License | **non commercial** |

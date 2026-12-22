@@ -32,17 +32,19 @@ export interface AiConfig {
 
 const P = (enabled: boolean, billing: Billing, extra: Partial<ProviderSettings> = {}): ProviderSettings => ({ enabled, billing, ...extra });
 
+// « wllama » (processor) only takes short work: measured on the assistant, 200 s on one core for an empty
+// proposal, when Forge's own offline rules answer at once
 export const DEFAULT_ROUTES: Record<TaskKind, ProviderId[]> = {
   'script.analyse': ['gemini', 'agnes', 'openrouter', 'groq', 'webllm', 'ollama', 'lmstudio', 'local'],
   'script.review': ['agnes', 'openrouter', 'gemini', 'groq', 'webllm', 'ollama', 'lmstudio', 'local'],
-  'script.translate': ['gemini', 'agnes', 'openrouter', 'groq', 'webllm', 'ollama', 'lmstudio'],
+  'script.translate': ['gemini', 'agnes', 'openrouter', 'groq', 'webllm', 'wllama', 'ollama', 'lmstudio'],
   'audio.transcribe': ['groq', 'gemini', 'local'],
-  'captions.punctuate': ['groq', 'openrouter', 'gemini', 'webllm', 'ollama', 'lmstudio', 'local'],
+  'captions.punctuate': ['groq', 'openrouter', 'gemini', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
   // lettering: which words of a caption box are stressed (text), where the box sits on the frame (vision)
-  'captions.stress': ['groq', 'openrouter', 'gemini', 'agnes', 'webllm', 'ollama', 'lmstudio', 'local'],
+  'captions.stress': ['groq', 'openrouter', 'gemini', 'agnes', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
   'captions.place': ['gemini', 'openrouter', 'ollama', 'lmstudio', 'local'],
   assistant: ['gemini', 'agnes', 'openrouter', 'groq', 'webllm', 'ollama', 'lmstudio', 'local'],
-  classify: ['cloudflare', 'groq', 'openrouter', 'webllm', 'ollama', 'lmstudio', 'local'],
+  classify: ['cloudflare', 'groq', 'openrouter', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
   'connection.test': ['local'],
   'gemini.feature': ['gemini'],
 };
@@ -55,6 +57,7 @@ export function defaultConfig(): AiConfig {
       local: P(true, 'local'),
       // off until the user chooses to download a model (hundreds of MB to a few GB)
       webllm: P(false, 'local'),
+      wllama: P(false, 'local'),
       gemini: P(true, 'free-tier'),
       groq: P(true, 'free-tier'),
       openrouter: P(true, 'free-model'),

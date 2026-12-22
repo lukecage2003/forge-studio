@@ -78,6 +78,7 @@ export function commands(): Cmd[] {
     { id: 'ai-center', studios: ['production'], label: 'Centre de contrôle IA (fournisseurs, clés, coûts)', group: 'IA', run: () => setUI({ aiOpen: true }) },
     { id: 'ai-assist', studios: ['editing','script'], label: 'Assistant de montage', group: 'IA', run: () => setUI({ assistantOpen: true }) },
     { id: 'classify', studios: ['visual'], label: 'Classer les pages avec Google', group: 'Planches', run: () => void classifyWithGoogle() },
+    { id: 'see-panels', studios: ['visual'], label: 'Décrire les cases (IA locale, sur le processeur)', group: 'Planches', run: () => void import('../actions').then((m) => m.describePanels()) },
     { id: 'f916', label: 'Format 9:16 (TikTok, Shorts)', group: 'Format', run: fmt('9:16') },
     { id: 'f169', label: 'Format 16:9 (YouTube)', group: 'Format', run: fmt('16:9') },
     { id: 'f11', label: 'Format 1:1', group: 'Format', run: fmt('1:1') },

@@ -558,6 +558,12 @@ Une légende apparaît dès que les degrés sont mélangés. Un nouveau schéma 
 4. L'aperçu entend la même voix nettoyée que l'export.
 5. Le rapport qualité indique le bruit avant et après.
 
+**Mots calés sur la voix** (`src/engine/wordAlign.ts`) : après la transcription, un second modèle (wav2vec 2.0, méthode de WhisperX) replace chaque mot sur l'instant où il est dit. Un mot dont il n'est pas sûr garde son temps d'origine, et rien ne change si le modèle ne peut pas tourner. Mesuré sur 6 phrases françaises (FLEURS), aux 9 débuts de mots nets après une pause : 110 ms d'écart moyen avant, 45 ms après. Un seul téléchargement : 355 Mo en français, 95 Mo en anglais. Sur le site, compter environ deux fois la durée de la voix ; il faut 4 Go de mémoire.
+
+**Détourage à la main** (`src/engine/samCut.ts`, miniatures) : encadre le personnage, clique pour ajouter un morceau, clic droit pour en retirer (SAM 2.1, 62 Mo). S'ouvre seul quand le détourage automatique ne trouve pas de personnage.
+
+**Description des cases** (`src/engine/seePanels.ts`, menu de lecture des planches) : un modèle local regarde chaque case (Qwen3-VL 2B, 1,6 Go, 8 Go de mémoire) et le montage auto s'en sert pour choisir les images. Mesuré sur une page récente de 7 cases, 3 phrases à placer parmi les 7 (35 combinaisons) : bonne case 39 fois sur 105 avec les bulles seules, 91 fois avec les descriptions. C'est long (environ 55 s par case sur un seul cœur, comme sur le site), et c'est un indice : il se trompe parfois de personnage, donc aucun nom n'est inscrit sur la case.
+
 **Transcription vérifiée** (`src/engine/transcriptCheck.ts`) : une transcription qui tourne en boucle (hallucination de Whisper) ou au débit impossible n'est jamais utilisée pour couper. Les sous-titres prennent alors ton script, calé sur les passages de voix.
 
 **Sous-titres** :
@@ -598,7 +604,7 @@ Une légende apparaît dès que les degrés sont mélangés. Un nouveau schéma 
 **Fournisseurs** (`src/ai/providers`) :
 - **Appel direct depuis le navigateur :** Gemini, Groq, OpenRouter, Agnes AI.
 - **Via Forge Bridge :** Cloudflare Workers AI, NVIDIA NIM.
-- **Local :** Ollama, LM Studio, le moteur local de Forge.
+- **Local :** Ollama, LM Studio, le moteur local de Forge, WebLLM (carte graphique) et wllama (processeur, sans carte graphique : 1,1 ou 1,6 Go, éteint tant que tu ne l'as pas téléchargé).
 - **Payants, éteints par défaut :** OpenAI, Anthropic. Les abonnements ChatGPT, Gemini et Claude ne donnent pas d'accès API et ne sont jamais utilisés.
 
 **Règles de l'orchestrateur** (`src/ai/orchestrator.ts`) :

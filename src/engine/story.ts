@@ -43,7 +43,7 @@ export async function planStory(p: Project, panels: Shot[], sentences: Sentence[
     const alias = new Map(panels.map((s, i) => [`P${i + 1}`, s.id]));
     const catalog = panels.map((s, i) => {
       const pg = p.pages.find((x) => x.id === s.pageId);
-      const bits = [s.desc, s.text && `« ${s.text.slice(0, 90)} »`, s.chars?.length ? `(${s.chars.join(', ')})` : '', !s.desc && pg?.summary ? `page : ${pg.summary.slice(0, 120)}` : ''].filter(Boolean);
+      const bits = [s.desc ?? s.seen, s.text && `« ${s.text.slice(0, 90)} »`, s.chars?.length ? `(${s.chars.join(', ')})` : '', !s.desc && !s.seen && pg?.summary ? `page : ${pg.summary.slice(0, 120)}` : ''].filter(Boolean);
       return { id: `P${i + 1}`, line: `${pg?.name ?? ''} — ${bits.join(' ') || 'case sans description'}` };
     });
     const assign: StoryPlan['assign'] = [];

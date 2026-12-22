@@ -597,6 +597,21 @@ export async function analyzeComics(engine: 'local' | 'google') {
   }
 }
 
+/** describe the panels with the local model that sees pictures (a task, on the processor) */
+export async function describePanels() {
+  const { panelsToSee } = await import('./engine/seePanels');
+  const { WLLAMA, wllamaFor } = await import('./ai/providers/wllama');
+  const n = panelsToSee(getState().project).length;
+  if (!n) { toast('Description des cases : toutes les cases sont déjà décrites, ou aucune planche n’est importée.'); return; }
+  if (wllamaFor((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? null) !== 'qwen3-vl-2b') { toast('Description des cases : il faut un ordinateur avec 8 Go de mémoire.', 'error'); return; }
+  const { hfKept } = await import('./engine/hfModel');
+  const M = WLLAMA['qwen3-vl-2b'], have = (await Promise.all(M.files.map(hfKept))).every(Boolean);
+  if (!window.confirm(`Décrire ${n} case${n > 1 ? 's' : ''} sur ton ordinateur ?\n\n${have ? '' : `Un modèle de ${(M.mb / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go sera téléchargé une seule fois. `}C’est long : de 15 secondes (application PC) à plus d’une minute par case (site). Tu peux continuer à monter, mettre en pause ou arrêter depuis la file de tâches.`)) return;
+  const { runTask } = await import('./production/kinds');
+  toast('Description des cases ajoutée à la file de tâches');
+  void runTask('comics.see', { n });
+}
+
 /** pick another panel for a placed shot (keeps its timing) */
 export function swapPanel(shotId: string, pageId: string, rect: Rect) {
   update((p) => ({ ...p, shots: p.shots.map((s) => (s.id === shotId ? { ...s, pageId, rect, focus: undefined, zone: undefined, match: s.match ? { ...s.match, conf: 1 } : undefined } : s)) }));

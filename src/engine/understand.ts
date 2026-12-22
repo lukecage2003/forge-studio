@@ -237,7 +237,7 @@ export interface Doc { id: string; order: number; text: string; chars: string[];
 export function panelDocs(p: Project, panels: Shot[]): Doc[] {
   return panels.map((s, order) => {
     const pg = p.pages.find((x) => x.id === s.pageId);
-    return { id: s.id, order, text: [s.text, s.desc, (s.chars ?? []).join(' '), pg?.summary].filter(Boolean).join(' '), chars: s.chars ?? [], page: s.pageId };
+    return { id: s.id, order, text: [s.text, s.desc ?? s.seen, (s.chars ?? []).join(' '), pg?.summary].filter(Boolean).join(' '), chars: s.chars ?? [], page: s.pageId };
   });
 }
 

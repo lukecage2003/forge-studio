@@ -152,6 +152,8 @@ export interface Shot {
   /** what the panel shows/says: OCR of its balloons, AI description, characters */
   text?: string;
   desc?: string;
+  /** what a local model saw in the panel (engine/seePanels): a clue for the matching, not checked, never shown in the video */
+  seen?: string;
   chars?: string[];
   /** placed by the story matcher: the sentence it illustrates, confidence, alternatives (shot ids) */
   match?: { sentence: string; conf: number; alts: string[]; source: 'local' | 'google'; /** other candidate panels, kept as page + frame (the panel shots themselves may not be in the edit) */ altPanels?: { pageId: string; rect: Rect; why: string }[] };
