@@ -46,9 +46,7 @@ function open() {
   });
   win.on('close', () => { try { fs.writeFileSync(stateFile(), JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized() })); } catch { /* the size is only a comfort */ } });
   win.on('closed', () => { win = null; });
-  // the isolated page moves to a new process: the test tool, attaching at that very moment, never gets an answer
-  // (Windows). Under test only, the page waits until the tool has asked for it.
-  if (process.env.FORGE_TEST) globalThis.forgeOpen = () => win.loadURL(HOME); else void win.loadURL(HOME);
+  void win.loadURL(HOME);
 }
 
 /** a newer Forge: asked first, downloaded once accepted, installed on restart */
@@ -89,7 +87,9 @@ else {
     const ses = session.defaultSession;
     ses.setPermissionRequestHandler((wc, _p, done, d) => done(ours(d.requestingUrl || wc?.getURL() || '')));
     ses.setPermissionCheckHandler((wc, _p, origin) => ours(origin && origin !== 'null' ? origin : wc?.getURL() || ''));
-    open();
+    // tests only: the isolated page moves to a new process as it loads, and a test tool attaching at that very
+    // moment waits forever (Windows); it opens the window itself once it is attached
+    if (process.env.FORGE_TEST) globalThis.forgeOpen = open; else open();
     setTimeout(() => void lookForUpdate(), 8000);
   });
 }
