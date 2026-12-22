@@ -27,6 +27,15 @@ check(['app://forge/%2e%2e/%2e%2e/etc/passwd', 'app://forge/..%5c..%5cx', 'app:/
   check(r.node === 'undefinedundefined', 'la page n’a pas accès au système');
   check(r.sw && r.model > 50e6, 'les modèles sont là, leur cache fonctionne');
   check(r.h264 || r.vp9, `la vidéo peut être encodée (H.264 : ${r.h264}, VP9 : ${r.vp9})`);
+  // several processor cores for the local models, and a real model that uses them, code and engine from the network
+  const ai = await p.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 900; c.height = 1350; const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 900, 1350); g.lineWidth = 8;
+    [[40, 40, 820, 600, '#5a86b8'], [40, 690, 400, 620, '#c0563c'], [470, 690, 390, 620, '#5f9464']].forEach(([x, y, w, h, f]) => { g.fillStyle = f; g.fillRect(x, y, w, h); g.strokeRect(x, y, w, h); });
+    const t = performance.now(), r = await window.__forge.cutPageSmart('essai-pc', c, 900, 1350);
+    return { isolated: self.crossOriginIsolated, by: r.by, n: r.rects.length, s: (performance.now() - t) / 1000 };
+  });
+  check(ai.isolated && ai.by === 'ia' && ai.n === 3, `les modèles locaux utilisent plusieurs cœurs (planche découpée par « ${ai.by} », ${ai.n} cases, ${ai.s.toFixed(1)} s)`);
   await p.fill('.project-name', 'Essai PC'); await p.waitForTimeout(2500);
   await a.evaluate(({ shell }) => { globalThis.__out = []; shell.openExternal = async (u) => { globalThis.__out.push(u); }; });
   await p.evaluate(() => { window.open('https://example.com/a'); location.href = 'https://example.com/b'; }); await p.waitForTimeout(1200);

@@ -1,5 +1,5 @@
 import type { Rect } from '../types';
-import { noteDevice } from './hardware';
+import { CPU_THREADS, noteDevice } from './hardware';
 import { heavy, onRelease } from './jobs';
 import { LOAD_LIMIT_MS } from './modelWait';
 import { hasWebGPU } from './vision';
@@ -20,7 +20,7 @@ const N = 512;
 const code = `
 import * as ort from '${ORT}ort.webgpu.min.mjs';
 ort.env.wasm.wasmPaths = '${ORT}';
-ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+ort.env.wasm.numThreads = ${CPU_THREADS};
 let sess = null, device = 'wasm';
 async function load(url) {
   if (sess) return sess;

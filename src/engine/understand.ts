@@ -128,8 +128,8 @@ export async function ocrPages(p: Project, onProgress: (i: number, n: number) =>
       const sh = shots.find((s) => inside(cxp, cyp, s.rect)) ?? shots[0];
       if (sh && text) bucket.set(sh.id, [...(bucket.get(sh.id) ?? []), text]);
     };
-    // speech balloons from the AI detector + caption boxes from the heuristic (the network misses captions)
-    const ai = cachedDetection(pg.mediaId)?.bubbles.filter((b) => b.s >= 0.35).map(({ x, y, w, h }) => ({ x, y, w, h })) ?? [];
+    // balloons and captions from the AI detector + the boxes only the heuristic saw
+    const ai = lettering(pg.mediaId);
     const heur = findBalloons(a.img, a.width, a.height);
     const ov = (r: Rect, q: Rect) => { const w = Math.min(r.x + r.w, q.x + q.w) - Math.max(r.x, q.x), h = Math.min(r.y + r.h, q.y + q.h) - Math.max(r.y, q.y); return w > 0 && h > 0 ? (w * h) / Math.min(r.w * r.h, q.w * q.h) : 0; };
     const balloons = [...ai, ...heur.filter((q) => !ai.some((r) => ov(r, q) > 0.5))];
@@ -182,11 +182,17 @@ async function ocrPagesPaddle(p: Project, onProgress: (i: number, n: number) => 
     const lines = await readLines(pg.mediaId, a.img, a.width, a.height);
     if (!lines) return i === 0 ? null : out;
     const shots = p.shots.filter((s) => s.pageId === pg.id);
-    for (const [id, text] of groupLines(lines, shots, cachedDetection(pg.mediaId)?.bubbles.filter((b) => b.s >= 0.35) ?? [])) out.set(id, text);
+    for (const [id, text] of groupLines(lines, shots, lettering(pg.mediaId))) out.set(id, text);
   }
   onProgress(pages.length, pages.length);
   return out;
 }
+
+/** every box of a page that holds lettering: balloons, then captions and sound effects */
+const lettering = (mediaId: string): Rect[] => {
+  const d = cachedDetection(mediaId);
+  return d ? [...d.bubbles.filter((b) => b.s >= 0.35), ...(d.texts ?? [])].map(({ x, y, w, h }) => ({ x, y, w, h })) : [];
+};
 
 /** lines → text per panel (pure, tested) */
 export function groupLines(lines: TextLine[], shots: { id: string; rect: Rect }[], bubbles: Rect[]): Map<string, string> {

@@ -139,13 +139,8 @@ export async function directEdit(): Promise<boolean> {
     const todo = getState().project.audio.filter((a) => a.kind === 'voice' && !a.words?.length);
     if (todo.length) {
       const { transcribeClip } = await import('../rush');
-      // the precise model when the computer can run it fast (graphics card, or many cores): names and
-      // short words (« il y a ») come out right far more often; else the balanced one
-      const { detectHardware } = await import('../engine/hardware');
-      const hw = await detectHardware().catch(() => null);
-      const model = hw && (hw.webgpu || hw.cores >= 8) ? 'small' as const : 'base' as const;
       const ids: string[] = [];
-      for (const c of todo) { const t = await transcribeClip(c.id, 'whisper', model, true); if (t) ids.push(t.id); }
+      for (const c of todo) { const t = await transcribeClip(c.id, 'whisper', undefined, true); if (t) ids.push(t.id); }
       set({ detail: 'La première fois, le modèle de transcription se télécharge (une seule fois).' });
       if (ids.length) await queue.idle(ids);
       // the words are written into the project just after the task ends (its commit): wait for them

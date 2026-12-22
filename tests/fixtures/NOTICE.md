@@ -1,0 +1,1 @@
+- `voix.wav` : 5 secondes de voix française, extrait de FLEURS (Google), `15876271433438494397.wav`, licence CC BY 4.0 — https://huggingface.co/datasets/google/fleurs. Niveau ajusté, rien d’autre.

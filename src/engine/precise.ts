@@ -1,5 +1,6 @@
 import type { Layout, Motion, Project, Transition } from '../types';
 import { layoutShots } from './timeline';
+import { clampSpeed, voiceSpeedOf } from './voiceSpeed';
 
 /**
  * PRECISE CHANGES — the assistant's chat reads exact requests on its own, without
@@ -18,7 +19,11 @@ export type PreciseProposal =
   | { type: 'subtitle.replace'; from: string; to: string; count: number; raison?: string }
   | { type: 'music.volume'; factor: number; raison?: string }
   | { type: 'subs.size'; factor: number; raison?: string }
+  | { type: 'voice.speed'; speed: number; raison?: string }
   | { type: 'title.add'; at: number; text: string; raison?: string };
+
+/** a message cut into its requests: « … , … puis … et … » (never inside quotes) */
+export const splitRequest = (command: string) => command.split(/\s*(?:,(?!\s*\d)|;|\bet\b(?!\s*\d)|\bpuis\b)\s*(?=[^»”"]*(?:[«“"][^»”"]*[»”"][^»”"]*)*$)/i).filter((x) => x.trim());
 
 const TRANS: [RegExp, Transition][] = [[/fondu|fade/, 'fade'], [/coupe|cut|sans transition/, 'cut'], [/gliss|slide/, 'slide'], [/zoom/, 'zoom'], [/flash|blanc/, 'flash'], [/fouet|whip/, 'whip'], [/encre|ink/, 'inkbleed'], [/trame|halftone/, 'halftone'], [/iris/, 'iris']];
 const LAYOUTS: [RegExp, Layout][] = [[/plein écran|plein ecran/, 'full'], [/écran partagé|ecran partage|split/, 'split'], [/bulle visage|incrust|pip/, 'pip'], [/multi-?cases|grille/, 'grid'], [/page entière|page entiere|planche entière/, 'page']];
@@ -43,7 +48,7 @@ function targets(c: string, p: Project, selected?: string | null): string[] {
 /** several requests in one message (« plan 3 : 4 s, transition fondu et zoom avant ») are read one by one;
  * a part that names no shot is about the shots of the part before */
 export function parsePrecise(command: string, p: Project, selected?: string | null): PreciseProposal[] | null {
-  const parts = command.split(/\s*(?:,(?!\s*\d)|;|\bet\b(?!\s*\d)|\bpuis\b)\s*(?=[^»”"]*(?:[«“"][^»”"]*[»”"][^»”"]*)*$)/i).filter((x) => x.trim());
+  const parts = splitRequest(command);
   if (parts.length <= 1) return parseOne(command, p, selected);
   const out: PreciseProposal[] = [];
   let last = selected ?? null; let lastPlan = '';
@@ -71,6 +76,15 @@ function parseOne(command: string, p: Project, selected?: string | null): Precis
   if (/titre/.test(c) && quoted.length) {
     const at = c.match(/(\d+(?:[.,]\d+)?)\s*(?:s\b|sec)/);
     out.push({ type: 'title.add', at: at ? num(at[1]) : 0, text: quoted[0].slice(0, 40), raison: 'demandé dans le chat' });
+    return out;
+  }
+  // the voice faster or slower, same pitch: « accélère la voix de 10 % », « voix plus lente », « voix à 1,15 »
+  if (/\b(voix|narration)\b/.test(c) && /accél|accel|ralenti|rapide|lente|vitesse|vite\b/.test(c) && p.audio.some((a) => a.kind === 'voice') && !p.aroll) {
+    const now = voiceSpeedOf(p), slow = /ralenti|lente|moins vite|moins rapide/.test(c);
+    const pct = c.match(/(\d+(?:[.,]\d+)?)\s*(?:%|pour ?cent)/), abs = c.match(/(?:x|×|à)\s*([01][.,]\d+|1)\b/);
+    const k = /normale|d'origine|originale/.test(c) ? 1 : abs ? num(abs[1]) : now * (1 + (slow ? -1 : 1) * (pct ? num(pct[1]) / 100 : 0.1));
+    const speed = clampSpeed(k);
+    out.push({ type: 'voice.speed', speed, raison: Math.abs(speed - k) > 0.006 ? 'au-delà, une voix sonne artificielle' : 'même timbre, tout le montage suit' });
     return out;
   }
   if (/musique/.test(c) && /(plus|moins)\s+(fort|bas|haut)|baisse|monte/.test(c)) {

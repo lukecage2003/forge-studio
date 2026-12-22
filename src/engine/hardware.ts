@@ -44,18 +44,26 @@ export function detectHardware(): Promise<Hardware> {
 
 export interface Advice { whisper: 'tiny' | 'base' | 'small'; llm: string | null; previewScale: number; blurSamples: number; text: string[] }
 
+/**
+ * The transcription model of this computer: the most accurate one it can HOLD. A slow machine waits longer,
+ * its subtitles are as good. Only a computer short of memory gets the lighter model; « tiny » is never
+ * chosen for the user (measured on French speech: it loops and writes more wrong words than right ones).
+ */
+export const whisperFor = (h: Pick<Hardware, 'memoryGb'>): 'base' | 'small' => ((h.memoryGb ?? 8) >= 4 ? 'small' : 'base');
+export const bestWhisper = () => detectHardware().then(whisperFor, () => 'base' as const);
+
 /** sizes that fit this computer */
 export function advise(h: Hardware): Advice {
   const llm = !h.webgpu ? null : h.maxBufferMb >= 4096 && (h.memoryGb ?? 8) >= 16 ? 'Qwen2.5-7B-Instruct-q4f16_1-MLC' : h.maxBufferMb >= 2048 ? 'Qwen2.5-3B-Instruct-q4f16_1-MLC' : 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC';
   const a: Advice = {
-    whisper: h.tier === 'high' ? 'small' : h.tier === 'mid' ? 'base' : 'tiny',
+    whisper: whisperFor(h),
     llm,
     previewScale: h.tier === 'low' ? 0.5 : h.tier === 'mid' ? 0.75 : 1,
     blurSamples: h.tier === 'low' ? 2 : 4,
     text: [],
   };
   a.text.push(`${h.cores} cœurs${h.memoryGb ? `, ${h.memoryGb} Go de mémoire (ou plus)` : ''}, carte graphique : ${h.webgpu ? h.gpu : 'non accessible (WebGPU)'}.`);
-  a.text.push(`Transcription locale conseillée : Whisper « ${a.whisper} ».`);
+  a.text.push(`Transcription : Whisper « ${a.whisper} », le plus précis que cette machine peut porter${h.webgpu ? '' : ' (plus lent sans carte graphique, mais aussi exact)'}.`);
   a.text.push(llm ? `IA locale sur la carte graphique possible : ${llm.replace(/-q4f16_1-MLC$/, '')}.` : 'Pas d’IA locale sur la carte graphique ici : Ollama, LM Studio ou les IA gratuites en ligne prennent le relais.');
   a.text.push(`Aperçu en ${Math.round(a.previewScale * 100)} % de la définition (l’export reste en pleine définition).`);
   return a;
@@ -70,6 +78,12 @@ export function advise(h: Hardware): Advice {
 const gpuUses = new Map<string, string>();
 export const noteDevice = (engine: string, device: string) => { gpuUses.set(engine, device); };
 export const devicesInUse = () => [...gpuUses.entries()];
+
+/**
+ * worker snippet: how many processor cores an onnxruntime session may use. Several only where the page is
+ * isolated (the PC app is, a website on GitHub Pages can't be); half of them stay free for the rest.
+ */
+export const CPU_THREADS = 'self.crossOriginIsolated ? Math.max(1, Math.min(8, Math.ceil((navigator.hardwareConcurrency || 2) / 2))) : 1';
 
 /** worker snippet: the WebGPU settings for transformers.js when a real card answers, else null */
 export const GPU_PICK = `

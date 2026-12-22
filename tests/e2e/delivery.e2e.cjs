@@ -25,10 +25,10 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
     const R = q.get(render.id), D = q.get(kit.id);
     const zip = K.renders.get(kit.id);
     const qc = q.tasks.find((t) => t.kind === 'qc' && R.deps.includes(t.id));
-    return { render: R.state, renderErr: R.error?.message, report: R.result?.report, kit: D.state, kitErr: D.error?.message, zip: zip ? Array.from(new Uint8Array(await zip.arrayBuffer())) : [], qcState: qc?.state, checks: D.result?.checks };
+    return { render: R.state, renderErr: R.error?.message, report: R.result?.report, kit: D.state, kitErr: D.error?.message, zip: zip ? await new Promise((f) => { const r = new FileReader(); r.onload = () => f(r.result.split(',')[1]); r.readAsDataURL(zip); }) : '', qcState: qc?.state, checks: D.result?.checks };
   });
   const { unzipSync, strFromU8 } = require('fflate');
-  const files = r.zip.length ? unzipSync(Uint8Array.from(r.zip)) : {};
+  const files = r.zip.length ? unzipSync(new Uint8Array(Buffer.from(r.zip, 'base64'))) : {};
   Object.assign(r, { files: Object.keys(files).sort(), tiktok: files['tiktok.txt'] ? strFromU8(files['tiktok.txt']) : '', qcTxt: files['controle-technique.txt'] ? strFromU8(files['controle-technique.txt']) : '' });
   check(r.qcState === 'done', `contrôle qualité du projet avant le rendu (${r.qcState})`);
   check(r.render === 'done', `rendu terminé ${r.renderErr ?? ''}`);

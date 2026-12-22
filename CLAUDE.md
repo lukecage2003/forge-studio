@@ -16,7 +16,7 @@ Comic video editor (TikTok, Shorts, YouTube) in the browser: React 19 + TypeScri
 | Build | `npm run build` |
 | Dev server | `npx vite --port 5199 --strictPort` (end-to-end scripts drive it with Playwright) |
 | Published files | `node scripts/check-build.mjs dist` (or the live URL): every file the page, the build manifest and the JS reference must exist. |
-| End-to-end | `node tests/e2e/studio.e2e.cjs`, `archives.e2e.cjs` (CBR, renamed ZIP, damaged file), `lama.e2e.cjs` (scenery redrawn; about 15 s per panel without a graphics card), `assistant.e2e.cjs` (conversation), `desktop.e2e.cjs` (Windows app; needs a build and `npm ci` in `desktop/`), `orchestrator.e2e.cjs`, `delivery.e2e.cjs` and `production.e2e.cjs` (the whole production, empty project to export and reopening) (shared test material in `tests/e2e/fixtures.cjs`) against the dev server (CI runs them on Linux and Windows on every pull request and before every deploy). `FORGE_OFFLINE=1 node tests/e2e/direct.e2e.cjs` makes the direct edit with every model download refused (`FORGE_OFFLINE=langues`: only Tesseract's language files). `node tests/e2e/update.e2e.cjs` builds two versions itself and serves them under `/forge-studio/` (`scripts/static-server.cjs`) to test a publication while a tab is open. Restart the dev server after editing sources first: Vite's HMR timestamps can load a second copy of a module (two stores), which breaks scripts that import modules directly. |
+| End-to-end | `node tests/e2e/studio.e2e.cjs`, `archives.e2e.cjs` (CBR, renamed ZIP, damaged file), `lama.e2e.cjs` (scenery redrawn; about 15 s per panel without a graphics card), `assistant.e2e.cjs` (conversation), `quality.e2e.cjs` (voice speed, voice told from noise, balloons; add `4188 build` to test the production build in `dist`), `desktop.e2e.cjs` (Windows app; needs a build and `npm ci` in `desktop/`), `orchestrator.e2e.cjs`, `delivery.e2e.cjs` and `production.e2e.cjs` (the whole production, empty project to export and reopening) (shared test material in `tests/e2e/fixtures.cjs`) against the dev server (CI runs them on Linux and Windows on every pull request and before every deploy). `FORGE_OFFLINE=1 node tests/e2e/direct.e2e.cjs` makes the direct edit with every model download refused (`FORGE_OFFLINE=langues`: only Tesseract's language files). `node tests/e2e/update.e2e.cjs` builds two versions itself and serves them under `/forge-studio/` (`scripts/static-server.cjs`) to test a publication while a tab is open. Restart the dev server after editing sources first: Vite's HMR timestamps can load a second copy of a module (two stores), which breaks scripts that import modules directly. |
 
 ## Invariants (never break)
 - **Preview equals export.** One renderer, `createRenderer().draw(ctx, project, t)` in `src/engine/render.ts`, and it is a pure function of time.
@@ -54,6 +54,15 @@ Comic video editor (TikTok, Shorts, YouTube) in the browser: React 19 + TypeScri
 - **Test DSP and logic on synthetic signals** with known answers (sine at 997 Hz = −3.01 LUFS, and so on) before claiming a gain.
 - **Test UI end to end** with a Playwright script against the dev server. Use a Watchmen PDF or a synthetic project from `tests/visual/scene.ts`.
 - **Never claim untested results.** Say "non testé" when a check could not be run, for example with no API key or no real GPU.
+
+## Quality first, adapted to the machine
+
+- **The machine changes the time, never the result.** Models are picked by what the computer can HOLD (`whisperFor` in `engine/hardware`), not by its speed: a slow PC waits longer for the same transcript (measured on French speech: `small` 7 % wrong words, `base` 23 %, `tiny` unusable). Only the preview is lighter on a weak machine. Pick a transcription model with `bestWhisper()`, never a fixed name.
+- `engine/jobs` frees a model after 5 minutes idle (1 with 4 GB or less). The PC app is cross-origin isolated (`desktop/main.cjs`), so onnxruntime uses several cores (`CPU_THREADS`).
+- **Voice or noise**: `analyseVoice` (`engine/speech` + `engine/vad`) wherever recorded sound is analysed; a transcribed word is never cut. `analyse` alone is the fallback without the model.
+- **Speed of the voice** (`engine/voiceSpeed`): always computed from the original take, every time of the project divided by the same ratio. A new timed field in `Project` must be added to `withVoiceSpeed` (and its test).
+- **JSON tasks have a schema** (`ai/schemas`), imposed on local models by XGrammar; `tests/schemas.test.ts` runs the real grammar engine. Answers are still checked in `ai/tasks`.
+- The assistant applies a plan as ONE undo step (`updateTogether`) and says what changed (`checkAfter`).
 
 ## Assistant and PC app
 

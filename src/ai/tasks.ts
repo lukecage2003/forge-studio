@@ -9,6 +9,9 @@ import { parsePrecise } from '../engine/precise';
 import type { Layout, Motion, Project, Word } from '../types';
 import { plan, run, extractJson, type RunResult } from './orchestrator';
 import { SYSTEM, analysePrompt, assistantPrompt, placePrompt, punctuatePrompt, reviewPrompt, stressPrompt, type ChatContext } from './prompts';
+import { analyseSchema, assistantSchema, placeSchema, punctuateSchema, reviewSchema, stressSchema } from './schemas';
+import { MAX_SPEED, MIN_SPEED } from '../engine/stretch';
+import { clampSpeed, voiceSpeedOf } from '../engine/voiceSpeed';
 import { wav } from './providers/http';
 import { analyseScript, ROLE_FR, type Role } from '../engine/scriptIntel';
 import { layoutShots, videoDuration } from '../engine/timeline';
@@ -27,7 +30,7 @@ const asArray = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 export async function aiAnalyseScript(p: Project): Promise<{ data: AiAnalysis; via: RunResult }> {
   const script = p.script ?? '';
   const via = await run({
-    kind: 'script.analyse', system: SYSTEM.analyse, prompt: [analysePrompt(script), aiLangLine(p)].filter(Boolean).join('\n\n'), json: true, needs: ['text', 'json', ...(script.length > 40_000 ? ['long' as const] : [])], data: ['texte'], size: script.length,
+    kind: 'script.analyse', system: SYSTEM.analyse, prompt: [analysePrompt(script), aiLangLine(p)].filter(Boolean).join('\n\n'), json: true, schema: analyseSchema(), needs: ['text', 'json', ...(script.length > 40_000 ? ['long' as const] : [])], data: ['texte'], size: script.length,
     local: async () => {
       const a = analyseScript(p);
       const toType: Record<string, string> = { chronologie: 'chronologie', reseau: 'reseau', versus: 'versus', echelle: 'echelle', citation: 'citation', titre: 'titre', carte: 'reseau' };
@@ -52,7 +55,7 @@ export interface ReviewNote { i: number; type: string; constat: string; conseil:
 export async function aiReviewScript(p: Project): Promise<{ notes: ReviewNote[]; verdict: string; via: RunResult }> {
   const script = p.script ?? '';
   const via = await run({
-    kind: 'script.review', system: SYSTEM.review, prompt: reviewPrompt(script), json: true, needs: ['text', 'json'], data: ['texte'], size: script.length,
+    kind: 'script.review', system: SYSTEM.review, prompt: reviewPrompt(script), json: true, schema: reviewSchema(), needs: ['text', 'json'], data: ['texte'], size: script.length,
     local: async () => {
       const a = analyseScript(p);
       const notes: ReviewNote[] = [];
@@ -73,7 +76,7 @@ const sameWords = (a: string, b: string) => a.split(/\s+/).map(norm).filter(Bool
 
 /** punctuation and capitals of subtitle lines; a line whose words changed is refused */
 export async function aiPunctuate(lines: string[]): Promise<{ lines: string[]; changed: number; refused: number; via: RunResult }> {
-  const via = await run({ kind: 'captions.punctuate', system: SYSTEM.punctuate, prompt: punctuatePrompt(lines), json: true, needs: ['text', 'json'], data: ['texte'], size: lines.join(' ').length, local: async () => ({ text: JSON.stringify({ lignes: lines }) }) });
+  const via = await run({ kind: 'captions.punctuate', system: SYSTEM.punctuate, prompt: punctuatePrompt(lines), json: true, schema: punctuateSchema(lines.length), needs: ['text', 'json'], data: ['texte'], size: lines.join(' ').length, local: async () => ({ text: JSON.stringify({ lignes: lines }) }) });
   const got = asArray<string>(JSON.parse(extractJson(via.answer.text)).lignes);
   let changed = 0, refused = 0;
   const out = lines.map((l, i) => {
@@ -102,7 +105,7 @@ export async function aiStress(p: Project): Promise<{ stress: Record<string, str
   const mine = p.subtitleStyle.stress ?? {};
   const todo = ph.map((x, i) => ({ i, k: String(Math.round(x.s * 1000)), text: x.text })).filter((x) => !(x.k in mine));
   const via = await run({
-    kind: 'captions.stress', system: SYSTEM.stress, prompt: stressPrompt(todo.map((x) => x.text)), json: true, needs: ['text', 'json'], data: ['texte'], size: todo.reduce((a, x) => a + x.text.length, 0),
+    kind: 'captions.stress', system: SYSTEM.stress, prompt: stressPrompt(todo.map((x) => x.text)), json: true, schema: stressSchema(), needs: ['text', 'json'], data: ['texte'], size: todo.reduce((a, x) => a + x.text.length, 0),
     local: async () => ({ text: JSON.stringify({ phrases: [] }) }),
   });
   const got = asArray<{ i?: unknown; mots?: unknown }>(JSON.parse(extractJson(via.answer.text)).phrases);
@@ -145,7 +148,7 @@ export async function aiPlace(p: Project, frameOf: (t: number) => Promise<string
     onProgress?.(Math.min(timed.length, b + 6), timed.length);
     if (!images.length) continue;
     const r = await run({
-      kind: 'captions.place', system: SYSTEM.place, prompt: placePrompt(ids.map((_, j) => j)), images, json: true, needs: ['vision', 'json'], data: ['images'], size: 200,
+      kind: 'captions.place', system: SYSTEM.place, prompt: placePrompt(ids.map((_, j) => j)), images, json: true, schema: placeSchema(), needs: ['vision', 'json'], data: ['images'], size: 200,
       local: async () => ({ text: JSON.stringify({ plans: [] }) }),
     });
     via = r;
@@ -290,6 +293,7 @@ export function validProposals(raw: unknown, p: Project, commandIds: ReadonlySet
         if (count && to.trim() && to !== from) ok.push({ type: 'subtitle.replace', from, to, count, raison: String(x.raison ?? '') });
         break;
       }
+      case 'voice.speed': if (!p.aroll && p.audio.some((a) => a.kind === 'voice') && n(x.speed) >= MIN_SPEED && n(x.speed) <= MAX_SPEED && clampSpeed(n(x.speed)) !== voiceSpeedOf(p)) ok.push({ type: 'voice.speed', speed: clampSpeed(n(x.speed)), raison: String(x.raison ?? '') }); break;
       case 'music.volume': case 'subs.size': if (n(x.factor) >= 0.3 && n(x.factor) <= 3) ok.push({ type: x.type, factor: n(x.factor), raison: String(x.raison ?? '') }); break;
     }
   }
@@ -326,7 +330,7 @@ export async function aiAssistant(command: string, p: Project, selected?: string
   const exact = parsePrecise(command, p, selected);
   if (exact?.length) return { resume: `${exact.length} changement${exact.length > 1 ? 's' : ''} précis, lu${exact.length > 1 ? 's' : ''} sans IA.`, proposals: exact, via: { answer: { text: '' }, provider: 'local', model: 'forge-precise', attempts: [], cached: false } as unknown as RunResult, context };
   const via = await run({
-    kind: 'assistant', system: SYSTEM.assistant, prompt: [assistantPrompt(command, context.text, chat), aiLangLine(p)].filter(Boolean).join('\n\n'), json: true, needs: ['text', 'json'], data: ['texte'], fresh: true,
+    kind: 'assistant', system: SYSTEM.assistant, prompt: [assistantPrompt(command, context.text, chat), aiLangLine(p)].filter(Boolean).join('\n\n'), json: true, schema: assistantSchema({ shotIds: p.shots.map((x) => x.id).filter((id) => context.text.includes(id)), commandIds: chat?.commands.map((c) => c.id) ?? [], rush: !!p.aroll, voice: !p.aroll && p.audio.some((a) => a.kind === 'voice') }), needs: ['text', 'json'], data: ['texte'], fresh: true,
     local: async () => ({ text: JSON.stringify(localAssistant(command, p)) }),
   });
   const raw = JSON.parse(extractJson(via.answer.text));

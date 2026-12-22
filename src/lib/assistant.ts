@@ -3,13 +3,15 @@ import { LAYOUT_FR } from '../engine/brain';
 import { TRANSITION } from '../engine/effects';
 import { addFx, addOverlay, addTitleCard, acceptSuggestion } from '../actions';
 import { addManualCut } from '../rush';
-import { getState, setUI, update } from '../store';
+import { getState, setUI, update, updateTogether } from '../store';
+import { layoutShots, videoDuration } from '../engine/timeline';
+import { setVoiceSpeed } from './voiceSpeed';
 import { aiAssistant, type Proposal } from '../ai/tasks';
 import { brain, lost, matchCommands, type CatalogEntry, type Fix, type Found } from '../ai/brain';
 import { plan } from '../ai/orchestrator';
 import { INFO } from '../ai/providers';
 import { readiness } from '../engine/readiness';
-import { parsePrecise } from '../engine/precise';
+import { parsePrecise, splitRequest } from '../engine/precise';
 import { commands } from './commands';
 import type { Transition } from '../types';
 
@@ -38,6 +40,7 @@ export function describe(p: Proposal): string {
     case 'shot.motion': return `Mouvement ${where.replace(/^le /, 'du ')} : ${MOTION_FR[p.motion] ?? p.motion}`;
     case 'subtitle.replace': return `Sous-titres : « ${p.from} » → « ${p.to} » (${p.count} fois)`;
     case 'music.volume': return `Musique ${p.factor > 1 ? 'plus forte' : 'moins forte'} (×${p.factor})`;
+    case 'voice.speed': return p.speed === 1 ? 'Voix à sa vitesse d’origine' : `Voix à ×${p.speed.toLocaleString('fr-FR')}, même timbre`;
     case 'subs.size': return `Sous-titres ${p.factor > 1 ? 'plus gros' : 'plus petits'} (×${p.factor})`;
     case 'overlay.add': return `Calque ${PLACE_FR[p.place].toLowerCase()} à ${p.at.toFixed(1)} s pendant ${p.duration.toFixed(1)} s`;
   }
@@ -58,6 +61,7 @@ export function applyProposal(p: Proposal) {
     case 'shot.motion': update((x) => ({ ...x, shots: x.shots.map((s) => (s.id === p.shotId ? { ...s, motion: p.motion, path: undefined } : s)) })); break;
     case 'subtitle.replace': update((x) => ({ ...x, subtitles: x.subtitles.map((s) => ({ ...s, text: s.text.split(p.from).join(p.to), words: s.words.map((w) => ({ ...w, w: w.w.split(p.from).join(p.to) })) })) })); break;
     case 'music.volume': update((x) => ({ ...x, audio: x.audio.map((a) => (a.kind === 'music' ? { ...a, volume: Math.min(1.5, Math.max(0.05, a.volume * p.factor)) } : a)) })); break;
+    case 'voice.speed': void setVoiceSpeed(p.speed); break;
     case 'subs.size': update((x) => ({ ...x, subtitleStyle: { ...x.subtitleStyle, size: Math.min(2, Math.max(0.5, (x.subtitleStyle.size ?? 1) * p.factor)) } })); break;
     case 'overlay.add': addOverlay({ kind: 'panel', pageId: p.pageId, rect: p.rect }, { start: p.at, duration: p.duration, place: p.place, enter: p.place === 'pip' ? 'pop' : 'slide', fade: 0.35 }); break;
   }
@@ -80,8 +84,32 @@ export const catalog = (): CatalogEntry[] => commands().filter((c) => c.id !== '
 /** is an AI model turned on for the conversation, beyond Forge's own reading? */
 export const aiReady = () => plan({ kind: 'assistant', needs: ['text', 'json'], data: ['texte'] }).some((x) => !x.skip && x.provider !== 'local');
 
-/** apply everything still waiting in a message; commands that open a window are left to the user */
-export function applyAll(m: ChatMsg): { done: ChatMsg['done']; count: number } {
+/** where a proposal acts, to show it before it is applied (seconds, or nothing for the whole video) */
+export function placeOf(p: Proposal): number | undefined {
+  if ('at' in p) return p.at;
+  if ('shotId' in p) { const t = layoutShots(getState().project).find((x) => x.shot.id === p.shotId); return t && t.start + Math.min(0.3, t.shot.duration / 3); }
+  if (p.type === 'subtitle.replace') return getState().project.subtitles.find((l) => l.text.includes(p.from))?.s;
+  return undefined;
+}
+
+/** what the changes did to the video: its length, and any problem that was not there before */
+export function checkAfter(before: import('../types').Project): string {
+  const now = getState().project, was = new Set(readiness(before).filter((c) => c.level !== 'ok').map((c) => c.text.replace(/[\d.,:]+/g, '#')));
+  const fresh = readiness(now).filter((c) => c.level !== 'ok' && !was.has(c.text.replace(/[\d.,:]+/g, '#')));
+  const s = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+  const a = videoDuration(before), b = videoDuration(now);
+  return `${Math.abs(a - b) > 0.05 ? `La vidéo passe de ${s(a)} à ${s(b)} s. ` : ''}${fresh.length ? `À vérifier : ${fresh.slice(0, 3).map((c) => c.text.replace(/\.$/, '')).join(' ; ')}.` : 'Contrôle fait : aucun nouveau problème.'}`;
+}
+
+/** apply everything still waiting in a message, as ONE undo step; commands that open a window are left to the user */
+export function applyAll(m: ChatMsg): { done: ChatMsg['done']; count: number; check: string } {
+  const before = getState().project;
+  let r = { done: m.done, count: 0 };
+  updateTogether(() => { r = applyEach(m); });
+  return { ...r, check: r.count && getState().project !== before ? checkAfter(before) : '' };
+}
+
+function applyEach(m: ChatMsg): { done: ChatMsg['done']; count: number } {
   const done = { ...m.done };
   let count = 0;
   m.proposals.forEach((p, i) => { if (!done['p' + i] && p.type !== 'note' && p.type !== 'command') { applyProposal(p); done['p' + i] = 'ok'; count++; } });
@@ -104,10 +132,21 @@ export async function reply(text: string, history: ChatMsg[]): Promise<{ msg: Ch
   if (b?.applyLast) {
     const last = [...history].reverse().find((m) => m.from === 'forge' && (m.proposals.some((x, i) => x.type !== 'note' && !m.done['p' + i]) || m.fixes.some((_, i) => !m.done['f' + i])));
     const r = last && applyAll(last);
-    if (last && r?.count) return { msg: message('forge', r.count > 1 ? `C’est fait : ${r.count} changements appliqués. Ctrl+Z pour revenir en arrière.` : 'C’est fait.', { by }), last: { id: last.id, done: r.done } };
+    if (last && r?.count) return { msg: message('forge', r.count > 1 ? `C’est fait : ${r.count} changements appliqués. ${r.check} Ctrl+Z annule le tout.` : `C’est fait. ${r.check}`.trim(), { by }), last: { id: last.id, done: r.done } };
     // nothing waiting: with an AI, « oui » may answer its question
     if (!aiReady()) return { msg: message('forge', 'Il n’y a rien en attente à appliquer. Que veux-tu changer ?', { by }) };
   } else if (b) return { msg: message('forge', b.text, { by, proposals: cmdProposals(b.commands, list), fixes: b.fixes ?? [], found: b.found ?? [] }) };
+  // several requests in one message: what is exact becomes a change, what names a tool offers it, the rest is said
+  const parts = splitRequest(text);
+  if (!overlays && parts.length > 1) {
+    const exact = parsePrecise(text, p, selected) ?? [];
+    const alone = parts.filter((x) => !parsePrecise(`${x} plan 1`, p, selected)?.length);
+    const tools = alone.map((x) => ({ x, id: matchCommands(x, list)[0] }));
+    const known = tools.filter((q) => (q.id?.score ?? 0) >= 0.6), unknown = tools.filter((q) => (q.id?.score ?? 0) < 0.6);
+    if (exact.length + known.length > 1 && !(unknown.length && aiReady())) return { msg: message('forge',
+      `Voici le plan, en ${exact.length + known.length} étapes.${unknown.length ? ` Je n’ai pas compris : ${unknown.map((q) => `« ${q.x.trim()} »`).join(', ')}.` : ''}`,
+      { by, proposals: [...exact, ...cmdProposals([...new Set(known.map((q) => q.id.id))], list)] }) };
+  }
   const near = matchCommands(text, list).slice(0, 12).map((x) => list.find((c) => c.id === x.id)!);
   const r = await aiAssistant(text, p, selected, {
     history: history.map((m) => ({ from: m.from, text: m.text })),

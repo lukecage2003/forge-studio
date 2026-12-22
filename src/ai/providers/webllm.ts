@@ -49,11 +49,14 @@ export const webllm: ProviderAdapter = {
     const { heavy } = await import('../../engine/jobs');
     return heavy('llm', async () => {
       const e = await load(model);
-      const r = await e.chat.completions.create({
+      const ask = (forced: boolean) => e.chat.completions.create({
         messages: [...(task.system ? [{ role: 'system', content: task.system }] : []), { role: 'user', content: task.prompt ?? '' }],
-        // WebLLM's forced-JSON mode fails without a schema (0.2.87): the prompt asks for JSON, the orchestrator checks it
         temperature: 0.2, max_tokens: 2048,
+        // XGrammar: the model can only write an answer of that shape (without a schema this mode fails, 0.2.87)
+        ...(forced ? { response_format: { type: 'json_object', schema: JSON.stringify(task.schema) } } : {}),
       });
+      // a grammar this model's vocabulary can't follow: asked again without it, the answer is checked anyway
+      const r = task.schema ? await ask(true).catch((err) => { console.warn('IA locale : réponse libre,', (err as Error).message); return ask(false); }) : await ask(false);
       const text = r.choices?.[0]?.message?.content ?? '';
       if (!text) throw new AiError('invalid-answer', 'IA locale : réponse vide.');
       return { text, usage: { inputTokens: r.usage?.prompt_tokens, outputTokens: r.usage?.completion_tokens } };

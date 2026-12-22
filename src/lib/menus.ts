@@ -10,6 +10,8 @@ import { layoutShots } from '../engine/timeline';
 import { play, seek } from '../engine/transport';
 import { PAGE_KINDS, type AudioKind, type Motion, type OverlayPlace, type PageKind, type Shot, type Transition } from '../types';
 import { pick } from './commands';
+import { voiceSpeedOf } from '../engine/voiceSpeed';
+import { setVoiceSpeed } from './voiceSpeed';
 import { tidy, type MenuEntry, type MenuItem } from './menu';
 
 /**
@@ -73,6 +75,7 @@ export function audioMenu(id: string): MenuItem[] {
     { label: 'Lire à partir d’ici', run: () => playFrom(c.start) }, '-',
     ...atPlayhead(c.start, c.duration),
     { label: 'Volume', items: [[0, 'Muet'], [0.25, '25 %'], [0.5, '50 %'], [0.75, '75 %'], [1, '100 %']].map(([v, label]) => ({ label: label as string, checked: Math.abs(c.volume - (v as number)) < 0.01, run: () => set({ volume: v as number }) })) },
+    ...(c.kind === 'voice' && !getState().project.aroll ? [{ label: 'Vitesse de la voix', title: 'Même timbre ; les images et les sous-titres suivent', items: [[0.9, '10 % plus lente'], [1, 'Normale'], [1.05, '5 % plus rapide'], [1.1, '10 % plus rapide'], [1.15, '15 % plus rapide'], [1.2, '20 % plus rapide'], [1.3, '30 % plus rapide']].map(([v, label]) => ({ label: label as string, checked: Math.abs(voiceSpeedOf(getState().project) - (v as number)) < 0.004, run: () => void setVoiceSpeed(v as number) })) }] : []),
     { label: c.fadeIn > 0.2 ? 'Retirer l’entrée en fondu' : 'Entrée en fondu', run: () => set({ fadeIn: c.fadeIn > 0.2 ? 0.02 : Math.min(1, c.duration / 3) }) },
     { label: c.fadeOut > 0.2 ? 'Retirer la sortie en fondu' : 'Sortie en fondu', run: () => set({ fadeOut: c.fadeOut > 0.2 ? 0.02 : Math.min(1.5, c.duration / 3) }) },
     '-', remove(),

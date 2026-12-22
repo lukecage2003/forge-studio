@@ -23,3 +23,15 @@
 - Licence: Apache-2.0
 - Content: picture completion, inputs `image` `[1, 3, 512, 512]` RGB 0..1 and `mask` `[1, 1, 512, 512]` (1 = to redraw), output `output` of the picture's size, unchanged outside the mask.
 - Changed: converted to ONNX for this size, batch normalisation merged into the convolutions, Fourier transforms written as matrix products (so that a graphics card runs them), weights stored in 8 bits except the first and last layers.
+
+## comic-balloons-640.onnx
+- Source: https://huggingface.co/ogkalu/comic-text-and-bubble-detector (`detector-v4-s_int8.onnx`), the detector of https://github.com/ogkalu2/comic-translate
+- Licence: Apache-2.0
+- Content: RT-DETR-v2 detector trained on about 11,000 manga, webtoon and Western pages. Inputs `images` `[N, 3, 640, 640]` (page resized without keeping its shape, RGB 0..1) and `orig_target_sizes` `[N, 2]` (width, height); outputs `labels` (0 = balloon, 1 = text in a balloon, 2 = text outside: captions, sound effects), `boxes` (x1, y1, x2, y2), `scores`.
+- Unchanged copy, renamed.
+
+## silero-vad-v5.onnx
+- Source: https://github.com/snakers4/silero-vad (v5), copy distributed by https://github.com/ricky0123/vad (`@ricky0123/vad-web` 0.0.31)
+- Licence: MIT (Silero), ISC (vad-web)
+- Content: probability that someone speaks, 512 samples at 16 kHz after 64 samples of context, state `[2, 1, 128]`.
+- Unchanged copy, renamed.

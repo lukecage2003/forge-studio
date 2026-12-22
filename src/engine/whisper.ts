@@ -64,7 +64,13 @@ export function whisperTranscribe(
   language: 'fr' | 'en',
   onProgress: (label: string, p: number) => void,
 ): Promise<Word[]> {
-  return heavy('whisper', () => whisperNow(pcm, model, language, onProgress));
+  return heavy('whisper', () => whisperNow(pcm, model, language, onProgress).catch((e) => {
+    // the precise model can be too big for this computer: the next one down answers instead of nothing
+    if (model !== 'small' || !/memory|alloc|out of bounds|bad_alloc|array buffer|device.*lost/i.test(String((e as Error).message))) throw e;
+    worker?.terminate(); worker = null;
+    onProgress('Pas assez de mémoire : modèle plus léger…', -1);
+    return whisperNow(pcm, 'base', language, onProgress);
+  }));
 }
 
 function whisperNow(

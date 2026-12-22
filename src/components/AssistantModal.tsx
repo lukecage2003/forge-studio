@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MessageSquareText, X, Loader2, Check, Lightbulb, Send, Play, Wand2 } from 'lucide-react';
-import { useStore, setUI, update } from '../store';
-import { aiReady, applyAll, applyProposal, describe, message, reply, type ChatMsg } from '../lib/assistant';
+import { getState, useStore, setUI, update } from '../store';
+import { aiReady, applyAll, applyProposal, checkAfter, describe, message, placeOf, reply, type ChatMsg } from '../lib/assistant';
 import { seek } from '../engine/transport';
 import { toast } from './Toast';
 
@@ -50,7 +50,7 @@ export function AssistantModal() {
         </header>
         <div className="chat" role="log" aria-live="polite">
           {!msgs.length && <p className="muted">Pose une question sur ta vidéo ou dis ce que tu veux changer.</p>}
-          {msgs.map((m) => <Message key={m.id} m={m} mark={(d) => mark(m.id, d)} close={close} />)}
+          {msgs.map((m) => <Message key={m.id} m={m} mark={(d) => mark(m.id, d)} close={close} say={(t) => set([...live.current, message('forge', t, { by: 'Forge, sans IA' })])} />)}
           {busy && <p className="muted chat-wait"><Loader2 size={14} className="spin" /> Je regarde…</p>}
           <div ref={end} />
         </div>
@@ -65,7 +65,7 @@ export function AssistantModal() {
   );
 }
 
-function Message({ m, mark, close }: { m: ChatMsg; mark: (d: ChatMsg['done']) => void; close: () => void }) {
+function Message({ m, mark, close, say }: { m: ChatMsg; mark: (d: ChatMsg['done']) => void; close: () => void; say: (text: string) => void }) {
   if (m.from === 'user') return <p className="chat-me">{m.text}</p>;
   const waiting = m.fixes.filter((_, i) => !m.done['f' + i]).length + m.proposals.filter((p, i) => p.type !== 'note' && p.type !== 'command' && !m.done['p' + i]).length;
   const buttons = (key: string, run: () => void, at?: number) => m.done[key]
@@ -73,7 +73,7 @@ function Message({ m, mark, close }: { m: ChatMsg; mark: (d: ChatMsg['done']) =>
     : (
       <div className="sg-btns">
         {at != null && <button className="btn sm ghost" onClick={() => seek(at)}>Voir</button>}
-        <button className="btn sm primary" onClick={() => { run(); mark({ [key]: 'ok' }); }}>Appliquer</button>
+        <button className="btn sm primary" onClick={() => { const before = getState().project; run(); mark({ [key]: 'ok' }); const c = getState().project !== before ? checkAfter(before) : ''; if (/vérifier/.test(c)) say(c); }}>Appliquer</button>
         <button className="btn sm ghost" onClick={() => mark({ [key]: 'no' })}>Refuser</button>
       </div>
     );
@@ -96,10 +96,10 @@ function Message({ m, mark, close }: { m: ChatMsg; mark: (d: ChatMsg['done']) =>
         <div key={i} className={`sg ${m.done['p' + i] ?? ''}`}>
           {p.type === 'note' ? <Lightbulb size={16} /> : <Check size={16} />}
           <div className="sg-body"><strong>{describe(p)}</strong>{'raison' in p && p.raison && <span>{p.raison}</span>}</div>
-          {p.type !== 'note' && buttons('p' + i, () => applyProposal(p), 'at' in p ? p.at : undefined)}
+          {p.type !== 'note' && buttons('p' + i, () => applyProposal(p), placeOf(p))}
         </div>
       ))}
-      {waiting > 1 && <button className="btn sm" onClick={() => mark(applyAll(m).done)}>Tout appliquer ({waiting})</button>}
+      {waiting > 1 && <button className="btn sm" onClick={() => { const r = applyAll(m); mark(r.done); if (r.check) say(`${r.count} changement${r.count > 1 ? 's' : ''} appliqué${r.count > 1 ? 's' : ''}. ${r.check} Ctrl+Z annule le tout.`); }}>Tout appliquer ({waiting})</button>}
       {m.by && <p className="help">{m.by}{m.sent ? ` · ${m.sent}` : ''}</p>}
     </div>
   );
