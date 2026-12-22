@@ -63,6 +63,14 @@ Comic video editor (TikTok, Shorts, YouTube) in the browser: React 19 + TypeScri
 - Nothing is heard just before a phrase: `sfxEvents` drops a whoosh that rises into a first word. `engine/radio` (`mix.rich`, « Voix d’antenne ») closes the silences, tunes the tone on what leaves the chain, adds warmth and density.
 - A sentence started then said again goes (`tighten.draftPoints`); a refrain stays.
 
+## The right picture for each sentence
+
+- **The match comes first, the staging second.** `engine/story` (`byMeaning`) scores every idea in context against the whole page and the panel, by the balloons (`engine/embed`: BGE-M3 with 8 GB or more, else e5-small) and by the drawing (CLIP); `engine/storyMatch` follows the story through those scores. A low `conf` is a real doubt: it must stay visible, never be hidden.
+- `narration.ideasOf` cuts a long sentence into ideas, one picture each; not used when the user wrote cues, a board or picks.
+- A panel already shown is replaced by another panel of the SAME page only: a nearer unseen panel elsewhere shows something the voice does not say.
+- Taking a span out of the voice takes exactly the same time out of the pictures (`tighten.removeSpan`): a minimum length per shot there made every later picture late on the words.
+- Measured by hand-made answers, on two comics (figures at the top of `storyMatch.ts`). Before changing a weight, measure on both: a gain on one alone is luck. Whisper large-v3-turbo was tried in the browser: as many errors as `small` on the test voice (16 %), much slower, so not used.
+
 ## Quality first, adapted to the machine
 
 - **Large models come from `engine/hfModel`**: pinned revision, one cache. In onnxruntime-web, 8-bit convolutions exist in uint8 only: an `_int8` export of a network with convolutions fails there although it runs natively. Always try a model in the browser, not only in Python.

@@ -89,7 +89,7 @@ export const CPU_THREADS = 'self.crossOriginIsolated ? Math.max(1, Math.min(8, M
 export const GPU_PICK = `
 const gpuPick = async () => {
   try {
-    const a = self.navigator && navigator.gpu && await navigator.gpu.requestAdapter();
+    const a = self.navigator && navigator.gpu && await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     // a software adapter (no real card) is slower than the processor path: not used
     const soft = !a || a.isFallbackAdapter || (a.info && (a.info.isFallbackAdapter || /swiftshader|llvmpipe|software/i.test((a.info.vendor || '') + ' ' + (a.info.architecture || '') + ' ' + (a.info.description || ''))));
     return soft ? null : { device: 'webgpu', dtype: a.features.has('shader-f16') ? 'fp16' : 'fp32' };

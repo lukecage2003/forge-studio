@@ -61,6 +61,14 @@ export const MODEL_PACKS: ModelPack[] = [
     } },
   { id: 'sfx', label: 'Bruitages', what: 'sons enregistrés du montage', mb: 1,
     warm: () => Promise.all(['impact', 'punch', 'whoosh', 'boom', 'swish'].map((n) => fetch(baseUrl() + `sfx/${n}.mp3`).then((r) => r.arrayBuffer()))) },
+  { id: 'meaning', label: 'La bonne image pour chaque phrase', what: 'ce que disent les bulles et ce que montrent les dessins, à la taille de cette machine', mb: 800,
+    warm: async () => {
+      const { embed, meaningFor } = await import('../engine/embed'), { embedImages } = await import('../engine/clip');
+      await embed(['essai'], meaningFor((navigator as Navigator & { deviceMemory?: number }).deviceMemory));
+      await embed(['essai'], 'picture');
+      const b = await new Promise<Blob | null>((ok) => blank().toBlob(ok, 'image/jpeg'));
+      if (b) await embedImages([b]);
+    } },
   { id: 'whisper', label: 'Transcription de ta voix', what: 'Whisper, en local, à la taille de cette machine', mb: 250,
     warm: async () => (await import('../engine/whisper')).whisperTranscribe(new Float32Array(16000), await (await import('../engine/hardware')).bestWhisper(), 'en', () => {}) },
 ];

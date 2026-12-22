@@ -116,6 +116,17 @@ async function fromEncyclopedie(): Promise<boolean> {
   } catch { return false; }
 }
 
+/** names of the balloons, written as the comic writes them, in the words of the voice clips */
+async function spellNames() {
+  const { balloonNames, hearNames } = await import('../engine/lexicon');
+  const p = getState().project, names = balloonNames(p.shots.map((s) => s.text ?? ''));
+  if (!names.length) return 0;
+  let n = 0;
+  const audio = p.audio.map((a) => { if (a.kind !== 'voice' || !a.words?.length) return a; const r = hearNames(a.words, names); n += r.fixed; return r.fixed ? { ...a, words: r.words } : a; });
+  if (n) { update((x) => ({ ...x, audio })); toast(`${n} nom${n > 1 ? 's' : ''} écrit${n > 1 ? 's' : ''} comme dans les bulles (${names.slice(0, 3).join(', ')}).`); }
+  return n;
+}
+
 /** give back what the edit took out of the voice (one step back, only while nothing else was changed since) */
 export async function restoreCleaned() {
   const c = state.cleaned;
@@ -172,6 +183,8 @@ export async function directEdit(): Promise<boolean> {
     const notComics = await skipNonComics((i, n) => set({ detail: `Vérification des pages ${i + 1}/${n}…` }));
     if (notComics.length) toast(`${notComics.length} page${notComics.length > 1 ? 's' : ''} hors récit écartée${notComics.length > 1 ? 's' : ''} : ${notComics.join(', ')}.`);
     if (!getState().project.shots.some((x) => x.desc || x.text)) { set({ detail: 'Lecture des bulles…' }); await analyzeComics('local'); }
+    // the names the balloons spell (with their apostrophes) put right in what was heard: the picture found by its name, and the subtitles exact
+    await spellNames();
     const { autoMontage, BALLOONS_UNREAD } = await import('../engine/auto');
     const { withProFinish } = await import('../engine/pro');
     let profile: import('../engine/direction').ProfileId = 'premium';

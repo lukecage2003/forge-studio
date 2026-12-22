@@ -138,6 +138,9 @@ export function withTightening(p: Project, pts: Tight[]): Project {
   return x;
 }
 
+/** a picture shorter than this, left by a cut, is seen as a blink (s) */
+const FLASH = 0.7;
+
 /** take [t, t + d] out of the voice timeline: the clip is split around it, everything after moves earlier by d */
 export function removeSpan(p: Project, t: number, d: number): Project {
   const t1 = t + d;
@@ -189,17 +192,24 @@ export function removeSpan(p: Project, t: number, d: number): Project {
     return { ...s, duration: dur, ...(s.auto && Math.abs(s.auto.duration - s.duration) < 0.05 ? { auto: { ...s.auto, duration: dur } } : {}) };
   });
   else {
-    // sequential shots: the time comes out of the shots it falls in (never under 0.4 s)
-    let acc = 0, left = d;
-    shots = p.shots.map((s) => {
-      const s0 = acc; acc += s.duration;
-      if (left <= 0 || acc <= t || s0 >= t1) return s;
-      const cut = Math.min(left, Math.min(acc, t1) - Math.max(s0, t), Math.max(0, s.duration - 0.4));
-      if (cut <= 0) return s;
-      left -= cut;
-      const dur = r(s.duration - cut);
-      return { ...s, duration: dur, ...(s.auto && Math.abs(s.auto.duration - s.duration) < 0.05 ? { auto: { ...s.auto, duration: dur } } : {}) };
-    });
+    // sequential shots: the time comes out of the shots it falls in, exactly, so every later picture stays on its
+    // words. A shot whose sentence is gone would be a flash: it leaves, and what is left of it goes to its neighbour.
+    let acc = 0;
+    const lasting = (x: Shot, dur: number): Shot => ({ ...x, duration: r(dur), ...(x.auto && Math.abs(x.auto.duration - x.duration) < 0.05 ? { auto: { ...x.auto, duration: r(dur) } } : {}) });
+    const left: Shot[] = [];
+    let owed = 0;
+    for (const x of p.shots) {
+      const s0 = acc; acc += x.duration;
+      const cut = Math.max(0, Math.min(acc, t1) - Math.max(s0, t)), dur = x.duration - cut;
+      if (cut > 0.001 && dur < FLASH && p.shots.length > 1) {
+        const prev = left[left.length - 1];
+        if (prev) left[left.length - 1] = lasting(prev, prev.duration + dur); else owed += dur;
+        continue;
+      }
+      left.push(cut > 0.001 || owed ? lasting(x, dur + owed) : x);
+      owed = 0;
+    }
+    shots = left.length || !p.shots.length ? left : [lasting(p.shots[0], Math.max(0.4, owed))];
   }
   return { ...p, audio, subtitles, fx, shots, ...(overlays ? { overlays } : {}), ...(musicCurve ? { musicCurve } : {}), emphasis: p.emphasis?.map(shift), subtitleStyle: stress ? { ...p.subtitleStyle, stress } : p.subtitleStyle };
 }

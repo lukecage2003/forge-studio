@@ -137,3 +137,18 @@ describe('phrase ratée puis reprise', () => {
     expect(removeSpan(p, 11, 0.5).overlays![0]).toMatchObject({ start: 10, duration: 1.5 });
   });
 });
+
+describe('images et voix après un nettoyage', () => {
+  const shots = (d: number[]) => d.map((duration, i) => ({ id: 's' + i, pageId: 'p' + i, duration }));
+  const left = (d: number[], t: number, len: number) => removeSpan({ ...newProject(), shots: shots(d) as never }, t, len).shots.map((s) => [s.id, s.duration]);
+  it('un faux départ retiré emporte ses images : pas de clignotement, aucun retard ensuite', () => {
+    expect(left([3, 1, 1, 1, 4], 3, 3)).toEqual([['s0', 3], ['s4', 4]]);
+    expect(left([3, 1, 1, 4], 3.2, 1.6)).toEqual([['s0', 3.4], ['s3', 4]]);
+  });
+  it('un blanc raccourcit seulement le plan où il tombe', () => {
+    expect(left([3, 4, 2], 4, 1)).toEqual([['s0', 3], ['s1', 3], ['s2', 2]]);
+  });
+  it('au tout début, le reste va au plan suivant', () => {
+    expect(left([1, 3], 0, 0.8)).toEqual([['s1', 3.2]]);
+  });
+});

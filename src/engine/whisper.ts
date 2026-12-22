@@ -19,6 +19,8 @@ export type WhisperModel = keyof typeof WHISPER_MODELS;
 const workerCode = `
 import { pipeline, env } from '${LIB}';
 env.allowLocalModels = false;
+// a laptop often has two graphics chips: the real card, not the one of the processor
+try { env.backends.onnx.webgpu.powerPreference = 'high-performance'; } catch {}
 ${GPU_PICK}
 let asr = null, loaded = '', dev = 'wasm';
 self.onmessage = async (ev) => {
