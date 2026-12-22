@@ -40,8 +40,9 @@ const names = (dir) => fs.readdirSync(path.join(dir, 'assets')).filter((f) => /^
     await p.goto(URL); await p.waitForSelector('.topbar', { timeout: 60000 });
     return { ctx, p, errs, loads: () => loads };
   };
-  const ai = (p) => p.getByTitle(/Centre de contrôle IA/).click();
-  const assistant = (p) => p.getByTitle(/Assistant de montage/).click();
+  const tool = async (p, name) => { await p.getByRole('button', { name: 'Outils' }).click(); await p.getByRole('menuitem', { name }).click(); };
+  const ai = (p) => tool(p, 'Centre de contrôle IA');
+  const assistant = (p) => tool(p, 'Assistant de montage');
   const close = async (p) => { const b = p.locator('.modal').getByRole('button', { name: 'Fermer' }).first(); if (await b.count()) await b.click(); else await p.keyboard.press('Escape'); };
   const sees = (p, text, ms = 8000) => p.getByText(text).first().waitFor({ timeout: ms }).then(() => true, () => false);
   try {

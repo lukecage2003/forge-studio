@@ -1,12 +1,17 @@
 import { useRef } from 'react';
-import { Download, Wand2, FolderOpen, FilePlus2, FolderKanban, ListTodo, LayoutList, Images, Redo2, Save, Undo2, Settings2, Crown, Bot, MessageSquareText, Rocket } from 'lucide-react';
+import { ChevronDown, Download, FolderKanban, ListTodo, Redo2, Rocket, Undo2, Wand2 } from 'lucide-react';
 import { Wordmark } from '../brand/Logo';
 import { FORMATS, type Format } from '../types';
 import { getState, loadProject, newProject, redo, setUI, undo, update, useHistory, useStore } from '../store';
 import { download } from '../lib/util';
+import { buttonMenu } from '../lib/menu';
 import { toast } from './Toast';
 import { lazy, Suspense } from 'react';
-const TaskBadge = lazy(() => import('./TasksPanel').then((m) => ({ default: () => { const n = m.useActiveTasks(); return n ? <span className="task-badge">{n}</span> : null; } })));
+/** only while tasks are running; the queue is otherwise in the « Fichier » menu */
+const TaskButton = lazy(() => import('./TasksPanel').then((m) => ({ default: () => {
+  const n = m.useActiveTasks();
+  return n ? <button className="icon-btn badge-host" title="File de tâches : progression, pause, relance" aria-label="File de tâches" onClick={() => setUI({ tasksOpen: !getState().ui.tasksOpen })}><ListTodo size={17} /><span className="task-badge">{n}</span></button> : null;
+} })));
 
 export function TopBar() {
   const name = useStore((s) => s.project.name);
@@ -54,12 +59,16 @@ export function TopBar() {
       <div className="topbar-sep" />
       <div className="file-actions">
         <button className="icon-btn" title="Projets : liste, avancement, versions" aria-label="Projets" onClick={() => setUI({ projectsOpen: true })}><FolderKanban size={17} /></button>
-        <button className="icon-btn" title="Médiathèque : pages, voix et rushes de tous tes projets" aria-label="Médiathèque" onClick={() => setUI({ mediaOpen: true })}><Images size={17} /></button>
-        <button className="icon-btn" title="Storyboard : une image par phrase, à corriger avant le montage" aria-label="Storyboard" onClick={() => setUI({ storyboardOpen: true })}><LayoutList size={17} /></button>
-        <button className="icon-btn badge-host" title="File de tâches : progression, pause, relance" aria-label="File de tâches" onClick={() => setUI({ tasksOpen: !getState().ui.tasksOpen })}><ListTodo size={17} /><Suspense fallback={null}><TaskBadge /></Suspense></button>
-        <button className="icon-btn" title="Nouveau projet" onClick={() => void fresh()}><FilePlus2 size={17} /></button>
-        <button className="icon-btn" title="Ouvrir un projet .forge" onClick={() => openRef.current?.click()}><FolderOpen size={17} /></button>
-        <button className="icon-btn" title="Enregistrer le projet (.forge)" onClick={saveFile}><Save size={17} /></button>
+        <button className="btn ghost sm menu-btn" aria-haspopup="menu" onClick={(e) => buttonMenu(e, [
+          { label: 'Nouveau projet', run: () => void fresh() },
+          { label: 'Ouvrir un projet .forge', run: () => openRef.current?.click() },
+          { label: 'Enregistrer le projet (.forge)', run: () => void saveFile() },
+          '-',
+          { label: 'Storyboard', title: 'Une image par phrase, à corriger avant le montage', run: () => setUI({ storyboardOpen: true }) },
+          { label: 'Médiathèque', title: 'Pages, voix et rushes de tous tes projets', run: () => setUI({ mediaOpen: true }) },
+          { label: 'File de tâches', title: 'Progression, pause, relance', run: () => setUI({ tasksOpen: true }) },
+        ])}>Fichier <ChevronDown size={13} /></button>
+        <Suspense fallback={null}><TaskButton /></Suspense>
         <input ref={openRef} type="file" accept=".forge,application/json,application/zip" hidden onChange={(e) => { void openFile(e.target.files?.[0]); e.target.value = ''; }} />
       </div>
       <input
@@ -72,21 +81,9 @@ export function TopBar() {
       {where === 'reconnect' && <button className="btn sm topbar-reconnect" onClick={() => void reconnect()}>Reconnecter le dossier</button>}
 
       <div className="topbar-center">
-        <div className="seg" role="radiogroup" aria-label="Format">
-          {(Object.keys(FORMATS) as Format[]).map((f) => (
-            <button
-              key={f}
-              role="radio"
-              aria-checked={format === f}
-              className={format === f ? 'on' : ''}
-              title={FORMATS[f].hint}
-              onClick={() => update((p) => ({ ...p, format: f }))}
-            >
-              <span className={`ratio-ico r${f.replace(':', '-')}`} />
-              {f}
-            </button>
-          ))}
-        </div>
+        <button className="btn ghost sm menu-btn" aria-haspopup="menu" aria-label={`Format ${format}`} title={FORMATS[format].hint} onClick={(e) => buttonMenu(e, (Object.keys(FORMATS) as Format[]).map((f) => ({ label: `${f} · ${FORMATS[f].hint}`, checked: format === f, run: () => update((p) => ({ ...p, format: f })) })))}>
+          <span className={`ratio-ico r${format.replace(':', '-')}`} /> {format} <ChevronDown size={13} />
+        </button>
         <span className="format-hint">{FORMATS[format].hint} · {FORMATS[format].w}×{FORMATS[format].h}</span>
       </div>
 
@@ -96,10 +93,13 @@ export function TopBar() {
         <button className="cmd-btn" onClick={() => setUI({ paletteOpen: true })} title="Toutes les commandes">
           <span>Commandes</span><kbd>Ctrl K</kbd>
         </button>
-        <button className="icon-btn" onClick={() => setUI({ assistantOpen: true })} title="Assistant de montage : demande, il propose, tu valides"><MessageSquareText size={17} /></button>
-        <button className="icon-btn" onClick={() => setUI({ aiOpen: true })} title="Centre de contrôle IA : fournisseurs, clés, coûts, confidentialité"><Bot size={17} /></button>
-        <button className="icon-btn" onClick={() => setUI({ channelOpen: true })} title="Ma chaîne : identité, intro, fin, miniatures"><Crown size={17} /></button>
-        <button className="icon-btn" onClick={() => setUI({ settingsOpen: true })} title="Réglages : Google AI, apprentissage"><Settings2 size={17} /></button>
+        <button className="btn ghost sm menu-btn" aria-haspopup="menu" onClick={(e) => buttonMenu(e, [
+          { label: 'Assistant de montage', title: 'Tu demandes, il propose, tu valides', run: () => setUI({ assistantOpen: true }) },
+          { label: 'Centre de contrôle IA', title: 'Fournisseurs, clés, coûts, confidentialité', run: () => setUI({ aiOpen: true }) },
+          '-',
+          { label: 'Ma chaîne', title: 'Identité, intro, fin, miniatures', run: () => setUI({ channelOpen: true }) },
+          { label: 'Réglages', title: 'Google AI, apprentissage', run: () => setUI({ settingsOpen: true }) },
+        ])}>Outils <ChevronDown size={13} /></button>
         <button className="btn accent-outline" onClick={() => setUI({ autoOpen: true })} title="Montage automatique (A)">
           <Wand2 size={16} /> Montage auto
         </button>

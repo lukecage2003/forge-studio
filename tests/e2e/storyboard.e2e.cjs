@@ -16,7 +16,7 @@ const SCRIPT = 'Tout commence à la première page. La deuxième page change tou
   await p.waitForFunction(() => { const q = globalThis.__forgeQueue; const pr = window.__forge.getState().project; return pr.shots.length > 0 && q.active(pr.id).length === 0; }, null, { timeout: 180000, polling: 250 });
   await p.evaluate((s) => import('/src/store.ts').then((st) => st.update((x) => ({ ...x, script: s }))), SCRIPT);
 
-  await p.getByRole('button', { name: 'Storyboard' }).click();
+  await p.getByRole('button', { name: 'Fichier' }).click(); await p.getByRole('menuitem', { name: 'Storyboard' }).click();
   await p.getByRole('button', { name: 'Préparer le storyboard' }).click();
   await p.waitForSelector('.sb-row', { timeout: 180000 });
   const rows = await p.locator('.sb-row').count();

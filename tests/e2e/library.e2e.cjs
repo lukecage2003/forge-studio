@@ -23,7 +23,7 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   await settle();
   await p.waitForTimeout(3000); // autosave into the workspace
 
-  await p.getByRole('button', { name: 'Médiathèque' }).click();
+  await p.getByRole('button', { name: 'Fichier' }).click(); await p.getByRole('menuitem', { name: 'Médiathèque' }).click();
   await p.waitForSelector('.ml-card', { timeout: 30000 });
   const all = await p.locator('.ml-card').count();
   check(all === 4, `4 pages de 2 projets dans la médiathèque (${all})`);

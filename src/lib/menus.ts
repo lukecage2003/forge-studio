@@ -1,0 +1,184 @@
+import { getState, setUI, update } from '../store';
+import {
+  addDiagram, addFx, addTitleCard, analyzeComics, aiRecut, classifyWithGoogle, clearPage, confirmMatch, deleteSelection, duplicateShot, importAudioFiles,
+  mergeWithNext, movePanel, moveShot, overlaySelectedPanel, patchFx, patchOverlay, redetect, redetectClassic, removePage, researchComics, setCameraMode, setOverlaySound,
+  setPageKind, splitAtPlayhead, splitPanel, swapAlternative, togglePageLock, togglePageSkip, trimToPlayhead, wholePage,
+} from '../actions';
+import { TRANSITION } from '../engine/effects';
+import { hasGoogle } from '../engine/google';
+import { layoutShots } from '../engine/timeline';
+import { play, seek } from '../engine/transport';
+import { PAGE_KINDS, type AudioKind, type Motion, type OverlayPlace, type PageKind, type Shot, type Transition } from '../types';
+import { pick } from './commands';
+import { tidy, type MenuEntry, type MenuItem } from './menu';
+
+/**
+ * WHAT A RIGHT CLICK OFFERS, element by element. Every entry runs an action that already exists elsewhere in
+ * the interface; an entry that cannot apply is left out (or greyed when its absence would surprise).
+ */
+const patchShot = (id: string, patch: Partial<Shot>) => update((p) => ({ ...p, shots: p.shots.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
+const within = (t: number, a: number, d: number) => t > a + 0.1 && t < a + d - 0.1;
+const playFrom = (t: number) => { setUI({ mode: 'preview' }); seek(t + 0.001); if (!getState().ui.playing) play(); };
+const remove = (): MenuEntry => ({ label: 'Supprimer', keys: 'Suppr', danger: true, run: deleteSelection });
+const atPlayhead = (start: number, duration: number): MenuItem[] => (within(getState().ui.playhead, start, duration)
+  ? [{ label: 'Couper au curseur', keys: 'S', run: () => void splitAtPlayhead() }, { label: 'Commencer au curseur', keys: '[', run: () => void trimToPlayhead('start') }, { label: 'Finir au curseur', keys: ']', run: () => void trimToPlayhead('end') }, '-'] : []);
+
+const CAMERA: [Motion, string][] = [['auto', 'Automatique'], ['static', 'Fixe'], ['zoom-in', 'Zoom avant'], ['zoom-out', 'Zoom arrière'], ['pan-left', 'Vers la gauche'], ['pan-right', 'Vers la droite'], ['pan-up', 'Vers le haut'], ['pan-down', 'Vers le bas'], ['read', 'Suivre les bulles']];
+const TRANS: Transition[] = ['cut', 'glide', 'fade', 'slide', 'zoom', 'flash', 'dip'];
+
+/** how this one shot is framed, when the edit alternates panel alone and page moves (engine/pageMoves) */
+function framing(s: Shot): MenuItem[] {
+  if (getState().project.alone !== true || !s.pageId || s.layout !== 'full' || s.inPage === 'reveal') return [];
+  return s.inPage
+    ? [{ label: 'Montrer la case seule', run: () => patchShot(s.id, { inPage: undefined, shared: undefined, transition: s.transition === 'glide' ? 'cut' : s.transition }) }]
+    : [{ label: 'Faire voyager la caméra dans la page', title: 'La caméra glisse depuis la case précédente si elle est sur la même page', run: () => {
+      const tl = layoutShots(getState().project), i = tl.findIndex((t) => t.shot.id === s.id), pv = tl[i - 1]?.shot;
+      patchShot(s.id, { inPage: 'travel', shared: true, path: undefined, ...(pv?.pageId === s.pageId && i > 0 ? { transition: 'glide' as const, transitionDur: Math.min(1, Math.max(0.6, s.duration * 0.4)) } : {}) });
+    } }];
+}
+
+export function shotMenu(id: string): MenuItem[] {
+  const { project: p, ui } = getState();
+  const i = p.shots.findIndex((s) => s.id === id), s = p.shots[i], at = layoutShots(p).find((t) => t.shot.id === id);
+  if (!s || !at) return [];
+  setUI({ selection: { kind: 'shot', id }, activePageId: s.pageId ?? ui.activePageId });
+  return tidy([
+    { label: 'Lire à partir d’ici', run: () => playFrom(at.start) },
+    !!s.pageId && ui.mode !== 'cut' && { label: 'Voir la case dans sa planche', run: () => setUI({ mode: 'cut', activePageId: s.pageId }) },
+    '-',
+    !!s.match?.altPanels?.length && { label: 'Essayer une autre case', title: 'La prochaine case proposée pour cette phrase', run: swapAlternative },
+    !!s.match && s.match.conf < 0.5 && { label: 'C’est la bonne case', run: () => confirmMatch(id) },
+    ...(s.pageId ? [
+      { label: 'Caméra', items: CAMERA.map(([v, label]) => ({ label, checked: s.motion === v, run: () => void setCameraMode(id, v) })) },
+      ...framing(s),
+    ] : []),
+    (i > 0 || !!p.aroll) && { label: 'Transition d’entrée', items: TRANS.map((v) => ({ label: TRANSITION[v].label, checked: s.transition === v, run: () => patchShot(id, { transition: v, tp: undefined, transitionDur: Math.min(s.duration * 0.45, Math.max(s.transitionDur, 0.35)) }) })) },
+    '-',
+    within(ui.playhead, at.start, s.duration) && { label: 'Couper au curseur', keys: 'S', run: () => void splitAtPlayhead() },
+    { label: 'Dupliquer', run: () => duplicateShot(id) },
+    !!s.pageId && { label: 'Superposer cette case au curseur', run: () => void overlaySelectedPanel() },
+    !p.aroll && i > 0 && { label: 'Déplacer avant', run: () => moveShot(i, i - 1) },
+    !p.aroll && i < p.shots.length - 1 && { label: 'Déplacer après', run: () => moveShot(i, i + 2) },
+    '-',
+    remove(),
+  ]);
+}
+
+export function audioMenu(id: string): MenuItem[] {
+  const c = getState().project.audio.find((x) => x.id === id);
+  if (!c) return [];
+  setUI({ selection: { kind: 'audio', id } });
+  const set = (patch: Partial<typeof c>) => update((p) => ({ ...p, audio: p.audio.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
+  return tidy([
+    { label: 'Lire à partir d’ici', run: () => playFrom(c.start) }, '-',
+    ...atPlayhead(c.start, c.duration),
+    { label: 'Volume', items: [[0, 'Muet'], [0.25, '25 %'], [0.5, '50 %'], [0.75, '75 %'], [1, '100 %']].map(([v, label]) => ({ label: label as string, checked: Math.abs(c.volume - (v as number)) < 0.01, run: () => set({ volume: v as number }) })) },
+    { label: c.fadeIn > 0.2 ? 'Retirer l’entrée en fondu' : 'Entrée en fondu', run: () => set({ fadeIn: c.fadeIn > 0.2 ? 0.02 : Math.min(1, c.duration / 3) }) },
+    { label: c.fadeOut > 0.2 ? 'Retirer la sortie en fondu' : 'Sortie en fondu', run: () => set({ fadeOut: c.fadeOut > 0.2 ? 0.02 : Math.min(1.5, c.duration / 3) }) },
+    '-', remove(),
+  ]);
+}
+
+const PLACES: [OverlayPlace, string][] = [['full', 'Plein écran'], ['top', 'Moitié haute'], ['bottom', 'Moitié basse'], ['pip', 'Vignette dans un coin']];
+export function overlayMenu(id: string): MenuItem[] {
+  const o = getState().project.overlays?.find((x) => x.id === id);
+  if (!o) return [];
+  setUI({ selection: { kind: 'overlay', id } });
+  return tidy([
+    { label: 'Lire à partir d’ici', run: () => playFrom(o.start) }, '-',
+    ...atPlayhead(o.start, o.duration),
+    { label: 'Place à l’écran', items: PLACES.map(([v, label]) => ({ label, checked: o.place === v, run: () => patchOverlay(id, { place: v }) })) },
+    o.source.kind === 'video' && { label: o.soundClip ? 'Retirer le son de la vidéo' : 'Garder le son de la vidéo', run: () => setOverlaySound(id, !o.soundClip) },
+    '-', remove(),
+  ]);
+}
+
+export function fxMenu(id: string): MenuItem[] {
+  const { project: p, ui } = getState(), f = p.fx.find((x) => x.id === id);
+  if (!f) return [];
+  setUI({ selection: { kind: 'fx', id } });
+  return tidy([
+    { label: 'Lire à partir d’ici', run: () => playFrom(f.start) }, '-',
+    ...atPlayhead(f.start, f.duration),
+    { label: 'Déplacer au curseur', run: () => patchFx(id, { start: ui.playhead }) },
+    '-', remove(),
+  ]);
+}
+
+export function pageMenu(id: string): MenuItem[] {
+  const { project: p, ui } = getState(), pg = p.pages.find((x) => x.id === id);
+  if (!pg) return [];
+  const n = p.shots.filter((s) => s.pageId === id).length;
+  return tidy([
+    (ui.mode !== 'cut' || ui.activePageId !== id) && { label: 'Ouvrir la planche', run: () => setUI({ activePageId: id, mode: 'cut', selection: { kind: 'page', id } }) },
+    { label: pg.skip ? 'Remettre dans le montage' : 'Écarter du montage', run: () => togglePageSkip(id) },
+    { label: 'Type de page', items: (Object.keys(PAGE_KINDS) as PageKind[]).map((k) => ({ label: PAGE_KINDS[k].label, checked: pg.kind === k, run: () => setPageKind(id, k) })) },
+    '-',
+    { label: 'Cases', disabled: pg.locked, items: pageCutMenu(id) },
+    { label: pg.locked ? 'Déverrouiller les cases' : 'Verrouiller les cases', title: 'Verrouillée : ni la détection ni le montage automatique ne changent ses cases', run: () => togglePageLock(id) },
+    '-',
+    { label: 'Retirer la planche', danger: true, run: () => { if (!n || confirm('Retirer cette planche et ses cases ?')) removePage(id); } },
+  ]);
+}
+/** how the panels of a page are cut out */
+export const pageCutMenu = (id: string): MenuItem[] => [
+  { label: 'Détecter à nouveau', title: 'IA locale, gratuite et hors ligne', run: () => void redetect(id) },
+  { label: 'Détecter par les gouttières', title: 'Utile si l’IA se trompe', run: () => redetectClassic(id) },
+  { label: 'Détecter avec Google', disabled: !hasGoogle(), title: hasGoogle() ? 'Google Gemini' : 'Ajoute ta clé Google dans les réglages', run: () => void aiRecut([id]) },
+  '-',
+  { label: 'Une seule case : la planche entière', run: () => wholePage(id) },
+  { label: 'Effacer toutes les cases', danger: true, run: () => clearPage(id) },
+];
+/** corrections of one panel, on its page */
+export const panelFixes = (id: string): MenuItem[] => [
+  { label: 'Fusionner avec la suivante', title: 'Mouvement gardé, durées additionnées', run: () => mergeWithNext(id) },
+  { label: 'Couper en deux', title: 'Le long de la gouttière trouvée dans le dessin', run: () => splitPanel(id) },
+  { label: 'Couper en haut / bas', run: () => splitPanel(id, 'h') },
+  { label: 'Couper en gauche / droite', run: () => splitPanel(id, 'v') },
+];
+export const panelMenu = (id: string): MenuItem[] => {
+  const base = shotMenu(id);
+  return base.length ? tidy([{ label: 'Lire plus tôt', run: () => movePanel(id, -1) }, { label: 'Lire plus tard', run: () => movePanel(id, 1) }, { label: 'Corriger la case', items: panelFixes(id) }, '-', ...base]) : [];
+};
+
+const importAudio = (k: AudioKind) => pick('audio/*,video/mp4', true, (f) => void importAudioFiles(k, f));
+export const addMenu = (): MenuItem[] => [
+  { label: 'Carton titre', run: () => addTitleCard() },
+  { label: 'Mot choc', run: () => addFx('callout') },
+  { label: 'Image ou vidéo par-dessus', run: () => pick('image/*,video/*', true, (f) => void import('../actions').then((m) => m.importOverlayFiles(f))) },
+  '-',
+  { label: 'Schéma', items: [
+    { label: 'Frise chronologique', run: () => addDiagram('timeline') }, { label: 'Réseau de personnages', run: () => addDiagram('network') }, { label: 'Duel (VS)', run: () => addDiagram('versus') },
+    { label: 'Classement', run: () => addDiagram('ranking') }, { label: 'Échelle de puissance', run: () => addDiagram('scale') }, { label: 'Carte animée', run: () => addDiagram('map') } ] },
+  { label: 'Scène 3D', items: [{ label: 'Orbite de cases', run: () => addDiagram('orbit') }, { label: 'Cosmos', run: () => addDiagram('cosmos') }, { label: 'Paliers de puissance', run: () => addDiagram('tiers') }] },
+  '-',
+  { label: 'Visuels proposés par le script', title: 'Rôles des passages, personnages, dates, lieux et visuels à préparer', run: () => setUI({ scriptOpen: true }) },
+];
+export const readMenu = (): MenuItem[] => {
+  const g = hasGoogle(), title = g ? undefined : 'Ajoute ta clé Google dans les réglages';
+  return [
+    { label: 'Lire les bulles (sur ton ordinateur)', run: () => void analyzeComics('local') },
+    '-',
+    { label: 'Décrire les cases avec Google', disabled: !g, title, run: () => void analyzeComics('google') },
+    { label: 'Identifier le numéro sur le web', disabled: !g, title, run: () => void researchComics() },
+    { label: 'Classer les pages avec Google', disabled: !g, title, run: () => void classifyWithGoogle() },
+  ];
+};
+
+/** an empty place of the timeline, at the time under the pointer */
+export function timelineMenu(t: number, fit: () => void): MenuItem[] {
+  return [
+    { label: 'Lire à partir d’ici', run: () => playFrom(t) },
+    { label: 'Placer le curseur ici', run: () => seek(t) },
+    '-',
+    { label: 'Ajouter', items: addMenu() },
+    { label: 'Importer un son', items: [{ label: 'Voix off', run: () => importAudio('voice') }, { label: 'Musique', run: () => importAudio('music') }, { label: 'Bruitage', run: () => importAudio('sfx') }] },
+    '-',
+    { label: 'Voir toute la vidéo', run: fit },
+  ];
+}
+/** the menu of whatever is selected (« Actions » button of the timeline) */
+export function selectionMenu(): MenuItem[] {
+  const s = getState().ui.selection;
+  return s?.kind === 'shot' ? shotMenu(s.id) : s?.kind === 'audio' ? audioMenu(s.id) : s?.kind === 'overlay' ? overlayMenu(s.id) : s?.kind === 'fx' ? fxMenu(s.id) : s?.kind === 'page' ? pageMenu(s.id) : [];
+}

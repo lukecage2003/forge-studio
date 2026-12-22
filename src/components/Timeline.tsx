@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useChannel } from '../lib/channel';
-import { Film, Type, Music2, AudioLines, Volume2, ZoomIn, ZoomOut, Maximize2, ScanFace, Sparkles, Layers } from 'lucide-react';
+import { Film, Type, Music2, AudioLines, Volume2, ChevronDown, ZoomIn, ZoomOut, Maximize2, ScanFace, Sparkles, Layers } from 'lucide-react';
 import { FX_LABEL } from './FxDiagram';
 import { patchFx, patchOverlay, OVERLAY_TRACKS } from '../actions';
 import type { AudioClip, AudioKind, Project, Rect, Shot } from '../types';
@@ -11,6 +11,8 @@ import { peaks } from '../engine/audio';
 import { seek } from '../engine/transport';
 import { useMediaVersion } from '../lib/hooks';
 import { moveShot, replacePanel } from '../actions';
+import { buttonMenu, contextMenu } from '../lib/menu';
+import { audioMenu, fxMenu, overlayMenu, selectionMenu, shotMenu, timelineMenu } from '../lib/menus';
 import { PANEL_MIME } from '../engine/panelEdit';
 import { clamp, fmtShort, fmtTime } from '../lib/util';
 
@@ -51,6 +53,7 @@ export function Timeline() {
   };
 
   const scrub = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     seek(xToT(e.clientX));
     const mv = (ev: PointerEvent) => seek(xToT(ev.clientX));
@@ -182,6 +185,7 @@ export function Timeline() {
         <span className="tl-title">Timeline</span>
         <span className="tl-meta">{project.shots.length} plans · {fmtShort(vdur)}</span>
         <div className="toolbar-spacer" />
+        <button className="btn ghost sm menu-btn" aria-haspopup="menu" disabled={!sel || sel.kind === 'aroll'} title="Ce que tu peux faire de l’élément choisi (ou clic droit dessus)" onClick={(e) => buttonMenu(e, selectionMenu())}>Actions <ChevronDown size={13} /></button>
         <button className="icon-btn sm" onClick={() => zoom(1 / 1.4)} title="Dézoomer"><ZoomOut size={15} /></button>
         <input className="zoom-range" type="range" min={8} max={400} value={pps}
           style={{ ['--p' as string]: ((pps - 8) / 392) * 100 + '%' }}
@@ -197,7 +201,7 @@ export function Timeline() {
           ))}
         </div>
         <div className="tl-scroll" ref={scrollRef}>
-          <div className="tl-inner" style={{ width }}>
+          <div className="tl-inner" style={{ width }} onContextMenu={(e) => { const t = Math.max(0, xToT(e.clientX)); contextMenu(e, timelineMenu(t, fitAll), fmtTime(t, project.fps)); }}>
             <div className="tl-ruler" onPointerDown={scrub} onPointerMove={(e) => setHover(xToT(e.clientX))} onPointerLeave={() => setHover(null)}>
               {hover != null && <div className="tl-hover" style={{ left: hover * pps }}><span>{fmtTime(hover, project.fps)}</span></div>}
               {ticks.map((t) => (
@@ -232,8 +236,10 @@ export function Timeline() {
                 <div key={o.id} className={`ov-chip k-${o.source.kind} ${sel?.kind === 'overlay' && sel.id === o.id ? 'on' : ''}`}
                   style={{ left: o.start * pps, width: Math.max(6, o.duration * pps), top: `${((OVERLAY_TRACKS - o.track) / OVERLAY_TRACKS) * 100}%`, height: `${100 / OVERLAY_TRACKS}%` }}
                   title={`Piste ${o.track} · ${o.source.kind === 'panel' ? 'case' : o.source.kind === 'image' ? 'image' : 'vidéo'} · ${o.duration.toFixed(1)} s`}
+                  onContextMenu={(e) => contextMenu(e, overlayMenu(o.id), 'Calque')}
                   onPointerDown={(e) => {
                     e.stopPropagation();
+                    if (e.button !== 0) return;
                     setUI({ selection: { kind: 'overlay', id: o.id } });
                     const x0 = e.clientX, s0 = o.start, d0 = o.duration;
                     const edge = (e.target as HTMLElement).classList.contains('trim');
@@ -263,6 +269,7 @@ export function Timeline() {
               {timed.filter((t) => t.shot.caption.text.trim()).map(({ shot, start }) => (
                 <div key={shot.id} className={`cap-chip ${sel?.kind === 'shot' && sel.id === shot.id ? 'on' : ''}`}
                   style={{ left: start * pps + 1, width: shot.duration * pps - 2 }}
+                  onContextMenu={(e) => contextMenu(e, shotMenu(shot.id), 'Plan')}
                   onPointerDown={(e) => { e.stopPropagation(); setUI({ selection: { kind: 'shot', id: shot.id } }); }}>
                   {shot.caption.text}
                 </div>
@@ -274,8 +281,10 @@ export function Timeline() {
               {(project.fx ?? []).map((f) => (
                 <div key={f.id} className={`fx-chip ${sel?.kind === 'fx' && sel.id === f.id ? 'on' : ''}`}
                   style={{ left: f.start * pps, width: Math.max(6, f.duration * pps) }}
+                  onContextMenu={(e) => contextMenu(e, fxMenu(f.id), f.text || FX_LABEL[f.kind])}
                   onPointerDown={(e) => {
                     e.stopPropagation();
+                    if (e.button !== 0) return;
                     setUI({ selection: { kind: 'fx', id: f.id } });
                     const x0 = e.clientX, s0 = f.start, d0 = f.duration;
                     const edge = (e.target as HTMLElement).classList.contains('trim');
@@ -335,6 +344,7 @@ function ShotBlock({ shot, project, left, width, on, index, onMove, onResize }: 
   }
   return (
     <div className={`shot-block ${on ? 'on' : ''} ${page ? '' : 'title'} ${over ? 'drop-over' : ''}`} style={{ left, width }} onPointerDown={onMove}
+      onContextMenu={(e) => contextMenu(e, shotMenu(shot.id), `Plan ${index + 1}`)}
       onDragOver={(e) => { if (e.dataTransfer.types.includes(PANEL_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(true); } }}
       onDragLeave={() => setOver(false)}
       onDrop={(e) => { setOver(false); const d = e.dataTransfer.getData(PANEL_MIME); if (!d) return; e.preventDefault(); try { const v = JSON.parse(d) as { pageId: string; rect: Rect }; replacePanel(shot.id, v.pageId, v.rect); } catch { /* not a panel */ } }}>
@@ -374,7 +384,8 @@ function ClipBlock({ clip, pps, on, onDown }: {
     }
   }, [clip.mediaId, clip.offset, clip.duration, clip.sourceDuration, w]);
   return (
-    <div className={`clip-block k-${clip.kind} ${on ? 'on' : ''}`} style={{ left: clip.start * pps, width: w }} onPointerDown={(e) => onDown(e, 'move')}>
+    <div className={`clip-block k-${clip.kind} ${on ? 'on' : ''}`} style={{ left: clip.start * pps, width: w }} onPointerDown={(e) => onDown(e, 'move')}
+      onContextMenu={(e) => contextMenu(e, audioMenu(clip.id), clip.name)}>
       <canvas ref={ref} className="wave" />
       <span className="clip-name">{clip.name}</span>
       <div className="trim l" onPointerDown={(e) => onDown(e, 'l')} />

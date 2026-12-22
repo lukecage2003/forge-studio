@@ -15,6 +15,8 @@ const ChannelModal = lazy(() => import('./components/ChannelModal').then((m) => 
 const ScriptModal = lazy(() => import('./components/ScriptModal').then((m) => ({ default: m.ScriptModal })));
 const AiCenter = lazy(() => import('./components/AiCenter').then((m) => ({ default: m.AiCenter })));
 const AssistantModal = lazy(() => import('./components/AssistantModal').then((m) => ({ default: m.AssistantModal })));
+import { useChannel } from './lib/channel';
+import { ContextMenu } from './components/ContextMenu';
 import { ConsentDialog } from './components/ConsentDialog';
 const LibraryModal = lazy(() => import('./components/LibraryModal').then((m) => ({ default: m.LibraryModal })));
 const LiveModal = lazy(() => import('./components/LiveModal').then((m) => ({ default: m.LiveModal })));
@@ -70,6 +72,7 @@ export default function App() {
   const busy = useStore((s) => s.ui.busy);
   const hasPages = useStore((s) => s.project.pages.length > 0);
   const hasRush = useStore((s) => !!s.project.aroll);
+  const { faceless } = useChannel();
   const [dragging, setDragging] = useState(false);
   const [booted, setBooted] = useState(false);
 
@@ -189,9 +192,9 @@ export default function App() {
         <ErrorBoundary area="planches"><Sidebar /></ErrorBoundary>
         <main className="center">
           <div className="mode-tabs" role="tablist">
-            <button role="tab" aria-selected={mode === 'rush'} className={mode === 'rush' ? 'on' : ''} onClick={() => setUI({ mode: 'rush' })}>
+            {(!faceless || hasRush || mode === 'rush') && <button role="tab" aria-selected={mode === 'rush'} className={mode === 'rush' ? 'on' : ''} onClick={() => setUI({ mode: 'rush' })}>
               <FileVideo size={15} /> Rush
-            </button>
+            </button>}
             <button role="tab" aria-selected={mode === 'cut'} className={mode === 'cut' ? 'on' : ''} onClick={() => setUI({ mode: 'cut' })}>
               <Scissors size={15} /> Découpe
             </button>
@@ -227,6 +230,7 @@ export default function App() {
       {liveLog && !liveOpen && <ErrorBoundary area="journal"><LiveLog /></ErrorBoundary>}
       </Suspense>
       <ConsentDialog />
+      <ContextMenu />
       {busy && <div className="busy-pill" role="status"><Loader2 size={15} className="spin" /> {busy}</div>}
       {dragging && (
         <div className="drop-overlay">

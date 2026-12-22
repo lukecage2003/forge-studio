@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Eraser, Maximize, ScanSearch, MousePointerSquareDashed, Sparkles } from 'lucide-react';
+import { ChevronDown, Lock, LockOpen, ScanSearch, MousePointerSquareDashed } from 'lucide-react';
 import { getImage } from '../engine/media';
 import { useMediaVersion } from '../lib/hooks';
 import { patchShot, setUI, update, useStore } from '../store';
 import { PANEL_MIME } from '../engine/panelEdit';
-import { addShotRect, aiRecut, clearPage, mergeWithNext, movePanel, redetect, redetectClassic, splitPanel, togglePageLock, wholePage } from '../actions';
+import { addShotRect, movePanel, redetect, togglePageLock } from '../actions';
+import { buttonMenu, contextMenu } from '../lib/menu';
+import { pageCutMenu, pageMenu, panelFixes, panelMenu } from '../lib/menus';
 import type { Rect } from '../types';
 import { clamp } from '../lib/util';
 
@@ -46,7 +48,7 @@ export function PageEditor() {
   useEffect(() => {
     if (!page || !selId) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!e.key.startsWith('Arrow') || (e.target as HTMLElement).closest('input, textarea, select')) return;
+      if (!e.key.startsWith('Arrow') || (e.target as HTMLElement).closest('input, textarea, select, .ctx-menu')) return;
       const shot = shots.find((x) => x.id === selId && x.pageId === page.id);
       if (!shot) return;
       e.preventDefault();
@@ -149,20 +151,9 @@ export function PageEditor() {
         <button className="btn sm" onClick={() => void redetect(page.id)} title="Re-détecte les cases et les bulles avec l'IA locale (gratuite, hors ligne), l'algorithme classique en secours">
           <ScanSearch size={15} /> Détection auto
         </button>
-        <button className="btn sm ghost" onClick={() => redetectClassic(page.id)} title="Découpe par les gouttières seulement (algorithme classique), utile si l'IA se trompe">
-          <ScanSearch size={15} /> Classique
-        </button>
-        <button className="btn sm google" onClick={() => void aiRecut([page.id])} title="Détection précise des cases par Google Gemini (clé dans les réglages)">
-          <Sparkles size={15} /> IA Google
-        </button>
-        <button className="btn sm ghost" onClick={() => wholePage(page.id)} title="Une seule case = la planche entière">
-          <Maximize size={15} /> Planche entière
-        </button>
-        <button className="btn sm ghost" onClick={() => clearPage(page.id)} title="Supprimer toutes les cases de la planche">
-          <Eraser size={15} /> Vider
-        </button>
+        <button className="btn sm ghost menu-btn" aria-haspopup="menu" disabled={page.locked} onClick={(e) => buttonMenu(e, pageCutMenu(page.id))} title="Autres détections, planche entière, effacer">Cases <ChevronDown size={13} /></button>
         <button className={`btn sm ${page.locked ? '' : 'ghost'}`} onClick={() => togglePageLock(page.id)} title="Verrouillée : ni la détection ni le montage automatique ne changent ses cases">
-          {page.locked ? '🔒 Verrouillée' : '🔓 Verrouiller'}
+          {page.locked ? <Lock size={14} /> : <LockOpen size={14} />} {page.locked ? 'Verrouillée' : 'Verrouiller'}
         </button>
         {sel?.kind === 'shot' && pageShots.some(({ s: q }) => q.id === sel.id) && (
           <span className="seg sm" aria-label="Ordre de lecture">
@@ -171,12 +162,7 @@ export function PageEditor() {
           </span>
         )}
         {sel?.kind === 'shot' && pageShots.some(({ s: q }) => q.id === sel.id) && (
-          <span className="seg sm" aria-label="Corriger la case">
-            <button onClick={() => mergeWithNext(sel.id)} title="Réunit cette case et la suivante de la planche en une seule (mouvement gardé, durées additionnées)">Fusionner ▶</button>
-            <button onClick={() => splitPanel(sel.id)} title="Coupe la case en deux le long de la gouttière trouvée dans le dessin (durée partagée)">Couper</button>
-            <button onClick={() => splitPanel(sel.id, 'h')} title="Coupe en haut / bas">⬒</button>
-            <button onClick={() => splitPanel(sel.id, 'v')} title="Coupe en gauche / droite">◧</button>
-          </span>
+          <button className="btn sm ghost menu-btn" aria-haspopup="menu" onClick={(e) => buttonMenu(e, panelFixes(sel.id))} title="Fusionner ou couper la case (ou clic droit dessus)">Corriger <ChevronDown size={13} /></button>
         )}
         {sel?.kind === 'shot' && (() => {
           const q = pageShots.find(({ s: x }) => x.id === sel.id)?.s;
@@ -209,6 +195,7 @@ export function PageEditor() {
             viewBox={`0 0 ${W} ${H}`}
             className={`cut-overlay ${drag ? 'dragging' : ''}`}
             onPointerDown={onDown}
+            onContextMenu={(e) => { const id = (e.target as Element).getAttribute('data-id'); contextMenu(e, id ? panelMenu(id) : pageMenu(page.id), id ? `Case ${shots.findIndex((x) => x.id === id) + 1}` : page.name); }}
             onPointerMove={onMove}
             onPointerUp={onUp}
             onPointerCancel={onUp}
