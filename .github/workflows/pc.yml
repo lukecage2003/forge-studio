@@ -1,79 +1,25 @@
-name: Application PC (Windows)
-# Après chaque publication réussie du site : la même version de Forge, en application Windows à télécharger.
-# Sur une branche qui touche à l'application : construction et essai seulement, rien n'est publié.
+name: Essai PC (temporaire)
 on:
-  workflow_run:
-    workflows: ["Publier Forge (GitHub Pages)"]
-    types: [completed]
-    branches: [main]
   push:
-    branches: ['claude/**']
-    paths: ['desktop/**', '.github/workflows/pc.yml', 'tests/e2e/desktop.e2e.cjs']
-  workflow_dispatch:
+    branches: ['claude/essai-pc']
 permissions:
   contents: read
-concurrency:
-  group: pc-${{ github.event.workflow_run.head_branch || github.ref_name }}
-  cancel-in-progress: true
 jobs:
-  windows:
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+  essai:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash
-    env:
-      FORGE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.FORGE_SHA }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            desktop/package-lock.json
       - run: npm ci
-      - run: FORGE_BUILD="${FORGE_SHA::12}" npm run build
+      - run: npm run build
       - run: npm ci
         working-directory: desktop
-      - name: Numéro de version (toujours plus grand que le précédent)
-        run: npm version "1.0.${GITHUB_RUN_NUMBER}" --no-git-tag-version --allow-same-version
+      - run: npm run dist
         working-directory: desktop
-      - name: Installateur Windows
-        run: npm run dist
-        working-directory: desktop
-      - name: Essai de l'application construite
-        run: node tests/e2e/desktop.e2e.cjs "$PWD/desktop/dist/win-unpacked/Forge.exe"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: forge-pc
-          retention-days: 7
-          if-no-files-found: error
-          path: |
-            desktop/dist/Forge-Installation.exe
-            desktop/dist/Forge-Installation.exe.blockmap
-            desktop/dist/latest.yml
-  publier:
-    needs: windows
-    if: github.event_name == 'workflow_run' || github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: forge-pc
-          path: pc
-      - name: Mettre l'application à télécharger
-        # latest.yml en dernier : l'application n'apprend l'existence d'une version qu'une fois le fichier en place
-        run: |
-          gh release view pc >/dev/null 2>&1 || gh release create pc --title "Forge pour PC (Windows)" --notes "Télécharge Forge-Installation.exe et ouvre-le. Windows peut afficher « Windows a protégé votre ordinateur » car l'application n'est pas signée : « Informations complémentaires », puis « Exécuter quand même »."
-          gh release upload pc pc/Forge-Installation.exe pc/Forge-Installation.exe.blockmap --clobber
-          gh release upload pc pc/latest.yml --clobber
+      - run: node diag.cjs

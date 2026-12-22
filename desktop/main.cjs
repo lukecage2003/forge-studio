@@ -80,7 +80,11 @@ else {
       const h = new Headers(r.headers), t = TYPES[path.extname(f).toLowerCase()];
       if (t) h.set('content-type', t);
       // an isolated page may share memory between threads: the local AI models then use several processor cores
-      h.set('cross-origin-opener-policy', 'same-origin'); h.set('cross-origin-embedder-policy', 'credentialless'); h.set('cross-origin-resource-policy', 'cross-origin');
+      const M = process.env.FORGE_ESSAI || 'abc';
+      if (M.includes('a')) h.set('cross-origin-opener-policy', 'same-origin');
+      if (M.includes('b')) h.set('cross-origin-embedder-policy', 'credentialless');
+      if (M.includes('r')) h.set('cross-origin-embedder-policy', 'require-corp');
+      if (M.includes('c')) h.set('cross-origin-resource-policy', 'cross-origin');
       return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
     });
     // microphone, folders, clipboard…: for Forge only, never for another page
