@@ -20,7 +20,11 @@ const stateFile = () => path.join(app.getPath('userData'), 'window.json');
 const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { return {}; } };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const ours = (url) => { try { const u = new URL(url); return u.protocol === 'app:' && u.host === 'forge'; } catch { return false; } };
-const outside = (url) => { if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url); };
+const outside = (url) => {
+  if (!/^(https?|mailto):/i.test(url)) return;
+  if (process.env.FORGE_LINKS) fs.appendFileSync(process.env.FORGE_LINKS, url + '\n'); // tests only: noted, not opened
+  else void shell.openExternal(url);
+};
 
 let win = null;
 function open() {
@@ -87,9 +91,7 @@ else {
     const ses = session.defaultSession;
     ses.setPermissionRequestHandler((wc, _p, done, d) => done(ours(d.requestingUrl || wc?.getURL() || '')));
     ses.setPermissionCheckHandler((wc, _p, origin) => ours(origin && origin !== 'null' ? origin : wc?.getURL() || ''));
-    // tests only: the isolated page moves to a new process as it loads, and a test tool attaching at that very
-    // moment waits forever (Windows); it opens the window itself once it is attached
-    if (process.env.FORGE_TEST) globalThis.forgeOpen = open; else open();
+    open();
     setTimeout(() => void lookForUpdate(), 8000);
   });
 }
