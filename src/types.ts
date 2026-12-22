@@ -161,6 +161,8 @@ export interface Shot {
   path?: { t: number; cx: number; cy: number; vw: number; hold?: number; ease?: 'smooth' | 'linear' | 'in' | 'out' }[];
   /** filmed inside the whole page (overlapping or irregular panels): no cut-out, the neighbours stay */
   shared?: boolean;
+  /** a page move chosen by the story: the whole page then the dive, or a slide to the next panel (engine/pageMoves) */
+  inPage?: 'reveal' | 'travel';
   /** real outline of the panel (slanted gutters), page px: a non-destructive mask */
   shape?: { x: number; y: number }[];
   /** point of interest inside the panel (0..1 of rect): zooms aim here instead of the centre */
@@ -325,8 +327,9 @@ export interface Project {
   format: Format;
   fps: number;
   background: Background;
-  /** only the panel being told is ever in the frame, never its neighbours (engine/alone) */
-  alone?: boolean;
+  /** the panel being told alone in the frame (engine/alone): true = alternated with moves over the page where the
+   *  story asks for one (engine/pageMoves), 'always' = never the page */
+  alone?: boolean | 'always';
   bgColor: string;
   readingOrder: 'ltr' | 'rtl';
   ducking: boolean;

@@ -71,8 +71,8 @@ export const splitAxis = (r: Rect): 'h' | 'v' => (r.w > r.h * 1.15 ? 'v' : 'h');
 export function reframe(s: Shot, rect: Rect, balloons?: Rect[]): Shot {
   const pool = balloons ?? s.balloons ?? [];
   const kept = pool.filter((b) => inside(b, rect));
-  const { shape: _shape, path: _path, focus: _focus, shared: _shared, ...rest } = s;
-  void _shape; void _path; void _focus; void _shared;
+  const { shape: _shape, path: _path, focus: _focus, shared: _shared, inPage: _inPage, ...rest } = s;
+  void _shape; void _path; void _focus; void _shared; void _inPage;
   return { ...rest, rect, balloons: kept.length ? kept : undefined, auto: undefined };
 }
 

@@ -1,4 +1,4 @@
-import { withPanelsAlone } from '../engine/alone';
+import { framingMode, withFramingMode, type FramingMode } from '../engine/pageMoves';
 import type { ReactNode } from 'react';
 import {
   Copy, Trash2, ZoomIn, ZoomOut, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Sparkles, Pause as Still, Scissors, Plus, Minus, FileVideo,
@@ -326,11 +326,8 @@ function ProjectPanel() {
             <span>{p.bgColor}</span>
           </label>
         )}
-        <label className="toggle">
-          <input type="checkbox" checked={!!p.alone} onChange={(e) => { const on = e.target.checked; update((x) => (on ? withPanelsAlone(x) : { ...x, alone: false })); }} />
-          <span className="switch" />
-          <span>Case seule à l’écran<small>Jamais de morceaux des cases voisines ; une case trop petite est posée sur du papier uni</small></span>
-        </label>
+        <Seg<FramingMode> value={framingMode(p)} options={[['story', 'Histoire'], ['alone', 'Case seule'], ['page', 'Dans la page']]} onChange={(m) => update((x) => withFramingMode(x, m))} />
+        <p className="hint">Histoire : la case racontée, seule à l’écran, et la caméra qui voyage dans la page quand le récit s’y prête (nouveau lieu, action qui continue). Chaque plan dit pourquoi.</p>
       </Section>
       <Section title="Audio">
         <label className="toggle">

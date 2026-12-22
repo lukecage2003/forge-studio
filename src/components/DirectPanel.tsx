@@ -1,4 +1,4 @@
-import { withPanelsAlone } from '../engine/alone';
+import { framingMode, withFramingMode, type FramingMode } from '../engine/pageMoves';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { AudioLines, BookOpen, Check, Loader2, Mic, Wand2, AlertTriangle, FileText, Scissors, Play, X } from 'lucide-react';
 import { getState, setUI, update, useStore } from '../store';
@@ -177,7 +177,9 @@ function Finishing() {
           {canRestore() && <button className="link-btn" onClick={() => void restoreCleaned().then((ok) => toast(ok ? 'Ta voix est remise telle qu’enregistrée (répétitions et blancs compris).' : 'Impossible : tu as modifié le montage depuis (Ctrl+Z plusieurs fois).'))}>Remettre</button>}</span>}
         <ScriptBox />
         {pts.length > 0 && <button className="btn sm" onClick={() => setTight((v) => !v)}><Scissors size={13} /> Resserrer {pts.length} passage{pts.length > 1 ? 's' : ''} (−{pts.reduce((n, q) => n + q.d, 0).toFixed(1)} s)</button>}
-        <label className="alone" title="Seulement la case racontée à l’écran, jamais des morceaux des cases voisines"><input type="checkbox" checked={!!project.alone} onChange={(e) => { const on = e.target.checked; update((p) => (on ? withPanelsAlone(p) : { ...p, alone: false })); }} /> Case seule</label>
+        <label className="alone" title="Selon l’histoire : la case seule, et la caméra qui voyage dans la page quand le récit s’y prête">Cadrage <select value={framingMode(project)} onChange={(e) => { const m = e.target.value as FramingMode; update((p) => withFramingMode(p, m)); }}>
+          <option value="story">Selon l’histoire</option><option value="alone">Case seule</option><option value="page">Dans la page</option>
+        </select></label>
         <span className="ab" role="group" aria-label="Ta voix avant ou après le traitement">
           <span>Ta voix :</span>
           <button className={raw ? 'on' : ''} onClick={() => voiceAB(true)} title="Ta voix telle qu’enregistrée (dans l’aperçu seulement)">Avant</button>

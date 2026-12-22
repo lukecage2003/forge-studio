@@ -1,5 +1,6 @@
 /**
- * PANEL ALONE (project.alone): the frame only ever shows the panel the voice talks about. The camera stays
+ * PANEL ALONE (project.alone): the frame shows only the panel the voice talks about (engine/pageMoves picks the
+ * few moments where the camera travels over the page instead). The camera stays
  * inside it; a panel too small to fill the frame sharply, or a wide strip, lies on plain paper, never on the
  * rest of its page. Views and masks only: the drawing is untouched, and turning it off gives the page back.
  */
@@ -8,7 +9,7 @@ import type { View } from './camerapath';
 import { lowResPages } from './channelPro';
 
 /** a composition the user made by hand inside the page stays as they made it */
-export const isAlone = (p: Project, s: Shot) => !!p.alone && !!s.pageId && !s.cutout && s.layout === 'full' && !(s.shared && !s.auto);
+export const isAlone = (p: Project, s: Shot) => !!p.alone && !!s.pageId && !s.cutout && s.layout === 'full' && !(s.shared && !s.auto) && !(s.inPage && p.alone !== 'always');
 
 /** the panel the shot is in: a close-up made by the quick cuts stays inside its own panel */
 export function aloneRect(p: Project, s: Shot): Rect {
@@ -50,9 +51,10 @@ export function withPanelsAlone(p: Project): Project {
     let x = s;
     if (enter) { const duration = +(s.duration + extra).toFixed(3); x = { ...x, ...enter, duration, auto: x.auto && { ...x.auto, duration } }; enter = null; extra = 0; }
     if (x.auto && (x.layout === 'grid' || x.layout === 'page')) x = { ...x, layout: 'full', group: undefined };
+    if (x.inPage) x = { ...x, inPage: undefined };
     shots.push(x);
   }
-  return { ...p, alone: true, shots };
+  return { ...p, alone: p.alone || true, shots };
 }
 
 /**

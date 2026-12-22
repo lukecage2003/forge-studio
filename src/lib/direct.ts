@@ -179,7 +179,7 @@ export async function directEdit(): Promise<boolean> {
     const { withProFinish } = await import('../engine/pro');
     let profile: import('../engine/direction').ProfileId = 'premium';
     try { const v = localStorage.getItem('forge.profile'); if (v && v !== 'none') profile = v as typeof profile; } catch { /* storage off */ }
-    // the user's choice: the panel being told alone in the frame, and no page too small to be sharp
+    // the user's choice: the panel being told alone, moves over the page where the story asks for one, and no page too small to be sharp
     const { withoutBlurryPages } = await import('../engine/alone');
     const { project: ready, out: blurry, kept: allBlurry } = withoutBlurryPages({ ...getState().project, alone: getState().project.alone ?? true });
     const { project, report } = await autoMontage(ready, { style: 'dynamic', profile, length: 'voice', hook: '', redetect: false, beatSync: true, captionStyle: true, subtitles: true, story: 'local', onProgress: (l, x) => set({ detail: `${l} ${Math.round(x * 100)} %` }) });

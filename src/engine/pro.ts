@@ -1,4 +1,5 @@
 import { withPanelsAlone } from './alone';
+import { withStoryReveals, withStoryTravels } from './pageMoves';
 import type { FxItem, Motion, Page, Project, Rect, Shot, Transition } from '../types';
 import { layoutShots } from './timeline';
 import { comicNames } from './lexicon';
@@ -8,7 +9,7 @@ import type { Issue } from './qc';
 import { CHAPTER, langOf } from './lang';
 import { evalPath, type CamKey } from './camerapath';
 import { faceFocus } from './pageFaces';
-import { cameraAt } from './render';
+import { cameraAt, fullView } from './render';
 import { phrasesOf } from './lettering';
 
 /**
@@ -385,7 +386,7 @@ export function withQuickCuts(p: Project): Project {
 /** the words said, on the timeline: the voice's, else the subtitles' (a script laid on an estimated timing) */
 const spokenWords = (p: Project) => { const w = narrationWords(p); return w.length ? w : p.subtitles.flatMap((x) => x.words); };
 const SHOCK = /^(killed|kill|kills|dead|died|dies|death|destroyed|destroy|never|nobody|forever|everything|exploded|murdered|tué|tue|mort|morte|meurt|détruit|détruite|jamais|personne|toujours|explosé|assassiné)$/i;
-const DARK = /\b(die|died|dies|death|dead|killed|murdered|truth|secret|betray\w*|cancer|mort|meurt|tué|vérité|secret|trahi\w*)\b/i;
+export const DARK = /\b(die|died|dies|death|dead|killed|murdered|truth|secret|betray\w*|cancer|mort|meurt|tué|vérité|secret|trahi\w*)\b/i;
 /**
  * the shock words of the voice (« killed », « never »…): a short punch of the picture with a
  * flash, at most one every 6 s, never in the first second; impact sound with it (engine/sfx)
@@ -426,7 +427,7 @@ export function withColdOpen(p: Project, rank = 0): Project {
   const first = layoutShots(p)[0]?.shot;
   if (!first?.pageId || !untouched(first) || first.duration < 2.6) return p;
   // only story art: never a cover, a title / credits page, nor a page whose credits are masked
-  const pool = p.shots.filter((s) => { const pg = p.pages.find((x) => x.id === s.pageId); return s.pageId && !s.diagram && s.id !== first.id && !!pg && !pg.skip && (pg.kind === 'story' || pg.kind === 'splash' || pg.kind === 'spread') && !pg.hide?.length; });
+  const pool = p.shots.filter((s) => { const pg = p.pages.find((x) => x.id === s.pageId); return s.pageId && !s.diagram && !s.inPage && s.id !== first.id && !!pg && !pg.skip && (pg.kind === 'story' || pg.kind === 'splash' || pg.kind === 'spread') && !pg.hide?.length; });
   const area = (s: Shot) => s.rect.w * s.rect.h;
   const splash = pool.filter((s) => s.zone === 'splash' || p.pages.find((x) => x.id === s.pageId)?.kind === 'splash');
   const ranked = [...splash, ...[...pool].filter((s) => !splash.includes(s)).sort((a, b) => area(b) - area(a))];
@@ -492,7 +493,7 @@ const aspectOf = (f: Project['format']) => { const [a, b] = f.split(':').map(Num
  * camera dives into the panel (one camera path, then the shot as planned; the voice is untouched);
  * at most one every 20 s, never on the first shot, only on story pages of 3 panels or more
  */
-export function withPageReveal(p: Project, every = 20): Project {
+export function withPageReveal(p: Project, every = 20, only?: Set<string>): Project {
   const timed = layoutShots(p);
   const A = aspectOf(p.format), add = new Map<string, Shot[]>();
   let last = -1e9, prevPage: string | undefined;
@@ -500,16 +501,17 @@ export function withPageReveal(p: Project, every = 20): Project {
     const s = ts.shot, pg = s.pageId ? p.pages.find((x) => x.id === s.pageId) : undefined;
     const fresh = !!s.pageId && s.pageId !== prevPage;
     prevPage = s.pageId ?? prevPage;
+    if (only && !only.has(s.id)) continue;
     if (!fresh || i === 0 || !pg || pg.kind !== 'story' || (pg.panels?.length ?? 0) < 3 || pg.hide?.length) continue;
     if (!untouched(s) || s.layout !== 'full' || s.duration < 3 || s.diagram || ts.start - last < every || /_(cu\d*|open)$/.test(s.id)) continue;
     const d = 1.3;
     const page = { x: 0, y: 0, w: pg.width, h: pg.height };
     const rest: Shot = { ...s, duration: +(s.duration - d).toFixed(3), transition: 'cut', transitionDur: 0, auto: { ...s.auto!, duration: +(s.duration - d).toFixed(3) } };
     // the dive lands exactly where the shot's own camera starts: no jump at the cut
-    const v0 = Math.max(pg.width, pg.height * A) * 1.02, v1 = cameraAt(rest, 0, A, p.readingOrder === 'rtl');
+    const v0 = Math.max(pg.width, pg.height * A) * 1.02, v1 = p.alone ? fullView(p, rest, 0, A) : cameraAt(rest, 0, A, p.readingOrder === 'rtl');
     // the panel is nearly the whole view of the page: nothing to dive into (a full-width strip still dives down to its place)
     if (v1.vw > v0 * 0.92 && Math.abs(v1.cy - pg.height / 2) < pg.height * 0.12) continue;
-    const reveal: Shot = { ...s, id: s.id + '_page', rect: page, shape: undefined, shared: true, balloons: undefined, focus: undefined, duration: d, motion: 'zoom-in', transition: s.transition, transitionDur: s.transitionDur, auto: { ...s.auto!, duration: d },
+    const reveal: Shot = { ...s, id: s.id + '_page', rect: page, shape: undefined, shared: true, inPage: 'reveal', balloons: undefined, focus: undefined, duration: d, motion: 'zoom-in', transition: s.transition, transitionDur: s.transitionDur, auto: { ...s.auto!, duration: d },
       path: [{ t: 0, cx: pg.width / 2, cy: pg.height / 2, vw: v0, hold: 0.35, ease: 'smooth' }, { t: 1, cx: v1.cx, cy: v1.cy, vw: v1.vw, ease: 'in' }],
       why: 'nouvelle page : la planche entière, puis plongée dans la case' };
     add.set(s.id, [reveal, rest]);
@@ -633,7 +635,7 @@ export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
   // chapters read the director's shot indices: before the quick cuts split shots (anchored by id, kept by the first half)
   const chapters = o.chapters ? chapterCards(x) : [];
   if (o.faces !== false) x = withFaceAim(x);
-  if (o.pageReveal && !x.alone) x = withPageReveal(x);
+  if (o.pageReveal && x.alone !== 'always') x = x.alone ? withStoryReveals(x) : withPageReveal(x);
   if (o.coldOpen) x = withColdOpen(x, o.hookVariant ?? 0);
   if (o.quickCuts) x = withQuickCuts(x);
   x = withEyeTrace(x);
@@ -646,6 +648,8 @@ export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
   x = { ...x, fx: [...fx, ...chapters, ...(hook ? [hook] : []), ...(o.punches ? punches(x) : []), ...(o.dark ? darkMoments(x) : []), ...spots] };
   if (o.music) { const c = musicCurve(x); x = { ...x, musicCurve: c.length ? c : undefined }; }
   // a short vertical video loops on itself: its last frame melts into the first
+  // the page moves come last: they need the final cuts and the strong moments (punches, dark, quoted balloons)
+  if (x.alone === true) x = withStoryTravels(x);
   if (o.loop && x.format !== '16:9') x = { ...x, loopEnd: true };
   return x;
 }

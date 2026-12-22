@@ -2256,7 +2256,7 @@ export function createRenderer(W: number, H: number): Renderer {
         // right after a page reveal the balloons were just read on the page: they stay, no pop-in again
         const balloons = !override && project.look?.balloonPop && shot.balloons?.length && !ts.shot.why?.includes('planche entière') && !prevWasPage(project, ts) ? { rects: shot.balloons, local, dur: shot.duration, follow: resolveMotion(shot, W / H, rtl).motion === 'read', times: balloonTimes(project, shot.id, ts.start, shot.duration, shot.balloons.length), mode: project.look?.balloonMode ?? 'accent' } : undefined;
         // shared composition: filmed inside the whole page, the neighbouring art stays
-        const alone = !override && isAlone(project, shot);
+        const alone = isAlone(project, shot);
         const pg = shot.shared && !alone ? project.pages.find((x) => x.id === shot.pageId) : null;
         const clipR = override?.clip ?? (alone ? aloneRect(project, shot) : pg ? { x: 0, y: 0, w: pg.width, h: pg.height } : shot.rect);
         drawPanelIn(ctx, project, shot.pageId!, full, view, clipR, { hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
@@ -2574,8 +2574,15 @@ export function createRenderer(W: number, H: number): Renderer {
         const view = { cx: lerp(v0.cx, v1.cx, e), cy: lerp(v0.cy, v1.cy, e), vw: lerp(v0.vw, v1.vw, e) };
         const r0 = prev.ts.shot.rect, r1 = shot.rect;
         // both filmed inside the page: the camera travels over the page itself (no shrinking window between two panel shapes)
-        const clip = prev.ts.shot.shared && shot.shared ? undefined : { x: lerp(r0.x, r1.x, e), y: lerp(r0.y, r1.y, e), w: lerp(r0.w, r1.w, e), h: lerp(r0.h, r1.h, e) };
+        const pgT = shot.inPage ? project.pages.find((q) => q.id === shot.pageId) : undefined;
+        const clip = pgT ? { x: 0, y: 0, w: pgT.width, h: pgT.height } : prev.ts.shot.shared && shot.shared ? undefined : { x: lerp(r0.x, r1.x, e), y: lerp(r0.y, r1.y, e), w: lerp(r0.w, r1.w, e), h: lerp(r0.h, r1.h, e) };
         renderShot(ctx, project, { ...cur.ts, shot: { ...shot, caption: { ...shot.caption, text: a > 0.5 ? shot.caption.text : '' }, shake: 0, nameTag: undefined } }, t, face, segs, 0, { view, clip });
+        // leaving a panel shown alone: its page appears around it as the camera sets off
+        if (a < 0.25 && isAlone(project, prev.ts.shot)) {
+          // same camera for both pictures, so the drawing never doubles
+          renderShot(actx, project, { ...prev.ts, shot: { ...prev.ts.shot, caption: { ...prev.ts.shot.caption, text: '' }, shake: 0, nameTag: undefined } }, t, face, segs, 0, { view, clip: aloneRect(project, prev.ts.shot) });
+          ctx.globalAlpha = 1 - a / 0.25; ctx.drawImage(A, 0, 0); ctx.globalAlpha = 1;
+        }
         overlays(ctx, project, t, total, cur);
         return;
       }
