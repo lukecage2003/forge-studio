@@ -149,6 +149,15 @@ export function LookSection() {
                 <input type="checkbox" checked={look.balloonMode === 'reveal'} onChange={(ev) => set({ balloonMode: ev.target.checked ? 'reveal' : 'accent' })} />
                 <span className="switch" /><span>Cacher les bulles avant leur tour<small>Ancien style : un flou couvre la bulle jusqu’à ce que la voix l’atteigne.</small></span>
               </label>
+            )] : items[i].key === 'parallax' && look.parallax !== false ? [el, (
+              <label key="parallaxFill" className="field">
+                <span>Décor derrière le personnage</span>
+                <select className="input" value={look.parallaxFill ?? 'auto'} onChange={(ev) => set({ parallaxFill: ev.target.value as Look['parallaxFill'] })}>
+                  <option value="auto">Redessiné si ta carte graphique le permet</option>
+                  <option value="lama">Toujours redessiné (lent sans carte graphique)</option>
+                  <option value="blur">Flou simple, relief léger</option>
+                </select>
+              </label>
             )] : [el])}
           </div>
         );
