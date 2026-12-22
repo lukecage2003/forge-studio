@@ -1,0 +1,84 @@
+// Right-click menus, end to end: shot, sound, page, panel, preview, empty timeline; keyboard; edges of the window.
+//   node tests/e2e/menus.e2e.cjs [port] [screenshot folder]
+const { chromium } = require('playwright');
+const { comicPages } = require('./fixtures.cjs');
+const port = process.argv[2] || '5199', out = process.argv[3];
+const fails = []; const T0 = Date.now();
+const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((Date.now() - T0) / 1000).toFixed(0)} s]`); if (!ok) fails.push(what); };
+
+(async () => {
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+  const imgs = await comicPages(ctx, 3);
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  const st = (f) => p.evaluate(`(() => { const s = window.__forge.getState(); return (${f})(s.project, s.ui); })()`);
+  const item = (name) => p.locator('.ctx-menu').getByRole('menuitem', { name });
+  const radio = (name) => p.locator('.ctx-menu').getByRole('menuitemradio', { name, exact: true });
+  const shot = (n) => (out ? p.screenshot({ path: `${out}/${n}.png` }) : null);
+  await p.goto(`http://localhost:${port}/`); await p.waitForFunction(() => !!globalThis.__forgeQueue, null, { timeout: 60000 });
+  await p.locator('input[type=file][accept*="pdf"]').setInputFiles(imgs);
+  await p.waitForFunction(() => { const q = globalThis.__forgeQueue; const pr = window.__forge.getState().project; return pr.shots.length > 2 && q.active(pr.id).length === 0; }, null, { timeout: 180000, polling: 250 });
+  await p.locator('.toast').first().waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
+
+  /* a shot */
+  const n0 = await st('(p) => p.shots.length');
+  const blocks = p.locator('.shot-block');
+  await blocks.nth(1).click({ button: 'right', position: { x: 20, y: 25 } });
+  check(await p.locator('.ctx-menu').isVisible() && (await st('(p, u) => u.selection.id === p.shots[1].id')), 'clic droit sur un plan : le menu s’ouvre et le plan est choisi');
+  await shot('plan');
+  await item('Caméra').click(); await radio('Zoom arrière').click();
+  await p.waitForFunction(() => window.__forge.getState().project.shots[1].motion === 'zoom-out');
+  check(!(await p.locator('.ctx-menu').count()), 'caméra changée depuis le menu, qui se ferme');
+  await blocks.nth(1).click({ button: 'right', position: { x: 20, y: 25 } });
+  await item('Caméra').click(); check(await radio('Zoom arrière').getAttribute('aria-checked') === 'true', 'le choix en cours est coché');
+  await p.keyboard.press('Escape');
+  await blocks.nth(1).click({ button: 'right', position: { x: 20, y: 25 } }); await item('Dupliquer').click();
+  check(await st('(p) => p.shots.length') === n0 + 1, 'dupliquer');
+  await blocks.nth(1).click({ button: 'right', position: { x: 20, y: 25 } }); await item('Supprimer').click();
+  check(await st('(p) => p.shots.length') === n0, 'supprimer');
+  await p.keyboard.press('Control+z'); check(await st('(p) => p.shots.length') === n0 + 1, 'Ctrl+Z annule');
+  const [i0, i1] = await st('(p) => [p.shots[0].id, p.shots[1].id]');
+  await blocks.nth(1).click({ button: 'right', position: { x: 20, y: 25 } }); await item('Déplacer avant').click();
+  check((await st('(p) => [p.shots[0].id, p.shots[1].id]')).join() === [i1, i0].join(), 'déplacer avant');
+
+  /* keyboard: the app's shortcuts sleep while a menu is open */
+  await blocks.nth(1).click({ button: 'right', position: { x: 20, y: 25 } });
+  await p.keyboard.press('Delete'); check(await st('(p) => p.shots.length') === n0 + 1, 'Suppr n’efface rien tant que le menu est ouvert');
+  const r0 = await st('(p) => JSON.stringify(p.shots.map((s) => s.rect))'); await p.keyboard.press('ArrowDown'); check(await p.evaluate(() => !!document.activeElement?.closest('.ctx-menu button')), 'flèches : on se déplace dans le menu');
+  check(await st('(p) => JSON.stringify(p.shots.map((s) => s.rect))') === r0, 'les flèches du menu ne déplacent pas la case');
+  await p.keyboard.press('Escape'); check(!(await p.locator('.ctx-menu').count()), 'Échap ferme');
+  await p.locator('.tl-toolbar').getByRole('button', { name: 'Actions' }).click();
+  check(await item('Dupliquer').isVisible(), 'le bouton « Actions » ouvre le même menu, sans clic droit');
+  await p.mouse.click(700, 300); check(!(await p.locator('.ctx-menu').count()), 'cliquer ailleurs ferme');
+
+  /* empty place of the timeline, near the bottom: the menu stays on screen */
+  const lane = await p.locator('.tl-lane.lane-fx').boundingBox();
+  await p.mouse.click(lane.x + 300, lane.y + 5, { button: 'right' });
+  const box = await p.locator('.ctx-menu').boundingBox();
+  check(box && box.y >= 0 && box.y + box.height <= 900 && box.x + box.width <= 1440, 'le menu reste entier à l’écran');
+  await item('Placer le curseur ici').click(); check(await st('(p, u) => u.playhead > 0'), 'placer le curseur');
+
+  /* a page, then a panel on its page */
+  await p.locator('.page-item').nth(1).click({ button: 'right' }); await shot('planche');
+  await item('Écarter du montage').click(); check(await st('(p) => !!p.pages[1].skip'), 'écarter une planche');
+  await p.locator('.page-item').nth(1).click({ button: 'right' }); await item('Remettre dans le montage').click();
+  await p.locator('.page-item').nth(1).click();
+  await p.locator('.panel-rect').last().click({ button: 'right' }); await shot('case');
+  const m0 = await st('(p) => p.shots.length');
+  await item('Corriger la case').click(); await item('Couper en haut / bas').click();
+  check(await st('(p) => p.shots.length') === m0 + 1, 'couper une case depuis la planche');
+
+  /* preview: the frame, at the size of the export */
+  await p.keyboard.press('3'); await p.locator('.screen canvas').click({ button: 'right' }); await shot('apercu');
+  const [dl] = await Promise.all([p.waitForEvent('download'), item('Enregistrer cette image').click()]);
+  const png = require('fs').readFileSync(await dl.path());
+  check(png.readUInt32BE(16) === 1080 && png.readUInt32BE(20) === 1920, 'image enregistrée en 1080 × 1920');
+
+  /* top bar */
+  await p.getByRole('button', { name: 'Format 9:16' }).click(); await p.locator('.ctx-menu').getByRole('menuitemradio', { name: /^16:9/ }).click();
+  check(await st('(p) => p.format') === '16:9', 'format changé depuis la barre du haut');
+  await p.getByRole('button', { name: 'Outils' }).click(); await item('Réglages').click();
+  check(await p.locator('.modal').first().waitFor({ timeout: 10000 }).then(() => true, () => false), 'Outils → Réglages');
+  check(!errs.length, `aucune erreur (${errs.join(' | ')})`);
+  await b.close();
+  console.log(fails.length ? `\n${fails.length} échec(s)` : '\nMenus : tout est bon'); process.exit(fails.length ? 1 : 0);
+})().catch((e) => { console.error('ÉCHEC', e.message); process.exit(1); });

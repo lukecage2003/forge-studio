@@ -12,7 +12,9 @@ import { layoutShots, segmentsOf, videoDuration } from '../engine/timeline';
 import { arollPlayer, overlayVideos } from '../engine/video';
 import { OverlayHandle } from './OverlayHandle';
 import { toSource } from '../engine/speech';
-import { fmtTime } from '../lib/util';
+import { download, fmtTime } from '../lib/util';
+import { contextMenu, tidy } from '../lib/menu';
+import { shotMenu } from '../lib/menus';
 import { loadSegmenter, segmenterReady } from '../engine/segment';
 import { notifyMedia } from '../engine/media';
 import { ensureLayers } from '../engine/layers';
@@ -132,11 +134,31 @@ export function Preview() {
     if (tgt) seek(d < 0 && t - timed[i].start > 0.3 ? timed[i].start : tgt.start);
   };
 
+  /** the frame on screen, at the size of the export */
+  const saveFrame = () => {
+    const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    const x = c.getContext('2d', { alpha: false });
+    if (!x) return;
+    const ar = project.aroll;
+    createRenderer(w, h).draw(x, project, t, ar ? () => arollPlayer.frame(ar.mediaId) : undefined, (id, src) => overlayVideos.frame(id, src, false));
+    c.toBlob((b) => { if (b) download(b, `${project.name || 'image'}-${t.toFixed(1)}s.png`); }, 'image/png');
+  };
+  const previewMenu = () => tidy([
+    { label: 'Enregistrer cette image', title: 'PNG à la taille de l’export', run: saveFrame },
+    { label: 'Affichage', items: [
+      { label: 'Plein écran', run: () => void screenRef.current?.requestFullscreen?.().catch(() => {}) },
+      { label: 'Lecture en boucle', checked: loop, run: () => setUI({ loop: !loop }) },
+      ...(project.format === '9:16' ? [{ label: 'Zones cachées par TikTok', checked: safe, run: () => setUI({ safeZones: !safe }) }] : []),
+    ] },
+    '-',
+    ...(idx < 0 ? [] : shotMenu(timed[idx].shot.id)),
+  ]);
+
   return (
     <div className="stage preview">
       <div className="preview-box" ref={boxRef}>
         <div className="screen" ref={screenRef} style={{ width: size.w, height: size.h }}>
-          <canvas ref={canvasRef} width={W} height={H} onClick={() => toggle()} />
+          <canvas ref={canvasRef} width={W} height={H} onClick={() => toggle()} onContextMenu={(e) => { pause(); contextMenu(e, previewMenu(), idx < 0 ? 'Aperçu' : `Plan ${idx + 1}`); }} />
           <OverlayHandle W={FORMATS[project.format].w} H={FORMATS[project.format].h} scale={size.w / FORMATS[project.format].w} />
           {safe && project.format === '9:16' && (
             <div className="safe-zones" aria-hidden="true">
