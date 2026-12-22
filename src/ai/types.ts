@@ -39,6 +39,8 @@ export interface AiTask {
   prompt?: string;
   /** a JSON answer is expected (checked before use) */
   json?: boolean;
+  /** the exact shape of that JSON (ai/schemas): imposed on the models that accept one */
+  schema?: Record<string, unknown>;
   /** audio to transcribe (16 kHz mono WAV) */
   audio?: Blob;
   language?: string;

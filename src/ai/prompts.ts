@@ -72,6 +72,7 @@ Actions autorisées (rien d'autre) :
 - {"type":"shot.motion","shotId":"…","motion":"zoom-in|zoom-out|pan-left|pan-right|pan-up|pan-down|static","raison":"…"}
 - {"type":"subtitle.replace","from":"texte exact","to":"correction","raison":"…"}
 - {"type":"music.volume","factor":0.5 à 2,"raison":"…"}
+- {"type":"voice.speed","speed":0.8 à 1.3,"raison":"…"} (vitesse de la voix, 1 = enregistrée ; tout le montage suit)
 - {"type":"subs.size","factor":0.5 à 2,"raison":"…"}
 - {"type":"note","text":"conseil sans modification"}${chat?.commands.length ? `\n- {"type":"command","id":"…","raison":"…"} pour lancer un outil de Forge, parmi : ${chat.commands.map((c) => `${c.id} (${c.label})`).join(' ; ')}` : ''}
 ${chat ? `Réponds comme dans une conversation : "resume" est ta réponse à l'utilisateur, en 1 à 5 phrases simples et concrètes. Si c'est une question, réponds-y et laisse "propositions" vide. Si tu ne sais pas, dis-le : n'invente ni fait, ni numéro de comics.

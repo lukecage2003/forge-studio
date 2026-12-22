@@ -267,6 +267,18 @@ Au-dessus de la piste principale, trois pistes de calques reçoivent une case, u
 - Quand une nouvelle version existe, elle le propose ; rien ne se télécharge sans accord.
 - Le code est dans `desktop/` ; `.github/workflows/pc.yml` construit et essaie l'installateur sur Windows après chaque publication du site.
 
+## Qualité d'abord, sur n'importe quelle machine
+
+Forge s'adapte au temps de calcul, pas à la qualité : un PC modeste attend plus longtemps, il obtient le même résultat.
+
+- **Transcription** : le modèle le plus précis que la mémoire peut porter. Mesuré sur 2 minutes de voix française : 7 % de mots faux avec `small`, 23 % avec `base`. Sans carte graphique, compte environ 1 min 30 de calcul par minute de voix.
+- **Mémoire** : un modèle qui ne sert plus est déchargé après 5 minutes (1 minute avec 4 Go ou moins).
+- **Application PC** : les modèles locaux utilisent plusieurs cœurs du processeur, ce qu'un site GitHub Pages ne permet pas.
+- **Voix ou bruit** : un second détecteur (Silero VAD) reconnaît ta voix. Ventilateur, souffles et chocs ne trompent plus la coupe des blancs, et un mot transcrit n'est jamais coupé.
+- **Bulles** : un détecteur entraîné sur les comics repère bulles et récitatifs avant la lecture.
+
+**Vitesse de la voix** : clic droit sur la voix → *Vitesse de la voix* (de 0,8 à 1,3), ou « accélère la voix de 10 % » à l'assistant. Le timbre ne change pas ; plans, sous-titres, effets et musique suivent. La prise d'origine est gardée.
+
 ## Parler à l'assistant
 
 *Outils → Assistant de montage* : une vraie conversation. Sans aucune IA branchée, il répond déjà sur le montage (« où je parle de Thor ? »), dit ce qui ne va pas avec les corrections à appliquer, lit les demandes précises (« plan 3 : 4 s, transition fondu ») et ouvre les outils de Forge demandés en français. Avec une IA activée (carte graphique ou offre gratuite), il discute aussi du script. Rien ne change sans ton accord ; « oui » applique ce qu'il vient de proposer.
@@ -664,7 +676,7 @@ Les schémas sans image affichent des monogrammes, et la carte des relations ne 
 
 **Adaptation au PC** (`src/engine/hardware.ts`) :
 - profil processeurs, mémoire et carte graphique ;
-- Whisper tiny, base ou small selon la machine ;
+- Whisper small, ou base si la machine a moins de 4 Go de mémoire ;
 - aperçu de 50 à 100 % de la définition, baissé automatiquement pendant la lecture s'il saccade.
 
 **Code** :

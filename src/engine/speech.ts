@@ -16,6 +16,8 @@ export interface Analysis {
   floor: number; // noise floor dB
   speech: number; // typical speech level dB
   duration: number;
+  /** probability of a voice per frame (engine/vad); absent when that detector didn't run */
+  voice?: Float32Array;
 }
 
 export async function toMono16k(buf: AudioBuffer): Promise<Float32Array> {
@@ -52,8 +54,59 @@ export function analyse(pcm: Float32Array): Analysis {
   return { db, zcr, floor: pct(0.08), speech: pct(0.85), duration: pcm.length / SR };
 }
 
+/** the analysis with the voice detector: the one to use on a recording (the sound level alone when it can't run) */
+export async function analyseVoice(pcm: Float32Array): Promise<Analysis> {
+  const a = analyse(pcm);
+  const { speechProbs } = await import('./vad');
+  const p = await speechProbs(pcm).catch(() => null);
+  return p && voiceHeard(a, p) ? withVoice(a, p) : a;
+}
+
+/**
+ * Can this answer be believed? A voice the detector doesn't know (heavily processed, sung, synthetic)
+ * gives almost nothing: followed blindly, the whole take would be cut. Under one tenth of the sounds
+ * heard as a voice, the sound level alone decides, as it did before.
+ */
+export function voiceHeard(a: Analysis, probs: Float32Array): boolean {
+  const sound = voiceMask({ ...a, voice: undefined }, defaultRoughCut().threshold).mask.reduce((n, v) => n + v, 0) * HOP;
+  const voice = probs.reduce((n, v) => n + (v > 0.5 ? 1 : 0), 0) * (512 / SR);
+  return voice >= sound * 0.1;
+}
+
+/** the detector's 32 ms steps spread over the 10 ms frames */
+export function withVoice(a: Analysis, probs: Float32Array): Analysis {
+  const voice = new Float32Array(a.db.length), step = 512 / (SR * HOP);
+  for (let i = 0; i < voice.length; i++) {
+    const t = Math.min(probs.length - 1, Math.max(0, (i + 0.5) / step - 0.5)), k = Math.floor(t);
+    voice[i] = probs[k] + ((probs[k + 1] ?? probs[k]) - probs[k]) * (t - k);
+  }
+  return { ...a, voice };
+}
+
+/**
+ * Sounds that are a voice. A sound is kept or dropped WHOLE (a word is never shaved): it stays
+ * when the detector heard a voice somewhere in it; a voice too quiet for the level is added.
+ * Measured on 130 s of French speech: under a fan, 8 audible holes instead of 87; breaths and
+ * knocks in the blanks kept 0 % instead of 17 to 22 %.
+ */
+function onlyVoice(m: Uint8Array, voice: Float32Array, words: Word[]) {
+  const n = m.length, NEAR = 6;
+  // a word the transcription heard is never thrown away, whatever the detector says
+  const said = new Uint8Array(n);
+  for (const w of words) if (!w.filler) said[Math.min(n - 1, Math.max(0, Math.round((w.s + w.e) / 2 / HOP)))] = 1;
+  for (let i = 0, last = -Infinity; i < n; i++) { if (voice[i] > 0.35) last = i; if (i - last <= NEAR) m[i] = 1; }
+  for (let i = n - 1, next = Infinity; i >= 0; i--) { if (voice[i] > 0.35) next = i; if (next - i <= NEAR) m[i] = 1; }
+  for (let i = 0; i < n;) {
+    if (!m[i]) { i++; continue; }
+    let j = i, best = 0;
+    while (j < n && m[j]) { best = Math.max(best, said[j] ? 1 : voice[j]); j++; }
+    if (best < 0.6) m.fill(0, i, j);
+    i = j;
+  }
+}
+
 /** voiced / unvoiced per frame, with hangover so word-internal dips don't count as silence */
-export function voiceMask(a: Analysis, thresholdDb: number) {
+export function voiceMask(a: Analysis, thresholdDb: number, words: Word[] = []) {
   const n = a.db.length;
   // between the room noise and the voice, whatever the recording level
   const thr = Math.min(Math.max(a.floor + thresholdDb, a.speech - 32), a.speech - 6);
@@ -72,6 +125,7 @@ export function voiceMask(a: Analysis, thresholdDb: number) {
   };
   runs(1, 4, 0);
   runs(0, 9, 1);
+  if (a.voice) onlyVoice(m, a.voice, words);
   return { mask: m, thr };
 }
 
@@ -156,7 +210,7 @@ export const isFiller = (w: string) => FILLERS.has(norm(w).replace(/(.)\1{2,}/g,
  * Strong evidence is applied, borderline cases are proposed for review.
  */
 export function proposeCuts(a: Analysis, words: Word[], st: RoughCutSettings, bias = { hesitation: 0, retake: 0 }): Cut[] {
-  const { mask } = voiceMask(a, st.threshold);
+  const { mask } = voiceMask(a, st.threshold, words);
   const isl = islands(mask);
   const cuts: Cut[] = [];
   const T = a.duration;

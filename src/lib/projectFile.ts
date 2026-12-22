@@ -12,8 +12,8 @@ export type MediaKind = 'image' | 'audio' | 'video';
 export function mediaRefs(p: Project): { id: string; kind: MediaKind }[] {
   const out = new Map<string, MediaKind>();
   for (const x of p.pages ?? []) out.set(x.mediaId, 'image');
-  // a repaired voice keeps its original take as used media (Ctrl+Z, or « revenir à l’original »)
-  for (const x of p.audio ?? []) { out.set(x.mediaId, 'audio'); if (x.repairedFrom) out.set(x.repairedFrom, 'audio'); }
+  // a repaired or sped-up voice keeps its original take as used media (Ctrl+Z, or « revenir à l’original »)
+  for (const x of p.audio ?? []) { out.set(x.mediaId, 'audio'); for (const o of [x.repairedFrom, x.spedFrom, x.spedRepaired]) if (o) out.set(o, 'audio'); }
   if (p.aroll?.mediaId) out.set(p.aroll.mediaId, 'video');
   // overlay tracks: their pictures and videos are used media too (saved, carried in .forge, never cleaned)
   for (const o of p.overlays ?? []) if (o.source.kind === 'image') out.set(o.source.mediaId, 'image'); else if (o.source.kind === 'video') out.set(o.source.mediaId, 'video');

@@ -178,6 +178,22 @@ export function registerKinds(q: TaskQueue) {
     commit: (r, p) => { void import('../rush').then((R) => R.applyClipTranscript(p.clipId, r.words)); },
   });
 
+  /* ---------------------------------------------------- speed of the voice, same pitch */
+  const voicePrint = () => hashOf(getState().project.audio.filter((a) => a.kind === 'voice').map((a) => `${a.mediaId}@${a.start}+${a.offset}+${a.duration}`).join('|'));
+  q.register<{ speed: number }, { speed: number; made: [string, string][] }>({
+    kind: 'voice.speed', lane: 'heavy', family: 'audio', keepResult: true, priority: 80, maxAttempts: 2,
+    label: (p) => (p.speed === 1 ? 'Voix à sa vitesse d’origine' : `Voix à ×${p.speed.toLocaleString('fr-FR')}, même timbre`),
+    key: (p) => `${pid()}|${p.speed}|${voicePrint()}`,
+    // a voice changed meanwhile keeps the change: the copies would not match it any more
+    guard: () => `${pid()}|${voicePrint()}`,
+    run: async (ctx, p) => {
+      const { makeSpedVoices } = await import('../lib/voiceSpeed');
+      const made = await makeSpedVoices(p.speed, async (i, n) => { ctx.progress(i / n, `Prise ${i + 1} / ${n}`); await ctx.checkpoint(); });
+      return { speed: p.speed, made: [...made] };
+    },
+    commit: async (r) => { const { applySpedVoices } = await import('../lib/voiceSpeed'); toast(applySpedVoices(r.speed, new Map(r.made))); },
+  });
+
   /* ---------------------------------------------------- reading the balloons (local OCR) for the story match */
   q.register<{ n: number }, { texts: [string, string][]; before: [string, string][] }>({
     kind: 'comics.read', lane: 'heavy', family: 'ocr', keepResult: true, priority: 55,

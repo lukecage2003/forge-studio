@@ -36,8 +36,10 @@ const blank = () => { const c = document.createElement('canvas'); c.width = 96; 
 export interface ModelPack { id: string; label: string; what: string; mb: number; warm: () => Promise<unknown> }
 
 export const MODEL_PACKS: ModelPack[] = [
-  { id: 'panels', label: 'Cases et bulles', what: 'découpage des planches (modèle Forge)', mb: 22,
+  { id: 'panels', label: 'Cases et bulles', what: 'découpage des planches, bulles et récitatifs', mb: 33,
     warm: async () => (await import('../engine/panelAI')).detectWithAI('__warm', blank(), 96, 96) },
+  { id: 'vad', label: 'Détection de ta voix', what: 'blancs, souffles et bruits à couper (Silero)', mb: 14,
+    warm: async () => { if (!(await (await import('../engine/vad')).speechProbs(new Float32Array(16000)))) throw new Error('modèle indisponible'); } },
   { id: 'ocr', label: 'Lecture du texte', what: 'lignes des bulles (PaddleOCR)', mb: 24,
     warm: async () => (await import('../engine/paddleOcr')).readLines('__warm', blank(), 96, 96) },
   { id: 'tesseract', label: 'Lecture de secours', what: 'texte des pages (Tesseract)', mb: 15,
@@ -50,8 +52,8 @@ export const MODEL_PACKS: ModelPack[] = [
     warm: async () => (await import('../engine/segment')).loadSegmenter() },
   { id: 'sfx', label: 'Bruitages', what: 'sons enregistrés du montage', mb: 1,
     warm: () => Promise.all(['impact', 'punch', 'whoosh', 'boom', 'swish'].map((n) => fetch(baseUrl() + `sfx/${n}.mp3`).then((r) => r.arrayBuffer()))) },
-  { id: 'whisper', label: 'Transcription de ta voix', what: 'Whisper base, en local', mb: 80,
-    warm: async () => (await import('../engine/whisper')).whisperTranscribe(new Float32Array(16000), 'base', 'en', () => {}) },
+  { id: 'whisper', label: 'Transcription de ta voix', what: 'Whisper, en local, à la taille de cette machine', mb: 250,
+    warm: async () => (await import('../engine/whisper')).whisperTranscribe(new Float32Array(16000), await (await import('../engine/hardware')).bestWhisper(), 'en', () => {}) },
 ];
 
 /** download the packs one by one; a pack that fails is reported, the others go on */

@@ -6,7 +6,7 @@
  * of timeline spans for engine/tighten.
  */
 import type { Cut, Project } from '../types';
-import { analyse, defaultRoughCut, isFiller, proposeCuts, toMono16k, type Analysis } from './speech';
+import { analyseVoice, defaultRoughCut, isFiller, proposeCuts, toMono16k, type Analysis } from './speech';
 import { ensureMedia, getAudio } from './media';
 
 export interface VoiceCut { s: number; e: number; reason: Cut['reason']; label?: string }
@@ -19,7 +19,7 @@ export async function analyseVoices(p: Project): Promise<void> {
     if (cache.has(id)) continue;
     await ensureMedia(id, 'audio').catch(() => undefined);
     const buf = getAudio(id);
-    if (buf) cache.set(id, analyse(await toMono16k(buf)));
+    if (buf) cache.set(id, await analyseVoice(await toMono16k(buf)));
   }
 }
 

@@ -226,6 +226,14 @@ export function update(fn: (p: Project) => Project, key?: string) {
   scheduleSave();
 }
 
+/** several changes the user asked for in one go: one undo step for all of them */
+export function updateTogether(run: () => void) {
+  const { past, project } = state;
+  run();
+  if (state.project !== project) state = { ...state, past: [...past.slice(-80), project] };
+  lastKey = '';
+}
+
 /**
  * Derived analysis data (balloon boxes found on the shots, measures): applied to the current state without an
  * undo step of its own, so Ctrl+Z after an edit undoes the edit, not a background detection.

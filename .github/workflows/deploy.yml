@@ -100,6 +100,8 @@ jobs:
           node tests/e2e/archives.e2e.cjs
           node tests/e2e/lama.e2e.cjs
           node tests/e2e/assistant.e2e.cjs
+          node tests/e2e/quality.e2e.cjs
+          node tests/e2e/quality.e2e.cjs 4188 build
           node tests/e2e/update.e2e.cjs
       - name: Journal du serveur
         if: failure()

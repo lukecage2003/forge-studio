@@ -10,6 +10,7 @@ import { listMics, micId, micsHidden, openMic, revealMics, setMicId, type MicInf
 import { isLavalier } from '../engine/voicepro';
 import { LAV_TEXT, LavWatch, levelMatch, speechLevel, type LavAlert } from '../engine/lavWatch';
 import { saveSeriesVoice, seriesVoice, seriesVoiceBlob, type SeriesPart } from '../lib/channel';
+import { voiceSpeedOf, withVoiceSpeed } from '../engine/voiceSpeed';
 import type { AudioClip, Cut, Word } from '../types';
 
 /**
@@ -84,7 +85,9 @@ async function transcribe(pcm: Float32Array): Promise<Word[]> {
   const lang = langOf(getState().project);
   const { aiTranscribe } = await import('../ai/tasks');
   const { whisperTranscribe } = await import('../engine/whisper');
-  return (await aiTranscribe(pcm, lang, () => whisperTranscribe(pcm, 'base', lang, () => {}))).words;
+  const { bestWhisper } = await import('../engine/hardware');
+  const model = await bestWhisper();
+  return (await aiTranscribe(pcm, lang, () => whisperTranscribe(pcm, model, lang, () => {}))).words;
 }
 
 /** a finished recording → its media, analysis, words (given) and automatic cuts */
@@ -92,10 +95,10 @@ async function cleanRecording(rec: LiveRec, words: Word[]) {
   const { wav } = await import('../ai/providers/http');
   const { importAudio } = await import('../engine/media');
   const { id, buffer } = await importAudio(wav(rec.pcm(), rec.sr));
-  const { toMono16k, analyse, proposeCuts, defaultRoughCut } = await import('../engine/speech');
+  const { toMono16k, analyseVoice, proposeCuts, defaultRoughCut } = await import('../engine/speech');
   const { comicNames, correctNames } = await import('../engine/lexicon');
   const fixed = correctNames([...words].sort((a, b) => a.s - b.s), comicNames(getState().project)).words;
-  const an = analyse(await toMono16k(buffer));
+  const an = await analyseVoice(await toMono16k(buffer));
   return { mediaId: id, duration: buffer.duration, an, words: fixed, cuts: proposeCuts(an, fixed, defaultRoughCut()) };
 }
 
@@ -152,6 +155,9 @@ async function matchLevel(se: Session, i: number): Promise<number | null> {
 }
 
 async function place(se: Session) {
+  // the takes are at their recorded speed: the edit goes back to it, the new take is laid, then the speed returns
+  const speed = voiceSpeedOf(getState().project);
+  if (speed !== 1) update((p) => withVoiceSpeed(p, 1, new Map()));
   const clips = clipsOf(se);
   const { narrationWords } = await import('../engine/narration');
   const { buildSubtitles } = await import('../engine/auto');
@@ -161,6 +167,7 @@ async function place(se: Session) {
     if (!x.subtitles.length || se.subsAuto) { se.subsAuto = true; return { ...p, subtitles: buildSubtitles(narrationWords(p), x.subtitleStyle.maxWords || 3) }; }
     return p;
   });
+  if (speed !== 1) await import('../lib/voiceSpeed').then((m) => m.setVoiceSpeed(speed));
 }
 
 export function RecordModal() {

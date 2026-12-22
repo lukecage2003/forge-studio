@@ -265,6 +265,11 @@ export interface AudioClip {
   sentence?: number;
   /** the original take, when this clip plays a repaired copy of it (plosives, rubbing) */
   repairedFrom?: string;
+  /** speed of the voice (1.1 = 10 % faster, same pitch): the clip plays a copy of `spedFrom`, its times are the copy's */
+  speed?: number;
+  /** the take before the speed change, and what it was repaired from */
+  spedFrom?: string;
+  spedRepaired?: string;
 }
 
 /* ------------------------------------------------------- face-cam rush */

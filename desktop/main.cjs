@@ -20,7 +20,11 @@ const stateFile = () => path.join(app.getPath('userData'), 'window.json');
 const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { return {}; } };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const ours = (url) => { try { const u = new URL(url); return u.protocol === 'app:' && u.host === 'forge'; } catch { return false; } };
-const outside = (url) => { if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url); };
+const outside = (url) => {
+  if (!/^(https?|mailto):/i.test(url)) return;
+  if (process.env.FORGE_LINKS) fs.appendFileSync(process.env.FORGE_LINKS, url + '\n'); // tests only: noted, not opened
+  else void shell.openExternal(url);
+};
 
 let win = null;
 function open() {
@@ -79,6 +83,8 @@ else {
       const r = await net.fetch(pathToFileURL(f).href, { headers: req.headers });
       const h = new Headers(r.headers), t = TYPES[path.extname(f).toLowerCase()];
       if (t) h.set('content-type', t);
+      // an isolated page may share memory between threads: the local AI models then use several processor cores
+      h.set('cross-origin-opener-policy', 'same-origin'); h.set('cross-origin-embedder-policy', 'credentialless'); h.set('cross-origin-resource-policy', 'cross-origin');
       return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
     });
     // microphone, folders, clipboard…: for Forge only, never for another page

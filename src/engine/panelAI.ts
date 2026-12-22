@@ -1,4 +1,4 @@
-import { noteDevice } from './hardware';
+import { CPU_THREADS, noteDevice } from './hardware';
 import { LOAD_LIMIT_MS } from './modelWait';
 import type { Rect } from '../types';
 import { cutPage, type PageCut } from './detect';
@@ -9,18 +9,25 @@ import { heavy, onRelease } from './jobs';
  * Apache-2.0, 10 MB, shipped in public/models, see NOTICE.md), run locally by
  * onnxruntime-web in a Web Worker: WebGPU when the PC has it, WebAssembly otherwise.
  * The classic gutter detectors (detect.ts) stay as the fallback.
+ *
+ * Balloons and captions come from a second network made for them (RT-DETR-v2 of
+ * comic-translate, 11 MB, public/models): on 100 public-domain American pages it
+ * covers 1,374 of 1,382 texts where the first one covers 396. The first keeps the
+ * panels, and its balloons are used when the second can't run.
  */
 const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
-const N = 1024;
+const N = 1024, NB = 640;
 
 export interface Box extends Rect { s: number }
-export interface PanelDetection { panels: Box[]; bubbles: Box[]; ms: number; device: string }
+export interface PanelDetection { panels: Box[]; bubbles: Box[]; /** lettering outside balloons: captions, sound effects (absent when that network didn't run) */ texts?: Box[]; ms: number; device: string }
 
 const code = `
 import * as ort from '${ORT}ort.webgpu.min.mjs';
 ort.env.wasm.wasmPaths = '${ORT}';
-ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
-let sess = null, device = 'wasm';
+ort.env.wasm.numThreads = ${CPU_THREADS};
+let sess = null, device = 'wasm', bal = null;
+// 8-bit network: made for the processor, slower on a graphics card
+const loadBalloons = async (url) => bal || (bal = await ort.InferenceSession.create(await (await fetch(url)).arrayBuffer(), { executionProviders: ['wasm'] }));
 async function load(url) {
   if (sess) return sess;
   const buf = await (await fetch(url)).arrayBuffer();
@@ -55,7 +62,15 @@ self.onmessage = async (ev) => {
       const cx = D[i], cy = D[n + i], bw = D[2 * n + i], bh = D[3 * n + i];
       out[c].push({ s: sc, x: (cx - bw / 2 - px) / k, y: (cy - bh / 2 - py) / k, w: bw / k, h: bh / k });
     }
-    self.postMessage({ id, ok: true, panels: nms(out[0]), bubbles: nms(out[1]), ms, device });
+    let found = null;
+    try {
+      const b = await loadBalloons(ev.data.url2), px2 = ev.data.small, Q = ${NB} * ${NB}, u = new Float32Array(3 * Q);
+      for (let i = 0; i < Q; i++) { u[i] = px2[i * 4] / 255; u[Q + i] = px2[i * 4 + 1] / 255; u[2 * Q + i] = px2[i * 4 + 2] / 255; }
+      const r = await b.run({ images: new ort.Tensor('float32', u, [1, 3, ${NB}, ${NB}]), orig_target_sizes: new ort.Tensor('int64', BigInt64Array.from([BigInt(ev.data.w), BigInt(ev.data.h)]), [1, 2]) });
+      const l = r.labels.data, x = r.boxes.data, c = r.scores.data; found = [];
+      for (let i = 0; i < l.length; i++) if (c[i] >= 0.4) found.push({ k: Number(l[i]), s: c[i], x: x[i * 4], y: x[i * 4 + 1], w: x[i * 4 + 2] - x[i * 4], h: x[i * 4 + 3] - x[i * 4 + 1] });
+    } catch (e) { self.postMessage({ warn: String(e && e.message || e) }); }
+    self.postMessage({ id, ok: true, panels: nms(out[0]), bubbles: nms(out[1]), found, ms, device });
   } catch (e) { self.postMessage({ id, ok: false, message: String(e && e.message || e) }); }
 };`;
 
@@ -64,7 +79,8 @@ let seq = 0;
 let broken = false;
 let enabled = true;
 const cache = new Map<string, PanelDetection>();
-const waiting = new Map<number, (v: PanelDetection | null) => void>();
+type Raw = PanelDetection & { found?: Found[] | null };
+const waiting = new Map<number, (v: Raw | null) => void>();
 
 /** the user can turn the AI cut off (Réglages); the classic cut is used then */
 export const setPanelAI = (on: boolean) => { enabled = on; };
@@ -72,9 +88,27 @@ export const panelAIState = () => ({ enabled, broken });
 
 onRelease('panels', () => { worker?.terminate(); worker = null; });
 
-function modelUrl() {
+function modelUrl(file: string) {
   const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
-  return new URL(`${base}models/forge-panels-1024.onnx`, location.href).href;
+  return new URL(`${base}models/${file}`, location.href).href;
+}
+
+interface Found extends Box { /** 0 balloon, 1 text in a balloon, 2 text outside */ k: number }
+
+/**
+ * Both networks' answers → balloons and free texts of the page. The second one leads; a
+ * balloon only the first saw is kept (nothing that was found before is lost). Balloons
+ * need 0.5: under it, adverts and covers start to look like story pages.
+ */
+export function mergeBalloons(first: Box[], found: Found[], width: number, height: number): { bubbles: Box[]; texts: Box[] } {
+  const clip = (b: Box): Box => { const x = Math.max(0, b.x), y = Math.max(0, b.y); return { s: b.s, x, y, w: Math.min(width, b.x + b.w) - x, h: Math.min(height, b.y + b.h) - y }; };
+  const inside = (b: Rect, o: Rect) => inter(b, o) > area(b) * 0.6;
+  const sorted = (k: number, min: number) => found.filter((f) => f.k === k && f.s >= min).map(clip).filter((b) => b.w > 4 && b.h > 4).sort((a, b) => b.s - a.s);
+  const keep = (list: Box[], out: Box[]) => { for (const b of list) if (!out.some((o) => inside(b, o) || inside(o, b))) out.push(b); return out; };
+  const bubbles = keep(sorted(0, 0.5), []);
+  keep(first.filter((b) => b.s >= 0.35), bubbles);
+  const texts = keep(sorted(2, 0.4).filter((t) => !bubbles.some((b) => inside(t, b))), []);
+  return { bubbles, texts };
 }
 
 /** detect panels and bubbles on a page; null when the model can't run here */
@@ -91,18 +125,23 @@ export async function detectWithAI(key: string, img: CanvasImageSource, width: n
   x.fillRect(0, 0, N, N);
   x.drawImage(img, 0, 0, width, height, px, py, w, h);
   const rgba = x.getImageData(0, 0, N, N).data;
-  const res = await heavy('panels', () => new Promise<PanelDetection | null>((resolve) => {
+  c.width = NB; c.height = NB;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(img, 0, 0, width, height, 0, 0, NB, NB);
+  const small = x.getImageData(0, 0, NB, NB).data;
+  const raw = await heavy('panels', () => new Promise<Raw | null>((resolve) => {
     // found broken while this page waited its turn: a dead worker would never answer
     if (broken) { resolve(null); return; }
     if (!worker) {
       worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' });
       worker.onmessage = (ev) => {
         const d = ev.data;
+        if (d.warn) { console.warn('Détection fine des bulles indisponible :', d.warn); return; }
         const done = waiting.get(d.id);
         waiting.delete(d.id);
         if (!d.ok) { broken = true; console.warn('Découpe IA indisponible :', d.message); done?.(null); return; }
         if (d.device) noteDevice('Détection des cases et bulles (YOLO)', d.device);
-        done?.({ panels: d.panels, bubbles: d.bubbles, ms: d.ms, device: d.device });
+        done?.({ panels: d.panels, bubbles: d.bubbles, found: d.found, ms: d.ms, device: d.device });
       };
       worker.onerror = () => { broken = true; worker?.terminate(); worker = null; for (const f of waiting.values()) f(null); waiting.clear(); };
     }
@@ -115,8 +154,9 @@ export async function detectWithAI(key: string, img: CanvasImageSource, width: n
       resolve(null);
     }, LOAD_LIMIT_MS);
     waiting.set(id, (v) => { clearTimeout(limit); resolve(v); });
-    worker.postMessage({ id, url: modelUrl(), rgba, k, px, py }, [rgba.buffer]);
+    worker.postMessage({ id, url: modelUrl('forge-panels-1024.onnx'), url2: modelUrl('comic-balloons-640.onnx'), rgba, small, w: width, h: height, k, px, py }, [rgba.buffer, small.buffer]);
   }));
+  const res: PanelDetection | null = raw && { panels: raw.panels, bubbles: raw.bubbles, ms: raw.ms, device: raw.device, ...(raw.found ? mergeBalloons(raw.bubbles, raw.found, width, height) : {}) };
   if (res) cache.set(key, res);
   return res;
 }
@@ -228,7 +268,7 @@ export async function cutPageSmart(key: string, img: CanvasImageSource, width: n
           }
           const bubbles = parts.reduce((a, q) => a + q.det!.bubbles.filter((b) => b.s >= 0.35).length, 0);
           // keep the page-level detection for the balloon camera
-          cache.set(key, { panels: [], bubbles: parts.flatMap((q) => q.det!.bubbles.map((b) => ({ ...b, x: b.x + q.x0 }))), ms: 0, device: parts[0].det!.device });
+          cache.set(key, { panels: [], bubbles: parts.flatMap((q) => q.det!.bubbles.map((b) => ({ ...b, x: b.x + q.x0 }))), texts: parts.flatMap((q) => (q.det!.texts ?? []).map((b) => ({ ...b, x: b.x + q.x0 }))), ms: 0, device: parts[0].det!.device });
           return { rects, kind: 'panels', note: 'double page lue moitié par moitié (IA)', diag: { n: rects.length, ia: 1, bubbles }, by: 'ia', bubbles };
         }
       }

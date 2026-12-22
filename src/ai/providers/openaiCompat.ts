@@ -67,13 +67,15 @@ export function openaiCompat(o: Opts): ProviderAdapter {
         model, temperature: 0.2,
         messages: [...(task.system ? [{ role: 'system', content: task.system }] : []), { role: 'user', content: content(task) }],
       };
-      if (task.json) body.response_format = { type: 'json_object' };
+      // on this computer (Ollama, LM Studio) the exact shape can be imposed; online models get the plain JSON mode
+      const exact = !!task.schema && !o.needsKey;
+      if (task.json) body.response_format = exact ? { type: 'json_schema', json_schema: { name: 'reponse', strict: true, schema: task.schema } } : { type: 'json_object' };
       const send = (b: Record<string, unknown>) => call(`${o.base()}/chat/completions`, { method: 'POST', signal, headers: { 'Content-Type': 'application/json', ...hdr(key) }, body: JSON.stringify(b) }, o.label);
       let res: Response;
       try { res = await send(body); }
       catch (e) {
         // some models refuse the JSON mode: ask again in plain text (the answer is still checked)
-        if (e instanceof AiError && e.kind === 'bad-request' && task.json && /response_format|json/i.test(e.message)) { delete body.response_format; res = await send(body); }
+        if (e instanceof AiError && e.kind === 'bad-request' && task.json && /response_format|json|schema|grammar/i.test(e.message)) { delete body.response_format; res = await send(body); }
         else throw e;
       }
       const d = await res.json();

@@ -4,9 +4,10 @@ import { langOf } from './engine/lang';
 import type { ARoll, Cut, Word } from './types';
 import { getState, setUI, update } from './store';
 import { getAudio, importVideo, ensureVideo } from './engine/media';
-import { analyse, defaultRoughCut, pausesOf, proposeCuts, toMono16k, keepSegments, segsDuration, voicedSeconds, type Analysis } from './engine/speech';
+import { analyseVoice, defaultRoughCut, pausesOf, proposeCuts, toMono16k, keepSegments, segsDuration, voicedSeconds, type Analysis } from './engine/speech';
 import { hesitationBias, observeCutToggle, observeManualCut, retakeBias, tuneRoughCut } from './engine/brain';
 import { whisperTranscribe, type WhisperModel } from './engine/whisper';
+import { bestWhisper } from './engine/hardware';
 import { geminiTranscribe } from './engine/google';
 import { buildSubtitles, timelineWords, STYLES } from './engine/auto';
 import { toast } from './components/Toast';
@@ -22,7 +23,7 @@ export async function analysisOf(ar: ARoll) {
   const buf = getAudio(ar.mediaId);
   if (!buf) throw new Error("Ce rush n'a pas de piste audio lisible.");
   const pcm = await toMono16k(buf);
-  c = { pcm, a: analyse(pcm) };
+  c = { pcm, a: await analyseVoice(pcm) };
   cache.set(ar.mediaId, c);
   return c;
 }
@@ -82,10 +83,10 @@ export async function roughCut(silent = false) {
 }
 
 /** transcribe the rush as a task chain: transcription → cuts → subtitles (production orchestrator) */
-export async function transcribe(engine: 'whisper' | 'gemini' | 'ai', model: WhisperModel = 'base') {
+export async function transcribe(engine: 'whisper' | 'gemini' | 'ai', model?: WhisperModel) {
   if (!getState().project.aroll) return;
   const { transcribeRush } = await import('./production/kinds');
-  await transcribeRush(engine, model);
+  await transcribeRush(engine, model ?? await bestWhisper());
   toast('Transcription ajoutée à la file de tâches');
 }
 
@@ -184,12 +185,12 @@ export async function detectFace(quiet = false) {
 
 /** transcribe a voice-over clip so the edit can follow it (and subtitle it) */
 /** transcribe a voice-over clip so the edit can follow it (and subtitle it): a production task */
-export async function transcribeClip(id: string, engine: 'whisper' | 'gemini', model: WhisperModel = 'base', quiet = false) {
+export async function transcribeClip(id: string, engine: 'whisper' | 'gemini', model?: WhisperModel, quiet = false) {
   const c = getState().project.audio.find((x) => x.id === id);
   if (!c) return;
   const { startOrchestrator, enqueue } = await import('./production/orchestrator');
   await startOrchestrator();
-  const t = enqueue('clip.transcribe', { clipId: id, mediaId: c.mediaId, engine, model }, { force: true });
+  const t = enqueue('clip.transcribe', { clipId: id, mediaId: c.mediaId, engine, model: model ?? await bestWhisper() }, { force: true });
   if (!quiet) toast('Transcription de la voix off ajoutée à la file de tâches');
   return t;
 }

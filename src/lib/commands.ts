@@ -3,6 +3,7 @@ import { addDiagram, addFx, addTitleCard, classifyWithGoogle } from '../actions'
 import { detectFace, transcribe } from '../rush';
 import { toggle } from '../engine/transport';
 import { PAGE_ACCEPT } from '../engine/importers';
+import { voiceSpeedOf } from '../engine/voiceSpeed';
 import type { Format } from '../types';
 
 /**
@@ -39,6 +40,7 @@ export const pick = (accept: string, multiple: boolean, fn: (f: File[]) => void)
 };
 
 export function commands(): Cmd[] {
+  const hasVoiceOff = () => !getState().project.aroll && getState().project.audio.some((a) => a.kind === 'voice');
   const hasFace = () => !!getState().project.aroll;
   const fmt = (f: Format) => () => update((p) => ({ ...p, format: f }));
   return [
@@ -91,6 +93,9 @@ export function commands(): Cmd[] {
     { id: 'script-write', studios: ['script'], label: 'Écrire ou coller le script, recherche documentaire', group: 'Script', run: () => setUI({ scriptOpen: true }) },
     { id: 'research', studios: ['script'], label: 'Recherche documentaire sur les comics importés (IA)', group: 'Script', run: () => void import('../actions').then((m) => m.researchComics()) },
     { id: 'voice', studios: ['script','audio'], label: 'Importer la voix off', group: 'Importer', run: () => pick('audio/*', true, (f) => void import('../actions').then((m) => m.importAudioFiles('voice', f))) },
+    { id: 'voice-faster', studios: ['audio'], label: 'Voix 10 % plus rapide (même timbre)', group: 'Son', run: () => void import('./voiceSpeed').then((m) => m.setVoiceSpeed(voiceSpeedOf(getState().project) * 1.1)), when: hasVoiceOff },
+    { id: 'voice-slower', studios: ['audio'], label: 'Voix 10 % plus lente (même timbre)', group: 'Son', run: () => void import('./voiceSpeed').then((m) => m.setVoiceSpeed(voiceSpeedOf(getState().project) * 0.9)), when: hasVoiceOff },
+    { id: 'voice-normal', studios: ['audio'], label: 'Voix à sa vitesse d’origine', group: 'Son', run: () => void import('./voiceSpeed').then((m) => m.setVoiceSpeed(1)), when: () => hasVoiceOff() && voiceSpeedOf(getState().project) !== 1 },
     { id: 'music', studios: ['audio'], label: 'Bibliothèque musicale', group: 'Son', run: () => setUI({ libraryOpen: true }) },
     { id: 'music-file', studios: ['audio'], label: 'Importer une musique', group: 'Importer', run: () => pick('audio/*', true, (f) => void import('../actions').then((m) => m.importAudioFiles('music', f))) },
     { id: 'media', studios: ['visual','production'], label: 'Médiathèque : médias de tous les projets', group: 'Visuel', run: () => setUI({ mediaOpen: true }) },

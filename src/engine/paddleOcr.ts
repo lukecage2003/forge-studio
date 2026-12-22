@@ -1,5 +1,5 @@
 import { heavy, onRelease } from './jobs';
-import { GPU_PICK, noteDevice } from './hardware';
+import { CPU_THREADS, GPU_PICK, noteDevice } from './hardware';
 import { LOAD_LIMIT_MS } from './modelWait';
 
 /**
@@ -19,7 +19,7 @@ export interface TextLine { text: string; conf: number; x: number; y: number; w:
 const code = `
 import * as ort from '${ORT}ort.webgpu.min.mjs';
 ort.env.wasm.wasmPaths = '${ORT}';
-ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+ort.env.wasm.numThreads = ${CPU_THREADS};
 let det = null, rec = null, chars = null;
 ${GPU_PICK}
 let detDevice = 'wasm';
