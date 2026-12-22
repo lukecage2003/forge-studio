@@ -84,7 +84,8 @@ function whisperNow(
       if (d.type === 'error') rej(new Error('Whisper : ' + d.message));
       if (d.type === 'done') { if (d.device) noteDevice('Transcription (Whisper)', d.device); res(mergeWindows(d.windows)); }
     };
-    w.onerror = (e) => rej(new Error('Whisper : ' + (e.message || 'le module n’a pas pu se charger (connexion ?)')));
+    // a worker that could not load never answers again: « Réessayer » must start a new one
+    w.onerror = (e) => { w.terminate(); if (worker === w) worker = null; rej(new Error('Whisper : ' + (e.message || 'le module n’a pas pu se charger (connexion ?)'))); };
     const copy = new Float32Array(pcm);
     w.postMessage({ pcm: copy, model: WHISPER_MODELS[model].id, language: language === 'en' ? 'english' : 'french' }, [copy.buffer]);
   });
