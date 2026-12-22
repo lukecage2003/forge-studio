@@ -1,3 +1,4 @@
+import { aloneRect, aloneView, isAlone } from './alone';
 import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
 import { DIAGRAM_3D, FORMATS, type Caption, type Diagram, type FxItem, type Grade, type Layout, type Project, type Rect, type Shot, type Subtitle, type CutoutPlan } from '../types';
 import { toneFilter } from './color';
@@ -279,7 +280,12 @@ function drawCutout(ctx: Ctx, project: Project, shot: Shot, W: number, H: number
 /** never more than 1.6 screen pixels per page pixel: beyond, the comic art turns blurry */
 export const MAX_UPSCALE = 1.6;
 export function fullView(project: Project, shot: Shot, p: number, aspect: number): View {
-  let v = cameraAt(shot, p, aspect, project.readingOrder === 'rtl');
+  const rtl = project.readingOrder === 'rtl';
+  let v = cameraAt(shot, p, aspect, rtl);
+  if (isAlone(project, shot)) {
+    const widest = Math.max(...[0, 0.25, 0.5, 0.75, 1].map((q) => cameraAt(shot, q, aspect, rtl).vw));
+    return aloneView(v, aloneRect(project, shot), aspect, (FORMATS[project.format]?.w ?? 1080) / MAX_UPSCALE, widest, shot.focus);
+  }
   const pg = shot.pageId ? project.pages.find((x) => x.id === shot.pageId) : null;
   const outW = FORMATS[project.format]?.w ?? 1080;
   // …but never wider than the whole panel (a low-resolution page shows its panel entire, not a tiny panel in its page)
@@ -518,12 +524,12 @@ export function justifiedBoxes(aspects: number[], area: { x: number; y: number; 
 let lastMag = 0;
 
 /** Draw a panel of a page inside `box`, seen through `view`, clipped to `clip`. */
-function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { hide?: Rect[]; bg?: boolean; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
+function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
   const page = project.pages.find((p) => p.id === pageId);
   const asset = page && getImage(page.mediaId);
   ctx.save();
   clipBox(ctx, box);
-  if (opts.bg !== false) drawBackground(ctx, project, box, pageId, clip);
+  if (opts.bg !== false) drawBackground(ctx, opts.alone && (project.background === 'blur' || project.background === 'page') ? { ...project, background: 'paper' } : project, box, pageId, clip);
   if (!asset) { ctx.restore(); return; }
   const s = box.w / view.vw;
   lastMag = Math.max(lastMag, s);
@@ -534,8 +540,8 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
     ctx.fillStyle = `rgba(6,6,8,${opts.dimPage})`;
     ctx.fillRect(0, 0, asset.width, asset.height);
   }
-  const paper = project.background === 'paper' && opts.bg !== false;
-  if (paper && !opts.dimPage) {
+  const paper = (project.background === 'paper' || (!!opts.alone && project.background !== 'color' && project.background !== 'halftone')) && opts.bg !== false;
+  if (paper && !opts.dimPage && !opts.alone) {
     // the rest of the real page, printed faintly into the paper around the panel (as a magazine lifts one
     // panel out of its page): the reader keeps the page's context, nothing is invented or blurred
     ctx.save();
@@ -2250,9 +2256,10 @@ export function createRenderer(W: number, H: number): Renderer {
         // right after a page reveal the balloons were just read on the page: they stay, no pop-in again
         const balloons = !override && project.look?.balloonPop && shot.balloons?.length && !ts.shot.why?.includes('planche entière') && !prevWasPage(project, ts) ? { rects: shot.balloons, local, dur: shot.duration, follow: resolveMotion(shot, W / H, rtl).motion === 'read', times: balloonTimes(project, shot.id, ts.start, shot.duration, shot.balloons.length), mode: project.look?.balloonMode ?? 'accent' } : undefined;
         // shared composition: filmed inside the whole page, the neighbouring art stays
-        const pg = shot.shared ? project.pages.find((x) => x.id === shot.pageId) : null;
-        const clipR = override?.clip ?? (pg ? { x: 0, y: 0, w: pg.width, h: pg.height } : shot.rect);
-        drawPanelIn(ctx, project, shot.pageId!, full, view, clipR, { hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, dimPage: project.background === 'page' ? 0.72 : 0, layers: shot.shared || shot.path?.length ? undefined : layers, balloons, shape: override || shot.shared ? undefined : shot.shape });
+        const alone = !override && isAlone(project, shot);
+        const pg = shot.shared && !alone ? project.pages.find((x) => x.id === shot.pageId) : null;
+        const clipR = override?.clip ?? (alone ? aloneRect(project, shot) : pg ? { x: 0, y: 0, w: pg.width, h: pg.height } : shot.rect);
+        drawPanelIn(ctx, project, shot.pageId!, full, view, clipR, { hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
         break;
       }
       case 'pip': {
@@ -2547,10 +2554,12 @@ export function createRenderer(W: number, H: number): Renderer {
       const td = Math.min(shot.transitionDur, shot.duration * 0.9);
       const prev = stateAt(cur.ts.start - 1e-4);
       const sameShot = prev.kind === 'shot' && prev.ts.shot.id === shot.id;
-      const inTrans = shot.transition !== 'cut' && local < td && !sameShot && prev.kind !== 'empty';
+      // a camera gliding over the page would show the panels in between: a plain cut instead
+      const noGlide = shot.transition === 'glide' && isAlone(project, shot);
+      const inTrans = shot.transition !== 'cut' && !noGlide && local < td && !sameShot && prev.kind !== 'empty';
       const rtl = project.readingOrder === 'rtl';
       const prevShot = prev.kind === 'shot' ? prev.ts.shot : null;
-      const glideOk = shot.transition === 'glide' && prevShot?.pageId && prevShot.pageId === shot.pageId
+      const glideOk = shot.transition === 'glide' && !noGlide && prevShot?.pageId && prevShot.pageId === shot.pageId
         && effectiveLayout(shot, !!project.aroll) === 'full' && effectiveLayout(prevShot, !!project.aroll) === 'full';
 
       if (!inTrans) {

@@ -179,7 +179,10 @@ export async function directEdit(): Promise<boolean> {
     const { withProFinish } = await import('../engine/pro');
     let profile: import('../engine/direction').ProfileId = 'premium';
     try { const v = localStorage.getItem('forge.profile'); if (v && v !== 'none') profile = v as typeof profile; } catch { /* storage off */ }
-    const { project, report } = await autoMontage(getState().project, { style: 'dynamic', profile, length: 'voice', hook: '', redetect: false, beatSync: true, captionStyle: true, subtitles: true, story: 'local', onProgress: (l, x) => set({ detail: `${l} ${Math.round(x * 100)} %` }) });
+    // the user's choice: the panel being told alone in the frame, and no page too small to be sharp
+    const { withoutBlurryPages } = await import('../engine/alone');
+    const { project: ready, out: blurry, kept: allBlurry } = withoutBlurryPages({ ...getState().project, alone: getState().project.alone ?? true });
+    const { project, report } = await autoMontage(ready, { style: 'dynamic', profile, length: 'voice', hook: '', redetect: false, beatSync: true, captionStyle: true, subtitles: true, story: 'local', onProgress: (l, x) => set({ detail: `${l} ${Math.round(x * 100)} %` }) });
     try { const { takeVersion } = await import('./studio'); await takeVersion('Avant le montage direct', true); } catch { /* no workspace: undo still works */ }
     const finished = withProFinish(await withAutoOverlays(project));
     const aligned = await alignMusicOnReveal(finished);
@@ -210,6 +213,8 @@ export async function directEdit(): Promise<boolean> {
     const fin = getState().project, n = fin.shots.length;
     set({ step: 'fini', running: false, detail: `${n} plans · ${report.duration.toFixed(0)} s · ${fin.subtitles.length} sous-titres` });
     toast(`Montage prêt : ${n} plans sur ta voix, ${report.duration.toFixed(0)} s. Appuie sur Espace pour regarder ; Ctrl+Z revient en arrière.`);
+    if (blurry.length) toast(`${blurry.length > 1 ? `${blurry.length} pages floues écartées` : '1 page floue écartée'} du montage (${blurry.slice(0, 3).map((x) => x.name).join(', ')}${blurry.length > 3 ? '…' : ''}). L’œil à côté de la page la remet.`, 'error');
+    if (allBlurry) toast('Toutes tes pages sont en basse définition : je les ai gardées, mais vise des scans d’au moins 2000 px de large.', 'error');
     if (report.notes.includes(BALLOONS_UNREAD)) toast(BALLOONS_UNREAD, 'error');
     void K.runTask('motion.prepare', { shots: getState().project.shots.length }, false).catch(() => undefined);
     return true;

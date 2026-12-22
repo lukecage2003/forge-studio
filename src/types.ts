@@ -17,6 +17,8 @@ export interface Page {
   height: number;
   /** excluded from the auto edit (ads, credits…) */
   skip?: boolean;
+  /** left out once by the auto edit because it is too small to be sharp (engine/alone): never left out again if the user puts it back */
+  blurSkip?: boolean;
   /** what the page is: story page, cover, ad… (auto-classified, editable) */
   kind?: PageKind;
   kindWhy?: string;
@@ -323,6 +325,8 @@ export interface Project {
   format: Format;
   fps: number;
   background: Background;
+  /** only the panel being told is ever in the frame, never its neighbours (engine/alone) */
+  alone?: boolean;
   bgColor: string;
   readingOrder: 'ltr' | 'rtl';
   ducking: boolean;

@@ -1,3 +1,4 @@
+import { withPanelsAlone } from '../engine/alone';
 import type { ReactNode } from 'react';
 import {
   Copy, Trash2, ZoomIn, ZoomOut, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Sparkles, Pause as Still, Scissors, Plus, Minus, FileVideo,
@@ -325,6 +326,11 @@ function ProjectPanel() {
             <span>{p.bgColor}</span>
           </label>
         )}
+        <label className="toggle">
+          <input type="checkbox" checked={!!p.alone} onChange={(e) => { const on = e.target.checked; update((x) => (on ? withPanelsAlone(x) : { ...x, alone: false })); }} />
+          <span className="switch" />
+          <span>Case seule à l’écran<small>Jamais de morceaux des cases voisines ; une case trop petite est posée sur du papier uni</small></span>
+        </label>
       </Section>
       <Section title="Audio">
         <label className="toggle">

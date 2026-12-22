@@ -1,3 +1,4 @@
+import { withPanelsAlone } from './alone';
 import type { FxItem, Motion, Page, Project, Rect, Shot, Transition } from '../types';
 import { layoutShots } from './timeline';
 import { comicNames } from './lexicon';
@@ -622,7 +623,7 @@ export function withPhraseCuts(p: Project): Project {
 }
 
 export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
-  let x = p;
+  let x = p.alone ? withPanelsAlone(p) : p;
   if (o.impacts) x = withImpacts(x);
   if (o.emotion) x = withEmotionRhythm(x);
   if (o.variety) x = withFramingVariety(x);
@@ -632,7 +633,7 @@ export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
   // chapters read the director's shot indices: before the quick cuts split shots (anchored by id, kept by the first half)
   const chapters = o.chapters ? chapterCards(x) : [];
   if (o.faces !== false) x = withFaceAim(x);
-  if (o.pageReveal) x = withPageReveal(x);
+  if (o.pageReveal && !x.alone) x = withPageReveal(x);
   if (o.coldOpen) x = withColdOpen(x, o.hookVariant ?? 0);
   if (o.quickCuts) x = withQuickCuts(x);
   x = withEyeTrace(x);

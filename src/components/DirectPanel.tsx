@@ -1,3 +1,4 @@
+import { withPanelsAlone } from '../engine/alone';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { AudioLines, BookOpen, Check, Loader2, Mic, Wand2, AlertTriangle, FileText, Scissors, Play, X } from 'lucide-react';
 import { getState, setUI, update, useStore } from '../store';
@@ -176,6 +177,7 @@ function Finishing() {
           {canRestore() && <button className="link-btn" onClick={() => void restoreCleaned().then((ok) => toast(ok ? 'Ta voix est remise telle qu’enregistrée (répétitions et blancs compris).' : 'Impossible : tu as modifié le montage depuis (Ctrl+Z plusieurs fois).'))}>Remettre</button>}</span>}
         <ScriptBox />
         {pts.length > 0 && <button className="btn sm" onClick={() => setTight((v) => !v)}><Scissors size={13} /> Resserrer {pts.length} passage{pts.length > 1 ? 's' : ''} (−{pts.reduce((n, q) => n + q.d, 0).toFixed(1)} s)</button>}
+        <label className="alone" title="Seulement la case racontée à l’écran, jamais des morceaux des cases voisines"><input type="checkbox" checked={!!project.alone} onChange={(e) => { const on = e.target.checked; update((p) => (on ? withPanelsAlone(p) : { ...p, alone: false })); }} /> Case seule</label>
         <span className="ab" role="group" aria-label="Ta voix avant ou après le traitement">
           <span>Ta voix :</span>
           <button className={raw ? 'on' : ''} onClick={() => voiceAB(true)} title="Ta voix telle qu’enregistrée (dans l’aperçu seulement)">Avant</button>

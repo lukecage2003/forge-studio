@@ -1194,6 +1194,7 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .script-box .row { display: flex; gap: 8px; }
 .link-btn.script-ok { color: #3fbf6f; display: inline-flex; align-items: center; gap: 4px; }
 .direct-panel.finishing { padding: 6px 10px; }
+.finishing .alone { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: pointer; }
 .fin-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
 .fin-row > b { color: var(--accent, #FF5A1F); text-transform: uppercase; font-size: 11px; letter-spacing: .08em; }
 .fin-row .script-box { flex-basis: 100%; }
