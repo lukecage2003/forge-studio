@@ -171,6 +171,8 @@ const reopened = (p) => p.waitForFunction(() => window.__forge.getState().projec
   await cp.locator('input[type=file][accept*="pdf"]').setInputFiles(imgs.slice(0, 6));
   await cp.waitForFunction(`${Q}.tasks.filter((t) => t.kind === 'pages.detect' && t.state === 'done').length >= 1`, null, { timeout: 120000, polling: 100 });
   await cp.evaluate(`${Q}.flush()`);
+  // the automatic save comes a moment after a change: the crash is tested on work Forge says is saved
+  await cp.waitForFunction(() => window.__forge.getState().ui.saved === 'saved' && window.__forge.getState().project.pages.length === 6, null, { timeout: 20000 });
   proc.kill('SIGKILL');
   await new Promise((r) => proc.once('exit', r));
   ({ proc, br } = await launch());
