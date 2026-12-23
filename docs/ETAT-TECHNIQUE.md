@@ -130,6 +130,14 @@ Quatre styles (`src/engine/viz/tokens.ts`) et vingt-neuf compositions (`src/engi
 
 **Écartés après audit** : MapLibre (tuiles en ligne), vis-timeline, X6 et Rough Notation (dessin HTML), Cytoscape et G6 (inutiles à 12 éléments), ECharts, Excalidraw et PixiJS (46 à 81 Mo installés), Motion Canvas et Remotion (second moteur ; licence spéciale pour Remotion), OpenFX (modules natifs), EffectCraft (alpha). Blender et Natron sont sous GPL : jamais embarqués.
 
+**Mondes filmés** (`src/engine/planet.ts`, `src/engine/viz/space.ts`) : dans le style cinéma, le globe, le système et la collision sont éclairés par un soleil unique (relief, nuages et leur ombre, villes la nuit, lave, désintégration). Les surfaces viennent d'un calcul de bruit et des vraies côtes de Natural Earth ; aucune image n'est téléchargée ni générée. Il faut WebGL 2 ; sans lui, l'ancien dessin à plat est gardé.
+
+**Sous-titres « Vivant »** (`src/engine/livingSubs.ts`) : le ton de chaque groupe vient des mots (choc, citation, murmure, chiffre, nom, question) et change la mise en page et l'arrivée. Trois familles de lettres : affiche, encre, roman.
+
+**Place des sous-titres** (`src/engine/capPlace.ts`) : une seule recherche sur toute la vidéo évite les bulles, les visages repérés et les mots des schémas, sans faire sauter le texte à l'intérieur d'un plan. Un montage réel de 125 s, mesuré à 182 instants : bulles touchées, de 10 à 1 ; visages touchés, de 19 à 0. Limite : un visage que le détecteur n'a pas trouvé (héros masqué) n'est pas évité.
+
+**Polices** : le contrôle avant export affiche une erreur si une police n'a pas pu être chargée.
+
 **Couleur** (`src/engine/grading.ts`, panneau Image) : exposition, température, contraste, saturation et LUT `.cube` (3D de 2 à 129 points, ou 1D), réunies dans une seule table 33³ appliquée à l'image avant les titres et les sous-titres. Carte graphique, ou processeur sans elle : écart mesuré de 1/255. Une LUT est gardée dans le projet (au plus 33 points, 8 bits).
 
 **Temps de lecture** (`src/engine/readTime.ts`) : mots lus dans la case par le lecteur local, à 3,2 mots par seconde. L'inspecteur compare avec la durée du plan ; le contrôle avant export signale les cases trop rapides quand personne ne parle. Rien n'est affiché pour une page que le lecteur n'a pas lue.

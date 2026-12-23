@@ -34,7 +34,7 @@ Le rush coupé sert de colonne vertébrale. Les cases se posent dessus en blocs 
 
 **Zooms** : à chaque coupe, alternance de cadrages (100 % / +16 % / +7 %) centrés sur ton visage (clique sur ton visage une fois pour le régler), plus une poussée lente sur les prises longues.
 
-**Habillage** : sous-titres mot à mot synchronisés sur ta voix (6 styles), nom à l’écran (« Bruce Wayne »), accroche d’ouverture posée sur ton visage, fond trame comics, barre de progression, couleur d’accent, signature @compte.
+**Habillage** : sous-titres « Vivant » (le mot fort en grand, une arrivée qui suit le ton de la phrase, une place choisie pour ne cacher ni bulle ni visage repéré) ou mot à mot synchronisés sur ta voix (6 styles), nom à l’écran (« Bruce Wayne »), accroche d’ouverture posée sur ton visage, fond trame comics, barre de progression, couleur d’accent, signature @compte.
 
 ## 3. Forge apprend de toi
 

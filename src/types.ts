@@ -33,6 +33,8 @@ export interface Page {
   panels?: Rect[];
   /** drawn faces found on the page (engine/pageFaces, local): where the camera aims */
   faces?: (Rect & { s: number; n: number })[];
+  /** where the page has lettering (balloons, captions, sound effects), found on this computer: the subtitles stay off it */
+  letters?: Rect[];
   srcCount?: number;
   /** AI reading of the page (Gemini) */
   summary?: string;
@@ -370,7 +372,7 @@ export interface Project {
   audio: AudioClip[];
   aroll: ARoll | null;
   subtitles: Subtitle[];
-  subtitleStyle: Omit<Caption, 'text'> & { on: boolean; maxWords: number; /** TikTok subtitles: no punctuation on screen (« » . , : ? …) */ noPunct?: boolean; /** names, concepts and figures in the accent colour */ keywords?: boolean; /** two sizes: the key word big, the rest small (engine/render drawTierCaption) */ tier?: boolean; /** « simple » (engine/simpleSubs): short chunks, white outlined type, the spoken word in the accent colour; « lettreur »: the voice lettered in a comic caption box, phrase by phrase (engine/lettering) */ mode?: 'classic' | 'lettreur' | 'simple'; /** stressed words chosen by hand or by the optional AI pass, per phrase start (ms) */ stress?: Record<string, string[]> };
+  subtitleStyle: Omit<Caption, 'text'> & { on: boolean; maxWords: number; /** TikTok subtitles: no punctuation on screen (« » . , : ? …) */ noPunct?: boolean; /** names, concepts and figures in the accent colour */ keywords?: boolean; /** two sizes: the key word big, the rest small (engine/render drawTierCaption) */ tier?: boolean; /** « simple » (engine/simpleSubs): short chunks, white outlined type, the spoken word in the accent colour; « lettreur »: the voice lettered in a comic caption box, phrase by phrase (engine/lettering) */ mode?: 'classic' | 'lettreur' | 'simple' | 'vivant'; /** « vivant » (engine/livingSubs): the type family of the strong words */ type?: import('./engine/livingSubs').TypeVoice; /** always at the same height: Forge no longer moves the words off balloons and faces (engine/capPlace) */ fixed?: boolean; /** stressed words chosen by hand or by the optional AI pass, per phrase start (ms) */ stress?: Record<string, string[]> };
   defaultCaption: Omit<Caption, 'text'>;
   watermark: string;
   progressBar: boolean;

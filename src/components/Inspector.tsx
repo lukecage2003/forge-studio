@@ -1,3 +1,4 @@
+import { TYPE_VOICES } from '../engine/livingSubs';
 import { framingMode, withFramingMode, type FramingMode } from '../engine/pageMoves';
 import type { ReactNode } from 'react';
 import {
@@ -372,13 +373,24 @@ function ProjectPanel() {
             <span>Afficher les sous-titres<small>{p.subtitles.length ? `${p.subtitles.length} lignes, issues de la transcription` : 'Transcris le rush pour les générer'}</small></span>
           </label>
           <div className="seg" role="radiogroup" aria-label="Style des sous-titres">
-            <button className={p.subtitleStyle.mode === 'simple' ? 'on' : ''} title="Quelques mots à la fois, en blanc cerné de noir, le mot prononcé en couleur, toujours à la même hauteur"
+            <button className={p.subtitleStyle.mode === 'vivant' ? 'on' : ''} title="Les mots sont mis en scène : le mot fort en grand, une entrée selon ce que tu dis (choc, citation, murmure, nom, chiffre), jamais sur une bulle ou un visage"
+              onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'vivant' } })}>Vivant</button>
+            <button className={p.subtitleStyle.mode === 'simple' ? 'on' : ''} title="Quelques mots à la fois, en blanc cerné de noir, le mot prononcé en couleur"
               onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'simple' } })}>Simple</button>
             <button className={p.subtitleStyle.mode === 'lettreur' ? 'on' : ''} title="Ta voix lettrée comme le récitatif d’un comic : phrase entière dans un encadré jaune, mots forts en gras italique, placée loin des bulles et des visages"
               onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'lettreur' }, ...(p.background === 'blur' ? { background: 'paper' as Background } : {}) })}>Lettreur</button>
-            <button className={p.subtitleStyle.mode !== 'lettreur' && p.subtitleStyle.mode !== 'simple' ? 'on' : ''} title="Sous-titres mot à mot (l’ancien style)" onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'classic' } })}>Mot à mot</button>
+            <button className={p.subtitleStyle.mode !== 'lettreur' && p.subtitleStyle.mode !== 'simple' && p.subtitleStyle.mode !== 'vivant' ? 'on' : ''} title="Sous-titres mot à mot (l’ancien style)" onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'classic' } })}>Mot à mot</button>
           </div>
-          {p.subtitleStyle.mode === 'simple' ? (
+          {p.subtitleStyle.mode !== 'lettreur' && (
+            <label className="toggle">
+              <input type="checkbox" checked={!p.subtitleStyle.fixed} onChange={(e) => set({ subtitleStyle: { ...p.subtitleStyle, fixed: e.target.checked ? undefined : true } })} />
+              <span className="switch" /><span>Éviter les bulles et les visages<small>Forge choisit la place libre la plus proche de ta hauteur ; décoché, toujours à la même hauteur</small></span>
+            </label>
+          )}
+          {p.subtitleStyle.mode === 'vivant' && (
+            <Seg value={p.subtitleStyle.type ?? 'affiche'} options={TYPE_VOICES.map((v) => [v.id, v.label])} onChange={(v) => set({ subtitleStyle: { ...p.subtitleStyle, type: v } })} />
+          )}
+          {p.subtitleStyle.mode === 'simple' || p.subtitleStyle.mode === 'vivant' ? (
             <>
               <Slider label="Position verticale" value={p.subtitleStyle.y} min={0.12} max={0.78} step={0.01}
                 fmt={(v) => (v < 0.34 ? 'Haut' : v > 0.6 ? 'Bas' : 'Centre')} onChange={(v) => set({ subtitleStyle: { ...p.subtitleStyle, y: v } }, 'suby')} />
@@ -386,7 +398,7 @@ function ProjectPanel() {
                 fmt={(v) => Math.round(v * 100) + ' %'} onChange={(v) => set({ subtitleStyle: { ...p.subtitleStyle, size: v } }, 'subs')} />
               <label className="toggle">
                 <input type="checkbox" checked={p.subtitleStyle.keywords !== false} onChange={(e) => set({ subtitleStyle: { ...p.subtitleStyle, keywords: e.target.checked } })} />
-                <span className="switch" /><span>Mot prononcé en couleur<small>Le mot que tu dis passe dans la couleur d’accent</small></span>
+                <span className="switch" />{p.subtitleStyle.mode === 'vivant' ? <span>Mots forts en couleur<small>Chocs, noms, chiffres et citations, dans la couleur d’accent</small></span> : <span>Mot prononcé en couleur<small>Le mot que tu dis passe dans la couleur d’accent</small></span>}
               </label>
               {p.subtitles.length > 0 && !p.aroll && <BreathsPanel />}
             </>

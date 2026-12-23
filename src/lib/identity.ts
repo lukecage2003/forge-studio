@@ -2,6 +2,9 @@
  * What makes each video its own, on this computer: the memory of the last ones (`forge.videos`), and the choices
  * it leads to (opening, colour and movement of the subtitles, music, silences). The engine is `engine/identity`.
  */
+import { TYPE_VOICES, voiceFor, type TypeVoice } from '../engine/livingSubs';
+import { storyMood, storyText } from '../engine/library';
+import { hashSeed } from '../engine/rng';
 import { isAngleId, rankAngles } from '../engine/angle';
 import { accentFrom, closest, comicHues, fingerprint, openingsFor, SUB_ANIMS, TOO_CLOSE, withBreaths, withOpening, type Fingerprint, type OpeningId, type Trait } from '../engine/identity';
 import { getImage } from '../engine/media';
@@ -49,11 +52,12 @@ export function huesOf(p: Project): number[] {
 /** the colour is Forge's to choose: not the channel's, not an art direction's, not one set by hand */
 const freeAccent = (p: Project) => !p.art && !p.brand && (p.autoAccent ? p.accent === p.autoAccent : p.accent === newProject().accent);
 
+const nextVoice = (v: TypeVoice = 'affiche') => TYPE_VOICES[(TYPE_VOICES.findIndex((x) => x.id === v) + 1) % TYPE_VOICES.length].id;
 /** the identity of a fresh staged edit; what the user already chose stays */
 export function withIdentity(p: Project): Project {
   if (!p.staging) return p;
   const accent = freeAccent(p) ? accentFrom(huesOf(p), others(p).map((q) => q.accent)) : null;
-  let x: Project = { ...p, subtitleStyle: p.subtitleStyle.mode === 'lettreur' ? p.subtitleStyle : { ...p.subtitleStyle, anim: animFor(p) }, ...(accent ? { accent, autoAccent: accent } : {}) };
+  let x: Project = { ...p, subtitleStyle: p.subtitleStyle.mode === 'lettreur' ? p.subtitleStyle : { ...p.subtitleStyle, anim: animFor(p), type: p.subtitleStyle.type ?? voiceFor(storyMood(storyText(p)), hashSeed(p.id)) }, ...(accent ? { accent, autoAccent: accent } : {}) };
   const can = openingsFor(x);
   x = withOpening(x, p.opening && can.includes(p.opening) ? p.opening : openingFor(x));
   return withBreaths(x);
@@ -72,7 +76,7 @@ export async function makeDifferent(p: Project): Promise<Project> {
   if (has('opening')) x = withOpening(x, openingFor(x, [p.opening ?? 'direct', q.opening ?? 'direct']));
   if (has('subs')) {
     const accent = freeAccent(x) ? accentFrom(huesOf(x), [q.accent, ...others(p).map((o) => o.accent)]) : null;
-    x = { ...x, ...(accent ? { accent, autoAccent: accent } : {}), subtitleStyle: x.subtitleStyle.mode === 'lettreur' ? x.subtitleStyle : { ...x.subtitleStyle, anim: animFor(x, [q.anim]) } };
+    x = { ...x, ...(accent ? { accent, autoAccent: accent } : {}), subtitleStyle: x.subtitleStyle.mode === 'lettreur' ? x.subtitleStyle : { ...x.subtitleStyle, anim: animFor(x, [q.anim]), type: nextVoice(x.subtitleStyle.type) } };
   }
   if (has('music')) {
     const L = await import('../engine/library'), len = videoDuration(x), now = x.audio.find((c) => c.kind === 'music')?.mediaId;

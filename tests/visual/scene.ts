@@ -207,6 +207,15 @@ export async function renderViz(): Promise<Record<string, string>> {
     createRenderer(W, H).draw(x, proj, 3.5);
     out[`viz-${kind}-${comp.id}`] = c.toDataURL('image/png');
   }
+  // the filmed worlds (engine/planet), which the rotation above gives to other styles
+  for (const [comp, kind] of [['globe', 'world'], ['systeme', 'stars'], ['collision', 'collision']] as const) {
+    const real = (Object.entries(COMPOSITIONS).find(([, l]) => l!.some((q) => q.id === comp))?.[0] ?? kind) as string;
+    const diagram = { kind: real, title: '', visual: 'cinema', comp, reveal: 'cascade', links: [], items: labels.slice(0, comp === 'collision' ? 2 : 4).map((label, i) => ({ id: 'i' + i, label, sub: subs[i], lat: [48.9, 30, 40.7, 35.7][i], lon: [2.3, 31.2, -74, 139.7][i] })) };
+    const proj = { ...p, fx: [], shots: [{ ...p.shots[0], pageId: null, duration: 5, diagram }] } as unknown as typeof p;
+    await ensureViz(proj.shots);
+    createRenderer(W, H).draw(x, proj, comp === 'collision' ? 4.2 : 3.5);
+    out[`monde-${comp}`] = c.toDataURL('image/png');
+  }
   for (const e of CINE) {
     const proj = { ...p, shots: [{ ...p.shots[0], motion: 'static' as const, shake: 0 }], fx: [{ id: 'c', kind: 'cine', effect: e.id, start: 0, duration: 2, x: 0.5, y: 0.45, size: 1 }] } as unknown as typeof p;
     createRenderer(W, H).draw(x, proj, 0.7);

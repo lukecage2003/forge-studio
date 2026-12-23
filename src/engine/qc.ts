@@ -5,7 +5,7 @@ import { getAudio, getImage, getVideo } from './media';
 import { harmonize, measurePage } from './color';
 import { sourceAudio } from './audioCheck';
 import { layoutShots, videoDuration } from './timeline';
-import { fullView, pictureFor, resolveMotion } from './render';
+import { captionPlaces, pictureFor, resolveMotion } from './render';
 import { directSequences, motionClash, variety } from './director';
 import { holdFor, HOLD_KIND_FR } from './hold';
 import type { SeqType } from './director';
@@ -63,6 +63,11 @@ export function checkProject(p: Project): Issue[] {
         fix: { label: 'Harmoniser les couleurs', apply: (x) => ({ ...x, pages: x.pages.map((pg) => { const f = fixes.find((y) => y.id === pg.id); return f ? { ...pg, tone: f.tone } : pg; }) }) } });
     }
   } catch { /* no picture decoded (tests, headless) */ }
+  // a type file that did not load: the video would come out in the computer's plain letters
+  if (typeof document !== 'undefined' && document.fonts) {
+    const ko = [...new Set([...document.fonts].filter((f) => f.status === 'error').map((f) => f.family.replace(/"/g, '').replace(' Variable', '')))];
+    if (ko.length) out.push({ level: 'error', text: `Police${ko.length > 1 ? 's' : ''} non chargée${ko.length > 1 ? 's' : ''} : ${ko.join(', ')}. Les textes sortiraient dans une police ordinaire : recharge Forge avant d’exporter.` });
+  }
   // sound at the source: a saturated or noisy recording can't be repaired by the mix
   for (const src of [...(p.aroll ? [{ id: p.aroll.mediaId, name: 'le rush' }] : []), ...p.audio.filter((a) => a.kind === 'voice').map((a) => ({ id: a.mediaId, name: `la voix « ${a.name} »` }))]) {
     const a = sourceAudio(src.id, getAudio(src.id));
@@ -246,23 +251,12 @@ export function checkProject(p: Project): Issue[] {
     const bare = named.filter((se) => !timed.some((t) => t.shot.pageId && t.start < se.e - 0.2 && t.end > se.s + 0.2));
     if (bare.length >= 2) out.push({ level: 'warn', at: bare[0].s, text: `${bare.length} phrase(s) qui citent un nom ou une date sans case à l’écran (ex. « ${bare[0].text.slice(0, 50)}… ») : une case ou un schéma aiderait.` });
   }
-  // subtitles over the balloons of the panel on screen
-  if (p.subtitleStyle.on && p.subtitles.length) {
-    const band = [p.subtitleStyle.y - 0.06, p.subtitleStyle.y + 0.06];
-    let covered = 0;
-    for (const t of timed) {
-      const s = t.shot;
-      if (!s.balloons?.length || !s.pageId || s.layout !== 'full') continue;
-      const vw = fullView(p, s, 0.5, W / H);
-      const k = W / vw.vw;
-      const hit = s.balloons.some((b) => {
-        const y0 = (H / 2 + (b.y - vw.cy) * k) / H, y1 = (H / 2 + (b.y + b.h - vw.cy) * k) / H;
-        return y1 > band[0] && y0 < band[1] && p.subtitles.some((sub) => sub.s < t.end && sub.e > t.start);
-      });
-      if (hit) covered++;
-    }
-    if (covered) out.push({ level: 'warn', text: `${covered} plan(s) où les sous-titres passent sur une bulle de la case.`,
-      fix: { label: p.subtitleStyle.y > 0.5 ? 'Monter les sous-titres' : 'Descendre les sous-titres', apply: (x) => ({ ...x, subtitleStyle: { ...x.subtitleStyle, y: x.subtitleStyle.y > 0.5 ? 0.62 : 0.3 } }) } });
+  // subtitles that still hide a balloon or a face, at the place they really take on screen
+  if (p.subtitleStyle.on && p.subtitles.length && p.subtitleStyle.mode !== 'lettreur') {
+    const bad = captionPlaces(p).spots.filter((x) => x.text > 0.12 || x.face > 0.2);
+    if (bad.length) out.push({ level: 'warn', at: bad[0].s, text: `${bad.length} sous-titre(s) cachent encore une bulle ou un visage : la case est trop pleine pour les éviter tout à fait.`,
+      fix: p.subtitleStyle.fixed ? { label: 'Laisser Forge les placer', apply: (x) => ({ ...x, subtitleStyle: { ...x.subtitleStyle, fixed: undefined } }) }
+        : { label: 'Réduire un peu les sous-titres', apply: (x) => ({ ...x, subtitleStyle: { ...x.subtitleStyle, size: Math.max(0.7, +((x.subtitleStyle.size ?? 1) * 0.88).toFixed(2)) } }) } });
   }
 
   // pages whose reading order is a guess, used in the edit: ask, don't assume

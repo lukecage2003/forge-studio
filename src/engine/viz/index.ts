@@ -42,7 +42,7 @@ export function drawVisual(ctx: Ctx, W: number, H: number, d: Diagram, local: nu
   if (!comp.full) A = title(S);
   if (d.items.length) comp.draw(S, A);
   ctx.restore();
-  finish(S, !!comp.full);
+  finish(S, !!comp.full && !(v.id === 'cinema' && comp.id === 'collision'));
   if (comp.full && d.kind !== 'quote') title(S, true);
   sourceNote(S);
   ctx.restore();

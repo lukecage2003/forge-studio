@@ -206,7 +206,9 @@ export async function directEdit(): Promise<boolean> {
     const { withIdentity, noteVideo } = await import('./identity');
     // the music laid on the story (engine/musicMap); a track too even for that is moved so that a bar falls on the revelation
     const { musicOnStory } = await import('./musicStory');
-    const own = withIdentity(finished), aligned = (await musicOnStory(own).catch(() => null)) ?? await alignMusicOnReveal(own);
+    const { withLetters } = await import('./letters');
+    // where the pages have lettering: the subtitles keep off it (engine/capPlace)
+    const own = withIdentity(await withLetters(finished, (i, n) => set({ detail: `Bulles et textes des pages ${i + 1} / ${n}…` })).catch(() => finished)), aligned = (await musicOnStory(own).catch(() => null)) ?? await alignMusicOnReveal(own);
     update(() => aligned?.project ?? own);
     noteAngle(own);
     setUI({ mode: 'preview', playhead: 0, selection: null });

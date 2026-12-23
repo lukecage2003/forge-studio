@@ -46,8 +46,8 @@ describe('Lettreur', () => {
     expect(br.y + br.h).toBeLessThanOrEqual(H * 0.74 + 1);
     expect(br.x + br.w).toBeLessThanOrEqual(W * 0.9 + 1);
   });
-  it('nouveau projet en Simple, ancien projet gardé en Classique', () => {
-    expect(newProject().subtitleStyle.mode).toBe('simple');
+  it('nouveau projet en Vivant, ancien projet gardé en Classique', () => {
+    expect(newProject().subtitleStyle.mode).toBe('vivant');
     const old = newProject() as ReturnType<typeof newProject>;
     const { mode: _m, ...style } = old.subtitleStyle;
     void _m;

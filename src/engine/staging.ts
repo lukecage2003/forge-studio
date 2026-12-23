@@ -415,7 +415,7 @@ export function withStagedFinish(p0: Project, id: StagingId): Project {
   const said = narration(x).sentences.flatMap((s) => s.words), deadly = (m: FxItem) => SAYS.shock.test(plain(said.filter((w) => w.s >= m.start - 0.05 && w.s < m.start + m.duration + 1.5).map((w) => w.w).join(' ')));
   if (V.dark) for (const m of darkMoments(x).filter(deadly)) if (!duo.length || m.start - duo[duo.length - 1].start > 40) duo.push(m);
   x = { ...x, fx: [...fx, ...spots, ...duo], autoSfx: { on: true, ...(x.autoSfx ?? {}), volume: 0.45 } };
-  if (x.subtitles.length) x = { ...x, subtitles: stagedSubtitles(x.subtitles), subtitleStyle: x.subtitleStyle.mode === 'lettreur' ? x.subtitleStyle : { ...x.subtitleStyle, mode: undefined, preset: 'tiktok', anim: p0.staging && SUB_ANIMS.includes(x.subtitleStyle.anim) ? x.subtitleStyle.anim : 'pop', size: 1.18, y: 0.72 } };
+  if (x.subtitles.length) x = { ...x, subtitles: stagedSubtitles(x.subtitles), subtitleStyle: x.subtitleStyle.mode === 'lettreur' ? x.subtitleStyle : { ...x.subtitleStyle, mode: p0.staging ? x.subtitleStyle.mode : 'vivant', preset: 'tiktok', anim: p0.staging && SUB_ANIMS.includes(x.subtitleStyle.anim) ? x.subtitleStyle.anim : 'pop', size: 1.18, y: 0.72 } };
   const c = musicCurve(x);
   x = { ...x, musicCurve: c.length ? c : undefined, loopEnd: true };
   return p0.opening ? withBreaths(withOpening(x, p0.opening)) : x;
