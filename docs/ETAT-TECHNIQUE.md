@@ -47,6 +47,9 @@ Audit fait dans le code (commit `523d313`) et par l'exécution des contrôles du
 - **Bruit de la voix par DeepFilterNet** (`engine/deepfilter`), secours : l'ancien filtre. Sur 30 s de voix et un bruit ajouté, fidélité en dB (avant / ancien filtre / DeepFilterNet) : ventilateur 5 / 9,6 / 11,7 ; rue 5 / 5,1 / 11,6 ; clavier 5 / 5 / 17,3.
 - **Petites pages agrandies ×2** (`engine/upscale`) : original et cadrages gardés. Fidélité sur 3 pages réduites puis agrandies : 32,5 / 29,3 / 32,3 dB, contre 28,6 / 23,9 / 27,2 pour l'agrandissement ordinaire. Sans carte graphique : plusieurs secondes par morceau de 220 px. **Non testé** sur une vraie carte graphique.
 - **Visages dessinés** (`engine/drawnFaces`) : 32 trouvés sur 7 pages, contre 9 (dont 2 faux) avant.
+- **Schémas posés par la voix** (`engine/spokenVisuals`) : règles strictes, sans IA. Sur une vraie voix de 2 min 06, les trois moments trouvés sont ceux qui avaient été choisis à la main, aucun en trop (`autoTools.test`, `autotools.e2e`).
+- **Relecture du montage** (`engine/selfCheck`) : une correction ne reste que si sa remarque disparaît, sans nouvelle erreur ni coupe déplacée.
+- **Zoom sur le personnage nommé** : reste manuel. Essai du nom seul (CLIP) sur 52 têtes d'un numéro : les notes les plus hautes pour un héros vont à d'autres personnages, donc aucun seuil sûr.
 - **Galerie de personnages sur les têtes** (`engine/cast`), 85 têtes étiquetées à la main : 53 % de bonnes réponses avec une case nommée, 65 % avec deux, 69 % avec trois, 72 % avec quatre.
 - **Diagnostic IA** en un clic (`eye.e2e`, services simulés).
 - **Orchestrateur IA** : Zéro coût, quotas, cache, coffre de clés chiffré (`ai.test`).

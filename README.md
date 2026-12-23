@@ -36,6 +36,8 @@ Le rush coupé sert de colonne vertébrale. Les cases se posent dessus en blocs 
 
 **Trois versions** : *Montage auto → Trois versions* montre le même récit calme, nerveux et spectaculaire. Tu gardes le meilleur passage de chacune ; Forge retient tes goûts. Le montage s'adapte aussi au sujet (récit, explication, théorie, portrait), à changer dans *Style*.
 
+**Les outils utilisés tout seuls** (montage direct) : quand la voix décrit ce qu'aucune case ne montre (deux mondes qui se percutent, « sept planètes », un trajet entre deux vraies villes, un duel, un classement), Forge pose le schéma sur les mots mêmes, une fois toutes les 40 secondes au plus. Les petites pages restent dans le montage et sont agrandies ×2 en arrière-plan. À la fin, Forge relit son montage : une case muette trop courte prend le temps d'être lue à sa voisine, les pages trop sombres ou trop ternes sont accordées aux autres, et les défauts sans ambiguïté sont corrigés. Un message dit ce qui a servi, et les coupes calées sur la voix ne bougent pas.
+
 **Habillage** : sous-titres « Vivant » (le mot fort en grand, une arrivée qui suit le ton de la phrase, une place choisie pour ne cacher ni bulle ni visage repéré) ou mot à mot synchronisés sur ta voix (6 styles), nom à l’écran (« Bruce Wayne »), accroche d’ouverture posée sur ton visage, fond trame comics, barre de progression, couleur d’accent, signature @compte.
 
 ## 3. Forge apprend de toi

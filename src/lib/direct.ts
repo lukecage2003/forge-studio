@@ -17,7 +17,9 @@ export interface DirectState { running: boolean; step: DirectStep | null; detail
 
 let state: DirectState = { running: false, step: null, detail: '' };
 /** the project just before the cleaning: « Remettre » only while it is still the last undo step */
-let beforeClean: unknown = null;
+let beforeClean: import('../types').Project | null = null;
+/** the last undo step is the voice's own (a page made sharper in the background since does not count) */
+const voiceStepLast = () => { const l = getState().past.at(-1); return !!l && !!beforeClean && l.shots === beforeClean.shots && l.audio === beforeClean.audio; };
 const subs = new Set<() => void>();
 const set = (s: Partial<DirectState>) => { state = { ...state, ...s }; subs.forEach((f) => f()); };
 export const directState = () => state;
@@ -131,7 +133,7 @@ async function spellNames() {
 export async function restoreCleaned() {
   const c = state.cleaned;
   const { undo } = await import('../store');
-  if (!c || getState().past[getState().past.length - 1] !== beforeClean) return false;
+  if (!c || !voiceStepLast()) return false;
   undo();
   set({ cleaned: undefined });
   return true;
@@ -193,10 +195,14 @@ export async function directEdit(): Promise<boolean> {
     try { const v = localStorage.getItem('forge.profile'); if (v && v !== 'none') profile = v as typeof profile; } catch { /* storage off */ }
     // the user's choice: the panel being told alone, moves over the page where the story asks for one, and no page too small to be sharp
     const { withoutBlurryPages } = await import('../engine/alone');
-    const { project: ready, out: blurry, kept: allBlurry } = withoutBlurryPages({ ...getState().project, alone: getState().project.alone ?? true });
+    const U = await import('../engine/upscale'), enlargeable = await U.canEnlarge().catch(() => false);
+    const { project: ready, out: blurry, kept: allBlurry } = withoutBlurryPages({ ...getState().project, alone: getState().project.alone ?? true }, enlargeable);
     const { project, report } = await autoMontage(ready, { style: 'dynamic', profile, length: 'voice', hook: '', redetect: false, beatSync: true, captionStyle: true, subtitles: true, story: 'auto', visuals: SUBJECTS[subjectOf(ready)].visuals, onProgress: (l, x) => set({ detail: `${l} ${Math.round(x * 100)} %` }) });
     try { const { takeVersion } = await import('./studio'); await takeVersion('Avant le montage direct', true); } catch { /* no workspace: undo still works */ }
-    const dressed = await withAutoOverlays(project);
+    // what the voice describes and no panel shows (two worlds, a journey, a duel): the scene laid on the very words
+    const { withSpokenVisuals } = await import('../engine/spokenVisuals');
+    const seen = withSpokenVisuals(project);
+    const dressed = await withAutoOverlays(seen.project);
     const { withStagedFinish } = await import('../engine/staging');
     const { angleFor, noteAngle, stagingChoice } = await import('./stagingChoice');
     // how the ideas are put on screen: the variant the user chose last (« Cinéma » at first), else the classic finish
@@ -211,7 +217,12 @@ export async function directEdit(): Promise<boolean> {
     const { withLetters } = await import('./letters');
     // where the pages have lettering: the subtitles keep off it (engine/capPlace)
     const own = withIdentity(await withLetters(finished, (i, n) => set({ detail: `Bulles et textes des pages ${i + 1} / ${n}…` })).catch(() => finished)), aligned = (await musicOnStory(own).catch(() => null)) ?? await alignMusicOnReveal(own);
-    update(() => aligned?.project ?? own);
+    // the edit read again before it is shown: time to read the silent panels, then what can be put right without a doubt
+    set({ detail: 'Relecture du montage…' });
+    const { correctByItself, withReadingTime } = await import('../engine/selfCheck'), made = aligned?.project ?? own;
+    await (await import('../engine/viz')).ensureViz(made.shots).catch(() => false);
+    const read = withReadingTime(made), better = correctByItself(read.project);
+    update(() => better.project);
     noteAngle(own);
     setUI({ mode: 'preview', playhead: 0, selection: null });
     // 4. the voice cleaned by itself: repetitions (first take out), hesitations and long blanks shortened.
@@ -236,12 +247,17 @@ export async function directEdit(): Promise<boolean> {
     set({ detail: 'Volume, netteté, bruit…' });
     const { prepareVoices } = await import('../engine/audio');
     await prepareVoices(getState().project);
-    const fin = getState().project, n = fin.shots.length;
+    const fin = getState().project, n = fin.shots.length, many = (k: number, one: string, more: string) => (k ? [`${k} ${k > 1 ? more : one}`] : []);
+    // small pages the camera comes close to, drawn twice as large: a task in the background, the edit can be watched meanwhile
+    const small = enlargeable ? U.pagesToEnlarge(fin, (navigator as Navigator & { deviceMemory?: number }).deviceMemory).slice(0, 12) : [];
+    const helped = [...many(seen.placed.length, 'schéma posé sur ta voix', 'schémas posés sur ta voix'), ...many(read.longer, 'case tenue plus longtemps pour être lue', 'cases tenues plus longtemps pour être lues'), ...better.done, ...many(small.length, 'petite page en cours d’agrandissement', 'petites pages en cours d’agrandissement')];
+    if (helped.length) toast(`Forge a aussi fait : ${helped.join(', ')}.`);
+    if (small.length) void import('../production/kinds').then((K) => K.runTask('pages.enlarge', { pageIds: small.map((x) => x.id), quiet: true }, true)).then((t) => { if (t.state === 'failed') toast('Les petites pages n’ont pas pu être agrandies : elles restent un peu floues. Clic droit sur une page → Agrandir pour réessayer.', 'error'); }).catch(() => undefined);
     noteVideo(fin);
     set({ step: 'fini', running: false, detail: `${n} plans · ${report.duration.toFixed(0)} s · ${fin.subtitles.length} sous-titres` });
     toast(`Montage prêt : ${n} plans sur ta voix, ${report.duration.toFixed(0)} s. Appuie sur Espace pour regarder ; Ctrl+Z revient en arrière.`);
     if (blurry.length) toast(`${blurry.length > 1 ? `${blurry.length} pages floues écartées` : '1 page floue écartée'} du montage (${blurry.slice(0, 3).map((x) => x.name).join(', ')}${blurry.length > 3 ? '…' : ''}). L’œil à côté de la page la remet.`, 'error');
-    if (allBlurry) toast('Tes pages sont en basse définition : je les ai gardées, mais vise des scans d’au moins 2000 px de large.', 'error');
+    if (allBlurry && !small.length) toast('Tes pages sont en basse définition : je les ai gardées, mais vise des scans d’au moins 2000 px de large.', 'error');
     if (report.notes.includes(BALLOONS_UNREAD)) toast(BALLOONS_UNREAD, 'error');
     void K.runTask('motion.prepare', { shots: getState().project.shots.length }, false).catch(() => undefined);
     return true;
@@ -253,4 +269,4 @@ export async function directEdit(): Promise<boolean> {
 }
 
 /** true while « Remettre » can still give the voice back as recorded */
-export const canRestore = () => !!state.cleaned && getState().past[getState().past.length - 1] === beforeClean;
+export const canRestore = () => !!state.cleaned && voiceStepLast();

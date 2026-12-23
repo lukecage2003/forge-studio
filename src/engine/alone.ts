@@ -60,12 +60,14 @@ export function withPanelsAlone(p: Project): Project {
 /**
  * pages too small to be sharp are left out of the edit, as long as sharp ones remain. Left out once only: a page
  * the user puts back stays in. A page the script itself names is kept (the sentence is about it).
+ * `enlarged`: Forge can draw the small pages twice as large afterwards, so only those still too small then are left out.
  * They must be the exception: when most of the comic is that size, that is simply its definition, and leaving it out
  * would tell the whole story on the one or two larger pages (a title spread).
  */
-export function withoutBlurryPages(p: Project): { project: Project; out: Page[]; kept: number } {
+export function withoutBlurryPages(p: Project, enlarged = false): { project: Project; out: Page[]; kept: number } {
   const cited = new Set((p.scriptCues ?? []).map((c) => c.page.replace(/\.jpe?g$/i, '')));
-  const low = new Set(lowResPages(p).map((x) => x.id));
+  // a page that will be sharp once drawn twice as large (engine/upscale) is a page like the others
+  const low = new Set(lowResPages(p, enlarged ? 750 : undefined).map((x) => x.id));
   const out = p.pages.filter((x) => low.has(x.id) && !x.blurSkip && !x.locked && !cited.has(x.name.replace(/\.jpe?g$/i, '')));
   const sharp = p.pages.some((x) => !x.skip && !low.has(x.id));
   const left = p.pages.filter((x) => !x.skip && !out.includes(x)).length;

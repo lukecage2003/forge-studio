@@ -1023,7 +1023,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
   const wanted = o.model ? MODELS[o.model].uses : o.visuals ?? [];
   if (wanted.length) {
     const { analyseScript } = await import('./scriptIntel');
-    const { suggestionElement } = await import('./suggest');
+    const { suggestionElement } = await import('./suggest'), { visualFor } = await import('./viz/tokens');
     const sgs = analyseScript(proj).suggestions.filter((g) => wanted.includes(g.kind));
     let last = -1e9, added = 0;
     let shotsNow = proj.shots;
@@ -1033,6 +1033,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
       const el = suggestionElement({ ...proj, shots: shotsNow }, g);
       if (el.fx) { fx.push({ id: uid('fx_'), kind: 'callout', start: g.at, duration: 1.4, ...el.fx } as FxItem); last = g.at; added++; continue; }
       const sh = el.shot!;
+      if (sh.diagram && sh.diagram.kind !== 'map') sh.diagram.visual ??= visualFor(proj);
       if (proj.aroll) { shotsNow = [...shotsNow, sh]; }
       else {
         // comics only: the visual replaces the shots it covers, so the voice stays in sync

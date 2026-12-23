@@ -1,6 +1,6 @@
 import type { Page, Project, Rect } from '../types';
 import { CPU_THREADS, noteDevice } from './hardware';
-import { HF_FILE, hfUrl } from './hfModel';
+import { HF_FILE, hfKept, hfUrl } from './hfModel';
 import { heavy, onRelease } from './jobs';
 import { getImage, importImage } from './media';
 import { QUIET_MS, watchWorker, withQuietLimit } from './modelWait';
@@ -32,6 +32,8 @@ export function zoomOf(p: Project, pageId: string, outW = 1080): number {
   for (const s of p.shots) if (s.pageId === pageId && !s.diagram) z = Math.max(z, outW / Math.max(1, (s.stage?.aim ?? s.rect).w));
   return z;
 }
+/** can the network be had here: already kept on this computer, or a connection to fetch its 5 MB */
+export const canEnlarge = async () => navigator.onLine || hfKept(URL_);
 /** pages of the edit too small for how close the camera goes, the most enlarged first; as many as this computer can hold */
 export function pagesToEnlarge(p: Project, memoryGb = 8): Page[] {
   const used = p.pages.filter((g) => !g.skip && !g.fine && g.width < 1800).map((g) => ({ g, z: Math.min(2.2, zoomOf(p, g.id)) })).filter((x) => x.z > 1.15).sort((a, b) => b.z - a.z);
