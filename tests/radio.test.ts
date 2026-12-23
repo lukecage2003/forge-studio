@@ -3,7 +3,7 @@ import { closeGaps, enrich, findPhrases, toneGap, tuneTone } from '../src/engine
 import { rng } from '../src/engine/rng';
 import { filter, rbj, speechSpread } from '../src/engine/voicepro';
 
-// takes are decoded at 48 kHz by the browser
+// the browser decodes at the rate of the sound card: 44.1 or 48 kHz
 const sr = 48000;
 /** a voice-like take: harmonics of 120 Hz in syllables, over a very low room noise */
 function take(phrases: [number, number][], T: number, clicks: number[] = []): Float32Array {
@@ -30,6 +30,30 @@ describe('voix d’antenne', () => {
     const y = closeGaps([x], sr).channels[0];
     expect(db(y, 0.3, 0.7)).toBeLessThan(-120); expect(db(y, 2.2, 2.5)).toBeLessThan(-120);
     for (const [a, b] of P) { expect(Math.abs(db(y, a, a + 0.05) - db(x, a, a + 0.05))).toBeLessThan(0.1); expect(Math.abs(db(y, b - 0.1, b) - db(x, b - 0.1, b))).toBeLessThan(0.1); }
+  });
+  it('à 44,1 kHz, la fin des mots reste entière même après deux minutes', () => {
+    const r = 44100, T = 125, y = new Float32Array(T * r), R = rng(5);
+    for (let i = 0; i < y.length; i++) { const t = i / r; y[i] = (R() - 0.5) * 2e-4 + (t % 2 < 1.2 ? 0.1 * Math.sin(2 * Math.PI * 300 * t) : 0); }
+    const g = findPhrases(y, r); expect(g.phrases).toHaveLength(63);
+    g.phrases.slice(0, -1).forEach((p, i) => { expect(p.e).toBeGreaterThanOrEqual(i * 2 + 1.2); expect(p.e).toBeLessThan(i * 2 + 1.4); expect(Math.abs(p.s - i * 2)).toBeLessThan(0.04); });
+  });
+  it('une fin douce qui s’éteint est gardée, le souffle qui suit non', () => {
+    // a last vowel dying away over 0.25 s, then a breath 0.15 s later
+    const y = take([[0.5, 2], [3.5, 5]], 6), R = rng(9);
+    for (let i = 0; i < 0.25 * sr; i++) y[2 * sr + i] += 0.012 * Math.sin(2 * Math.PI * 400 * i / sr) * Math.exp(-i / (0.055 * sr));
+    for (let i = 0; i < 0.3 * sr; i++) y[Math.round(2.45 * sr) + i] += (R() - 0.5) * 0.004 * Math.sin(Math.PI * i / (0.3 * sr));
+    const z = closeGaps([y], sr).channels[0];
+    expect(Math.abs(db(z, 2, 2.15) - db(y, 2, 2.15))).toBeLessThan(0.3); expect(db(z, 2.5, 2.7)).toBeLessThan(-100);
+  });
+  it('la dernière syllabe soufflée (« ti-tre ») reste dans le mot', () => {
+    const y = take([[0.5, 2], [3.5, 5]], 6), R = rng(11);
+    for (let i = 0; i < 0.08 * sr; i++) y[Math.round(2.07 * sr) + i] += (R() - 0.5) * 0.012 * Math.sin(Math.PI * i / (0.08 * sr));
+    const z = closeGaps([y], sr).channels[0]; expect(Math.abs(db(z, 2.08, 2.14) - db(y, 2.08, 2.14))).toBeLessThan(0.3);
+  });
+  it('le « t » final, détaché du mot, n’est pas pris pour un clic', () => {
+    const y = take([[0.5, 2], [3.5, 5]], 6), R = rng(3);
+    for (let i = 0; i < 0.03 * sr; i++) y[Math.round(2.1 * sr) + i] += (R() - 0.5) * 0.12 * Math.exp(-i / (0.012 * sr));
+    const z = closeGaps([y], sr).channels[0]; expect(Math.abs(db(z, 2.1, 2.13) - db(y, 2.1, 2.13))).toBeLessThan(0.3);
   });
   it('une prise sans silence (musique, foule) n’est pas découpée', () => {
     const full = take([[0, 6]], 6), y = closeGaps([full], sr).channels[0]; expect(Math.abs(db(y, 0.1, 5.9) - db(full, 0.1, 5.9))).toBeLessThan(0.01);

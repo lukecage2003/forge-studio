@@ -18,7 +18,8 @@ export interface Gaps { /** where the voice is, seconds */ phrases: { s: number;
 
 /** where the voice really is: its level in the voice's own band, frame by frame, against the silence of the take */
 export function findPhrases(x: Float32Array, sr: number): Gaps {
-  const n = Math.round(sr * FR);
+  // the real length of a frame: at 44.1 kHz it is 5.011 ms, and counting 5 ms closed the words 0.28 s early after two minutes
+  const n = Math.round(sr * FR), fr = n / sr;
   let y = x;
   for (const q of [rbj('hp', 170, sr), rbj('hp', 170, sr), ...(sr > 24000 ? [rbj('lp', 11000, sr)] : [])]) y = filter(y, q);
   const L: number[] = [];
@@ -42,12 +43,33 @@ export function findPhrases(x: Float32Array, sr: number): Gaps {
   const peak = (r: [number, number]) => Math.max(...L.slice(r[0], r[1]));
   runs.forEach((r, i) => {
     const before = i ? r[0] - runs[i - 1][1] : 1e9, after = i < runs.length - 1 ? runs[i + 1][0] - r[1] : 1e9, d = r[1] - r[0];
-    if (d < 14 && before > 16 && after > 16) { clicks.push(+(r[0] * FR).toFixed(3)); return; }
+    // the release of a last « t » or « k », set apart by the closed mouth: it belongs to the word before it
+    const release = before <= 32 && after > before && d < 30 && peak(r) > loud - 30;
+    if (release) { kept.push(r); return; }
+    if (d < 14 && before > 16 && after > 16) { clicks.push(+(r[0] * fr).toFixed(3)); return; }
     // a breath: a little longer, weak all along, set apart
-    if (d < 90 && before > 16 && after > 8 && peak(r) < loud - 24) { clicks.push(+(r[0] * FR).toFixed(3)); return; }
+    if (d < 90 && before > 16 && after > 8 && peak(r) < loud - 24) { clicks.push(+(r[0] * fr).toFixed(3)); return; }
     kept.push(r);
   });
-  return { phrases: kept.map((r) => ({ s: Math.max(0, r[0] * FR - 0.025), e: Math.min(x.length / sr, r[1] * FR + 0.06) })), clicks, threshold: +thr.toFixed(1) };
+  // a word dies away far below the threshold (« -e », « -s », the air of a last vowel): follow it down until it
+  // reaches the silence, or until the sound rises again (a breath), 0.3 s at most
+  const smooth = (i: number) => { const a = Math.max(0, i - 2), b = Math.min(L.length, i + 3); let v = 0; for (let k = a; k < b; k++) v += L[k]; return v / (b - a); };
+  const tail = (from: number) => {
+    const stop = Math.min(L.length, from + 60); let low = Infinity, at = from;
+    for (let i = from; i < stop; i++) {
+      const v = smooth(i);
+      if (v < low) { low = v; at = i; }
+      if (v > low + 6) {
+        // a short puff right after the word (« ti-tre », « pos-te ») is its last syllable; a breath comes later or lasts
+        let j = i; while (j < L.length && smooth(j) > low + 6) j++;
+        if (i - from > 24 || j - i > 28) break;
+        at = i = j; low = smooth(j); continue;
+      }
+      if (v < floor + 5 && i - from > 24) break;
+    }
+    return at;
+  };
+  return { phrases: kept.map((r) => ({ s: Math.max(0, r[0] * fr - 0.025), e: Math.min(x.length / sr, Math.max(r[1] * fr + 0.06, tail(r[1]) * fr + 0.03)) })), clicks, threshold: +thr.toFixed(1) };
 }
 
 /** silence between the phrases (a pause over 0.18 s), breaths inside them lowered by 14 dB, every edge faded */
@@ -63,8 +85,8 @@ export function closeGaps(ch: Float32Array[], sr: number): { channels: Float32Ar
     }
   };
   duck(0, ph[0].s, 0, 0.03, 0.006);
-  for (let i = 1; i < ph.length; i++) { const s = ph[i - 1].e, e = ph[i].s; if (e - s > 0.095) duck(s, e, 0, 0.03, 0.006); else if (e - s > 0.03) duck(s, e, 0.2, 0.012, 0.006); }
-  duck(ph[ph.length - 1].e, len / sr, 0, 0.03, 0.006);
+  for (let i = 1; i < ph.length; i++) { const s = ph[i - 1].e, e = ph[i].s; if (e - s > 0.095) duck(s, e, 0, 0.06, 0.006); else if (e - s > 0.03) duck(s, e, 0.2, 0.012, 0.006); }
+  duck(ph[ph.length - 1].e, len / sr, 0, 0.06, 0.006);
   return { channels: ch.map((c) => { const y = new Float32Array(len); for (let i = 0; i < len; i++) y[i] = c[i] * g[i]; return y; }), gaps };
 }
 
