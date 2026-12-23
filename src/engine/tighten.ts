@@ -159,6 +159,13 @@ export function draftPoints(real: Word[], script?: string): Tight[] {
 export function withTightening(p: Project, pts: Tight[]): Project {
   if (!pts.length || p.aroll) return p;
   let x = p;
+  // the take that is kept opens the sentence now: « Sauf un sauf un homme » → « Sauf un homme »
+  const said = voiceWords(p).filter((w) => !w.filler), opens = new Set<string>();
+  for (const q of pts) if (q.kind === 'répétition') {
+    const i = said.findIndex((w) => w.s >= q.t + q.d - 0.05), first = said.find((w) => w.s >= q.t - 0.05);
+    if (i > 0 && first && /^[^\p{L}]*\p{Lu}/u.test(first.w) && said[i].w !== first.w && tokN(said[i].w) === tokN(first.w)) opens.add(said[i].s.toFixed(2));
+  }
+  if (opens.size) x = { ...p, audio: p.audio.map((a) => (a.kind === 'voice' && a.words ? { ...a, words: a.words.map((w) => (opens.has((a.start + w.s - a.offset).toFixed(2)) ? { ...w, w: w.w.replace(/\p{L}/u, (c) => c.toUpperCase()) } : w)) } : a)) };
   for (const b of [...pts].sort((u, v) => v.t - u.t)) x = removeSpan(x, b.t, b.d);
   return x;
 }

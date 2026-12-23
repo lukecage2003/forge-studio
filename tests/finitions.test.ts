@@ -131,6 +131,8 @@ describe('Répétitions : la première prise part, la seconde reste entière', (
   it('« le le roi » → « le roi » ; « très très fort », « Tout meurt. Tout meurt. » restent', () => {
     const p = newProject();
     expect(tightPoints({ ...p, audio: [clipOf(W('le le roi du Wakanda', 0, 0.4), 3)] }).map((q) => q.kind)).toEqual(['répétition']);
+    const again = { ...p, audio: [clipOf(W('Sauf un sauf un homme', 0, 0.4), 3)] }, once = withTightening(again, tightPoints(again));
+    expect(once.audio[0].words!.map((w) => w.w).slice(-3).join(' ')).toBe('Sauf un homme');
     // the « ouh ! » of relief after the last sentence goes when the script does not end on it
     const relief = (script?: string) => tightPoints({ ...newProject(), script, audio: [clipOf([{ w: 'Il', s: 0, e: 0.3 }, { w: 'gagne.', s: 0.4, e: 0.9 }, { w: 'Ouh!', s: 2.5, e: 2.9 }], 3.5)] } as Project);
     expect(relief('Il gagne.').at(-1)).toMatchObject({ t: 1.35, d: 2.15 }); expect(relief().every((q) => q.t + q.d < 2.5)).toBe(true); expect(relief('Il gagne. Ouh !').every((q) => q.t + q.d < 2.5)).toBe(true);
