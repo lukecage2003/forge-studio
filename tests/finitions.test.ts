@@ -124,6 +124,10 @@ describe('Répétitions : la première prise part, la seconde reste entière', (
   it('« le le roi » → « le roi » ; « très très fort », « Tout meurt. Tout meurt. » restent', () => {
     const p = newProject();
     expect(tightPoints({ ...p, audio: [clipOf(W('le le roi du Wakanda', 0, 0.4), 3)] }).map((q) => q.kind)).toEqual(['répétition']);
+    // a word begun, then said whole: the first take goes with its broken word; two different words stay
+    const said = tightPoints({ ...p, audio: [clipOf(W('derrière il y a cette mont il y a cette montagne bleue', 0, 0.4), 6)] });
+    expect(said.map((q) => q.after)).toEqual(['il y a cette']);
+    expect(tightPoints({ ...p, audio: [clipOf(W('il y a cette porte il y a cette montagne', 0, 0.4), 6)] })).toEqual([]);
     expect(tightPoints({ ...p, audio: [clipOf(W('très très fort', 0, 0.4), 2)] })).toEqual([]);
     // « Sauf un sauf un homme seul. » → « Sauf un homme seul. » (the capital stays at the start)
     const ws = W('Sauf un sauf un homme seul.', 0, 0.4);

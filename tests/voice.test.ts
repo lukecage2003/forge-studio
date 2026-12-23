@@ -72,6 +72,17 @@ describe('transcription par fenêtres', () => {
     expect(words.map((x) => x.w)).toEqual(['un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept']);
     expect(words.map((x) => x.s)).toEqual([0.5, 12, 27, 28.5, 46, 55, 60]);
   });
+  it('n’écrit pas deux fois les mots dont l’heure diffère entre deux fenêtres', async () => {
+    const { mergeWindows } = await import('../src/engine/whisper');
+    const say = (t: string, from: number, step = 0.4) => t.split(' ').map((x, i) => ({ text: ` ${x}`, timestamp: [from + i * step, from + i * step + 0.3] as [number, number] }));
+    // the second window puts the same words 0.8 s later: cut by time alone, « ce n’est pas » came twice
+    const joined = mergeWindows([{ offset: 0, length: 25, chunks: say('alors que ce n’est pas notre maison', 21) }, { offset: 21, length: 25, chunks: say('alors que ce n’est pas notre maison du tout', 0.8) }]);
+    expect(joined.map((x) => x.w).join(' ')).toBe('alors que ce n’est pas notre maison du tout');
+    expect(joined.every((x, i) => !i || x.s >= joined[i - 1].s)).toBe(true);
+    // a word really said twice, heard twice by both windows, stays said twice (the cleaning decides)
+    const twice = mergeWindows([{ offset: 0, length: 25, chunks: say('une autre une autre porte rouge', 21.5) }, { offset: 21, length: 25, chunks: say('une autre une autre porte rouge tombe', 0.5) }]);
+    expect(twice.map((x) => x.w).join(' ')).toBe('une autre une autre porte rouge tombe');
+  });
 });
 
 describe('voix off et script', () => {

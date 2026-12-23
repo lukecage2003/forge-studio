@@ -40,7 +40,10 @@ describe('ouverture', () => {
     expect(sig(withoutOpening(x))).toBe(sig(p)); expect(sig(withoutOpening(withOpening(x, 'direct')))).toBe(sig(p));
   });
   it('la question est celle que pose la voix ; sans question, pas cette ouverture', () => {
-    const p = staged(); expect(questionOf(p)).toBe('Tu sauves qui ?');
+    const p = staged(); expect(questionOf(p)).toBe('Entre la ville et ton ami, tu sauves qui ?');
+    const asks = (t: string) => questionOf({ ...p, audio: [{ ...p.audio[0], words: t.split(' ').map((w, i) => ({ w, s: i * 0.3, e: i * 0.3 + 0.25 })) }] });
+    expect(asks('Et toi, entre ton monde et un autre, tu choisis lequel ?')).toBe('Entre ton monde et un autre, tu choisis lequel ?');
+    expect(asks('Alors, tu choisis lequel ?')).toBeNull();
     const q = staged({ audio: edit().audio.map((a) => ({ ...a, words: a.words!.map((w) => ({ ...w, w: w.w.replace('?', '.') })) })) });
     expect(openingsFor(q)).not.toContain('question'); expect(withOpening(q, 'question').opening).toBe('direct');
   });

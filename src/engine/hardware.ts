@@ -42,14 +42,14 @@ export function detectHardware(): Promise<Hardware> {
   return cached;
 }
 
-export interface Advice { whisper: 'tiny' | 'base' | 'small'; llm: string | null; previewScale: number; blurSamples: number; text: string[] }
+export interface Advice { whisper: 'tiny' | 'base' | 'small' | 'turbo'; llm: string | null; previewScale: number; blurSamples: number; text: string[] }
 
 /**
  * The transcription model of this computer: the most accurate one it can HOLD. A slow machine waits longer,
  * its subtitles are as good. Only a computer short of memory gets the lighter model; « tiny » is never
  * chosen for the user (measured on French speech: it loops and writes more wrong words than right ones).
  */
-export const whisperFor = (h: Pick<Hardware, 'memoryGb'>): 'base' | 'small' => ((h.memoryGb ?? 8) >= 4 ? 'small' : 'base');
+export const whisperFor = (h: Pick<Hardware, 'memoryGb'>): 'base' | 'small' | 'turbo' => ((h.memoryGb ?? 8) >= 8 ? 'turbo' : h.memoryGb! >= 4 ? 'small' : 'base');
 export const bestWhisper = () => detectHardware().then(whisperFor, () => 'base' as const);
 
 /** sizes that fit this computer */

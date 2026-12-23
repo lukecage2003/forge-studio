@@ -23,11 +23,11 @@ const from = (repo: string, rev: string, names: string[]) => names.map((n) => hf
 export function toolPacks(m: Machine, base: string): ToolPack[] {
   const own = (...n: string[]) => n.map((x) => base + x);
   const v = m.gpu ? (m.f16 ? '_fp16' : '') : '_quantized', small = (m.memoryGb ?? 8) >= 4, large = (m.memoryGb ?? 8) >= 8;
-  const w = m.gpu ? '' : '_quantized';
+  const w = large ? '_q4' : m.gpu ? '' : '_quantized';
   const packs: ToolPack[] = [
     { id: 'panels', label: 'Cases et bulles', mb: 33, files: [...CARD, ...own('models/forge-panels-1024.onnx', 'models/comic-balloons-640.onnx')] },
-    { id: 'whisper', label: 'Transcription de ta voix', mb: small ? (m.gpu ? 995 : 275) : m.gpu ? 317 : 103,
-      files: [...HF_LIB, ...from(`onnx-community/whisper-${small ? 'small' : 'base'}_timestamped`, 'main', ['tokenizer_config.json', 'preprocessor_config.json', 'config.json', 'tokenizer.json', 'generation_config.json', `onnx/encoder_model${w}.onnx`, `onnx/decoder_model_merged${w}.onnx`])] },
+    { id: 'whisper', label: 'Transcription de ta voix', mb: large ? 762 : small ? (m.gpu ? 995 : 275) : m.gpu ? 317 : 103,
+      files: [...HF_LIB, ...from(`onnx-community/whisper-${large ? 'large-v3-turbo' : small ? 'small' : 'base'}_timestamped`, 'main', ['tokenizer_config.json', 'preprocessor_config.json', 'config.json', 'tokenizer.json', 'generation_config.json', `onnx/encoder_model${w}.onnx`, `onnx/decoder_model_merged${w}.onnx`])] },
     { id: 'vad', label: 'Détection de ta voix', mb: 14, files: [...CPU, ...own('models/silero-vad-v5.onnx')] },
     { id: 'ocr', label: 'Lecture du texte', mb: 24, files: [...CARD, ...own('models/ocr-det-v3.onnx', 'models/ocr-rec-en-v5.onnx', 'models/ocr-rec-en-v5.txt')] },
     { id: 'faces', label: 'Visages dessinés', mb: 22, files: [...CARD, ...MP_LIB, `${TASKS}face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite`, hfUrl('deepghs/anime_face_detection', '784dc4c0bb692351ddcdbe6131a050b17d3025d5', 'face_detect_v1.4_n/model.onnx')] },

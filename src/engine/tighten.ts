@@ -83,7 +83,9 @@ function retakePoints(real: Word[]): Tight[] {
   const n0 = real.map((w) => tokN(w.w));
   for (let i = 0; i < real.length; i++) {
     for (let n = Math.min(6, Math.floor((real.length - i) / 2)); n >= 1; n--) {
-      const j = i + n;
+      // « il y a cette mont… il y a cette montagne »: the first take stopped inside its last word
+      const broken = n >= 2 && !!n0[i + n] && n0[i + n].length >= 2 && !!n0[i + 2 * n + 1] && n0[i + n] !== n0[i + 2 * n + 1] && n0[i + 2 * n + 1].startsWith(n0[i + n]);
+      const j = i + n + (broken && n0.slice(i, i + n).join(' ') === n0.slice(i + n + 1, i + 2 * n + 1).join(' ') ? 1 : 0);
       let same = true;
       for (let k = 0; k < n && same; k++) same = !!n0[i + k] && n0[i + k] === n0[j + k];
       if (!same) continue;

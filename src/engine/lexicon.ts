@@ -68,7 +68,13 @@ export function hearNames(words: Word[], names: string[]): { words: Word[]; fixe
   for (let i = 0; i < words.length; i++) {
     const w = words[i], [, pre, core, post] = bare(w.w), k = norm(core);
     if (names.some((n) => norm(n) === k)) { const f = names.find((n) => norm(n) === k)!; if (core !== f) fixed++; out.push({ ...w, w: pre + f + post }); continue; }
-    const one = k.length >= 5 ? near(k, 1) : undefined;
+    // written as a name but without its first sound (« Koran » for Z'Koran), or with a neighbour of it (« Zporan »)
+    const clipped = () => {
+      if (k.length < 5 || !/^\p{Lu}\p{Ll}/u.test(core)) return undefined;
+      const p = phon(k), vowels = (x: string) => x.replace(/[^aeiouy]/g, '');
+      return forms.find((x) => phon(norm(x.f.slice(2))) === p)?.f ?? forms.find((x) => x.p[0] === p[0] && x.p.length === p.length && vowels(x.p) === vowels(p) && lev(x.p, p) === 1)?.f;
+    };
+    const one = k.length >= 5 ? near(k, 1) ?? clipped() : undefined;
     if (one) { fixed++; out.push({ ...w, w: pre + one + post }); continue; }
     const next = words[i + 1];
     if (next && k.length && k.length <= 3 && !post && next.s - w.e < 0.35) {
@@ -94,7 +100,7 @@ function lev(a: string, b: string) {
 function phon(k: string) {
   return k
     .replace(/ph/g, 'f').replace(/[ckq]+/g, 'k').replace(/z/g, 's').replace(/dt\b|d\b/g, 't')
-    .replace(/(ey|ie|y|ee|ea)/g, 'i').replace(/(ou|oo|w)/g, 'u').replace(/(eau|au|o)/g, 'o')
+    .replace(/e?au/g, 'o').replace(/(ey|ie|y|ee|ea)/g, 'i').replace(/(ou|oo|w)/g, 'u')
     .replace(/h/g, '').replace(/(.)\1+/g, '$1').replace(/e\b/g, '');
 }
 

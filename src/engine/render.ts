@@ -2136,6 +2136,8 @@ export function lettersOf(p: Project, shot: Shot): Rect[] {
   const pg = shot.pageId ? p.pages.find((x) => x.id === shot.pageId) : null;
   return pg ? [...(pg.letters ?? []), ...(shot.balloons ?? []), ...(cachedLines(pg.mediaId) ?? [])] : [];
 }
+/** the panel carries words: its scenery is never softened behind the figure, the balloons are part of it */
+const hasLetters = (p: Project, shot: Shot, r: Rect) => lettersOf(p, shot).some((b) => { const x = b.x + b.w / 2, y = b.y + b.h / 2; return x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h; });
 const detailMemo = new Map<string, Detail>();
 function detailFor(mediaId: string, pageW: number, pageH: number): Detail | null {
   const had = detailMemo.get(mediaId);
@@ -2173,7 +2175,12 @@ const placeMemo = new WeakMap<Project, { ready: boolean; v: CapPlaces }>();
 let measureCtx: Ctx | null = null;
 const typeReady = () => { try { return document.fonts.check('400 80px Anton') && document.fonts.check('800 80px "Inter Variable"'); } catch { return true; } };
 /** the groups of the « Vivant » subtitles of a project */
-const livingOf = (p: Project) => groupsOf(p.subtitles, subtitleKeys(p), p.subtitleStyle.stress);
+/** the groups of words; under the big title of the opening they stay small, so that two large texts never compete */
+const calmMemo = new WeakMap<Group, Group>();
+const livingOf = (p: Project) => {
+  const gs = groupsOf(p.subtitles, subtitleKeys(p), p.subtitleStyle.stress), titles = (p.fx ?? []).filter((f) => f.kind === 'hook' && f.text?.trim());
+  return titles.length ? gs.map((g): Group => (titles.some((f) => g.s < f.start + f.duration && g.e > f.start) ? calmMemo.get(g) ?? (calmMemo.set(g, { ...g, tone: 'recit', hero: [] }), calmMemo.get(g)!) : g)) : gs;
+};
 /**
  * the place of every subtitle of the edit (engine/capPlace), from the real size of each block and what the
  * camera shows while it is read. Fractions of the frame, computed once per state of the project.
@@ -2384,7 +2391,7 @@ export function createRenderer(W: number, H: number): Renderer {
           const dir = m === 'pan-right' ? [-1, 0] : m === 'pan-left' ? [1, 0] : m === 'pan-down' ? [0, -1] : m === 'pan-up' ? [0, 1] : [rtl ? 1 : -1, 0];
           layers = { L, dx: dir[0] * A, dy: dir[1] * A, s: 1 + (m === 'zoom-out' ? 0.006 : L.redrawn ? 0.024 : 0.014) * env };
         }
-        const lifted = L && shot.relief && shot.path?.length && !alone0 ? { L, rect: shot.relief.rect, ...reliefAt(shot, shot.relief, p, pinsOf(project.shots).get(shot.id) ?? 0) } : undefined;
+        const lifted = L && shot.relief && shot.path?.length && !alone0 ? { L, rect: shot.relief.rect, ...reliefAt(shot, shot.relief, p, pinsOf(project.shots).get(shot.id) ?? 0), ...(hasLetters(project, shot, shot.relief.rect) ? { blur: 0 } : {}) } : undefined;
         if (!override) {
           const r0 = shot.relief?.rect ?? shot.rect, l = lifted, s = l?.s ?? 1, kk = W / view.vw;
           lastFigure = L && !(layers && L) ? { id: shot.id, draw: (c) => { c.save(); c.setTransform(kk, 0, 0, kk, W / 2 - view.cx * kk, H / 2 - view.cy * kk); c.beginPath(); c.rect(r0.x, r0.y, r0.w, r0.h); c.clip(); c.drawImage(L.fg, r0.x + (l?.dx ?? 0) - L.at.x * r0.w * (s - 1), r0.y + (l?.dy ?? 0) - L.at.y * r0.h * (s - 1), r0.w * s, r0.h * s); c.restore(); } } : null;

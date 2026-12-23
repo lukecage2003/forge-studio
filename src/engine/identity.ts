@@ -34,8 +34,11 @@ const same = (a: R, b: R) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.ab
 /** the question of the voice, short enough to be read at once; the last one asked, which is the one the video leaves open */
 export function questionOf(p: Project): string | null {
   const all = narration(p).sentences.map((s) => s.words.map((w) => w.w).join(' ').trim()).filter((t) => /\?["”’»)\s]*$/.test(t));
-  // « Et toi, … tu sauves qui ? »: the last clause alone when the whole is too long
-  const short = all.map((t) => (t.length <= 46 ? t : t.split(/[,;:]\s+/).pop()!.trim())).filter((t) => t.length >= 8 && t.length <= 46 && t.split(/\s+/).length >= 3);
+  // « Et toi, … tu sauves qui ? »: the call to the viewer goes, then the first clauses while the whole is too long
+  const cut = (t0: string) => { let t = t0.replace(/^(et |and )?(toi|vous|you)\s*,\s*/i, ''); while (t.length > 52 && /[,;:]\s/.test(t)) t = t.replace(/^[^,;:]*[,;:]\s+/, ''); return t.trim(); };
+  // « tu choisis lequel ? » alone says nothing on a first picture: what it points to must be in it
+  const alone = (t: string) => !/(?<!\p{L})(lequel|laquelle|lesquels|lesquelles|celui|celle|which one)(?!\p{L})/iu.test(t) || /(?<!\p{L})(entre|ou|between|or)(?!\p{L})/iu.test(t);
+  const short = all.map(cut).filter((t) => t.length >= 8 && t.length <= 52 && t.split(/\s+/).length >= 3 && alone(t));
   const q = short[short.length - 1];
   return q ? q[0].toUpperCase() + q.slice(1) : null;
 }

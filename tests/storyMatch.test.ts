@@ -62,6 +62,9 @@ describe('noms des bulles dans la voix', () => {
   it('garde les noms, pas les contractions ni les élisions', () => expect(names).toEqual(["Z'Koran", "N'Balo"]));
   it('écrit le nom comme la bulle, même coupé en deux', () => {
     expect(text(hearNames(words('zkoran arrive avec un balo, et zekoran sourit'), names).words)).toBe("Z'Koran arrive avec N'Balo, et Z'Koran sourit");
+    // the first sound lost, or a neighbour of it: only for a word written as a name
+    expect(text(hearNames(words('puis Koran parle, Zporan répond'), names).words)).toBe("puis Z'Koran parle, Z'Koran répond");
+    expect(hearNames(words('le koran et la zone'), names).fixed).toBe(0);
   });
   it('ne touche à rien d’autre', () => {
     const t = 'le ballon roule et la corne sonne';

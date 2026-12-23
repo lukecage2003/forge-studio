@@ -1,8 +1,8 @@
 /**
  * « VIVANT » SUBTITLES — the words are staged, not just printed. Each short group of words gets a tone from
  * what is said (a shock, a quote, a whisper, a figure, a name, a question) and is set as a small poster: the
- * word that matters big, the others around it. Every word arrives when the voice says it, in the manner of
- * its tone. The words are the transcript's, never changed. Legibility first: solid type, dark edge, soft
+ * word that matters big, the others around it. The strong word arrives when the voice says it, the small ones
+ * line by line, in the manner of its tone. The words are the transcript's, never changed. Legibility first: solid type, dark edge, soft
  * shade behind, never more than three lines. Pure function of time; the place comes from engine/capPlace.
  */
 import type { Subtitle } from '../types';
@@ -176,7 +176,8 @@ export function drawLiving(ctx: Ctx, W: number, H: number, g: Group, b: Block, a
       }
     }
     for (const w of l.words) {
-      const said = g.words[w.i].s - 0.02;
+      // the strong word lands when it is said; a line of small words comes whole with its first one (« dans » alone reads as a mistake)
+      const said = g.words[l.hero ? w.i : l.words[0].i].s - 0.02;
       if (t < said) continue;
       const u = t - said, cx = x0 + w.x + w.w / 2, big = l.hero;
       let sx = 1, sy = 1, dx = 0, dy = 0, rot = 0, a = 1;
