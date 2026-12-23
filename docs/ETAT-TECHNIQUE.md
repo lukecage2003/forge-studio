@@ -32,6 +32,11 @@ Audit fait dans le code (commit `523d313`) et par l'exécution des contrôles du
 - **Choix des cases en regardant les pages** : une IA qui voit (Gemini, puis les autres, puis Ollama ou LM Studio) choisit la case et le mouvement de chaque phrase, le relais passe au suivant à la limite et l'IA locale finit (`eye.test`, `eye.e2e` avec des services simulés ; **non testé avec une vraie clé Gemini**).
 - **Corrections gardées** : la case choisie ou confirmée à la main pour une phrase reste au montage suivant (`corrections.test`, `eye.e2e`).
 - **IA notées sur les vidéos finies** : part des cases gardées à l'export, l'ordre ne suit qu'avec assez de preuves (`corrections.test` ; **pas encore éprouvé sur de vraies vidéos**).
+- **Consigne tirée des corrections** (`engine/lessons`) : gardée seulement si elle fait mieux, y compris sur des phrases mises de côté (`six.test`, `six.e2e`, service simulé). **Non testé** avec une vraie clé Gemini.
+- **Bruit de la voix par DeepFilterNet** (`engine/deepfilter`), secours : l'ancien filtre. Sur 30 s de voix et un bruit ajouté, fidélité en dB (avant / ancien filtre / DeepFilterNet) : ventilateur 5 / 9,6 / 11,7 ; rue 5 / 5,1 / 11,6 ; clavier 5 / 5 / 17,3.
+- **Petites pages agrandies ×2** (`engine/upscale`) : original et cadrages gardés. Fidélité sur 3 pages réduites puis agrandies : 32,5 / 29,3 / 32,3 dB, contre 28,6 / 23,9 / 27,2 pour l'agrandissement ordinaire. Sans carte graphique : plusieurs secondes par morceau de 220 px. **Non testé** sur une vraie carte graphique.
+- **Visages dessinés** (`engine/drawnFaces`) : 32 trouvés sur 7 pages, contre 9 (dont 2 faux) avant.
+- **Galerie de personnages sur les têtes** (`engine/cast`), 85 têtes étiquetées à la main : 53 % de bonnes réponses avec une case nommée, 65 % avec deux, 69 % avec trois, 72 % avec quatre.
 - **Diagnostic IA** en un clic (`eye.e2e`, services simulés).
 - **Orchestrateur IA** : Zéro coût, quotas, cache, coffre de clés chiffré (`ai.test`).
 - **Publication web** : anciens fichiers gardés, vérification des références, contrôle du site en ligne (`update.e2e`, `verify-live`).
@@ -84,6 +89,11 @@ Aucun trouvé. La recherche de « TODO », « bientôt », « simulé » et « m
 | V-JEPA 2 | MIT / Apache-2.0 | **écarté** : 1 Go ou plus, reconnaît des actions, ne mesure pas un montage |
 | Depth Anything 3 | Apache-2.0 (small, base) | essayé et **écarté** : relief flou sur des dessins, la V2 small reste nette |
 | Aligneur MMS multilingue | CC-BY-NC | **refusé** : usage commercial interdit |
+| DeepFilterNet3 | MIT ou Apache-2.0 | bruit de la voix ; version ONNX de soniqo, figée |
+| waifu2x (cunet, art) | MIT | petites pages agrandies ; la copie de deepghs ne redit pas la licence, l'original est MIT |
+| imgutils, visages dessinés | MIT déclarée | Ultralytics est sous AGPL : à revérifier avant un usage commercial |
+| Re:Cognize, GEPA, ctc-forced-aligner | MIT, MIT, BSD-2 | règles et idées reprises, code réécrit |
+| CCIP (imgutils) | OpenRAIL | **écarté** : 150 Mo, pas mieux que CLIP ici (56 % contre 54 %) |
 | YOLOv13n cases et bulles | Apache-2.0 déclarée | Ultralytics est sous AGPL : à revérifier avant un usage commercial |
 | IA locale WebLLM : Qwen2.5 0,5 / 1,5 / 7 B, SmolLM2 | Apache-2.0 | |
 | IA locale WebLLM : Qwen2.5-3B | Qwen Research License | **non commercial** |
