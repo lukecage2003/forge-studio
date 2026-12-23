@@ -280,7 +280,7 @@ Forge s'adapte au temps de calcul, pas à la qualité : un PC modeste attend plu
 
 - **Transcription** : le modèle le plus précis que la mémoire peut porter. Mesuré sur 2 minutes de voix française : 7 % de mots faux avec `small`, 23 % avec `base`. Sans carte graphique, compte environ 1 min 30 de calcul par minute de voix.
 - **Mémoire** : un modèle qui ne sert plus est déchargé après 5 minutes (1 minute avec 4 Go ou moins).
-- **Outils installés tout seuls** : à l'ouverture, Forge télécharge en arrière-plan les modèles faits pour cette machine (environ 1,8 Go, 2,9 Go avec une carte graphique ; moins sur une petite machine), une seule fois. La progression est sur l'accueil et dans *Réglages → Outils installés*, où l'on peut l'arrêter. Test : `node tests/e2e/tools.e2e.cjs` (réseau nécessaire, puis coupé).
+- **Outils installés tout seuls** : à l'ouverture, Forge télécharge en arrière-plan les modèles faits pour cette machine (environ 2,3 Go, 2,6 à 3,1 Go avec une carte graphique ; moins sur une petite machine), une seule fois. La progression est sur l'accueil et dans *Réglages → Outils installés*, où l'on peut l'arrêter. Test : `node tests/e2e/tools.e2e.cjs` (réseau nécessaire, puis coupé).
 - **Carte graphique** : la carte puissante est demandée pour chaque modèle qui sait s'en servir (transcription, cases, lecture, visages, relief, recherche d'images, décor, agrandissement, détourage). Le calage des mots, le sens des phrases et le détourage à la main sont des modèles compacts faits pour le processeur.
 - **Tous les cœurs utiles** : les modèles locaux utilisent la moitié des cœurs du processeur (8 au plus), dans l'application PC et sur le site à partir de la deuxième ouverture (Chrome et Edge récents). *Réglages → Performance* dit combien, et quelle carte graphique dessine ; l'application PC demande la carte puissante.
 - **Voix ou bruit** : un second détecteur (Silero VAD) reconnaît ta voix. Ventilateur, souffles et chocs ne trompent plus la coupe des blancs, et un mot transcrit n'est jamais coupé.
@@ -585,6 +585,8 @@ Une légende apparaît dès que les degrés sont mélangés. Un nouveau schéma 
 
 **Description des cases** (`src/engine/seePanels.ts`, menu de lecture des planches) : un modèle local regarde chaque case (Qwen3-VL 2B, 1,6 Go, 8 Go de mémoire) et le montage auto s'en sert pour choisir les images. Mesuré sur une page récente de 7 cases, 3 phrases à placer parmi les 7 (35 combinaisons) : bonne case 39 fois sur 105 avec les bulles seules, 91 fois avec les descriptions. C'est long (environ 55 s par case sur un seul cœur, comme sur le site), et c'est un indice : il se trompe parfois de personnage, donc aucun nom n'est inscrit sur la case.
 
+**Rien d'oublié dans la voix** (`src/engine/whisper.ts`) : Whisper lisse une voix, et une phrase dite trois fois n'est écrite qu'une fois. Un passage parlé sans aucun mot est donc réécouté seul (six passages au plus), puis les reprises sont coupées. Avec ton script collé, une phrase écrite une seule fois garde sa dernière prise.
+
 **Transcription vérifiée** (`src/engine/transcriptCheck.ts`) : une transcription qui tourne en boucle (hallucination de Whisper) ou au débit impossible n'est jamais utilisée pour couper. Les sous-titres prennent alors ton script, calé sur les passages de voix.
 
 **Sous-titres** :
@@ -706,7 +708,7 @@ Les schémas sans image affichent des monogrammes, et la carte des relations ne 
 
 **Adaptation au PC** (`src/engine/hardware.ts`) :
 - profil processeurs, mémoire et carte graphique ;
-- Whisper small, ou base si la machine a moins de 4 Go de mémoire ;
+- Whisper Turbo à partir de 8 Go de mémoire, small à partir de 4 Go, base en dessous ;
 - aperçu de 50 à 100 % de la définition, baissé automatiquement pendant la lecture s'il saccade.
 
 **Code** :

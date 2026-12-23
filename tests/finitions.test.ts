@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { alignScript } from '../src/engine/align';
-import { tightPoints, withTightening } from '../src/engine/tighten';
+import { tightPoints, withSpansBack, withTightening } from '../src/engine/tighten';
 import { narrationWords } from '../src/engine/narration';
-import { newProject } from '../src/store';
+import { newProject, newShot } from '../src/store';
 import type { AudioClip, Word } from '../src/types';
 
 const W = (txt: string, t0 = 0, step = 0.35): Word[] => txt.split(' ').map((w, i) => ({ w, s: t0 + i * step, e: t0 + i * step + 0.3 }));
@@ -17,7 +17,7 @@ describe('Sous-titres exacts depuis ton texte', () => {
   it('la ponctuation à la française reste, et des mots dits plus tôt que dans le script ne s’écrivent qu’une fois', () => {
     const say = (t: string) => t.split(' ').map((w, k) => ({ w, s: k * 0.4, e: k * 0.4 + 0.3 }));
     const q = alignScript('Il crie : « Bonjour ! Qui est là ? » Puis il part.', say('Il crie bonjour qui est là puis il part'), { keepExtra: true });
-    expect(q.words.map((w) => w.w.replace(/\u00a0/g, ' ')).join('|')).toBe('Il|crie :|Bonjour !|Qui|est|là ?|Puis|il|part.');
+    expect(q.words.map((w) => w.w).join('|')).toBe('Il|crie:|Bonjour!|Qui|est|là?|Puis|il|part.');
     const m = alignScript('La porte grince fort je sais mais un soir elle cède.', say('La porte je sais, grince fort. Mais un soir elle cède.'), { keepExtra: true });
     expect(m.words.filter((w) => /sais/.test(w.w))).toHaveLength(1);
   });
@@ -131,6 +131,12 @@ describe('Répétitions : la première prise part, la seconde reste entière', (
   it('« le le roi » → « le roi » ; « très très fort », « Tout meurt. Tout meurt. » restent', () => {
     const p = newProject();
     expect(tightPoints({ ...p, audio: [clipOf(W('le le roi du Wakanda', 0, 0.4), 3)] }).map((q) => q.kind)).toEqual(['répétition']);
+    // the « ouh ! » of relief after the last sentence goes when the script does not end on it
+    const relief = (script?: string) => tightPoints({ ...newProject(), script, audio: [clipOf([{ w: 'Il', s: 0, e: 0.3 }, { w: 'gagne.', s: 0.4, e: 0.9 }, { w: 'Ouh!', s: 2.5, e: 2.9 }], 3.5)] } as Project);
+    expect(relief('Il gagne.').at(-1)).toMatchObject({ t: 1.35, d: 2.15 }); expect(relief().every((q) => q.t + q.d < 2.5)).toBe(true); expect(relief('Il gagne. Ouh !').every((q) => q.t + q.d < 2.5)).toBe(true);
+    // the edit made on the cleaned voice, given back the recorded one: everything returns to its time
+    const back = withSpansBack({ ...p, audio: [{ ...clipOf(W('le roi', 0, 0.4), 2), id: 'x' }], shots: [{ ...newShot(p, {}), duration: 0.8 }, { ...newShot(p, {}), duration: 1.2 }], subtitles: [{ s: 0, e: 0.7, text: 'le roi', words: [{ w: 'le', s: 0, e: 0.3 }, { w: 'roi', s: 0.4, e: 0.7 }] }] }, [clipOf(W('le le roi', 0, 0.4), 2.4)], [{ t: 0.4, d: 0.4, before: '', after: '', why: '', kind: 'répétition' }]);
+    expect(back.shots.map((x) => x.duration)).toEqual([1.2, 1.2]); expect(back.subtitles.map((x) => x.words.map((q) => q.s))).toEqual([[0, 0.8], [0.4]]); expect(back.audio).toHaveLength(1); expect(back.audio[0].duration).toBe(2.4);
     // a whole sentence said twice stays, unless the pasted script writes it once: the last take is the good one
     const twice = { ...p, audio: [clipOf(W('garde bien la porte fermée ce soir. garde bien la porte fermée ce soir. merci', 0, 0.4), 6)] };
     expect(tightPoints(twice)).toEqual([]);

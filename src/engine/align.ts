@@ -36,10 +36,11 @@ export function wordSim(a: string, b: string): number {
  */
 export function alignScript(script: string, words: Word[], o: { keepExtra?: boolean } = {}): { words: Word[]; coverage: number; extra?: number } {
   const S: string[] = [];
-  // French typography puts a space before « : ! ? »: the sign belongs to the word before it, it ends the sentence there
+  // French typography puts a space before « : ! ? »: the sign belongs to the word before it (no space inside
+  // a word: the subtitles count them), it ends the sentence there
   for (const w of script.replace(/[«»"“”]/g, ' ').split(/\s+/)) {
     if (/[\p{L}\d]/u.test(w)) S.push(w);
-    else if (/^[:;!?…]+$/.test(w) && S.length && !/[.:;!?…]$/.test(S[S.length - 1])) S[S.length - 1] += '\u00a0' + w;
+    else if (/^[:;!?…]+$/.test(w) && S.length && !/[.:;!?…]$/.test(S[S.length - 1])) S[S.length - 1] += w;
   }
   const T = words.filter((w) => norm(w.w));
   const n = S.length, m = T.length;
