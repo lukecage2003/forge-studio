@@ -88,8 +88,7 @@ function Checkup() {
   const DOT = { ok: 'ok', warn: 'warn', bad: 'warn', info: 'off' } as const;
   return (
     <div className="machine checkup">
-      <b>Diagnostic</b>
-      <button className="btn sm" disabled={busy} onClick={() => void go()}>{busy ? <Loader2 size={13} className="spin" /> : <ShieldCheck size={13} />} {r ? 'Refaire' : 'Tout vérifier'}</button>
+      <div className="brain-scope-head"><b>Diagnostic</b><button className="btn sm" disabled={busy} onClick={() => void go()}>{busy ? <Loader2 size={13} className="spin" /> : <ShieldCheck size={13} />} {r ? 'Refaire' : 'Tout vérifier'}</button></div>
       {!r && !err && <p className="muted">Vérifie tes clés, qui sait regarder les pages et l’IA locale. Rien de ton projet n’est envoyé.</p>}
       {err && <p role="alert">{err}</p>}
       {r && <><p>Prochain montage : <b>{r.relay}</b></p>
@@ -164,6 +163,7 @@ function Dashboard() {
         <div className="kpi"><b>{u.cost.toFixed(2)} $</b><span>coût estimé du mois{c.mode !== 'zero' ? ` / ${c.budget} $` : ''}</span></div>
         <div className="kpi"><b>{MODE[c.mode].l}</b><span>mode</span></div>
       </div>
+      <Checkup />
       <table className="ai-table">
         <thead><tr><th>Fournisseur</th><th>État</th><th>Modèles</th><th>Appels (jour / mois)</th></tr></thead>
         <tbody>
@@ -180,7 +180,6 @@ function Dashboard() {
           })}
         </tbody>
       </table>
-      <Checkup />
       <Machine />
       <p className="help">Quotas : Forge compte ses propres appels et respecte les limites renvoyées par chaque service (attente imposée après un « trop de requêtes »). Les quotas gratuits changent : vérifie-les dans la console de chaque fournisseur.</p>
     </div>
