@@ -10,6 +10,9 @@ FORGE : CODE REPRIS D'AUTRES PROJETS
    Copyright The OpenJarvis Authors and contributors. Licence Apache 2.0.
    Hazy Research et Scaling Intelligence Lab, Stanford University.
 
+Forge sait aussi parler a OmniRoute (https://github.com/cheaper-inference/OmniRoute, licence MIT),
+programme a installer a part : aucun de ses fichiers n'est copie ici.
+
 Forge est un projet independant : il n'est ni affilie a ces projets, ni approuve par leurs auteurs.
 
 -------------------------------------------------------------------------------

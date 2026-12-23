@@ -186,6 +186,23 @@ function Dashboard() {
   );
 }
 
+/** the lines to run on the computer, with this page's own address (OmniRoute refuses the web pages it was not told about) */
+function OmnirouteHelp() {
+  return (
+    <details className="help">
+      <summary>L’installer et le relier à Forge</summary>
+      <ol>
+        <li>Installe Node.js 22 ou 24, puis dans PowerShell : <code>npm install -g omniroute</code></li>
+        <li>Autorise Forge, puis lance-le : <code>{`$env:CORS_ALLOWED_ORIGINS="${location.origin}"; omniroute`}</code></li>
+        <li>Dans sa page (<code>http://localhost:20128</code>), connecte les services de ton choix avec leur clé officielle. Un compte par service, sans cookies de navigateur : le contraire peut faire fermer un compte.</li>
+        <li>Crée une liste (« Combos ») nommée <code>forge</code>, avec des modèles gratuits qui voient les images, le meilleur en premier.</li>
+        <li>Crée une clé dans OmniRoute et colle-la ici : elle reste chiffrée sur cet ordinateur.</li>
+        <li>Active OmniRoute, puis « Tester la connexion ». Si ta liste ne contient que du gratuit, choisis « Offre gratuite, sans facturation » dans « Compte ».</li>
+      </ol>
+    </details>
+  );
+}
+
 function Providers({ onChange }: { onChange: () => void }) {
   const c = getConfig();
   const [draft, setDraft] = useState<Partial<Record<ProviderId, string>>>({});
@@ -229,9 +246,10 @@ function Providers({ onChange }: { onChange: () => void }) {
                 )}
               </div>
             )}
-            {(p.id === 'ollama' || p.id === 'lmstudio') && (
-              <input className="input sm" value={s.baseUrl ?? ''} onChange={(e) => setP(p.id, { baseUrl: e.target.value.trim() })} placeholder="http://localhost:11434" aria-label="Adresse du serveur local" />
+            {(p.id === 'ollama' || p.id === 'lmstudio' || p.id === 'omniroute') && (
+              <input className="input sm" value={s.baseUrl ?? ''} onChange={(e) => setP(p.id, { baseUrl: e.target.value.trim() })} placeholder={p.id === 'omniroute' ? 'http://localhost:20128' : 'http://localhost:11434'} aria-label="Adresse du serveur local" />
             )}
+            {p.id === 'omniroute' && <OmnirouteHelp />}
             {!p.direct && <p className="help">Nécessite Forge Bridge (onglet Coûts et confidentialité).</p>}
             {p.id === 'webllm' && <WebllmTry />}
             {p.id === 'wllama' && <WllamaTry />}

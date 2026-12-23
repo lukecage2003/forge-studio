@@ -23,6 +23,7 @@ async function service(p: ProviderId): Promise<Check> {
   if (cd) return { level: 'warn', what, say: `en pause encore ${minutes(cd.until)} (${cd.message}). Forge ne la sollicite pas avant ; la suivante prend le relais.` };
   const r = await testProvider(p, AbortSignal.timeout(12000));
   if (!r.ok) return { level: 'bad', what, say: r.message };
+  if (p === 'omniroute') return { level: 'ok', what, say: 'répond, ta liste « forge » est trouvée. Il ne dit pas si ses modèles voient les images : à toi d’en choisir qui les voient.' };
   // Gemini always sees; for the others the catalogue says it
   const eye = p === 'gemini' || (modelsOf(p).length > 0 && !!pickModel(p, ['text', 'json', 'vision']));
   return eye ? { level: 'ok', what, say: 'répond, et sait regarder les pages.' } : { level: 'info', what, say: 'répond, mais aucun de ses modèles ne voit les images : textes seulement.' };

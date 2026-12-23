@@ -35,18 +35,18 @@ const P = (enabled: boolean, billing: Billing, extra: Partial<ProviderSettings> 
 // « wllama » (processor) only takes short work: measured on the assistant, 200 s on one core for an empty
 // proposal, when Forge's own offline rules answer at once
 export const DEFAULT_ROUTES: Record<TaskKind, ProviderId[]> = {
-  'script.analyse': ['gemini', 'agnes', 'openrouter', 'groq', 'webllm', 'ollama', 'lmstudio', 'local'],
-  'script.review': ['agnes', 'openrouter', 'gemini', 'groq', 'webllm', 'ollama', 'lmstudio', 'local'],
-  'script.translate': ['gemini', 'agnes', 'openrouter', 'groq', 'webllm', 'wllama', 'ollama', 'lmstudio'],
+  'script.analyse': ['gemini', 'agnes', 'openrouter', 'groq', 'omniroute', 'webllm', 'ollama', 'lmstudio', 'local'],
+  'script.review': ['agnes', 'openrouter', 'gemini', 'groq', 'omniroute', 'webllm', 'ollama', 'lmstudio', 'local'],
+  'script.translate': ['gemini', 'agnes', 'openrouter', 'groq', 'omniroute', 'webllm', 'wllama', 'ollama', 'lmstudio'],
   'audio.transcribe': ['groq', 'gemini', 'local'],
-  'captions.punctuate': ['groq', 'openrouter', 'gemini', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
+  'captions.punctuate': ['groq', 'openrouter', 'gemini', 'omniroute', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
   // lettering: which words of a caption box are stressed (text), where the box sits on the frame (vision)
-  'captions.stress': ['groq', 'openrouter', 'gemini', 'agnes', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
-  'captions.place': ['gemini', 'openrouter', 'ollama', 'lmstudio', 'local'],
+  'captions.stress': ['groq', 'openrouter', 'gemini', 'agnes', 'omniroute', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
+  'captions.place': ['gemini', 'openrouter', 'omniroute', 'ollama', 'lmstudio', 'local'],
   // the panel and the camera move of each sentence, chosen by looking at the pages (engine/eye): vision only, Forge's own match stands behind
-  'edit.choose': ['gemini', 'openrouter', 'agnes', 'groq', 'ollama', 'lmstudio'],
-  assistant: ['gemini', 'agnes', 'openrouter', 'groq', 'webllm', 'ollama', 'lmstudio', 'local'],
-  classify: ['cloudflare', 'groq', 'openrouter', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
+  'edit.choose': ['gemini', 'openrouter', 'agnes', 'groq', 'omniroute', 'ollama', 'lmstudio'],
+  assistant: ['gemini', 'agnes', 'openrouter', 'groq', 'omniroute', 'webllm', 'ollama', 'lmstudio', 'local'],
+  classify: ['cloudflare', 'groq', 'openrouter', 'omniroute', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
   'connection.test': ['local'],
   'gemini.feature': ['gemini'],
 };
@@ -68,6 +68,7 @@ export function defaultConfig(): AiConfig {
       nvidia: P(false, 'trial'),
       ollama: P(false, 'local', { baseUrl: 'http://localhost:11434' }),
       lmstudio: P(false, 'local', { baseUrl: 'http://localhost:1234' }),
+      omniroute: P(false, 'free-model', { baseUrl: 'http://localhost:20128' }),
       openai: P(false, 'paid'),
       anthropic: P(false, 'paid'),
     },

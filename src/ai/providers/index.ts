@@ -10,6 +10,7 @@ import { gemini } from './gemini';
 import { anthropic } from './anthropic';
 import { webllm } from './webllm';
 import { wllama } from './wllama';
+import { omniroute } from './omniroute';
 
 export interface ProviderInfo {
   id: ProviderId;
@@ -55,6 +56,8 @@ export const PROVIDERS: ProviderInfo[] = [
     free: 'Gratuit, sur ton ordinateur.', privacy: 'Rien ne sort de l’ordinateur. Lance Ollama avec OLLAMA_ORIGINS autorisant ce site.' },
   { id: 'lmstudio', label: 'LM Studio', role: 'IA locale hors ligne', site: 'https://lmstudio.ai', direct: true, needsKey: false,
     free: 'Gratuit, sur ton ordinateur.', privacy: 'Rien ne sort de l’ordinateur. Active « CORS » dans le serveur local de LM Studio.' },
+  { id: 'omniroute', label: 'OmniRoute', role: 'Relais sur ton PC entre les services que tu choisis', site: 'https://github.com/cheaper-inference/OmniRoute', direct: true, needsKey: true,
+    free: 'Programme gratuit à installer sur ton PC. Forge n’y utilise que ta liste « forge » ; en mode Zéro coût, seulement après que tu as déclaré ci-dessous « Offre gratuite, sans facturation » (OmniRoute n’annonce pas le vrai prix d’une liste).', privacy: 'Le programme est chez toi, mais tes textes et tes images partent vers les services de ta liste « forge ».' },
   { id: 'openai', label: 'OpenAI (API)', role: 'Optionnel, payant', site: 'https://platform.openai.com', keyUrl: 'https://platform.openai.com/api-keys', direct: true, needsKey: true, hint: 'gpt-4o-mini', transcribeHint: 'whisper-1',
     free: 'Payant. L’abonnement ChatGPT Go ne donne pas d’accès API.', privacy: 'Voir les conditions d’OpenAI.' },
   { id: 'anthropic', label: 'Anthropic (API)', role: 'Optionnel, payant', site: 'https://console.anthropic.com', keyUrl: 'https://console.anthropic.com/settings/keys', direct: true, needsKey: true, hint: 'claude-haiku-4-5',
@@ -73,6 +76,7 @@ export const ADAPTERS: Partial<Record<ProviderId, ProviderAdapter>> = {
   openai: openaiCompat({ id: 'openai', label: 'OpenAI', base: () => 'https://api.openai.com/v1' }),
   ollama: openaiCompat({ id: 'ollama', label: 'Ollama', base: local('ollama'), needsKey: false }),
   lmstudio: openaiCompat({ id: 'lmstudio', label: 'LM Studio', base: local('lmstudio'), needsKey: false }),
+  omniroute,
   cloudflare: openaiCompat({ id: 'cloudflare', label: 'Cloudflare (via Forge Bridge)', base: bridge('/proxy/cloudflare/v1'), headers: bridgeHeaders, needsKey: false }),
   nvidia: openaiCompat({ id: 'nvidia', label: 'NVIDIA NIM (via Forge Bridge)', base: bridge('/proxy/nvidia/v1'), headers: bridgeHeaders, needsKey: false }),
 };
