@@ -43,8 +43,8 @@ export function tightPoints(p: Project, heard?: HeardCut[]): Tight[] {
   const words = voiceWords(p);
   const real = words.filter((w) => !w.filler);
   if (heard) {
-    const far = draftPoints(real);
-    return far.length ? mergeSpans([...far, ...fromHeard(heard, real).filter((b) => !far.some((q) => b.t < q.t + q.d + 0.05 && b.t + b.d > q.t - 0.05))]) : fromHeard(heard, real);
+    const far = draftPoints(real, p.script).map((q) => toTheSilence(q, heard, real)), rest = fromHeard(heard, real);
+    return far.length ? mergeSpans([...far, ...rest.filter((b) => !far.some((q) => b.t < q.t + q.d + 0.05 && b.t + b.d > q.t - 0.05))]) : rest;
   }
   const out: Tight[] = [];
   for (let i = 0; i < real.length - 1; i++) {
@@ -65,8 +65,18 @@ export function tightPoints(p: Project, heard?: HeardCut[]): Tight[] {
     out.push({ t, d, before: ctx(i, -1), after: ctx(i + 1, 1), kind: hes ? 'hésitation' : 'blanc', why: hes ? `hésitation de ${gap.toFixed(1)} s` : end ? `blanc de ${gap.toFixed(1)} s entre deux phrases` : `blanc de ${gap.toFixed(1)} s au milieu d’une phrase` });
   }
   // repetitions: the first take of a repeated group goes, the blanks inside it with it
-  const reps = [...draftPoints(real), ...retakePoints(real)].filter((q, i, a) => !a.slice(0, i).some((b) => q.t < b.t + b.d && q.t + q.d > b.t));
+  const reps = [...draftPoints(real, p.script), ...retakePoints(real)].filter((q, i, a) => !a.slice(0, i).some((b) => q.t < b.t + b.d && q.t + q.d > b.t));
   return mergeSpans([...reps, ...out.filter((b) => !reps.some((r) => b.t < r.t + r.d + 0.05 && b.t + b.d > r.t - 0.05))]);
+}
+
+/**
+ * The kept take starts after a silence, but the transcription put its first word before it, on the end of the lost
+ * one (« cette mont- | il … a cette montagne »): the cut goes on to the end of that silence, or a bit of the lost word is heard.
+ */
+function toTheSilence(q: Tight, heard: HeardCut[], real: Word[]): Tight {
+  const end = q.t + q.d, h = heard.find((x) => x.reason === 'silence' && x.s > end - 0.05 && x.s < end + 0.45), i = real.findIndex((w) => w.s >= end - 0.05);
+  if (!h || i < 0 || real[i].s > h.s || (real[i + 1] && real[i + 1].s < h.e - 0.1)) return q;
+  return { ...q, d: +(h.e - q.t).toFixed(3) };
 }
 
 const tokN = (w: string) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
@@ -108,9 +118,12 @@ function retakePoints(real: Word[]): Tight[] {
  * A sentence started, lost, then said again from its beginning, up to 20 s later (« pour que la ville tienne, une
  * porte… quoi… une porte… pour que la ville tienne, une porte entière doit… »): the draft goes, the take that
  * goes through stays. It is a draft only when nearly all its words are in the second take: a refrain, or two
- * sentences that begin alike and say something else, are left alone, and so is a whole sentence said twice.
+ * sentences that begin alike and say something else, are left alone, and so is a whole sentence said twice, unless
+ * the pasted script writes it only once: then the last take is the one the author wanted.
  */
-export function draftPoints(real: Word[]): Tight[] {
+export function draftPoints(real: Word[], script?: string): Tight[] {
+  const text = script?.trim() ? ` ${script.split(/\s+/).map(tokN).filter(Boolean).join(' ')} ` : '';
+  const once = (a: number, b: number) => { const s = n0.slice(a, b).filter(Boolean).join(' '), k = text.indexOf(` ${s} `); return k >= 0 && text.indexOf(` ${s} `, k + 1) < 0; };
   const out: Tight[] = [], n0 = real.map((w) => tokN(w.w)), START = 5;
   for (let i = 0; i < real.length - START; i++) {
     let found = -1;
@@ -121,7 +134,7 @@ export function draftPoints(real: Word[]): Tight[] {
       const draft = n0.slice(i, j).filter(Boolean), later = new Set(n0.slice(j, j + draft.length + 8));
       if (draft.filter((w) => later.has(w)).length < draft.length * 0.7) continue;
       const end = (a: number) => { let q = a; while (q < real.length - 1 && !SENT_END.test(real[q].w.trim())) q++; return q; };
-      if (n0.slice(i, end(i) + 1).join(' ') === n0.slice(j, end(j) + 1).join(' ')) continue;
+      if (n0.slice(i, end(i) + 1).join(' ') === n0.slice(j, end(j) + 1).join(' ') && !once(j, end(j) + 1)) continue;
       found = j;
     }
     if (found < 0) continue;
@@ -239,7 +252,7 @@ function fromHeard(heard: HeardCut[], real: Word[]): Tight[] {
     }
   }
   // the stutters the rough cut leaves (« le le »): from the words
-  const reps = retakePoints(real).filter((r) => !out.some((o) => r.t < o.t + o.d && r.t + r.d > o.t));
+  const reps = retakePoints(real).map((r) => toTheSilence(r, heard, real)).filter((r) => !out.some((o) => o.kind !== 'blanc' && r.t < o.t + o.d && r.t + r.d > o.t));
   return mergeSpans([...out, ...reps]);
 }
 

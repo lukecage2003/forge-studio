@@ -82,6 +82,34 @@ describe('transcription par fenêtres', () => {
     // a word really said twice, heard twice by both windows, stays said twice (the cleaning decides)
     const twice = mergeWindows([{ offset: 0, length: 25, chunks: say('une autre une autre porte rouge', 21.5) }, { offset: 21, length: 25, chunks: say('une autre une autre porte rouge tombe', 0.5) }]);
     expect(twice.map((x) => x.w).join(' ')).toBe('une autre une autre porte rouge tombe');
+    // words at the end of a window that the next one did not hear at all: they stay
+    const missed = mergeWindows([{ offset: 0, length: 25, chunks: say('le vent souffle sur la mer', 22.6) }, { offset: 21, length: 25, chunks: say('puis tout se calme', 5) }]);
+    expect(missed.map((x) => x.w).join(' ')).toBe('le vent souffle sur la mer puis tout se calme');
+  });
+});
+
+describe('parole que la transcription n’a pas écrite', () => {
+  // a voice (tone) between silences: said at 1-2.4 s, again at 3-4.4 s
+  const pcm = new Float32Array(16000 * 6).map((_, i) => { const t = i / 16000; return (t > 1 && t < 2.4) || (t > 3 && t < 4.4) ? 0.3 * Math.sin(i / 8) : 0.0003 * Math.sin(i / 3); });
+  const say = (t: string, from: number) => t.split(' ').map((w, k) => ({ w, s: +(from + k * 0.35).toFixed(3), e: +(from + k * 0.35 + 0.3).toFixed(3) }));
+  it('le morceau sans mot est retrouvé, réécouté seul, et ses mots prennent leur place', async () => {
+    const { unheardSpeech, withUnheard } = await import('../src/engine/whisper');
+    const words = say('garde la porte fermée', 1), left = unheardSpeech(pcm, words);
+    expect(left).toHaveLength(1); expect(left[0].s).toBeCloseTo(3, 1); expect(left[0].e).toBeCloseTo(4.4, 1);
+    const all = withUnheard(words, say('garde la porte fermée', 3), left[0], pcm);
+    expect(all.map((w) => w.w).join(' ')).toBe('garde la porte fermée garde la porte fermée');
+    expect(unheardSpeech(pcm, all)).toEqual([]);
+  });
+  it('des mots déjà écrits, mais posés sur un silence, sont remis à leur heure ; une invention est refusée', async () => {
+    const { withUnheard } = await import('../src/engine/whisper');
+    const g = { s: 3, e: 4.4 };
+    expect(withUnheard(say('garde la porte fermée', 4.6), say('garde la porte fermée', 3), g, pcm).map((w) => w.s)).toEqual([3, 3.35, 3.7, 4.05]);
+    const words = say('garde la porte fermée', 1);
+    expect(withUnheard(words, say('sous-titres réalisés par la communauté des amis de la forêt', 3), g, pcm)).toBe(words);
+  });
+  it('un fond sonore continu ne dit rien', async () => {
+    const { unheardSpeech } = await import('../src/engine/whisper');
+    expect(unheardSpeech(new Float32Array(16000 * 6).map((_, i) => 0.2 * Math.sin(i / 5)), [])).toEqual([]);
   });
 });
 

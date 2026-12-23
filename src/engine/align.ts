@@ -35,7 +35,12 @@ export function wordSim(a: string, b: string): number {
  * a lone extra word is most likely a misheard filler and is dropped.
  */
 export function alignScript(script: string, words: Word[], o: { keepExtra?: boolean } = {}): { words: Word[]; coverage: number; extra?: number } {
-  const S = script.replace(/[«»"“”]/g, ' ').split(/\s+/).filter((w) => /[\p{L}\d]/u.test(w));
+  const S: string[] = [];
+  // French typography puts a space before « : ! ? »: the sign belongs to the word before it, it ends the sentence there
+  for (const w of script.replace(/[«»"“”]/g, ' ').split(/\s+/)) {
+    if (/[\p{L}\d]/u.test(w)) S.push(w);
+    else if (/^[:;!?…]+$/.test(w) && S.length && !/[.:;!?…]$/.test(S[S.length - 1])) S[S.length - 1] += '\u00a0' + w;
+  }
   const T = words.filter((w) => norm(w.w));
   const n = S.length, m = T.length;
   if (!n || !m) return { words: [], coverage: 0 };
@@ -82,5 +87,18 @@ export function alignScript(script: string, words: Word[], o: { keepExtra?: bool
     if (b - a >= 2) extra.push(...T.slice(a, b).map((w) => ({ w: w.w, s: w.s, e: w.e })));
     a = b;
   }
-  return { words: [...done, ...extra].sort((x, y) => x.s - y.s), coverage, extra: extra.length };
+  // words the script puts later (or earlier) than the voice says them: heard once, they are written once, where they are said
+  const moved = new Set<number>(), said = (x: Word) => norm(x.w);
+  for (let k = 0; k < n; k++) {
+    if (link[k] >= 0) continue;
+    let q = k; while (q < n && link[q] < 0) q++;
+    const run = done.slice(k, q).map(said);
+    if (run.length >= 2) for (let a = 0; a + run.length <= extra.length; a++) {
+      if (Math.abs(extra[a].s - done[k].s) > 4 || run.some((w, d) => said(extra[a + d]) !== w)) continue;
+      for (let d = k; d < q; d++) moved.add(d);
+      break;
+    }
+    k = q;
+  }
+  return { words: [...done.filter((_, k) => !moved.has(k)), ...extra].sort((x, y) => x.s - y.s), coverage, extra: extra.length };
 }

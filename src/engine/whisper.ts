@@ -69,7 +69,61 @@ export function whisperTranscribe(
   language: 'fr' | 'en',
   onProgress: (label: string, p: number) => void,
 ): Promise<Word[]> {
-  return heavy('whisper', () => withLighter(pcm, model, language, onProgress));
+  return heavy('whisper', async () => {
+    const words = await withLighter(pcm, model, language, onProgress), left = unheardSpeech(pcm, words).sort((a, b) => b.e - b.s - (a.e - a.s)).slice(0, 6).sort((a, b) => a.s - b.s);
+    let out = words;
+    for (const [i, g] of left.entries()) {
+      // each piece alone, with a little silence around it: next to its first take, a repeat is swallowed again
+      const a = Math.max(0, Math.floor(g.s * 16000)), part = pcm.subarray(a, Math.ceil(g.e * 16000)), alone = new Float32Array(part.length + 16000);
+      alone.set(part, 8000);
+      const again = await withLighter(alone, model, language, () => onProgress(`Passage réécouté ${i + 1}/${left.length}`, 0.99)).catch(() => [] as Word[]);
+      out = withUnheard(out, again.map((w) => ({ ...w, s: +(w.s - 0.5 + g.s).toFixed(3), e: +(w.e - 0.5 + g.s).toFixed(3) })), g, pcm);
+    }
+    return out;
+  });
+}
+
+/** loudness by steps of 20 ms, and the level over which the voice speaks in this very recording */
+function voiced(pcm: Float32Array): { on: Uint8Array; step: number } {
+  const step = 320, n = Math.floor(pcm.length / step), db = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let m = 0; for (let k = i * step; k < (i + 1) * step; k++) m = Math.max(m, Math.abs(pcm[k])); db[i] = 20 * Math.log10(m + 1e-5); }
+  const sorted = Float32Array.from(db).sort(), low = sorted[Math.floor(n * 0.1)] ?? -100, high = sorted[Math.floor(n * 0.95)] ?? 0;
+  // no real silence in it (music, noise): nothing can be said about what was not heard
+  return { on: Uint8Array.from(db, (v) => (high - low >= 18 && v > low + (high - low) * 0.55 ? 1 : 0)), step };
+}
+/** a word as long as it takes to say it: the transcription stretches some over the silence that follows */
+const spoken = (w: Word) => ({ s: w.s, e: Math.min(w.e, w.s + 0.25 + 0.09 * w.w.length) });
+
+/**
+ * Speech the transcription wrote no word on. Whisper smooths a voice: a sentence said three times in a row is
+ * written once, and the two others would stay in the sound, without subtitle and without anyone to cut them.
+ */
+export function unheardSpeech(pcm: Float32Array, words: Word[]): { s: number; e: number }[] {
+  const { on, step } = voiced(pcm), dt = step / 16000, seg: { s: number; e: number }[] = [];
+  for (let i = 0; i < on.length; i++) {
+    if (!on[i]) continue;
+    const last = seg[seg.length - 1], t = i * dt;
+    if (last && t - last.e < 0.35) last.e = t + dt; else seg.push({ s: t, e: t + dt });
+  }
+  return seg.filter((g) => {
+    if (g.e - g.s < 0.6) return false;
+    const over = words.reduce((n, w) => { const x = spoken(w); return n + Math.max(0, Math.min(x.e, g.e) - Math.max(x.s, g.s)); }, 0);
+    return over < (g.e - g.s) * 0.15;
+  });
+}
+
+/** the words of a piece listened to alone take their place; the same words written nearby over silence were these, at a wrong time */
+export function withUnheard(words: Word[], again: Word[], g: { s: number; e: number }, pcm: Float32Array): Word[] {
+  const key = (w: Word) => w.w.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, ''), fresh = again.filter((w) => key(w) && w.s > g.s - 0.4 && w.s < g.e);
+  // more letters than a mouth can say in that time: an invention, not a voice
+  if (fresh.length < 2 || again.reduce((n, w) => n + key(w).length, 0) > (g.e - g.s) * 26) return words;
+  const { on, step } = voiced(pcm), quiet = (w: Word) => { const x = spoken(w), a = Math.floor((x.s * 16000) / step), b = Math.ceil((x.e * 16000) / step); let n = 0; for (let i = a; i < b; i++) n += on[i] ?? 0; return n < (b - a) * 0.2; };
+  const run = fresh.map(key).join(' ');
+  for (let i = 0; i + fresh.length <= words.length; i++) {
+    const old = words.slice(i, i + fresh.length);
+    if (Math.abs(old[0].s - g.s) < 12 && old.map(key).join(' ') === run && old.filter(quiet).length > old.length / 2) return [...words.slice(0, i), ...words.slice(i + fresh.length), ...fresh].sort((a, b) => a.s - b.s);
+  }
+  return [...words, ...fresh.map((w) => ({ ...w, s: Math.max(g.s - 0.05, w.s) }))].sort((a, b) => a.s - b.s);
 }
 
 function withLighter(pcm: Float32Array, model: WhisperModel, language: 'fr' | 'en', onProgress: (label: string, p: number) => void): Promise<Word[]> {
@@ -113,7 +167,7 @@ export interface WhisperWindow { offset: number; length: number; chunks: { text:
  * Words of overlapping windows, back on one timeline. Both windows heard the overlap: they are joined on the
  * words they agree on there (the longest run, then the nearest to the middle), because the times of the same word
  * can differ by a second between them, and a cut by time alone writes it twice or loses it. Without a common
- * run, each window keeps the words that start on its side of the middle.
+ * run, each window keeps the words that start on its side of the middle, and those the other one missed.
  */
 export function mergeWindows(windows: WhisperWindow[]): Word[] {
   const lists = windows.map((win) => win.chunks.flatMap((c): Word[] => {
@@ -135,7 +189,11 @@ export function mergeWindows(windows: WhisperWindow[]): Word[] {
     if (best) {
       const half = Math.ceil(best.n / 2);
       out = [...out.slice(0, best.a + half), ...next.slice(best.b + half)];
-    } else out = [...out.filter((w) => w.s < mid), ...next.filter((w) => w.s >= mid)];
+    } else {
+      // one window can miss words the other heard: they are kept up to where it hears again
+      const first = next.find((w) => w.s >= mid)?.s ?? to + 1, before = out.filter((w) => w.s < mid || w.e <= first + 0.05), last = before[before.length - 1]?.e ?? from;
+      out = [...before, ...next.filter((w) => w.s >= mid || (w.s >= last - 0.05 && w.s >= from))].sort((x, y) => x.s - y.s);
+    }
     // a time that steps back at the join would put two words in the wrong order
     for (let k = 1; k < out.length; k++) if (out[k].s < out[k - 1].s) out[k] = { ...out[k], s: out[k - 1].s, e: Math.max(out[k].e, out[k - 1].s + 0.05) };
   }

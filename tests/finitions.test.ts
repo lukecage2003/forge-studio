@@ -14,6 +14,13 @@ describe('Sous-titres exacts depuis ton texte', () => {
     expect(al.words.map((w) => w.w).join(' ')).toBe('Il y a des années, Galactus est venu.');
     expect(al.words[3].s).toBeCloseTo(heard[2].s, 3);
   });
+  it('la ponctuation à la française reste, et des mots dits plus tôt que dans le script ne s’écrivent qu’une fois', () => {
+    const say = (t: string) => t.split(' ').map((w, k) => ({ w, s: k * 0.4, e: k * 0.4 + 0.3 }));
+    const q = alignScript('Il crie : « Bonjour ! Qui est là ? » Puis il part.', say('Il crie bonjour qui est là puis il part'), { keepExtra: true });
+    expect(q.words.map((w) => w.w.replace(/\u00a0/g, ' ')).join('|')).toBe('Il|crie :|Bonjour !|Qui|est|là ?|Puis|il|part.');
+    const m = alignScript('La porte grince fort je sais mais un soir elle cède.', say('La porte je sais, grince fort. Mais un soir elle cède.'), { keepExtra: true });
+    expect(m.words.filter((w) => /sais/.test(w.w))).toHaveLength(1);
+  });
   it('une phrase improvisée hors du texte reste sous-titrée ; un mot isolé de trop non', () => {
     const heard = [...W('Tout meurt un jour', 0), ...W('franchement je vous jure', 2), ...W('même les dieux', 4), { w: 'euh', s: 5.5, e: 5.7 }];
     const al = alignScript('Tout meurt un jour. Même les dieux.', heard, { keepExtra: true });
@@ -124,6 +131,15 @@ describe('Répétitions : la première prise part, la seconde reste entière', (
   it('« le le roi » → « le roi » ; « très très fort », « Tout meurt. Tout meurt. » restent', () => {
     const p = newProject();
     expect(tightPoints({ ...p, audio: [clipOf(W('le le roi du Wakanda', 0, 0.4), 3)] }).map((q) => q.kind)).toEqual(['répétition']);
+    // a whole sentence said twice stays, unless the pasted script writes it once: the last take is the good one
+    const twice = { ...p, audio: [clipOf(W('garde bien la porte fermée ce soir. garde bien la porte fermée ce soir. merci', 0, 0.4), 6)] };
+    expect(tightPoints(twice)).toEqual([]);
+    expect(tightPoints({ ...twice, script: 'Garde bien la porte fermée ce soir. Merci' }).map((q) => q.after)).toEqual(['garde bien la porte']);
+    expect(tightPoints({ ...twice, script: 'Garde bien la porte fermée ce soir. Garde bien la porte fermée ce soir. Merci' })).toEqual([]);
+    // the first word of the kept take written before the silence that precedes it: the cut goes to the end of that silence
+    const w = W('derrière il y a cette mont il y a cette montagne', 0, 0.4).map((x, i) => (i > 6 ? { ...x, s: x.s + 1, e: x.e + 1 } : i === 6 ? { ...x, e: x.e + 1 } : x));
+    const kept = tightPoints({ ...p, audio: [clipOf(w, 6)] }, [{ s: 2.6, e: 3.6, reason: 'silence' }])[0];
+    expect(kept.t + kept.d).toBeCloseTo(3.6, 2);
     // a word begun, then said whole: the first take goes with its broken word; two different words stay
     const said = tightPoints({ ...p, audio: [clipOf(W('derrière il y a cette mont il y a cette montagne bleue', 0, 0.4), 6)] });
     expect(said.map((q) => q.after)).toEqual(['il y a cette']);
