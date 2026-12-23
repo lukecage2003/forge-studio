@@ -15,7 +15,7 @@ export interface Check { label: string; state: CheckState; detail?: string; /** 
 export interface Studio { id: StudioId; label: string; short: string; hint: string; /** main area shown when entering it */ mode?: 'rush' | 'cut' | 'preview' }
 
 export const STUDIOS: Studio[] = [
-  { id: 'production', label: 'Production', short: 'Prod.', hint: 'Projets, avancement, tâches, versions' },
+  { id: 'production', label: 'Production', short: 'Production', hint: 'Projets, avancement, tâches, versions' },
   { id: 'script', label: 'Recherche et script', short: 'Script', hint: 'Documentation, script, voix off' },
   { id: 'visual', label: 'Visuel', short: 'Visuel', hint: 'Planches, cases, médiathèque, storyboard', mode: 'cut' },
   { id: 'editing', label: 'Montage', short: 'Montage', hint: 'Plans, rush, montage automatique', mode: 'cut' },

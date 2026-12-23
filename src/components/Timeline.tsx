@@ -1,3 +1,4 @@
+import { setTimelineHeight } from '../lib/panes';
 import { useEffect, useRef, useState } from 'react';
 import { useChannel } from '../lib/channel';
 import { Film, Type, Music2, AudioLines, Volume2, ChevronDown, ZoomIn, ZoomOut, Maximize2, ScanFace, Sparkles, Layers } from 'lucide-react';
@@ -167,12 +168,28 @@ export function Timeline() {
   // ruler ticks
   // nothing to lay out yet: only its bar, the room goes to the welcome screen
   const nothing = !project.pages.length && !project.shots.length && !project.audio.length && !project.aroll;
+  const grip = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement, y0 = e.clientY, h0 = el.parentElement!.offsetHeight;
+    el.setPointerCapture(e.pointerId);
+    let h = 0;
+    const mv = (ev: PointerEvent) => { h = h0 + y0 - ev.clientY; setTimelineHeight(h, false); };
+    const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); if (h) setTimelineHeight(h); };
+    el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  };
+  // a lane with nothing on it stays there (its name, its menu, what is dropped on it) but gives its height away
+  const bare = (k: string) => (k === 'overlay' ? !project.overlays?.length : k === 'text' ? !project.subtitles.length && !project.shots.some((x) => x.caption.text.trim())
+    : k === 'fx' ? !project.fx?.length : k === 'voice' || k === 'music' || k === 'sfx' ? !project.audio.some((c) => c.kind === k) : false) ? ' bare' : '';
   const step = pps > 120 ? 0.5 : pps > 50 ? 1 : pps > 20 ? 5 : 10;
   const ticks: number[] = [];
   for (let t = 0; t <= total; t += step) ticks.push(t);
 
   return (
     <section className={`timeline ${nothing ? 'nothing' : ''}`} aria-label="Timeline">
+      {!nothing && <div className="tl-grip" role="separator" aria-orientation="horizontal" aria-label="Hauteur de la timeline" tabIndex={0} title="Tire pour changer la hauteur de la timeline · double clic : taille d’origine"
+        onPointerDown={grip} onDoubleClick={() => setTimelineHeight(null)}
+        onKeyDown={(e) => { const d = e.key === 'ArrowUp' ? 24 : e.key === 'ArrowDown' ? -24 : 0; if (d) { e.preventDefault(); e.stopPropagation(); setTimelineHeight(e.currentTarget.parentElement!.offsetHeight + d); } }} />}
       <div className="tl-toolbar">
         <span className="tl-title">Timeline</span>
         <span className="tl-meta">{project.shots.length} plans · {fmtShort(vdur)}</span>
@@ -189,7 +206,7 @@ export function Timeline() {
         <div className="tl-labels">
           <div className="tl-ruler-spacer" />
           {LANES.filter((l) => l.kind !== 'face' || showFace).map((l) => (
-            <div key={l.kind} className={`tl-label lane-${l.kind}`}>{l.icon}<span>{l.label}</span></div>
+            <div key={l.kind} className={`tl-label lane-${l.kind}${bare(l.kind)}`}>{l.icon}<span>{l.label}</span></div>
           ))}
         </div>
         <div className="tl-scroll" ref={scrollRef}>
@@ -223,7 +240,7 @@ export function Timeline() {
             </div>
 
             {/* overlay tracks: three stacked rows, higher track on top of the picture */}
-            <div className="tl-lane lane-overlay">
+            <div className={`tl-lane lane-overlay${bare('overlay')}`}>
               {(project.overlays ?? []).map((o) => (
                 <div key={o.id} className={`ov-chip k-${o.source.kind} ${sel?.kind === 'overlay' && sel.id === o.id ? 'on' : ''}`}
                   style={{ left: o.start * pps, width: Math.max(6, o.duration * pps), top: `${((OVERLAY_TRACKS - o.track) / OVERLAY_TRACKS) * 100}%`, height: `${100 / OVERLAY_TRACKS}%` }}
@@ -254,7 +271,7 @@ export function Timeline() {
             </div>
 
             {/* text lane */}
-            <div className="tl-lane lane-text">
+            <div className={`tl-lane lane-text${bare('text')}`}>
               {project.subtitles.map((sb, i) => (
                 <div key={'sub' + i} className="cap-chip sub" style={{ left: sb.s * pps + 1, width: Math.max(4, (sb.e - sb.s) * pps - 2) }} title={sb.text}>{sb.text}</div>
               ))}
@@ -269,7 +286,7 @@ export function Timeline() {
             </div>
 
             {/* effects lane */}
-            <div className="tl-lane lane-fx">
+            <div className={`tl-lane lane-fx${bare('fx')}`}>
               {(project.fx ?? []).map((f) => (
                 <div key={f.id} className={`fx-chip ${sel?.kind === 'fx' && sel.id === f.id ? 'on' : ''}`}
                   style={{ left: f.start * pps, width: Math.max(6, f.duration * pps) }}
@@ -296,7 +313,7 @@ export function Timeline() {
             </div>
 
             {(['voice', 'music', 'sfx'] as AudioKind[]).map((k) => (
-              <div key={k} className={`tl-lane lane-${k}`}>
+              <div key={k} className={`tl-lane lane-${k}${bare(k)}`}>
                 {project.audio.filter((c) => c.kind === k).map((c) => (
                   <ClipBlock key={c.id} clip={c} pps={pps} on={sel?.kind === 'audio' && sel.id === c.id}
                     onDown={(e, m) => startClipDrag(e, c, m)} />

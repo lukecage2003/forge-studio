@@ -1,3 +1,4 @@
+import { restorePanes } from './lib/panes';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
@@ -28,7 +29,8 @@ import { migrateGoogleKey } from './engine/google';
 
 // API keys are decrypted into memory before the app starts (and an old clear-text Gemini key is moved into the vault)
 void loadVault().then(migrateGoogleKey).finally(() => {
-  createRoot(document.getElementById('root')!).render(
+  restorePanes();
+createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />
     </StrictMode>,

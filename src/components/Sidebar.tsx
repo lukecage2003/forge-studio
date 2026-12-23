@@ -66,7 +66,7 @@ export function Sidebar() {
                       {(Object.keys(PAGE_KINDS) as PageKind[]).map((k) => <option key={k} value={k}>{PAGE_KINDS[k].label}</option>)}
                     </select>
                   )}
-                  <span className="page-shots">{pg.skip ? 'exclue du montage' : `${n} ${pg.cut === 'zones' ? 'zones' : pg.cut === 'splash' ? 'pleine page' : n > 1 ? 'cases' : 'case'}`}</span>
+                  <span className="page-shots">{pg.fine && <b title="Agrandie deux fois, traits nets (clic droit pour revenir au scan)">×2 · </b>}{pg.skip ? 'exclue du montage' : `${n} ${pg.cut === 'zones' ? 'zones' : pg.cut === 'splash' ? 'pleine page' : n > 1 ? 'cases' : 'case'}`}</span>
                 </div>
                 <button className="icon-btn ghost sm" title={pg.skip ? 'Inclure dans le montage' : 'Exclure du montage (pub, crédits…)'}
                   onClick={(e) => { e.stopPropagation(); togglePageSkip(pg.id); }}>
@@ -90,9 +90,9 @@ export function Sidebar() {
       <section className="side-section">
         <div className="side-head"><h2>Audio</h2></div>
         <div className="audio-grid">
-          <button className="tile" onClick={() => setUI({ libraryOpen: true })} title="Bibliothèque musicale : tes morceaux, mixés au bon niveau"><Music2 size={18} /><span>Musique</span></button>
-          <button className="tile" onClick={() => pickAudio('voice')}><AudioLines size={18} /><span>Voix off</span></button>
-          <button className="tile" onClick={() => pickAudio('sfx')}><Volume2 size={18} /><span>Bruitage</span></button>
+          <button className="tile sm" onClick={() => setUI({ libraryOpen: true })} title="Bibliothèque musicale : tes morceaux, mixés au bon niveau"><Music2 size={16} /><span>Musique</span></button>
+          <button className="tile sm" onClick={() => pickAudio('voice')}><AudioLines size={16} /><span>Voix off</span></button>
+          <button className="tile sm" onClick={() => pickAudio('sfx')}><Volume2 size={16} /><span>Bruitage</span></button>
           <Recorder />
         </div>
         <input ref={audioRef} type="file" accept="audio/*,video/mp4" multiple hidden
@@ -130,12 +130,12 @@ function Recorder() {
     }
   };
   return rec ? (
-    <button className="tile rec" onClick={() => rec.stop()}>
+    <button className="tile sm rec" onClick={() => rec.stop()}>
       <Square size={16} fill="currentColor" /><span>{t.toFixed(1)} s</span>
     </button>
   ) : (
-    <button className="tile" onClick={() => setUI({ recordOpen: true })} onContextMenu={(e) => { e.preventDefault(); void start(); }} title="Studio voix off : prompteur et nettoyage automatique (clic droit : enregistrement rapide sans prompteur)">
-      <Mic size={18} /><span>Enregistrer</span>
+    <button className="tile sm" onClick={() => setUI({ recordOpen: true })} onContextMenu={(e) => { e.preventDefault(); void start(); }} title="Studio voix off : prompteur et nettoyage automatique (clic droit : enregistrement rapide sans prompteur)">
+      <Mic size={16} /><span>Enregistrer</span>
     </button>
   );
 }
