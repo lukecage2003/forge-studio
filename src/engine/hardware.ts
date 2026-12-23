@@ -81,9 +81,27 @@ export const devicesInUse = () => [...gpuUses.entries()];
 
 /**
  * worker snippet: how many processor cores an onnxruntime session may use. Several only where the page is
- * isolated (the PC app is, a website on GitHub Pages can't be); half of them stay free for the rest.
+ * isolated: the PC app is, and so is the website from its second opening (public/sw-models.js), in a browser
+ * that knows how. Half of them stay free for the rest.
  */
 export const CPU_THREADS = 'self.crossOriginIsolated ? Math.max(1, Math.min(8, Math.ceil((navigator.hardwareConcurrency || 2) / 2))) : 1';
+
+/** cores one local model uses here (same rule as CPU_THREADS) */
+export const modelCores = (cores = navigator.hardwareConcurrency || 2, isolated = self.crossOriginIsolated) => (isolated ? Math.max(1, Math.min(8, Math.ceil(cores / 2))) : 1);
+
+/** the card that really draws the preview and the export, as the browser names it ('' when it won't say) */
+export function drawingCard(): string {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' }), x = gl?.getExtension('WEBGL_debug_renderer_info');
+    const name = gl ? String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : '';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return cardName(name);
+  } catch { return ''; }
+}
+/** « ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x9A49) Direct3D11 vs_5_0…, D3D11) » → « Intel(R) Iris(R) Xe Graphics » */
+export const cardName = (s: string) => (/^ANGLE \([^,]+, (.+)$/.exec(s)?.[1] ?? s).replace(/ \(0x[\da-f]+\).*$/i, '').replace(/ (Direct3D|OpenGL|Vulkan).*$/i, '').trim();
+/** the small chip inside a processor: a laptop that also has a real card can be told to use that one */
+export const smallCard = (name: string) => /\b(iris|uhd|hd graphics|vega \d|radeon(\(tm\))? graphics)\b/i.test(name);
 
 /** worker snippet: the WebGPU settings for transformers.js when a real card answers, else null */
 export const GPU_PICK = `

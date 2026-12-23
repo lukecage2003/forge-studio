@@ -280,7 +280,7 @@ Forge s'adapte au temps de calcul, pas à la qualité : un PC modeste attend plu
 
 - **Transcription** : le modèle le plus précis que la mémoire peut porter. Mesuré sur 2 minutes de voix française : 7 % de mots faux avec `small`, 23 % avec `base`. Sans carte graphique, compte environ 1 min 30 de calcul par minute de voix.
 - **Mémoire** : un modèle qui ne sert plus est déchargé après 5 minutes (1 minute avec 4 Go ou moins).
-- **Application PC** : les modèles locaux utilisent plusieurs cœurs du processeur, ce qu'un site GitHub Pages ne permet pas.
+- **Tous les cœurs utiles** : les modèles locaux utilisent la moitié des cœurs du processeur (8 au plus), dans l'application PC et sur le site à partir de la deuxième ouverture (Chrome et Edge récents). *Réglages → Performance* dit combien, et quelle carte graphique dessine ; l'application PC demande la carte puissante.
 - **Voix ou bruit** : un second détecteur (Silero VAD) reconnaît ta voix. Ventilateur, souffles et chocs ne trompent plus la coupe des blancs, et un mot transcrit n'est jamais coupé.
 - **Bulles** : un détecteur entraîné sur les comics repère bulles et récitatifs avant la lecture.
 

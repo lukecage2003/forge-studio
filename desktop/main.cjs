@@ -71,6 +71,9 @@ async function lookForUpdate() {
   } catch { /* offline, or no release yet */ }
 }
 
+// a laptop with two graphics cards: the powerful one, for the preview, the export and the local models
+app.commandLine.appendSwitch('force_high_performance_gpu');
+
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });

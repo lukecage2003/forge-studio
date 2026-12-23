@@ -25,7 +25,22 @@ function handled(req) {
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
+/*
+ * Several processor cores for the local models: the browser only shares memory between threads in an
+ * isolated page, and GitHub Pages can't send the header that asks for it. This worker adds it to Forge's
+ * own page. « Document-Isolation-Policy » keeps the windows that opened Forge reachable (Encyclopédie);
+ * a browser that does not know it ignores it, and Forge works on one core as before.
+ */
+async function isolated(req) {
+  const res = await fetch(req);
+  if (res.type !== 'basic' || !res.ok) return res;
+  const h = new Headers(res.headers);
+  h.set('Document-Isolation-Policy', 'isolate-and-credentialless');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
+
 self.addEventListener('fetch', (e) => {
+  if (e.request.mode === 'navigate' && new URL(e.request.url).origin === self.location.origin) { e.respondWith(isolated(e.request)); return; }
   if (!handled(e.request)) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);

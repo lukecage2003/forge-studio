@@ -11,6 +11,7 @@ import { download } from '../lib/util';
 import { APP_VERSION as APP_BUILD } from '../lib/schema';
 import { Download, Gauge } from 'lucide-react';
 import { lastBench, type BenchResult } from '../engine/bench';
+import { drawingCard, modelCores, smallCard } from '../engine/hardware';
 
 /** the channel's habits (language of the videos, faceless) and this project's language */
 function ChannelSection() {
@@ -215,6 +216,7 @@ async function pcReport(r: BenchResult): Promise<string> {
     `Système : ${os} · navigateur : ${browser}`,
     `Processeurs : ${r.cores || '?'} · mémoire annoncée : ${r.memoryGb ?? '?'} Go`,
     `Carte graphique : ${h?.gpu || 'inconnue'} · WebGPU : ${r.webgpu ? 'oui' : 'non'} · WebGL : ${r.webgl ? 'oui' : 'non'} · niveau : ${h?.tier ?? '?'}`,
+    `Dessin (aperçu, export) : ${drawingCard() || 'non précisé'} · cœurs par modèle local : ${modelCores()}`,
     `Stockage du navigateur : ${go(est?.usage)} utilisés sur ${go(est?.quota)} disponibles`, '',
     `Image 1080p : ${ms(r.frame1080)} · image 4K : ${ms(r.frame4k)} · transition GPU : ${ms(r.frameGl)} · 3D : ${ms(r.frame3d)}`,
     `Export : ${r.exportFactor == null ? 'impossible' : `${r.exportFactor.toFixed(2)} × la durée de la vidéo`}`,
@@ -277,6 +279,7 @@ function OfflineSection() {
 
 function BenchSection() {
   const [r, setR] = useState<BenchResult | null>(lastBench());
+  const [card] = useState(drawingCard);
   const [run, setRun] = useState<{ label: string; p: number } | null>(null);
   const start = async () => {
     setRun({ label: 'Préparation…', p: 0 });
@@ -308,9 +311,12 @@ function BenchSection() {
               <tr><td>Scène 3D</td><td>{ms(r.frame3d)}</td></tr>
               <tr><td>Export (temps / durée vidéo)</td><td>{r.exportFactor == null ? 'impossible' : `× ${r.exportFactor.toFixed(2).replace('.', ',')}`}</td></tr>
               <tr><td>Encodeur H.264 · 4K · AAC</td><td>{[r.h264, r.h264_4k, r.aac].map((x) => (x ? 'oui' : 'non')).join(' · ')}</td></tr>
+              <tr><td>Carte graphique utilisée</td><td>{card || 'non précisée'}</td></tr>
+              <tr><td>Cœurs par modèle local</td><td>{modelCores()} sur {r.cores || '?'}{self.crossOriginIsolated ? '' : ' (rouvre Forge pour en utiliser plus)'}</td></tr>
               <tr><td>Processeurs · WebGL · WebGPU</td><td>{r.cores || '?'} · {r.webgl ? 'oui' : 'non'} · {r.webgpu ? 'oui' : 'non'}</td></tr>
             </tbody>
           </table>
+          {card && smallCard(card) && <p className="help"><b>Forge dessine avec {card}, la petite puce du processeur.</b> Si ton PC a aussi une carte NVIDIA ou AMD : Paramètres Windows → Système → Affichage → Graphiques, choisis ton navigateur (ou Forge) → Options → « Hautes performances », puis relance-le.</p>}
           <p className="muted">Mesuré le {new Date(r.date).toLocaleString('fr-FR')}.</p>
           <button className="btn sm primary" onClick={() => void pcReport(r).then((txt) => { void navigator.clipboard?.writeText(txt).catch(() => {}); download(new Blob([txt], { type: 'text/plain' }), 'forge-diagnostic.txt'); toast('Mesure copiée et enregistrée (forge-diagnostic.txt) : rien n’est envoyé'); })}>Copier la mesure de mon PC</button>
         </>
