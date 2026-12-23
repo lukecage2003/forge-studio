@@ -54,6 +54,11 @@ export function weakerThanLocal(by: string, list = rates()): boolean {
   const a = proven(list, by), l = proven(list, LOCAL);
   return !!a && !!l && l.rate - a.rate >= GAP;
 }
+/** did better than Forge's own match on the finished videos */
+export function betterThanLocal(by: string, list = rates()): boolean {
+  const a = proven(list, by), l = proven(list, LOCAL);
+  return !!a && !!l && a.rate > l.rate;
+}
 export function trustText(list = rates()): string {
   if (!list.length) return 'Rien encore : à chaque vidéo exportée, Forge compte les cases que tu as gardées, IA par IA.';
   return list.map((r) => `${r.by === LOCAL ? 'IA locale de Forge' : r.by} : ${Math.round(r.rate * 100)} % de cases gardées (${r.n} en ${r.videos} vidéo${r.videos > 1 ? 's' : ''}${proven(list, r.by) ? '' : ', pas encore assez pour en tenir compte'})`).join(' · ');

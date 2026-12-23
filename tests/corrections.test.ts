@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { settled, withFix } from '../src/engine/corrections';
-import { byTrust, marksOf, noteTrust, rates, weakerThanLocal, type Mark } from '../src/engine/trust';
+import { byTrust, marksOf, noteTrust, rates, weakerThanLocal, betterThanLocal, type Mark } from '../src/engine/trust';
 import { look } from '../src/engine/eye';
 import type { Project } from '../src/types';
 
@@ -47,5 +47,7 @@ describe('chaque IA notée sur les vidéos finies', () => {
     expect(byTrust(['A', 'B'], id, rates([...mk('A', 6, 20), ...mk('B', 20, 20)]))).toEqual(['A', 'B']);
     expect(weakerThanLocal('A', rates([...mk('A', 30), ...mk('Forge', 44)]))).toBe(true);
     expect(weakerThanLocal('A', rates(mk('A', 30)))).toBe(false);
+    expect(betterThanLocal('A', rates([...mk('A', 48), ...mk('Forge', 44)]))).toBe(true);
+    expect(betterThanLocal('A', rates(mk('A', 48)))).toBe(false);
   });
 });

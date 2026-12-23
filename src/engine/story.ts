@@ -16,7 +16,7 @@ import { getConfig, routeFor } from '../ai/config';
 import { cooling } from '../ai/ledger';
 import { hasKey } from '../ai/vault';
 import { settled } from './corrections';
-import { byTrust, weakerThanLocal } from './trust';
+import { betterThanLocal, byTrust, weakerThanLocal } from './trust';
 import type { AiTask, ProviderId } from '../ai/types';
 
 /**
@@ -111,7 +111,9 @@ export const refusedToSend = () => saidNo;
 
 /** an AI looks at the pages and chooses; whatever it leaves, or a service that stops, goes to the next one, then to the local match */
 async function byEye(services: ProviderId[], p: Project, panels: Shot[], sentences: Sentence[], guess: Assignment[], fixed: Map<number, number>, onProgress?: (l: string, p: number) => void) {
-  const weak = new Set(services.filter((x) => weakerThanLocal(INFO[x].label)));
+  // a small model of this computer (measured: Qwen3-VL-4B, 14 pages right of 15 where Forge's match had 15, « sure at 0.9 »
+  // of everything) is only asked where that match hesitates, until the finished videos say it does better
+  const weak = new Set(services.filter((x) => weakerThanLocal(INFO[x].label) || (STAYS.has(x) && !betterThanLocal(INFO[x].label))));
   const pageIds = [...new Set(panels.map((s) => s.pageId ?? ''))], at = new Map(panels.map((s, i) => [s.id, i]));
   const list: EyePanel[] = panels.map((s) => ({ id: s.id, page: pageIds.indexOf(s.pageId ?? ''), text: s.text }));
   const pages = new Map<number, Promise<string>>();
@@ -161,6 +163,8 @@ async function matchStory(p: Project, panels: Shot[], sentences: Sentence[], eng
   if (services.length) {
     const { choices, stopped } = await byEye(services, p, panels, sentences, local, fixed, onProgress);
     fallback = stopped.join(' · ') || undefined;
+    // what it says of its own certainty is worth nothing: where it leaves the page of the match, the user is asked to check
+    for (const c of choices) if (STAYS.has(c.by) && panels[c.panels[0]].pageId !== panels.find((s) => s.id === local[c.sentence]?.shotId)?.pageId) c.conf = Math.min(c.conf, 0.45);
     if (choices.length) {
       // the panels seen by an AI hold; the sentences left without one are placed around them by the local match
       const around = place(new Map([...choices.map((c) => [c.sentence, c.panels[0]] as [number, number]), ...fixed])), seen = new Map(choices.map((c) => [c.sentence, c]));
