@@ -3,6 +3,7 @@ import type { VideoLang } from './lang';
 import { CPU_THREADS } from './hardware';
 import { HF_FILE, hfUrl } from './hfModel';
 import { heavy, onRelease } from './jobs';
+import { saidNumber } from './numbers';
 import { QUIET_MS, watchWorker, withQuietLimit } from './modelWait';
 
 /**
@@ -32,10 +33,13 @@ const BAR = 4;
 const ANY = -1;
 
 /** the word in the network's letters; a letter it doesn't know loses its accent, or is left out */
-export function spell(word: string, letters: Record<string, number>): number[] {
+export function spell(word: string, letters: Record<string, number>, lang?: VideoLang): number[] {
   const out: number[] = [];
+  // « 1941 »: its letters are those of « mille neuf cent quarante et un »
+  const said = lang && /\d/.test(word) ? saidNumber(word, lang) : null;
+  if (said) return said.split(' ').flatMap((w, i) => (i ? [BAR, ...spell(w, letters)] : spell(w, letters)));
   const w = word.toLowerCase().replace(/[’`]/g, "'").replace(/œ/g, letters.œ ? 'œ' : 'oe').replace(/æ/g, 'ae');
-  // « 1941 » is said in letters nobody wrote: not spelled
+  // a code, a date: nobody can tell how it is read, not spelled
   if (/\d/.test(w)) return [ANY];
   for (const ch of w) {
     const k = letters[ch] ?? letters[ch.normalize('NFD')[0]];
@@ -197,7 +201,7 @@ export async function alignWords(pcm: Float32Array, words: Word[], lang: VideoLa
       onProgress('Calage des mots sur ta voix', k / list.length);
       const r = await letters(M.url, part, (p) => onProgress(`Calage des mots : modèle (${M.mb} Mo, une seule fois)`, p));
       const tokens: number[] = [], own: [number, number][] = [];
-      for (let i = a; i < b; i++) { if (tokens.length) tokens.push(BAR); const s = spell(words[i].w, M.letters); own.push([tokens.length, tokens.length + s.length]); tokens.push(...s); }
+      for (let i = a; i < b; i++) { if (tokens.length) tokens.push(BAR); const s = spell(words[i].w, M.letters, lang); own.push([tokens.length, tokens.length + s.length]); tokens.push(...s); }
       const spans = ctcAlign(r.out, r.T, r.V, tokens);
       if (!spans) continue;
       own.forEach(([x, y], j) => {

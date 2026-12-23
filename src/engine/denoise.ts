@@ -7,7 +7,7 @@
  * breaths and the room so the voice does not sound "underwater".
  */
 export type DenoiseMode = 'off' | 'auto' | 'light' | 'strong';
-export interface NoiseReport { noiseDb: number; speechDb: number; snr: number; reductionDb: number; noiseAfterDb: number; applied: boolean }
+export interface NoiseReport { noiseDb: number; speechDb: number; snr: number; reductionDb: number; noiseAfterDb: number; applied: boolean; /** the network that did it; absent: the classic filter */ by?: string }
 
 const N = 1024, HOP = 256;
 

@@ -28,7 +28,7 @@ function noiseRows(p: Project): Row[] {
   if (!r) return [{ label: 'Réduction du bruit', value: 'non mesurée', level: 'warn' }];
     return [
     { label: 'Bruit de fond de la prise', value: `${f1(r.noiseDb)} dBFS (voix à ${f1(r.snr)} dB au-dessus)`, level: r.snr < 15 ? 'warn' : 'ok', hint: 'Sous 15 dB d’écart, le bruit s’entend : rapproche le micro ou coupe la ventilation.' },
-    { label: 'Réduction du bruit', value: r.applied ? `−${r.reductionDb} dB visés, bruit ramené à ${f1(r.noiseAfterDb)} dBFS` : 'inutile : prise propre', level: 'ok' },
+    { label: 'Réduction du bruit', value: r.applied ? `−${r.reductionDb} dB visés, bruit ramené à ${f1(r.noiseAfterDb)} dBFS${r.by ? ` (${r.by})` : ''}` : 'inutile : prise propre', level: 'ok' },
     ...radio,
   ];
 }
