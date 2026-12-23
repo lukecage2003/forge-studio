@@ -6,7 +6,7 @@
  * of timeline spans for engine/tighten.
  */
 import type { Cut, Project } from '../types';
-import { analyseVoice, defaultRoughCut, isFiller, proposeCuts, toMono16k, type Analysis } from './speech';
+import { analyseVoice, defaultRoughCut, HOP, isFiller, proposeCuts, toMono16k, type Analysis } from './speech';
 import { ensureMedia, getAudio } from './media';
 
 export interface VoiceCut { s: number; e: number; reason: Cut['reason']; label?: string }
@@ -21,6 +21,12 @@ export async function analyseVoices(p: Project): Promise<void> {
     const buf = getAudio(id);
     if (buf) cache.set(id, await analyseVoice(await toMono16k(buf)));
   }
+}
+
+/** loudness of the voice (dB) at a moment of the timeline, from the takes already measured; silence outside them */
+export function voiceLevel(p: Project): (t: number) => number {
+  const takes = p.audio.flatMap((c) => { const a = c.kind === 'voice' ? cache.get(c.repairedFrom ?? c.mediaId) : undefined; return a ? [{ c, a }] : []; });
+  return (t) => { const k = takes.find(({ c }) => t >= c.start && t < c.start + c.duration); return k ? k.a.db[Math.round((t - k.c.start + k.c.offset) / HOP)] ?? -90 : -90; };
 }
 
 /** the spans to take out, on the timeline, from the takes already measured (none until analyseVoices ran) */

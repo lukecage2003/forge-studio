@@ -37,8 +37,37 @@ export interface HeardCut { s: number; e: number; reason: string; label?: string
 /**
  * What to take out, in time order. With `heard` (the sound measured), blanks are the real silences and
  * hesitations and restarts are heard, not guessed from the transcription; without it, word timings are used.
+ * `level`: loudness (dB) of the voice at a moment of the timeline, to cut where it is quiet.
  */
-export function tightPoints(p: Project, heard?: HeardCut[]): Tight[] {
+export function tightPoints(p: Project, heard?: HeardCut[], level?: (t: number) => number): Tight[] {
+  const pts = pointsOf(p, heard);
+  if (!level) return pts;
+  const real = voiceWords(p).filter((w) => !w.filler);
+  return pts.map((q) => onQuiet(q, level, real));
+}
+
+/**
+ * Word times are right to a tenth of a second: a cut placed on them clips the end of a word or lets the first
+ * instant of the lost take through. Both edges go to the quietest moment around, the nearest one when several are.
+ */
+function onQuiet(q: Tight, level: (t: number) => number, real: Word[]): Tight {
+  if (q.kind !== 'répétition') return q;
+  const calm = (t: number, before: number, after: number) => {
+    let best = t, low = level(t);
+    for (let x = t - before; x <= t + after + 1e-6; x += 0.01) { const v = level(x) + Math.abs(x - t) * 100; if (v < low - 0.5) { low = v; best = x; } }
+    return best;
+  };
+  // never back into the last word kept: a « k » or a « p » is a silence too, in the middle of it
+  const kept = [...real].reverse().find((w) => w.s < q.t - 0.05 && w.e <= q.t + 0.06), t = calm(q.t, kept ? Math.max(0, Math.min(0.2, q.t - kept.e + 0.05)) : 0.2, 0.2);
+  let e = calm(q.t + q.d, 0.15, 0.05);
+  // a click of the tongue just before the take that is kept (a peak that falls back at once) goes with the lost one
+  let peak = -200, at = e;
+  for (let x = e; x <= e + 0.05; x += 0.01) if (level(x) > peak) { peak = level(x); at = x; }
+  for (let x = at; x <= at + 0.08; x += 0.01) if (level(x) < peak - 30) { e = x; peak = level(x) + 30; }
+  return e - t < 0.1 ? q : { ...q, t: +t.toFixed(3), d: +(e - t).toFixed(3) };
+}
+
+function pointsOf(p: Project, heard?: HeardCut[]): Tight[] {
   if (p.aroll || !p.audio.some((a) => a.kind === 'voice')) return [];
   const words = voiceWords(p);
   const last = lastBreath(p, words.filter((w) => !w.filler)), real = words.filter((w) => !w.filler && !(last && w.s > last.t));
@@ -300,7 +329,8 @@ function fromHeard(heard: HeardCut[], real: Word[]): Tight[] {
       out.push({ t: +t.toFixed(3), d: +d.toFixed(3), kind: 'blanc', before: ctx(h.s, -1), after: ctx(h.e, 1), why: first ? `blanc de ${gap.toFixed(1)} s avant ta première phrase` : `blanc de ${gap.toFixed(1)} s ${end ? 'entre deux phrases' : 'au milieu d’une phrase'}` });
     } else {
       const rep = h.reason === 'retake';
-      out.push({ t: +h.s.toFixed(3), d: +(h.e - h.s).toFixed(3), kind: rep ? 'répétition' : 'hésitation', before: ctx(h.s, -1), after: ctx(h.e, 1), why: rep ? (h.label ?? 'reprise').replace(/^reprise/, 'reprise (la 2e prise est gardée)') : `hésitation : ${h.label ?? 'son tenu'}` });
+      const x: Tight = { t: +h.s.toFixed(3), d: +(h.e - h.s).toFixed(3), kind: rep ? 'répétition' : 'hésitation', before: ctx(h.s, -1), after: ctx(h.e, 1), why: rep ? (h.label ?? 'reprise').replace(/^reprise/, 'reprise (la 2e prise est gardée)') : `hésitation : ${h.label ?? 'son tenu'}` };
+      out.push(rep ? toTheSilence(x, heard, real) : x);
     }
   }
   // the stutters the rough cut leaves (« le le »): from the words

@@ -197,7 +197,7 @@ export async function directEdit(): Promise<boolean> {
     set({ detail: 'Ta voix : répétitions, hésitations, blancs…' });
     const T = await import('../engine/tighten'), V = await import('../engine/voiceClean');
     await V.analyseVoices(getState().project).catch(() => undefined);
-    const asRecorded = getState().project, pts = T.tightPoints(asRecorded, V.voicesMeasured(asRecorded) ? V.voiceCuts(asRecorded) : undefined);
+    const asRecorded = getState().project, pts = T.tightPoints(asRecorded, V.voicesMeasured(asRecorded) ? V.voiceCuts(asRecorded) : undefined, V.voiceLevel(asRecorded));
     // only the voice is cut here: the panels waiting to be edited have no time yet
     const spoken = pts.length ? T.withTightening({ ...asRecorded, shots: [] }, pts).audio : asRecorded.audio;
     const { autoMontage, BALLOONS_UNREAD } = await import('../engine/auto');

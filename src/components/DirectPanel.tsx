@@ -9,7 +9,7 @@ import { toast } from './Toast';
 import { onRawVoice, rawVoicePreview } from '../engine/audio';
 import { play, seek, voiceAB } from '../engine/transport';
 import { tightPoints, withTightening } from '../engine/tighten';
-import { voiceCuts, voicesMeasured } from '../engine/voiceClean';
+import { voiceCuts, voiceLevel, voicesMeasured } from '../engine/voiceClean';
 import { isOpeningId, OPENING_IDS, OPENINGS, openingsFor, withOpening } from '../engine/identity';
 import { ANGLE_IDS, ANGLES, type AngleId } from '../engine/angle';
 import { STAGING_IDS, STAGINGS } from '../engine/staging';
@@ -162,7 +162,7 @@ function Finishing() {
   const [off, setOff] = useState<Set<number>>(new Set());
   const hidden = closed === pid || !!project.aroll;
   // every hook runs before the early return: closing the bar must not change their number (React error #300)
-  const pts = useMemo(() => (hidden ? [] : tightPoints(project, heardOf(project))), [project, hidden]);
+  const pts = useMemo(() => (hidden ? [] : tightPoints(project, heardOf(project), voiceLevel(project))), [project, hidden]);
   const openings = useMemo(() => (hidden || !style || !project.staging ? [] : openingsFor(project)), [project, hidden, style]);
   if (hidden) return null;
   const kept = pts.filter((_, i) => !off.has(i));
@@ -235,7 +235,7 @@ function Finishing() {
             </label>
           ))}
           <div className="row">
-            <button className="btn primary sm" disabled={!kept.length} onClick={() => { update((p) => withTightening(p, tightPoints(p, heardOf(p)).filter((_, i) => !off.has(i))), 'tighten'); toast(`${kept.length} passage${kept.length > 1 ? 's' : ''} resserré${kept.length > 1 ? 's' : ''} : vidéo plus courte de ${gain.toFixed(1)} s. Aucun mot coupé · Ctrl+Z pour annuler.`); setTight(false); setOff(new Set()); }}>Resserrer ({kept.length}) · −{gain.toFixed(1)} s</button>
+            <button className="btn primary sm" disabled={!kept.length} onClick={() => { update((p) => withTightening(p, tightPoints(p, heardOf(p), voiceLevel(p)).filter((_, i) => !off.has(i))), 'tighten'); toast(`${kept.length} passage${kept.length > 1 ? 's' : ''} resserré${kept.length > 1 ? 's' : ''} : vidéo plus courte de ${gain.toFixed(1)} s. Aucun mot coupé · Ctrl+Z pour annuler.`); setTight(false); setOff(new Set()); }}>Resserrer ({kept.length}) · −{gain.toFixed(1)} s</button>
             <small className="muted">Aucun mot gardé n’est coupé : une répétition perd sa première prise, chaque blanc garde un temps (une respiration, un battement entre deux phrases). La musique ne bouge pas.</small>
           </div>
         </div>
