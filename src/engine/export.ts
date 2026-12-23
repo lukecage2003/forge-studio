@@ -101,6 +101,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
   await loadFonts();
   await Promise.all([
     ...project.pages.map((p) => ensureMedia(p.mediaId, 'image')),
+    ...project.pages.flatMap((p) => (p.fine ? [ensureMedia(p.fine, 'image').catch(() => null)] : [])),
     ...project.audio.map((a) => ensureMedia(a.mediaId, 'audio')),
     ...(project.aroll ? [ensureVideo(project.aroll.mediaId)] : []),
     ...(project.overlays ?? []).flatMap((ov) => (ov.source.kind === 'image' ? [ensureMedia(ov.source.mediaId, 'image')] : [])),

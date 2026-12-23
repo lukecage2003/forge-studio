@@ -328,6 +328,7 @@ function QualityCheck() {
           {i.level === 'error' ? <XCircle size={15} /> : <AlertTriangle size={15} />}
           <span>{i.text}</span>
           {i.fix && <button className="btn sm" onClick={() => update(i.fix!.apply)}>{i.fix.label}</button>}
+          {i.act && <button className="btn sm" onClick={i.act.run}>{i.act.label}</button>}
         </div>
       ))}
     </div>

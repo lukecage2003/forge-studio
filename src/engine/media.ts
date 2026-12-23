@@ -301,13 +301,13 @@ export function ensureClean(id: string, v: VoiceProcessing): Promise<NoiseReport
     const src = audios.get(id) ?? (await ensureMedia(id, 'audio').catch(() => null), audios.get(id));
     if (!src) return null;
     await new Promise((r) => setTimeout(r, 0));
-    const [{ cleanVoice }, { polishVoice }] = await Promise.all([import('./denoise'), import('./voicepro')]);
+    const { polishVoice } = await import('./voicepro');
     let ch: Float32Array[] = Array.from({ length: src.numberOfChannels }, (_, i) => src.getChannelData(i) as Float32Array);
     let report: NoiseReport | null = null;
     const { removeHum, expandPauses } = await import('./voicepro');
     // mains hum first (a steady tone would fool the noise estimate), then noise, then the radio polish
     if (v.denoise !== 'off') ch = ch.map((c) => removeHum(c, src.sampleRate).x);
-    if (v.denoise !== 'off') { const r = cleanVoice(ch, src.sampleRate, v.denoise); ch = r.channels; report = r.report; }
+    if (v.denoise !== 'off') { const { cleanTake } = await import('./deepfilter'); const r = await cleanTake(ch, src.sampleRate, v.denoise); ch = r.channels; report = r.report; }
     let voice: VoiceReport | null = null;
     if (v.preset === 'radio') {
       const R = v.rich ? await import('./radio') : null;

@@ -11,7 +11,7 @@ export type MediaKind = 'image' | 'audio' | 'video';
 /** every media a project points to: comic pages, audio clips, the face-cam rush, overlay pictures and videos */
 export function mediaRefs(p: Project): { id: string; kind: MediaKind }[] {
   const out = new Map<string, MediaKind>();
-  for (const x of p.pages ?? []) out.set(x.mediaId, 'image');
+  for (const x of p.pages ?? []) { out.set(x.mediaId, 'image'); if (x.fine) out.set(x.fine, 'image'); }
   // a repaired or sped-up voice keeps its original take as used media (Ctrl+Z, or « revenir à l’original »)
   for (const x of p.audio ?? []) { out.set(x.mediaId, 'audio'); for (const o of [x.repairedFrom, x.spedFrom, x.spedRepaired]) if (o) out.set(o, 'audio'); }
   if (p.aroll?.mediaId) out.set(p.aroll.mediaId, 'video');

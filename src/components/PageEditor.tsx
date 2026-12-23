@@ -143,7 +143,7 @@ export function PageEditor() {
     setDraft(null);
   };
 
-  const hs = 9 / fit; // handle size in page px
+  const hs = 6.5 / fit; // handle size in page px
 
   return (
     <div className="stage cut">

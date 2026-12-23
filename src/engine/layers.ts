@@ -1,5 +1,6 @@
 import type { Project, Rect, Shot } from '../types';
 import { getImage, notifyMedia } from './media';
+import { sharpest } from './upscale';
 import { cutoutOf, depthOf, hasWebGPU } from './vision';
 import { idb } from '../lib/db';
 import { fillHole, holeBox, lamaAllowed } from './lama';
@@ -30,7 +31,7 @@ function oneImage(p: Project, s: Shot) {
 export function layersFor(p: Project, s: Shot): Layers | null {
   const pg = oneImage(p, s);
   if (!pg) return null;
-  const v = cache.get(memo(p, key(pg.mediaId, s.rect)));
+  const v = cache.get(memo(p, key(pg.fine ?? pg.mediaId, s.rect)));
   return v && v !== 'pending' && v !== 'none' ? v : null;
 }
 
@@ -38,7 +39,7 @@ export async function ensureLayers(p: Project, s: Shot, onLoad?: (pr: number) =>
   const pg = oneImage(p, s);
   const a = pg && getImage(pg.mediaId);
   if (!pg || !a) return;
-  const k = key(pg.mediaId, s.rect);
+  const k = key(pg.fine ?? pg.mediaId, s.rect);
   const mk = memo(p, k);
   if (cache.has(mk)) return;
   cache.set(mk, 'pending');
@@ -49,12 +50,12 @@ export async function ensureLayers(p: Project, s: Shot, onLoad?: (pr: number) =>
     const redraw = (await lamaAllowed(p.look?.parallaxFill)) ? k : null;
     if (p.look?.parallaxCut !== 'depth' && (p.look?.parallaxCut === 'cutout' || await hasWebGPU())) {
       const cut = (await storedDepth('cut:' + k)) ?? (await cutoutOf(a.img, s.rect, onLoad).then((c) => { const m = alphaToGrey(c); void storeDepth('cut:' + k, m); return m; }).catch(() => null));
-      if (cut) L = await build(a.img, s.rect, cut, s.balloons ?? [], true, redraw);
+      if (cut) L = await build(sharpest(pg, a), s.rect, cut, s.balloons ?? [], true, redraw);
     }
     if (!L) {
       const depth = (await storedDepth(k)) ?? (await depthOf(a.img, s.rect, onLoad).then((d) => { if (d) void storeDepth(k, d); return d; }));
       if (!depth) { cache.set(mk, 'none'); return; }
-      L = await build(a.img, s.rect, depth, s.balloons ?? [], false, redraw);
+      L = await build(sharpest(pg, a), s.rect, depth, s.balloons ?? [], false, redraw);
     }
     cache.set(mk, L ?? 'none');
     if (L) notifyMedia();
@@ -153,11 +154,13 @@ function alphaToGrey(c: HTMLCanvasElement): HTMLCanvasElement {
   return m;
 }
 
-async function build(img: CanvasImageSource, r: Rect, depth: HTMLCanvasElement, balloons: Rect[] = [], silhouette = false, redraw: string | null = null): Promise<Layers | null> {
+async function build(art: { img: CanvasImageSource; k: number }, r: Rect, depth: HTMLCanvasElement, balloons: Rect[] = [], silhouette = false, redraw: string | null = null): Promise<Layers | null> {
   // long pixel passes: the interface gets a frame between each (preview and live view stay fluid)
   const { yieldToUI } = await import('./resources');
   // full resolution of the panel (up to 2400 px): a zoomed 2.5D shot is as sharp as the plain one
-  const k = Math.min(1, 2400 / Math.max(r.w, r.h));
+  const k = Math.min(art.k, 2400 / Math.max(r.w, r.h));
+  // the same frame, in the pixels of the picture it is cut from (the page, or its enlarged copy)
+  const img = art.img, q: Rect = { x: r.x * art.k, y: r.y * art.k, w: r.w * art.k, h: r.h * art.k };
   const W = Math.max(8, Math.round(r.w * k)), H = Math.max(8, Math.round(r.h * k));
   const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
   // depth → foreground mask (closest ~35 % of the panel), feathered
@@ -195,11 +198,11 @@ async function build(img: CanvasImageSource, r: Rect, depth: HTMLCanvasElement, 
   mx.drawImage(dm, 0, 0);
   // layers
   const fg = mk(), fx = fg.getContext('2d')!;
-  fx.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, W, H);
+  fx.drawImage(img, q.x, q.y, q.w, q.h, 0, 0, W, H);
   fx.globalCompositeOperation = 'destination-in';
   fx.drawImage(mask, 0, 0);
   const bg = mk(), bx = bg.getContext('2d')!;
-  bx.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, W, H);
+  bx.drawImage(img, q.x, q.y, q.w, q.h, 0, 0, W, H);
   // fill behind the subject: blurred surroundings through a widened mask
   const wide = mk(), wx = wide.getContext('2d')!;
   wx.filter = `blur(${Math.max(4, W / 40)}px)`;
@@ -208,7 +211,7 @@ async function build(img: CanvasImageSource, r: Rect, depth: HTMLCanvasElement, 
   // the hole is rebuilt from the scenery AROUND the subject only (push-pull inpainting), so the
   // subject's own colours never bleed into a dark halo when it drifts
   await yieldToUI();
-  const fill = inpaint(img, r, wide, W, H);
+  const fill = inpaint(img, q, wide, W, H);
   await yieldToUI();
   let redrawn = false;
   if (redraw) {
@@ -216,10 +219,10 @@ async function build(img: CanvasImageSource, r: Rect, depth: HTMLCanvasElement, 
     // (its own key per kind of cut-out: the hidden part is not the same)
     const box = holeBox(wide);
     const id = `fill1${silhouette ? 's' : 'd'}:${redraw}`;
-    let art = box && await storedDepth(id);
-    if (box && !art) { art = await fillHole(img, r, k, wide, box); if (art) void storeDepth(id, art); }
-    redrawn = !!(box && art);
-    if (box && art) { const x = fill.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(art, box.x, box.y, box.w, box.h); }
+    let drawn = box && await storedDepth(id);
+    if (box && !drawn) { drawn = await fillHole(img, q, k / art.k, wide, box); if (drawn) void storeDepth(id, drawn); }
+    redrawn = !!(box && drawn);
+    if (box && drawn) { const x = fill.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(drawn, box.x, box.y, box.w, box.h); }
     await yieldToUI();
   }
   const fl = fill.getContext('2d')!;

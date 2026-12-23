@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bot, X, KeyRound, Trash2, Loader2, CheckCircle2, XCircle, ExternalLink, ShieldCheck, ArrowUp, ArrowDown, Eraser } from 'lucide-react';
-import { setUI } from '../store';
+import { setUI, useProject } from '../store';
 import { DEFAULT_ROUTES, getConfig, onConfig, setConfig } from '../ai/config';
 import { INFO, PROVIDERS } from '../ai/providers';
 import { refreshModels, catalogueDate, isZero, modelsOf } from '../ai/models';
@@ -97,6 +97,43 @@ function Checkup() {
   );
 }
 
+/** a guideline the AI draws from the user's corrections, kept only when it does better (engine/lessons) */
+function LessonBox() {
+  const project = useProject();
+  const [l, setL] = useState<import('../engine/lessons').Lesson | null>(null);
+  const [msg, setMsg] = useState('');
+  const [stop, setStop] = useState<AbortController | null>(null);
+  useEffect(() => { void import('../engine/lessons').then((m) => setL(m.lesson())); }, []);
+  const n = project.fixes?.length ?? 0;
+  const go = async () => {
+    const c = new AbortController(); setStop(c); setMsg('Préparation…');
+    try {
+      const L = await import('../engine/lessons'), { lessonWork } = await import('../engine/story');
+      const w = await lessonWork(project, c.signal);
+      if (!w) setMsg('Aucune IA en ligne ne peut regarder tes pages pour l’instant (clé absente, en pause ou mode local).');
+      else {
+        const r = await L.learn({ ...w.work, onProgress: (t) => setMsg(t) }, l?.text);
+        if (r.kept) {
+          const next = { text: r.text, before: r.before, after: r.after, n: r.n, by: w.by, date: new Date().toISOString() };
+          L.keepLesson(next); setL(next);
+          setMsg(`Consigne gardée : ${L.say(r.after)} bonnes cases sur ${r.n}, contre ${L.say(r.before)} avant.`);
+        } else setMsg(r.why);
+      }
+    } catch (e) { setMsg(c.signal.aborted ? 'Arrêté : rien n’a changé.' : (e as Error).message); }
+    setStop(null);
+  };
+  return (
+    <div className="machine lesson">
+      <div className="brain-scope-head"><b>Apprendre de mes corrections</b>
+        {stop ? <button className="btn sm" onClick={() => stop.abort()}><Loader2 size={13} className="spin" /> Arrêter</button>
+          : <button className="btn sm" disabled={n < 6} onClick={() => void go()}>{l ? 'Réapprendre' : 'Apprendre'}</button>}</div>
+      {l ? <><p>{l.text}</p><p className="muted">Suivie à chaque montage. {l.by} : {String(l.after).replace('.', ',')} bonnes cases sur {l.n}, contre {String(l.before).replace('.', ',')} avant. <button className="btn sm ghost danger" disabled={!!stop} onClick={() => { void import('../engine/lessons').then((m) => { m.forgetLesson(); setL(null); setMsg(''); }); }}>Oublier</button></p></>
+        : <p className="muted">L’IA refait les phrases que tu as corrigées, comprend ses erreurs et écrit une consigne. Forge la garde seulement si elle fait mieux, y compris sur des phrases mises de côté.</p>}
+      <p className="muted" aria-live="polite">{msg || (n < 6 ? `Change ou confirme la case d’au moins 6 phrases dans ce projet (${n} pour l’instant).` : `${n} phrases réglées par toi · 3 à 8 demandes environ avec Gemini, plus avec les autres IA, pages envoyées.`)}</p>
+    </div>
+  );
+}
+
 function WebllmTry() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -164,6 +201,7 @@ function Dashboard() {
         <div className="kpi"><b>{MODE[c.mode].l}</b><span>mode</span></div>
       </div>
       <Checkup />
+      <LessonBox />
       <table className="ai-table">
         <thead><tr><th>Fournisseur</th><th>État</th><th>Modèles</th><th>Appels (jour / mois)</th></tr></thead>
         <tbody>

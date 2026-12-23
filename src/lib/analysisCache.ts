@@ -6,7 +6,7 @@
 import { idb } from './db';
 
 /** bump when an engine changes its output: older analyses are then computed again */
-export const ANALYSIS_VERSION: Record<string, number> = { detect: 2, text: 1, faces: 1 };
+export const ANALYSIS_VERSION: Record<string, number> = { detect: 2, text: 1, faces: 2 };
 
 /** 32×32 colour thumbnail + size, hashed (FNV-1a): the same file gives the same signature */
 export function pageSignature(img: CanvasImageSource, width: number, height: number): string {

@@ -178,6 +178,7 @@ export function PublishModal() {
     <li key={i} className={c.level}>
       {icon(c)}<span>{c.text}</span>
       {c.fix && <button className="btn sm" disabled={!!busy} onClick={() => { update((x) => c.fix!.apply(x)); toast(`${c.fix!.label} : fait (Ctrl+Z annule).`); }}>{c.fix.label}</button>}
+      {c.act && <button className="btn sm" disabled={!!busy} onClick={c.act.run}>{c.act.label}</button>}
       {c.action && <button className="btn sm" disabled={!!busy} onClick={() => action(c)}>{({ record: 'Enregistrer', edit: 'Monter', measure: 'Mesurer ma voix', split: 'Voir' } as const)[c.action]}</button>}
     </li>
   );

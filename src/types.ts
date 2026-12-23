@@ -15,6 +15,8 @@ export interface Page {
   mediaId: string;
   width: number;
   height: number;
+  /** copy enlarged twice, drawn instead of `mediaId` (engine/upscale); every coordinate stays in the page's own pixels */
+  fine?: string;
   /** excluded from the auto edit (ads, credits…) */
   skip?: boolean;
   /** left out once by the auto edit because it is too small to be sharp (engine/alone): never left out again if the user puts it back */

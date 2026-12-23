@@ -15,6 +15,7 @@ import { tr } from './lang';
 import { sourceLabel } from './channelPro';
 import { clamp, easeInOutCubic, easeInOutSine, easeOutBack, easeOutCubic, lerp } from '../lib/util';
 import { getImage } from './media';
+import { sharpest } from './upscale';
 import { hashSeed, rng } from './rng';
 import { TRANSITION, tp } from './effects';
 import { EASE, spring } from './motion';
@@ -181,6 +182,7 @@ function drawCutout(ctx: Ctx, project: Project, shot: Shot, W: number, H: number
   ctx.fillStyle = project.bgColor || '#0b0b0d';
   ctx.fillRect(0, 0, W, H);
   if (!asset || !shot.cutout) return;
+  const art = sharpest(page, asset);
   const boxes = cutoutBoxes(shot.cutout, asset.width, asset.height, W, H);
   // the camera (the model videos hold their images, but they live): a pile opens on the whole stack and moves
   // slowly to the row the voice talks about; when the shot before showed the same stack, it starts where that one
@@ -252,24 +254,24 @@ function drawCutout(ctx: Ctx, project: Project, shot: Shot, W: number, H: number
     const fresh = b.row > prevUp, at = arriveOf(b.row);
     if (b.row > up || (fresh && local < at)) {
       ctx.globalAlpha = DIM;
-      ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, b.dst.x, b.dst.y, b.dst.w, b.dst.h);
+      ctx.drawImage(art.img, b.src.x * art.k, b.src.y * art.k, b.src.w * art.k, b.src.h * art.k, b.dst.x, b.dst.y, b.dst.w, b.dst.h);
       continue;
     }
     if (fresh) {
       // the dimmed row stays under the one landing on it
       ctx.globalAlpha = DIM;
-      ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, b.dst.x, b.dst.y, b.dst.w, b.dst.h);
+      ctx.drawImage(art.img, b.src.x * art.k, b.src.y * art.k, b.src.w * art.k, b.src.h * art.k, b.dst.x, b.dst.y, b.dst.w, b.dst.h);
     }
     const ea = fresh ? 1 - (1 - clamp((local - at) / (plan.slam ? 0.22 : 0.35), 0, 1)) ** 3 : 1;
     ctx.globalAlpha = ea;
     if (fresh && plan.slam) {
       const s = 1 + 0.25 * (1 - ea), cx0 = b.dst.x + b.dst.w / 2, cy0 = b.dst.y + b.dst.h / 2;
-      ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, cx0 - b.dst.w * s / 2, cy0 - b.dst.h * s / 2, b.dst.w * s, b.dst.h * s);
+      ctx.drawImage(art.img, b.src.x * art.k, b.src.y * art.k, b.src.w * art.k, b.src.h * art.k, cx0 - b.dst.w * s / 2, cy0 - b.dst.h * s / 2, b.dst.w * s, b.dst.h * s);
       ctx.globalAlpha = 0.75 * (1 - ea);
       ctx.fillStyle = '#fff';
       ctx.fillRect(b.dst.x, b.dst.y, b.dst.w, b.dst.h);
     } else {
-      ctx.drawImage(asset.img, b.src.x, b.src.y, b.src.w, b.src.h, b.dst.x + (fresh ? (1 - ea) * W * 0.3 : 0), b.dst.y, b.dst.w, b.dst.h);
+      ctx.drawImage(art.img, b.src.x * art.k, b.src.y * art.k, b.src.w * art.k, b.src.h * art.k, b.dst.x + (fresh ? (1 - ea) * W * 0.3 : 0), b.dst.y, b.dst.w, b.dst.h);
     }
   }
   ctx.globalAlpha = 1;
@@ -533,12 +535,13 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
   clipBox(ctx, box);
   if (opts.bg !== false) drawBackground(ctx, opts.alone && (project.background === 'blur' || project.background === 'page') ? { ...project, background: 'paper' } : project, box, pageId, clip);
   if (!asset) { ctx.restore(); return; }
-  const s = box.w / view.vw;
-  lastMag = Math.max(lastMag, s);
+  const s = box.w / view.vw, art = sharpest(page, asset);
+  // the enlarged copy has twice the pixels: it needs half the sharpening
+  lastMag = Math.max(lastMag, s / art.k);
   ctx.translate(box.x + box.w / 2 - view.cx * s, box.y + box.h / 2 - view.cy * s);
   ctx.scale(s, s);
   if (opts.dimPage) {
-    ctx.drawImage(asset.img, 0, 0);
+    ctx.drawImage(art.img, 0, 0, asset.width, asset.height);
     ctx.fillStyle = `rgba(6,6,8,${opts.dimPage})`;
     ctx.fillRect(0, 0, asset.width, asset.height);
   }
@@ -549,7 +552,7 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
     ctx.save();
     ctx.globalCompositeOperation = 'multiply';
     ctx.globalAlpha = 0.2;
-    ctx.drawImage(asset.img, 0, 0);
+    ctx.drawImage(art.img, 0, 0, asset.width, asset.height);
     ctx.restore();
     // never-shown parts (a credits block) stay blank paper
     if (opts.hide?.length) { ctx.fillStyle = PAPER; for (const r of opts.hide) ctx.fillRect(r.x, r.y, r.w, r.h); }
@@ -590,14 +593,14 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
     ctx.drawImage(L.bg, clip.x - (clip.w * (g - 1)) / 2 - dx * 0.35, clip.y - (clip.h * (g - 1)) / 2 - dy * 0.35, clip.w * g, clip.h * g);
     const fw = clip.w * sc, fh = clip.h * sc;
     ctx.drawImage(L.fg, clip.x + clip.w / 2 - fw / 2 + dx * 0.65, clip.y + clip.h / 2 - fh / 2 + dy * 0.65, fw, fh);
-  } else ctx.drawImage(asset.img, 0, 0);
+  } else ctx.drawImage(art.img, 0, 0, asset.width, asset.height);
   if (page?.tone) ctx.filter = 'none';
   // parts of the page never shown (a credits block): a strong blur of that area, so it cannot be read
   if (opts.hide?.length) for (const r of opts.hide) {
     ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
-    ctx.filter = `blur(${Math.max(8, Math.min(r.w, r.h) * 0.12)}px)`; ctx.drawImage(asset.img, 0, 0); ctx.restore();
+    ctx.filter = `blur(${Math.max(8, Math.min(r.w, r.h) * 0.12)}px)`; ctx.drawImage(art.img, 0, 0, asset.width, asset.height); ctx.restore();
   }
-  if (opts.balloons) drawBalloons(ctx, asset, opts.balloons);
+  if (opts.balloons) drawBalloons(ctx, { ...asset, ...art }, opts.balloons);
   ctx.restore();
   if (paper) {
     ctx.lineWidth = Math.min(box.w, box.h) * 0.007 / s;
@@ -617,7 +620,7 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
 interface BalloonAnim { rects: Rect[]; local: number; dur: number; /** 'accent' (default): always visible, a short pop when its turn comes; 'reveal': hidden until then */ mode?: 'accent' | 'reveal'; /** the camera reads them: each pops as the camera arrives */ follow?: boolean; /** when the voice says it: seconds into the shot, one per balloon */ times?: number[] | null }
 
 /** each balloon pops when the voice reaches it; in 'reveal' mode it is hidden under a soft patch of its surroundings before that */
-function drawBalloons(ctx: Ctx, asset: { img: CanvasImageSource; blur: HTMLCanvasElement; width: number; height: number }, b: BalloonAnim) {
+function drawBalloons(ctx: Ctx, asset: { img: CanvasImageSource; k: number; blur: HTMLCanvasElement; width: number; height: number }, b: BalloonAnim) {
   const n = b.rects.length;
   if (!n) return;
   // all balloons out by mid-shot at the latest: a hidden balloon must never linger
@@ -634,7 +637,7 @@ function drawBalloons(ctx: Ctx, asset: { img: CanvasImageSource; blur: HTMLCanva
       ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
       ctx.scale(sc, sc);
       ctx.shadowColor = 'rgba(0,0,0,0.28)'; ctx.shadowBlur = Math.max(r.w, r.h) * 0.05 * Math.sin(Math.PI * k);
-      ctx.drawImage(asset.img, r.x, r.y, r.w, r.h, -r.w / 2, -r.h / 2, r.w, r.h);
+      ctx.drawImage(asset.img, r.x * asset.k, r.y * asset.k, r.w * asset.k, r.h * asset.k, -r.w / 2, -r.h / 2, r.w, r.h);
       ctx.restore();
       return;
     }
@@ -656,7 +659,7 @@ function drawBalloons(ctx: Ctx, asset: { img: CanvasImageSource; blur: HTMLCanva
       ctx.globalAlpha = Math.min(1, a * 1.6);
       ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
       ctx.scale(sc, sc);
-      ctx.drawImage(asset.img, r.x, r.y, r.w, r.h, -r.w / 2, -r.h / 2, r.w, r.h);
+      ctx.drawImage(asset.img, r.x * asset.k, r.y * asset.k, r.w * asset.k, r.h * asset.k, -r.w / 2, -r.h / 2, r.w, r.h);
       ctx.restore();
     }
   });

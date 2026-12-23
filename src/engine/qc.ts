@@ -20,7 +20,7 @@ import { sentencesOf } from './takes';
  * Pre-export check: everything that would look or sound wrong once on
  * TikTok/YouTube, each with a one-click fix when one exists.
  */
-export interface Issue { level: 'error' | 'warn'; text: string; fix?: { label: string; apply: (p: Project) => Project }; at?: number }
+export interface Issue { level: 'error' | 'warn'; text: string; fix?: { label: string; apply: (p: Project) => Project }; /** what takes time: a task, not a change made at once */ act?: { label: string; run: () => void }; at?: number }
 
 
 export function checkProject(p: Project): Issue[] {

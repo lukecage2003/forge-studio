@@ -125,6 +125,7 @@ export function commands(): Cmd[] {
     { id: 'fmt-strongest', studios: ['script'], label: 'Modèle de script : le moment le plus puissant', group: 'Script', run: () => void import('../actions').then((m) => m.applyFormat('strongest')) },
     { id: 'hook-ab', studios: ['publishing', 'editing'], label: 'Accroches A/B/C : trois ouvertures à comparer (versions)', group: 'Publication', run: () => void import('../actions').then((m) => m.hookVariants()) },
     { id: 'long-169', studios: ['publishing', 'editing'], label: 'Version YouTube longue en 16:9 (nouveau projet)', group: 'Publication', run: () => void import('../actions').then((m) => m.makeLongVersion()) },
+    { id: 'enlarge', studios: ['visual', 'finishing'], label: 'Agrandir les petites pages, traits nets (local)', group: 'Visuel', run: () => void import('../actions').then((m) => m.enlargePages()) },
     { id: 'aim-faces', studios: ['editing'], label: 'Caméra sur les visages dessinés (local)', group: 'Montage', run: () => void import('../actions').then((m) => m.aimFaces()) },
     { id: 'shorts3', studios: ['publishing', 'editing'], label: 'Découper la vidéo longue en 3 Shorts autonomes', group: 'Publication', run: () => void import('../actions').then((m) => m.makeShorts(3)) },
     { id: 'cast-name', studios: ['visual', 'editing'], label: 'Galerie : nommer le personnage de la case sélectionnée (Forge le retrouve ailleurs)', group: 'Visuel', run: () => void import('../actions').then((m) => m.nameCharacter()) },

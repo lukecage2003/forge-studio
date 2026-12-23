@@ -1,5 +1,6 @@
 import type { NBox, Overlay, OverlayEnter, OverlayPlace, Project } from '../types';
 import { getImage } from './media';
+import { sharpest } from './upscale';
 
 /**
  * OVERLAY TRACKS — drawn by the one renderer (render.ts) above the main track
@@ -117,15 +118,16 @@ export function drawOverlays(ctx: Ctx, p: Project, t: number, W: number, H: numb
     const a = overlayAlpha(o, t);
     const pin = overlayIn(o, t);
     if (a <= 0 || pin <= 0) continue;
-    let img: CanvasImageSource | null = null, sx = 0, sy = 0, sw = 0, sh = 0;
+    let px = 1, img: CanvasImageSource | null = null, sx = 0, sy = 0, sw = 0, sh = 0;
     if (o.source.kind === 'panel') {
       const src = o.source;
       const page = p.pages.find((pg) => pg.id === src.pageId);
       const asset = page && getImage(page.mediaId);
       if (!asset) continue;
-      img = asset.img;
-      // panel rects are in page pixels (as everywhere in the renderer)
-      sx = src.rect.x; sy = src.rect.y; sw = Math.max(1, src.rect.w); sh = Math.max(1, src.rect.h);
+      const art = sharpest(page, asset);
+      img = art.img; px = art.k;
+      // panel rects are in page pixels (as everywhere in the renderer), read in the picture's own
+      sx = src.rect.x * art.k; sy = src.rect.y * art.k; sw = Math.max(1, src.rect.w * art.k); sh = Math.max(1, src.rect.h * art.k);
     } else if (o.source.kind === 'image') {
       const asset = getImage(o.source.mediaId);
       if (!asset) continue;
@@ -139,7 +141,7 @@ export function drawOverlays(ctx: Ctx, p: Project, t: number, W: number, H: numb
       const k = iw / sw; sw *= k; sh *= k;
     }
     // a picture-in-picture is sized for the picture's own shape (pipBox): nothing cut, readable
-    let box = overlayBox(o, t, W, H, sw / sh, o.source.kind === 'video' ? Infinity : sw, hasSubtitles(p));
+    let box = overlayBox(o, t, W, H, sw / sh, o.source.kind === 'video' ? Infinity : sw / px, hasSubtitles(p));
     // a free frame takes the picture's shape when filling would cut it
     if (o.place === 'free' && o.source.kind !== 'video' && fitLoss(sw, sh, box.w, box.h) > 0.25) {
       const kk = Math.min(box.w / sw, box.h / sh), nw = sw * kk, nh = sh * kk;
