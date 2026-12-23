@@ -57,7 +57,7 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   check(st.shots >= 4 && st.subs > 0 && st.mode === 'preview', `chaque phrase a sa case, sous-titres, aperçu ouvert (${st.shots} plans associés, ${st.subs} sous-titres)`);
   // the staging: each idea filmed in its page, in different ways; then « Classique » puts one panel per shot back, as one undo step
   const staged = await p.evaluate(() => { const x = window.__forge.getState().project; return { id: x.staging, treats: x.shots.map((s) => s.stage?.treat), rich: x.mix?.rich, why: x.shots[0].why }; });
-  check(staged.id === 'cinema' && staged.treats.every(Boolean) && new Set(staged.treats).size >= 2 && /^Mise en scène/.test(staged.why), `mise en scène « Cinéma » variée et expliquée (${staged.treats.join(', ')})`);
+  check(staged.id === 'cinema' && staged.treats.every(Boolean) && new Set(staged.treats).size >= 2 && /^(Mise en scène|Ouverture)/.test(staged.why), `mise en scène « Cinéma » variée et expliquée (${staged.treats.join(', ')})`);
   check(staged.rich === true, 'voix d’antenne activée sur une prise donnée telle quelle');
   await p.locator('.finishing button', { hasText: 'Style' }).click();
   const pick = p.locator('label.alone', { hasText: 'Mise en scène' }).locator('select');
@@ -70,6 +70,31 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   check(an1.angle === next && an1.sig !== an0.sig && Math.abs(an1.dur - an0.dur) < 0.05 && an1.used.length === 1 && an1.used[0].a === next, `autre parti pris (${next}) : autre montage, même durée`);
   await p.keyboard.press('Control+z'); const an2 = await look();
   check(an2.angle === an0.angle && an2.sig === an0.sig, 'parti pris : Ctrl+Z rend le montage d’avant');
+  // the identity: an opening chosen and remembered, changed from the menu, undone; the alert before the export
+  // when the last video had the same recipe, and the button that makes this one different
+  const opening = p.locator('label.alone', { hasText: 'Ouverture' }).locator('select');
+  const own = () => p.evaluate(() => { const x = window.__forge.getState().project; return { op: x.opening, dur: +x.shots.reduce((n, s) => n + s.duration, 0).toFixed(2), sig: JSON.stringify(x.shots), fx: x.fx.some((f) => f.id === 'opn_question'), past: JSON.parse(localStorage.getItem('forge.videos') || '[]') }; });
+  const op0 = await own(), free = await opening.locator('option:not([disabled])').evaluateAll((o) => o.map((x) => x.value));
+  check(!!op0.op && await opening.inputValue() === op0.op && op0.past.length === 1 && op0.past[0].opening === op0.op, `ouverture choisie et vidéo retenue (${op0.op} ; possibles : ${free.join(', ')})`);
+  const other = free.find((o) => o !== op0.op);
+  check(!!other, 'une autre ouverture est possible');
+  if (other) {
+    await opening.selectOption(other); const op1 = await own();
+    check(op1.op === other && op1.dur === op0.dur && (op1.sig !== op0.sig || op1.fx !== op0.fx), `autre ouverture (${other}) : même durée`);
+    await p.keyboard.press('Control+z'); check((await own()).sig === op0.sig, 'ouverture : Ctrl+Z rend le montage d’avant');
+  }
+  await p.evaluate(async () => {
+    const { fingerprint } = await import('/src/engine/identity.ts'), x = window.__forge.getState().project;
+    localStorage.setItem('forge.videos', JSON.stringify([{ ...fingerprint(x, ''), p: 'autre', name: 'Ma dernière vidéo' }]));
+    (await import('/src/store.ts')).setUI({ exportOpen: true });
+  });
+  const near = p.locator('.qc-row', { hasText: 'Trop semblable à « Ma dernière vidéo »' }); await near.waitFor({ timeout: 15000 });
+  await near.getByRole('button', { name: 'Rendre différent' }).click();
+  await p.waitForFunction((sig) => JSON.stringify(window.__forge.getState().project.shots) !== sig, op0.sig, { timeout: 15000 });
+  const op2 = await own();
+  check(op2.dur === op0.dur && op2.op !== op0.op, `« Rendre différent » : autre ouverture (${op2.op}), même durée`);
+  await p.evaluate(() => import('/src/store.ts').then((s) => { s.undo(); s.setUI({ exportOpen: false }); }));
+  check((await own()).sig === op0.sig, '« Rendre différent » : une seule annulation rend tout');
   await pick.selectOption('classique');
   // the panel alone: in the middle of every shot, one panel colour only (each panel of a test page has its own)
   const seen = await p.evaluate(async () => {

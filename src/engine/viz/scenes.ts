@@ -3,6 +3,7 @@ import { hashSeed, rng } from '../rng';
 import { clamp, lerp } from '../../lib/util';
 import { alpha, fmtFigure, mix, rankAt } from './tokens';
 import { geoNow } from './geo';
+import { filmCollision, filmGlobe, filmSystem } from './space';
 import { card, CERTAINTY_FR, enter, fontOf, frame, gridBoxes, label, labelHeight, legend, link, linkColor, linkLabel, LINK_FR, measure, node, text, type Box, type Scene } from './kit';
 
 /**
@@ -446,6 +447,7 @@ const world = (globe: boolean): Draw => (S, A0) => {
   const G = geoNow(); if (!G) return;
   const { ctx, W, H, U, v } = S, c = v.color, its = S.d.items.map((it, i) => ({ it, i })).filter(({ it }) => it.lat != null && it.lon != null), pts = its.map(({ it }) => [it.lon!, it.lat!] as [number, number]), n = pts.length;
   const T = n ? turn({ ...S, d: { ...S.d, items: its.map((x) => x.it) } } as Scene, 0.7) : { i: 0, since: 0, starts: [0] }, A = globe ? A0 : A0;
+  if (globe && v.id === 'cinema' && filmGlobe(S, A, T, its)) return;
   let proj;
   if (globe) {
     // the Earth turns to each place along the great circle, then stays on it
@@ -606,6 +608,7 @@ function sky(S: Scene) {
   if (v.id === 'cinema' || v.id === 'editorial') for (let i = 0; i < 220; i++) { const z = r(), x = r() * W, y = r() * H; ctx.fillStyle = v.id === 'cinema' ? alpha(c.ink, (0.15 + 0.75 * z * z) * (0.75 + 0.25 * Math.sin(local * (1 + r() * 2) + i))) : alpha(c.ink, 0.35); ctx.beginPath(); ctx.arc(x, y, (0.7 + 2.2 * z * z) * U, 0, Math.PI * 2); ctx.fill(); }
 }
 const system: Draw = (S, A) => {
+  if (S.v.id === 'cinema' && filmSystem(S, A)) return;
   sky(S);
   const { ctx, U, v } = S, c = v.color, n = S.d.items.length, cx = A.x + A.w / 2, cy = A.y + A.h / 2, sun = Math.min(A.w, A.h) * 0.075, rx = A.w / 2 - 50 * U, ry = A.h / 2 - 40 * U, per = Math.max(1, Math.ceil(n / Math.max(1, Math.min(4, Math.ceil(n / 3))))), rings = Math.ceil(n / per);
   const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, sun * 3.2); g.addColorStop(0, alpha(c.accent, v.id === 'cinema' ? 0.7 : 0.3)); g.addColorStop(1, alpha(c.accent, 0)); ctx.fillStyle = g; ctx.fillRect(cx - sun * 4, cy - sun * 4, sun * 8, sun * 8);
@@ -637,6 +640,7 @@ function earth(S: Scene, name: string, x: number, y: number, r: number, turn: nu
 }
 /** two Earths on a collision course; with a moment that lights one of them, they hold and the other one burns away */
 const collision: Draw = (S) => {
+  if (S.v.id === 'cinema' && filmCollision(S)) return;
   sky(S);
   const { ctx, W, H, U, v, vertical } = S, c = v.color, hold = (S.d.states ?? []).some((s) => s.focus != null), r = vertical ? W * (S.d.title ? 0.255 : 0.285) : H * 0.27, an = vertical ? 1.12 : 0.12, cx = W / 2, cy = vertical ? H * (S.d.title ? 0.5 : 0.445) : H * 0.55;
   // slow, then faster and faster; they touch just before the end

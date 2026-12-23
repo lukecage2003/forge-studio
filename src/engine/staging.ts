@@ -14,12 +14,16 @@
  */
 import { FORMATS } from '../types';
 import type { FxItem, Motion, Overlay, Page, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
+import { SUB_ANIMS, withBreaths, withOpening, withoutOpening } from './identity';
 import { leaning, type Theme } from './angle';
 import { keepInside, type CamKey } from './camerapath';
 import { narration } from './narration';
 import { faceFocus } from './pageFaces';
 import { cachedLines } from './paddleOcr';
 import { darkMoments, musicCurve, spotlights, untouched, withSpotCamera } from './pro';
+import { withRelief } from './relief';
+import { epicMoments } from './epic';
+import { subjectOf, suited } from './subject';
 import { cutoutBoxes, STAGE_UPSCALE } from './render';
 import { chunksOf } from './simpleSubs';
 import { withTaste } from './taste';
@@ -43,14 +47,16 @@ interface Variant {
   push: number;
   shake: number;
   dark: boolean;
+  /** grand effects allowed in the whole video (engine/epic) */
+  epic: number;
 }
 export const STAGINGS: Record<StagingId, Variant> = {
   cinema: { label: 'Cinéma', hint: 'La caméra voyage dans les pages, quelques chocs bien placés', min: 1.5, max: 3.6, likes: { travel: 0.5, open: 0.3 },
-    enter: ['fade', 'crosszoom', 'slide', 'defocus', 'iris', 'dip', 'zoom'], enterEvery: 5, hit: ['flash', 'impact', 'flash'], hitEvery: 13, push: 0.2, shake: 0.55, dark: true },
+    enter: ['fade', 'crosszoom', 'slide', 'defocus', 'iris', 'dip', 'zoom'], enterEvery: 5, hit: ['flash', 'impact', 'flash'], hitEvery: 13, push: 0.2, shake: 0.55, dark: true, epic: 3 },
   percutant: { label: 'Percutant', hint: 'Plans courts, écrans partagés, rythme TikTok', min: 1, max: 2.3, likes: { stack: 0.8, split: 0.8, push: 0.2 },
-    enter: ['whip', 'slide', 'crosszoom', 'smear', 'zoom', 'wipe'], enterEvery: 3.5, hit: ['impact', 'flash'], hitEvery: 7, push: 0.3, shake: 0.8, dark: true },
+    enter: ['whip', 'slide', 'crosszoom', 'smear', 'zoom', 'wipe'], enterEvery: 3.5, hit: ['impact', 'flash'], hitEvery: 7, push: 0.3, shake: 0.8, dark: true, epic: 0 },
   pose: { label: 'Posé', hint: 'Plans longs, mouvements lents, pour laisser parler le dessin', min: 2.6, max: 6, likes: { push: 0.4, card: 0.5, page: 0.4, split: -0.6 },
-    enter: ['fade', 'dip', 'defocus'], enterEvery: 8, hit: ['flash', 'dip'], hitEvery: 28, push: 0.13, shake: 0.25, dark: false },
+    enter: ['fade', 'dip', 'defocus'], enterEvery: 8, hit: ['flash', 'dip'], hitEvery: 28, push: 0.13, shake: 0.25, dark: false, epic: 0 },
 };
 export const STAGING_IDS = Object.keys(STAGINGS) as StagingId[];
 export const isStagingId = (v: unknown): v is StagingId => typeof v === 'string' && v in STAGINGS;
@@ -201,11 +207,18 @@ const r3 = (v: number) => +v.toFixed(3);
 const aimOf = (s: Shot): Rect => s.stage?.aim ?? s.rect;
 const ours = (s: Shot) => !!s.pageId && !s.diagram && !s.titleBg && !!s.auto && untouched({ ...s, auto: { ...s.auto, layout: s.layout } }) && (s.layout === 'full' || s.layout === 'page' || s.layout === 'grid') && !(s.cutout && !s.stage);
 
+/** how much of this stretch the staging may film again, 0..1: a shot set by hand is never touched, nor a diagram or a title */
+export function freeShare(p: Project, from = 0, to = Infinity): number {
+  let free = 0, all = 0;
+  for (const t of layoutShots(p)) { const d = Math.min(t.end, to) - Math.max(t.start, from); if (d <= 0) continue; all += d; if (ours(t.shot)) free += d; }
+  return all ? free / all : 0;
+}
+
 interface Beat { at: number; end: number; text: string; words: Word[]; base: Shot; pg: Page; aim: Rect; says: Set<Say>; hit: boolean; opens: boolean; first: boolean; last: boolean }
 
 /** the edit put on stage; unchanged when there is no voice to follow or nothing of it to stage */
 export function withStaging(p: Project, id: StagingId): Project {
-  const V = leaning(STAGINGS[id], p.angle), { sentences } = narration(p);
+  const V = suited(leaning(STAGINGS[id], p.angle), subjectOf(p)), { sentences } = narration(p);
   if (!canStage(p) || !sentences.length) return p;
   const f = FORMATS[p.format], g: Geo = { W: f.w, H: f.h, A: f.w / f.h }, rtl = p.readingOrder === 'rtl';
   const timed = layoutShots(p), pages = new Map(p.pages.map((x) => [x.id, x]));
@@ -323,7 +336,7 @@ export function withStaging(p: Project, id: StagingId): Project {
       const n = count.get(key) ?? 0; count.set(key, n + 1);
       const duration = r3(end - start);
       out.push({
-        ...b.base, id: n ? `${key}_s${n}` : key, pageId: pg.id, layout: 'full', framing: 'fill', group: undefined, zone: undefined, shape: undefined, focus: undefined, balloons: undefined, path: undefined, cutout: undefined,
+        ...b.base, id: n ? `${key}_s${n}` : key, pageId: pg.id, layout: 'full', framing: 'fill', group: undefined, zone: undefined, shape: undefined, focus: undefined, balloons: undefined, path: undefined, relief: undefined, cutout: undefined,
         inPage: undefined, shared: true, linear: undefined, keepFrame: undefined, tp: undefined, rect: page, motion, intensity: 0.4, duration,
         transition: k ? 'cut' : transition, transitionDur: k ? 0 : r3(transitionDur), shake: !k && b.hit && !b.first ? V.shake : 0, sfx: !k && b.hit ? 'impact' : 'none',
         ...(n ? { caption: { ...b.base.caption, text: '' }, nameTag: undefined } : {}),
@@ -385,7 +398,7 @@ export function withStaging(p: Project, id: StagingId): Project {
     seen.add(pg.id); used.push(treat);
   });
 
-  return { ...p, shots: out, overlays: [...(p.overlays ?? []).filter((o) => !o.auto), ...overlays], staging: id };
+  return withRelief({ ...p, shots: out, overlays: [...(p.overlays ?? []).filter((o) => !o.auto), ...overlays], staging: id });
 }
 
 /** the subtitles cut on the meaning, a few words at a time, on the exact words of the voice */
@@ -398,11 +411,13 @@ export function stagedSubtitles(subs: Subtitle[]): Subtitle[] {
  * the whole finish of a staged edit, in place of `withProFinish`: staging, quoted balloons lit, the darkest
  * moments in red and black, the music following the story, the loop. Run again with another variant at any time.
  */
-export function withStagedFinish(p: Project, id: StagingId): Project {
+export function withStagedFinish(p0: Project, id: StagingId): Project {
+  // the opening is laid over the staged edit: taken off, then put back on the new one
+  const p = withoutOpening(p0);
   let x = withStaging(p.staging ? p : withTaste(p).project, id);
-  if (x === p || !x.staging) return p;
-  const V = STAGINGS[id];
-  const fx = (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap)_/.test(f.id));
+  if (x === p || !x.staging) return p0;
+  const V = suited(STAGINGS[id], subjectOf(p));
+  const fx = (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap|epic)_/.test(f.id));
   // a balloon is lit only where the whole page is filmed: elsewhere it would light the wrong place
   const spots = spotlights(x).filter((s) => !(x.overlays ?? []).some((o) => o.start < s.start + s.duration && s.start < o.start + o.duration));
   if (spots.length) x = withSpotCamera(x, spots);
@@ -410,25 +425,28 @@ export function withStagedFinish(p: Project, id: StagingId): Project {
   // red and black is for a death or a destruction, and only once in a while
   const said = narration(x).sentences.flatMap((s) => s.words), deadly = (m: FxItem) => SAYS.shock.test(plain(said.filter((w) => w.s >= m.start - 0.05 && w.s < m.start + m.duration + 1.5).map((w) => w.w).join(' ')));
   if (V.dark) for (const m of darkMoments(x).filter(deadly)) if (!duo.length || m.start - duo[duo.length - 1].start > 40) duo.push(m);
-  x = { ...x, fx: [...fx, ...spots, ...duo], autoSfx: { on: true, ...(x.autoSfx ?? {}), volume: 0.45 } };
-  if (x.subtitles.length) x = { ...x, subtitles: stagedSubtitles(x.subtitles), subtitleStyle: x.subtitleStyle.mode === 'lettreur' ? x.subtitleStyle : { ...x.subtitleStyle, mode: undefined, preset: 'tiktok', anim: 'pop', size: 1.18, y: 0.72 } };
+  const epic = epicMoments(x, V.epic).filter((e) => !duo.some((d) => e.start < d.start + d.duration && d.start < e.start + e.duration));
+  x = { ...x, fx: [...fx, ...spots, ...duo, ...epic], autoSfx: { on: true, ...(x.autoSfx ?? {}), volume: 0.45 }, ambience: x.ambience ?? { on: true } };
+  if (x.subtitles.length) x = { ...x, subtitles: stagedSubtitles(x.subtitles), subtitleStyle: x.subtitleStyle.mode === 'lettreur' ? x.subtitleStyle : { ...x.subtitleStyle, mode: p0.staging ? x.subtitleStyle.mode : 'vivant', preset: 'tiktok', anim: p0.staging && SUB_ANIMS.includes(x.subtitleStyle.anim) ? x.subtitleStyle.anim : 'pop', size: 1.18, y: 0.72 } };
   const c = musicCurve(x);
-  return { ...x, musicCurve: c.length ? c : undefined, loopEnd: true };
+  x = { ...x, musicCurve: c.length ? c : undefined, loopEnd: true };
+  return p0.opening ? withBreaths(withOpening(x, p0.opening)) : x;
 }
 
 /** back to one plain shot per panel, ready for the classic finish */
-export function withoutStaging(p: Project): Project {
-  if (!p.staging) return p;
+export function withoutStaging(p0: Project): Project {
+  if (!p0.staging) return p0;
+  const p = withoutOpening(p0);
   const shots: Shot[] = [];
   for (const s of p.shots) {
     if (!s.stage) { shots.push(s); continue; }
     const last = shots[shots.length - 1], rect = s.stage.aim;
     if (last && root(last.id) === root(s.id) && last.pageId === s.pageId && near(last.rect, rect)) { last.duration = r3(last.duration + s.duration); last.auto = last.auto && { ...last.auto, duration: last.duration }; continue; }
-    shots.push({ ...s, rect, stage: undefined, path: undefined, cutout: undefined, shared: undefined, inPage: undefined, framing: 'fit', sfx: 'auto', shake: 0, why: undefined });
+    shots.push({ ...s, rect, stage: undefined, path: undefined, relief: undefined, cutout: undefined, shared: undefined, inPage: undefined, framing: 'fit', sfx: 'auto', shake: 0, why: undefined });
   }
   const st = p.subtitleStyle;
-  return { ...p, shots, staging: undefined, overlays: (p.overlays ?? []).filter((o) => !o.auto), fx: p.fx.filter((f) => !/^(duo|spot)_/.test(f.id)),
-    subtitleStyle: st.preset === 'tiktok' && st.anim === 'pop' && !st.mode ? { ...st, mode: 'simple' } : st };
+  return { ...p, shots, staging: undefined, overlays: (p.overlays ?? []).filter((o) => !o.auto), fx: p.fx.filter((f) => !/^(duo|spot|epic)_/.test(f.id)),
+    subtitleStyle: st.preset === 'tiktok' && SUB_ANIMS.includes(st.anim) && !st.mode ? { ...st, mode: 'simple' } : st };
 }
 
 /** what a staged edit is made of, for the report: « 14 voyages, 9 avancées… » */

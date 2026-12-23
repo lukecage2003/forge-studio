@@ -7,7 +7,7 @@ type Drag = { x: number; y: number; x2: number; y2: number } | null;
 const rectOf = (d: NonNullable<Drag>) => ({ x: Math.min(d.x, d.x2), y: Math.min(d.y, d.y2), w: Math.abs(d.x2 - d.x), h: Math.abs(d.y2 - d.y) });
 
 /** the user shows the character: a frame around it, then clicks to add or remove (right click, Alt, or « Retirer ») */
-export function HandCutout({ src, onUse, onClose }: { src: HTMLCanvasElement; onUse: (cut: HTMLCanvasElement) => void; onClose: () => void }) {
+export function HandCutout({ src, onUse, onClose }: { src: HTMLCanvasElement; onUse: (cut: HTMLCanvasElement, by: Gestures) => void; onClose: () => void }) {
   const view = useRef<HTMLCanvasElement>(null);
   const [key] = useState(() => `main-${++count}`);
   const [steps, setSteps] = useState<Gestures[]>([{ box: null, points: [] }]);
@@ -73,7 +73,7 @@ export function HandCutout({ src, onUse, onClose }: { src: HTMLCanvasElement; on
         </div>
         <button className="btn sm ghost" disabled={steps.length < 2} onClick={back}><Undo2 size={14} /> Annuler</button>
         <button className="btn sm ghost" disabled={steps.length < 2} onClick={() => { setSteps([{ box: null, points: [] }]); setCut(null); }}><RotateCcw size={14} /> Recommencer</button>
-        <button className="btn sm primary" disabled={!cut} onClick={() => cut && onUse(cut)}><Check size={14} /> Utiliser</button>
+        <button className="btn sm primary" disabled={!cut} onClick={() => cut && onUse(cut, g)}><Check size={14} /> Utiliser</button>
       </div>
     </div>
   );

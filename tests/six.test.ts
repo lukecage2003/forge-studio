@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cleanTake, deepFilter, erbWidths, netLimit, removedDb, resample, type Infer } from '../src/engine/deepfilter';
 import { castAverage, headBox, headMatch, headsIn } from '../src/engine/cast';
-import { netSize, readBoxes } from '../src/engine/drawnFaces';
+import { agreed, netSize, readBoxes } from '../src/engine/drawnFaces';
 import { aside, cleanGuideline, learn, MIN_CASES, points, type LessonWork } from '../src/engine/lessons';
 import { lanes, pagesToEnlarge, tilesOf, zoomOf } from '../src/engine/upscale';
 import { heightIn } from '../src/lib/panes';
@@ -114,5 +114,20 @@ describe('a guideline from corrections', () => {
 describe('height of the timeline', () => {
   it('never too thin, never leaving no room for the picture, even in a small window', () => {
     expect(heightIn(300, 900)).toBe(300); expect(heightIn(20, 900)).toBe(130); expect(heightIn(2000, 900)).toBe(558); expect(heightIn(500, 150)).toBe(130);
+  });
+});
+
+describe('héros masqués : ce que plusieurs regards confirment', () => {
+  const f = (x: number, w: number, h: number, s: number) => ({ n: 1, x, y: 10, w, h, s }), part = { x: 0, y: 0, w: 400, h: 400 };
+  it('gardé quand plusieurs regards le voient, jamais sur un seul', () => {
+    expect(agreed([[f(50, 60, 70, 0.3)], [f(52, 60, 70, 0.35)], [f(49, 62, 70, 0.3)]], [], part)).toHaveLength(1);
+    expect(agreed([[f(50, 60, 70, 0.95)]], [], part)).toEqual([]);
+    expect(agreed([[f(50, 60, 70, 0.3)], [f(200, 60, 70, 0.3)], []], [], part)).toEqual([]);
+  });
+  it('ni un éclair, ni un visage déjà connu, ni un point minuscule', () => {
+    const twice = (q: ReturnType<typeof f>) => [[q], [q], [q], [q]];
+    expect(agreed(twice(f(50, 20, 90, 0.3)), [], part)).toEqual([]);
+    expect(agreed(twice(f(50, 60, 70, 0.4)), [f(52, 60, 70, 0.9)], part)).toEqual([]);
+    expect(agreed(twice(f(50, 10, 10, 0.4)), [], part)).toEqual([]);
   });
 });

@@ -1,5 +1,7 @@
 import { aloneRect, aloneView, isAlone } from './alone';
 import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
+import { drawLiving, groupAt, groupsOf, layGroup, type Block, type Group } from './livingSubs';
+import { busyIn, detailOf, placeCaptions, type CapItem, type Detail, type Hazard, type Spot as CapSpot } from './capPlace';
 import { DIAGRAM_3D, FORMATS, type Caption, type Diagram, type FxItem, type Grade, type Layout, type Project, type Rect, type Shot, type Subtitle, type CutoutPlan } from '../types';
 import { toneFilter } from './color';
 import { drawOverlays, otherHalf, splitAt, type OverlayVideoSource } from './overlays';
@@ -8,7 +10,8 @@ import { balloonTimes } from './polish';
 let splitDepth = 0;
 import { personMask } from './segment';
 import { faceAt } from './faces';
-import { layersFor, type Layers } from './layers';
+import { layersFor, softOf, type Layers } from './layers';
+import { pinsOf, reliefAt } from './relief';
 import { emphasisAt } from './emphasis';
 import { brandOf, drawChapter, drawEndScreen, drawIntro } from './brand';
 import { tr } from './lang';
@@ -28,7 +31,7 @@ import { draw3D, itemValues } from './scene3d';
 import { drawGrading } from './grading';
 import { drawCine } from './cine';
 import { drawsVisual, drawVisual, ensureViz, vizReady } from './viz';
-import type { Picture } from './viz/kit';
+import type { Picture, TextLog } from './viz/kit';
 import { keyToken, keywordsOf } from './scriptIntel';
 
 const keyCache = new WeakMap<object, Set<string>>();
@@ -54,6 +57,8 @@ const FONT_STACK = {
 
 export async function loadFonts() {
   await Promise.all([
+    // the serif of the « Roman » subtitles
+    import('./viz/fonts').then(() => document.fonts.load('italic 600 80px "Newsreader Variable"')),
     document.fonts.load(`80px ${FONT_STACK.anton}`),
     document.fonts.load(`80px ${FONT_STACK.bangers}`),
     document.fonts.load(`700 80px ${FONT_STACK.inter}`),
@@ -532,7 +537,7 @@ export function justifiedBoxes(aspects: number[], area: { x: number; y: number; 
 let lastMag = 0;
 
 /** Draw a panel of a page inside `box`, seen through `view`, clipped to `clip`. */
-function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
+function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; /** the figure of a panel moving in front of its page */ lifted?: { L: Layers; rect: Rect; dx: number; dy: number; s: number; blur: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
   const page = project.pages.find((p) => p.id === pageId);
   const asset = page && getImage(page.mediaId);
   ctx.save();
@@ -598,6 +603,17 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
     const fw = clip.w * sc, fh = clip.h * sc;
     ctx.drawImage(L.fg, clip.x + clip.w / 2 - fw / 2 + dx * 0.65, clip.y + clip.h / 2 - fh / 2 + dy * 0.65, fw, fh);
   } else ctx.drawImage(art.img, 0, 0, asset.width, asset.height);
+  if (opts.lifted) {
+    // filmed inside the page: the scenery stays where it is printed, only the figure of the panel moves (engine/relief)
+    const { L, rect: r, dx, dy, s: g, blur } = opts.lifted;
+    if (dx || dy || g !== 1 || blur) {
+      ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+      ctx.drawImage(L.bg, r.x, r.y, r.w, r.h);
+      if (blur > 0) { ctx.globalAlpha = blur; ctx.drawImage(softOf(L), r.x, r.y, r.w, r.h); ctx.globalAlpha = 1; }
+      ctx.drawImage(L.fg, r.x + dx - L.at.x * r.w * (g - 1), r.y + dy - L.at.y * r.h * (g - 1), r.w * g, r.h * g);
+      ctx.restore();
+    }
+  }
   if (page?.tone) ctx.filter = 'none';
   // parts of the page never shown (a credits block): a strong blur of that area, so it cannot be read
   if (opts.hide?.length) for (const r of opts.hide) {
@@ -1941,13 +1957,8 @@ function drawTierCaption(ctx: Ctx, W: number, H: number, sub: Subtitle, t: numbe
 }
 
 /** the opening title: big, in the channel's ink with a hard black outline and offset shadow, words popping in */
-function drawHookTitle(ctx: Ctx, W: number, H: number, f: FxItem, local: number, project: Project) {
-  const text = (f.text ?? '').trim();
-  if (!text) return;
-  const ink = project.brand?.ink ?? '#FFD400';
-  const out = 1 - clamp((local - (f.duration - 0.25)) / 0.25, 0, 1);
-  ctx.save();
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+/** the lines of the opening title, their size and the height of the first one */
+function hookLines(ctx: Ctx, W: number, H: number, text: string) {
   // two or three lines, then each line as big as the frame's width allows (the title fills the screen)
   let size = Math.min(W, H) * (H > W ? 0.13 : 0.09);
   ctx.font = `900 ${size}px ${FONT_STACK.grotesk}`;
@@ -1957,8 +1968,17 @@ function drawHookTitle(ctx: Ctx, W: number, H: number, f: FxItem, local: number,
   if (cur) lines.push(cur);
   const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
   size = Math.min(size * 1.6, size * ((W * 0.88) / Math.max(1, widest)));
+  return { lines, size, y0: (H > W ? H * 0.3 : H * 0.42) - ((lines.length - 1) * size * 1.05) / 2 };
+}
+function drawHookTitle(ctx: Ctx, W: number, H: number, f: FxItem, local: number, project: Project) {
+  const text = (f.text ?? '').trim();
+  if (!text) return;
+  const ink = project.brand?.ink ?? project.autoAccent ?? '#FFD400';
+  const out = 1 - clamp((local - (f.duration - 0.25)) / 0.25, 0, 1);
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  const { lines, size, y0 } = hookLines(ctx, W, H, text);
   ctx.font = `900 ${size}px ${FONT_STACK.grotesk}`;
-  const y0 = (H > W ? H * 0.3 : H * 0.42) - ((lines.length - 1) * size * 1.05) / 2;
   let shown = 0;
   lines.forEach((l, i) => {
     const pop = easeOutBack(clamp((local - i * 0.12) / 0.3, 0, 1));
@@ -2109,6 +2129,124 @@ function withLoop(r: Renderer, W: number, H: number): Renderer {
   return self;
 }
 
+/* ---------------------------------------------- where the subtitles go */
+
+/** every box of a page the words must not cover: balloons, captions, sound effects, lines read by OCR */
+export function lettersOf(p: Project, shot: Shot): Rect[] {
+  const pg = shot.pageId ? p.pages.find((x) => x.id === shot.pageId) : null;
+  return pg ? [...(pg.letters ?? []), ...(shot.balloons ?? []), ...(cachedLines(pg.mediaId) ?? [])] : [];
+}
+const detailMemo = new Map<string, Detail>();
+function detailFor(mediaId: string, pageW: number, pageH: number): Detail | null {
+  const had = detailMemo.get(mediaId);
+  if (had) return had;
+  const a = getImage(mediaId);
+  if (!a || typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 160; c.height = Math.max(8, Math.round((160 * pageH) / Math.max(1, pageW)));
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(a.img, 0, 0, c.width, c.height);
+  const d = detailOf(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height, pageW);
+  detailMemo.set(mediaId, d);
+  if (detailMemo.size > 200) detailMemo.delete(detailMemo.keys().next().value!);
+  return d;
+}
+
+const wordsMemo = new Map<string, Rect[]>();
+/** the words a drawn scene shows at one instant (fractions of the frame), read on a small copy of it */
+function sceneWords(p: Project, shot: Shot, local: number): Rect[] {
+  const d = shot.diagram!;
+  if (typeof document === 'undefined' || !vizReady(d)) return [];
+  const key = `${JSON.stringify(d)}|${local.toFixed(2)}|${shot.duration}|${p.format}`, had = wordsMemo.get(key);
+  if (had) return had;
+  const { w, h } = FORMATS[p.format], c = document.createElement('canvas'), log: TextLog[] = [];
+  c.width = Math.round(w / 4); c.height = Math.round(h / 4);
+  drawVisual(c.getContext('2d')!, c.width, c.height, d, local, shot.duration, pictureFor(p), { subtitles: true, log });
+  const out = log.map(({ box: r }) => ({ x: r.x / c.width, y: r.y / c.height, w: r.w / c.width, h: r.h / c.height }));
+  wordsMemo.set(key, out); if (wordsMemo.size > 400) wordsMemo.delete(wordsMemo.keys().next().value!);
+  return out;
+}
+
+export interface CapPlaces { spots: (CapSpot & { s: number; e: number })[]; at: (t: number) => CapSpot | null }
+const placeMemo = new WeakMap<Project, { ready: boolean; v: CapPlaces }>();
+let measureCtx: Ctx | null = null;
+const typeReady = () => { try { return document.fonts.check('400 80px Anton') && document.fonts.check('800 80px "Inter Variable"'); } catch { return true; } };
+/** the groups of the « Vivant » subtitles of a project */
+const livingOf = (p: Project) => groupsOf(p.subtitles, subtitleKeys(p), p.subtitleStyle.stress);
+/**
+ * the place of every subtitle of the edit (engine/capPlace), from the real size of each block and what the
+ * camera shows while it is read. Fractions of the frame, computed once per state of the project.
+ */
+export function captionPlaces(project: Project): CapPlaces {
+  const had = placeMemo.get(project);
+  const full = () => typeReady() && project.shots.every((s) => !s.diagram || !drawsVisual(s.diagram) || vizReady(s.diagram));
+  if (had && (had.ready || !full())) return had.v;
+  const { w: W, h: H } = FORMATS[project.format], st = project.subtitleStyle, U = Math.min(W, H), tall = H > W;
+  // without a page (tests, a worker), widths are estimated from the size of the type
+  measureCtx ??= typeof document === 'undefined' ? ({ font: '', measureText(this: { font: string }, x: string) { return { width: x.length * 0.52 * (parseFloat(/([\d.]+)px/.exec(this.font)?.[1] ?? '0')) }; } } as unknown as Ctx) : document.createElement('canvas').getContext('2d')!;
+  const ctx = measureCtx, wide = (font: string, text: string) => { ctx.font = font; return ctx.measureText(text).width; };
+  const size = st.size ?? 1;
+  // the blocks as they will be drawn
+  let units: { s: number; e: number; w: number; h: number }[];
+  if (st.mode === 'vivant') units = livingOf(project).map((g) => { const b = layGroup(g, wide, W, H, size, st.type ?? 'affiche'); return { s: g.s, e: g.e, w: b.w * 1.04, h: b.h * 1.04 }; });
+  else if (st.mode === 'simple') units = chunksOf(st.noPunct ? bareSubtitles(project.subtitles) : project.subtitles).map((c) => {
+    const fs = U * 0.064 * size, w = wide(`800 ${fs}px ${FONT_STACK.inter}`, c.words.map((x) => x.w).join(' ')), max = W * (tall ? 0.74 : 0.84);
+    return { s: c.s, e: c.e, w: Math.min(w, max), h: fs * 1.18 * (w > max ? 2 : 1) };
+  });
+  else units = (st.noPunct ? bareSubtitles(project.subtitles) : project.subtitles).map((x) => {
+    if (st.tier) return { s: x.s, e: x.e, w: W * 0.8, h: H * 0.11 };
+    const P = PRESET[st.preset] ?? PRESET.tiktok, fs = U * 0.075 * size * P.scale;
+    ctx.font = `${P.weight} ${fs}px ${P.font}`;
+    const lines = wrap(ctx, P.upper ? x.text.toUpperCase() : x.text, W * (P.box ? 0.76 : 0.84));
+    return { s: x.s, e: x.e, w: Math.max(1, ...lines.map((l) => ctx.measureText(l).width)) + (P.box ? fs : 0), h: lines.length * fs * P.lh + (P.box ? fs * 0.64 : 0) };
+  });
+  const timed = layoutShots(project), over = overlayMode(project);
+  // a group that rides over a cut may change place exactly on the cut, where the eye starts afresh
+  units = units.flatMap((u) => {
+    const cut = timed.find((x) => x.start > u.s + 0.3 && x.start < u.e - 0.3 && x.shot.start == null);
+    return cut ? [{ ...u, e: cut.start - 0.001 }, { ...u, s: cut.start + 0.05 }] : [u];
+  });
+  const titles = (project.fx ?? []).filter((f) => f.kind === 'hook' && f.text?.trim());
+  const items: CapItem[] = units.map((u) => {
+    const seen: Hazard[][] = [], busy: ((b: Rect) => number)[] = [];
+    let run = '-', y0 = st.y, still = !!st.fixed;
+    // three instants while the words are read; a group that rides over a cut sees both pictures
+    [0.08, 0.5, 0.95].forEach((q, n) => {
+      const t = lerp(u.s, u.e, q), ts = shotAt(timed, t, over), shot = ts?.shot;
+      const lay = shot?.pageId ? effectiveLayout(shot, !!project.aroll) : null;
+      if (n === 1) {
+        run = shot?.id ?? '-';
+        if (lay === 'split' && tall) y0 = 0.56;
+        else if (lay === 'full' && shot?.cutout?.capY != null) y0 = shot.cutout.capY;
+        if (lay !== 'full' && !shot?.diagram) still = true;
+      }
+      // a scene drawn by Forge: its own words are lettering too
+      if (ts && shot?.diagram && drawsVisual(shot.diagram)) { seen.push(sceneWords(project, shot, t - ts.start).map((r) => ({ kind: 'text' as const, x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H }))); return; }
+      if (!ts || !shot || lay !== 'full') return;
+      const pg = project.pages.find((x) => x.id === shot.pageId);
+      if (!pg) return;
+      const v = fullView(project, shot, clamp((t - ts.start) / Math.max(0.01, shot.duration), 0, 1), W / H), k = W / v.vw, pad = U * 0.012;
+      const map = (r: Rect, kind: Hazard['kind']): Hazard => ({ kind, x: W / 2 + (r.x - v.cx) * k - pad, y: H / 2 + (r.y - v.cy) * k - pad, w: r.w * k + 2 * pad, h: r.h * k + 2 * pad });
+      seen.push([...lettersOf(project, shot).map((r) => map(r, 'text')), ...(pg.faces ?? []).map((r) => map(r, 'face'))].filter((r) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H));
+      const d = st.mode === 'vivant' && n === 1 ? detailFor(pg.mediaId, pg.width, pg.height) : null;
+      if (d) busy.push((b) => busyIn(d, { x: v.cx + (b.x - W / 2) / k, y: v.cy + (b.y - H / 2) / k, w: b.w / k, h: b.h / k }));
+    });
+    // the opening title fills the width: the words go above or below it, whatever is filmed
+    for (const f of titles) if (f.start < u.e && u.s < f.start + f.duration) {
+      const { lines, size: big, y0: top } = hookLines(ctx, W, H, f.text!.trim());
+      const box: Hazard = { kind: 'text', x: W * 0.04, y: top - big * 0.6, w: W * 0.92, h: big * (1.05 * (lines.length - 1) + 1.2) };
+      if (seen.length) for (const l of seen) l.push(box); else seen.push([box]);
+      if (!st.fixed) still = false;
+    }
+    return { run, w: u.w, h: u.h, y0, still, seen, busy: busy[0] };
+  });
+  const spots = placeCaptions(items, W, H, { sides: st.mode === 'vivant' }).map((x, i) => ({ ...x, s: units[i].s, e: units[i].e }));
+  const v: CapPlaces = { spots, at: (t) => { let lo = 0, hi = spots.length - 1, i = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (spots[m].s <= t + 0.0501) { i = m; lo = m + 1; } else hi = m - 1; } return spots[Math.max(0, i)] ?? null; } };
+  placeMemo.set(project, { ready: full(), v });
+  return v;
+}
+
 export function createRenderer(W: number, H: number): Renderer {
   const A = makeBuf(W, H), B = makeBuf(W, H);
   const actx = A.getContext('2d')!, bctx = B.getContext('2d')!;
@@ -2119,41 +2257,10 @@ export function createRenderer(W: number, H: number): Renderer {
   const splitBufs = new Map<string, { r: Renderer; c: HTMLCanvasElement; ctx: CanvasRenderingContext2D }>();
   // the view of the full-screen shot last drawn (the quoted-balloon spotlight maps page px to the screen with it)
   let lastFull: { id: string; view: View } | null = null;
+  /** the figure of the shot on screen, drawn again where it is: what comes in volume passes behind it */
+  let lastFigure: { id: string; draw: (c: Ctx) => void } | null = null;
 
-  const capMemo = new WeakMap<Project, Map<string, number>>();
-  /**
-   * the subtitle's height, moved off the balloons and captions of the panel on screen: the camera view at
-   * the subtitle's start gives where the lettering is; the nearest free band wins, the usual place when free
-   */
-  function clearOfLettering(project: Project, ts: TimedShot, sub: Subtitle, y0: number): number {
-    const shot = ts.shot;
-    if (!shot.pageId) return y0;
-    let memo = capMemo.get(project);
-    if (!memo) { memo = new Map(); capMemo.set(project, memo); }
-    const key = `${shot.id}|${sub.s}|${y0}`;
-    const had = memo.get(key);
-    if (had != null) return had;
-    const pg = project.pages.find((x) => x.id === shot.pageId);
-    const at = Math.max(sub.s, ts.start) - ts.start;
-    const v = fullView(project, shot, at / Math.max(0.01, shot.duration), W / H);
-    const k = W / v.vw;
-    const lines = (pg && cachedLines(pg.mediaId)) ?? [];
-    const boxes = [...(shot.balloons ?? []), ...lines].map((r) => ({ x: W / 2 + (r.x - v.cx) * k, y: H / 2 + (r.y - v.cy) * k, w: r.w * k, h: r.h * k }))
-      .filter((r) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H);
-    const band = H * (project.subtitleStyle.tier ? 0.11 : 0.085), x0 = W * 0.1, x1 = W * 0.9;
-    const cover = (y: number) => boxes.reduce((a, r) => {
-      const ox = Math.max(0, Math.min(x1, r.x + r.w) - Math.max(x0, r.x)), oy = Math.max(0, Math.min(y * H + band / 2, r.y + r.h) - Math.max(y * H - band / 2, r.y));
-      return a + ox * oy;
-    }, 0);
-    const tall = H > W;
-    const cands = [y0, ...(tall ? [0.62, 0.5, 0.7, 0.4, 0.3, 0.76, 0.2, 0.14] : [0.86, 0.14, 0.75, 0.25])].map((c) => (tall ? Math.min(0.78, Math.max(0.12, c)) : c));
-    const base = cover(y0);
-    let best = y0, bestScore = base;
-    if (base > 0) for (const c of cands) { const sc = cover(c) + Math.abs(c - y0) * W * band * 0.15; if (sc < bestScore) { best = c; bestScore = sc; } }
-    memo.set(key, best);
-    return best;
-  }
-
+  const blockMemo = new WeakMap<Group, { key: string; ready: boolean; b: Block }>();
   /* « Lettreur »: the voice lettered phrase by phrase in a comic caption box (engine/lettering) */
   const phraseMemo = new WeakMap<Subtitle[], Phrase[]>();
   const spotMemo = new WeakMap<Project, Map<string, Spot>>();
@@ -2162,8 +2269,7 @@ export function createRenderer(W: number, H: number): Renderer {
     const shot = ts.shot;
     const pg = shot.pageId ? project.pages.find((x) => x.id === shot.pageId) : null;
     if (!pg) return { boxes: [], faces: [] };
-    const lines = cachedLines(pg.mediaId) ?? [];
-    const src = [...(shot.balloons ?? []), ...lines];
+    const src = lettersOf(project, shot);
     const boxes: Rect[] = [], faces: Rect[] = [];
     for (const tt of [a, (a + b) / 2, b]) {
       const at = clamp(tt - ts.start, 0, shot.duration);
@@ -2266,8 +2372,9 @@ export function createRenderer(W: number, H: number): Renderer {
         const view = override?.view ?? fullView(project, shot, p, W / H);
         if (!override) lastFull = { id: shot.id, view };
         const L = !override && project.look?.parallax !== false && !shot.zone ? layersFor(project, shot) : null;
+        const alone0 = isAlone(project, shot);
         let layers;
-        if (L) {
+        if (L && !shot.relief) {
           // 2.5D: the layers part a little in the middle of the shot and meet again at both ends, so the
           // first and last frames are exactly the drawing (no jump at a cut or a glide); small enough that
           // the filled hole behind the subject never shows (blur); further when the scenery was redrawn (LaMa)
@@ -2277,14 +2384,19 @@ export function createRenderer(W: number, H: number): Renderer {
           const dir = m === 'pan-right' ? [-1, 0] : m === 'pan-left' ? [1, 0] : m === 'pan-down' ? [0, -1] : m === 'pan-up' ? [0, 1] : [rtl ? 1 : -1, 0];
           layers = { L, dx: dir[0] * A, dy: dir[1] * A, s: 1 + (m === 'zoom-out' ? 0.006 : L.redrawn ? 0.024 : 0.014) * env };
         }
+        const lifted = L && shot.relief && shot.path?.length && !alone0 ? { L, rect: shot.relief.rect, ...reliefAt(shot, shot.relief, p, pinsOf(project.shots).get(shot.id) ?? 0) } : undefined;
+        if (!override) {
+          const r0 = shot.relief?.rect ?? shot.rect, l = lifted, s = l?.s ?? 1, kk = W / view.vw;
+          lastFigure = L && !(layers && L) ? { id: shot.id, draw: (c) => { c.save(); c.setTransform(kk, 0, 0, kk, W / 2 - view.cx * kk, H / 2 - view.cy * kk); c.beginPath(); c.rect(r0.x, r0.y, r0.w, r0.h); c.clip(); c.drawImage(L.fg, r0.x + (l?.dx ?? 0) - L.at.x * r0.w * (s - 1), r0.y + (l?.dy ?? 0) - L.at.y * r0.h * (s - 1), r0.w * s, r0.h * s); c.restore(); } } : null;
+        }
         // balloons pop on the words the voice says over the shot (engine/polish), else at a fixed rhythm
         // right after a page reveal the balloons were just read on the page: they stay, no pop-in again
         const balloons = !override && project.look?.balloonPop && !shot.stage && shot.balloons?.length && !ts.shot.why?.includes('planche entière') && !prevWasPage(project, ts) ? { rects: shot.balloons, local, dur: shot.duration, follow: resolveMotion(shot, W / H, rtl).motion === 'read', times: balloonTimes(project, shot.id, ts.start, shot.duration, shot.balloons.length), mode: project.look?.balloonMode ?? 'accent' } : undefined;
         // shared composition: filmed inside the whole page, the neighbouring art stays
-        const alone = isAlone(project, shot);
+        const alone = alone0;
         const pg = shot.shared && !alone ? project.pages.find((x) => x.id === shot.pageId) : null;
         const clipR = override?.clip ?? (alone ? aloneRect(project, shot) : pg ? { x: 0, y: 0, w: pg.width, h: pg.height } : shot.rect);
-        drawPanelIn(ctx, project, shot.pageId!, full, view, clipR, { hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
+        drawPanelIn(ctx, project, shot.pageId!, full, view, clipR, { hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
         break;
       }
       case 'pip': {
@@ -2468,7 +2580,11 @@ export function createRenderer(W: number, H: number): Renderer {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.32 * Math.max(0, 1 - k * 3); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
-    for (const f of project.fx ?? []) if (f.kind === 'cine' && t >= f.start && t < f.start + f.duration) drawCine(ctx, W, H, f, t - f.start);
+    for (const f of project.fx ?? []) if (f.kind === 'cine' && t >= f.start && t < f.start + f.duration) {
+      // in a transition or under another layout the figure is not where it was filmed: the cloud then stays in front
+      const own = st.kind === 'shot' && lastFigure?.id === st.ts.shot.id && !(project.overlays ?? []).some((o) => t >= o.start && t < o.start + o.duration) && !(project.fx ?? []).some((q) => q.kind === 'duo' && t >= q.start && t < q.start + q.duration) ? lastFigure : null;
+      drawCine(ctx, W, H, f, t - f.start, own ? () => own.draw(ctx) : undefined);
+    }
     drawGrading(ctx, project.look?.color);
     drawLook(ctx, project, W, H, t);
     if (project.sourceTag && st.kind === 'shot' && st.ts.shot.pageId) {
@@ -2485,33 +2601,33 @@ export function createRenderer(W: number, H: number): Renderer {
       const ts = st.kind === 'shot' ? st.ts : null;
       if (!(ts && ts.shot.caption.text.trim())) drawLettreur(ctx, project, t, ts, spotBox);
     } else if (project.subtitleStyle.on && project.subtitles.length) {
+      const living = project.subtitleStyle.mode === 'vivant' ? groupAt(livingOf(project), t) : null;
       const simple = project.subtitleStyle.mode === 'simple';
       // TikTok: the words alone, without punctuation, when the style asks for it
       const subs = project.subtitleStyle.noPunct ? bareSubtitles(project.subtitles) : project.subtitles;
       const sc = simple ? chunkAt(chunksOf(subs), t) : null;
-      const sub: Subtitle | undefined = simple
+      const sub: Subtitle | undefined = project.subtitleStyle.mode === 'vivant' ? (living ? { s: living.g.s, e: living.g.e, text: living.g.words.map((w) => w.w).join(' '), words: living.g.words } : undefined) : simple
         ? (sc ? { s: sc.c.s, e: sc.c.e, text: sc.c.words.map((w) => w.w).join(' '), words: sc.c.words } : undefined)
         : subs.find((s) => t >= s.s && t < s.e);
       if (sub) {
-        const lay = st.kind === 'shot' && st.ts.shot.pageId ? effectiveLayout(st.ts.shot, !!project.aroll) : null;
         const hasShotCaption = st.kind === 'shot' && st.ts.shot.caption.text.trim();
         if (!hasShotCaption) {
           // vertical videos: never under the TikTok / Shorts buttons and description
-          const y0 = lay === 'split' && vertical ? 0.56 : project.subtitleStyle.y;
-          let y = project.format === '9:16' ? Math.min(0.78, Math.max(0.12, y0)) : y0;
-          // never over the lettering: the subtitle takes the free band nearest its place (chosen once per subtitle and shot)
-          if (st.kind === 'shot' && lay === 'full') {
-            // cut-out panels from the Encyclopédie: it knows the balloons of the page and chose the free band
-            const cy = st.ts.shot.cutout?.capY;
-            y = cy != null && !st.ts.shot.caption.text.trim() ? Math.min(0.78, Math.max(0.12, cy)) : clearOfLettering(project, st.ts, sub, y);
-          }
+          // and never over the lettering or a face: the place comes from the whole edit (captionPlaces)
+          const spot = captionPlaces(project).at(t) ?? { x: 0.5, y: project.subtitleStyle.y, side: 'center' as const, scale: 1, text: 0, face: 0 };
+          let y = spot.y;
           // never over the lit balloon: the subtitle moves just above it, or below when there is no room
           if (spotBox && y * H > spotBox.y - H * 0.07 && y * H < spotBox.y + spotBox.h + H * 0.07) {
             const above = (spotBox.y - H * 0.06) / H, below = (spotBox.y + spotBox.h + H * 0.06) / H;
             y = above > 0.14 ? above : Math.min(0.78, below);
           }
-          const cap: Caption = { ...project.subtitleStyle, text: sub.text, y };
-          if (sc) drawSimple(ctx, W, H, sc.c, t, y, project.subtitleStyle.size, FONT_STACK.inter, project.subtitleStyle.keywords === false ? null : project.accent);
+          const cap: Caption = { ...project.subtitleStyle, size: project.subtitleStyle.size * spot.scale, text: sub.text, y };
+          if (living) {
+            const type = project.subtitleStyle.type ?? 'affiche', key = `${type}|${project.subtitleStyle.size}|${W}`;
+            let mine = blockMemo.get(living.g);
+            if (!mine || mine.key !== key || !mine.ready) { mine = { key, ready: typeReady(), b: layGroup(living.g, (font, text) => { ctx.font = font; return ctx.measureText(text).width; }, W, H, project.subtitleStyle.size ?? 1, type) }; blockMemo.set(living.g, mine); }
+            drawLiving(ctx, W, H, living.g, mine.b, { ...spot, y }, t, living.t1, type, project.subtitleStyle.keywords === false ? null : project.accent);
+          } else if (sc) drawSimple(ctx, W, H, sc.c, t, y, project.subtitleStyle.size * spot.scale, FONT_STACK.inter, project.subtitleStyle.keywords === false ? null : project.accent);
           else if (project.subtitleStyle.tier) drawTierCaption(ctx, W, H, sub, t, y, project, subtitleKeys(project));
           else drawCaption(ctx, W, H, cap, t - sub.s, sub.e - sub.s, false, sub.words.map((w) => w.s - sub.s), project.accent, project.subtitleStyle.keywords === false ? undefined : subtitleKeys(project));
         }

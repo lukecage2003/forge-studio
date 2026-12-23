@@ -34,7 +34,9 @@ Le rush coupé sert de colonne vertébrale. Les cases se posent dessus en blocs 
 
 **Zooms** : à chaque coupe, alternance de cadrages (100 % / +16 % / +7 %) centrés sur ton visage (clique sur ton visage une fois pour le régler), plus une poussée lente sur les prises longues.
 
-**Habillage** : sous-titres mot à mot synchronisés sur ta voix (6 styles), nom à l’écran (« Bruce Wayne »), accroche d’ouverture posée sur ton visage, fond trame comics, barre de progression, couleur d’accent, signature @compte.
+**Trois versions** : *Montage auto → Trois versions* montre le même récit calme, nerveux et spectaculaire. Tu gardes le meilleur passage de chacune ; Forge retient tes goûts. Le montage s'adapte aussi au sujet (récit, explication, théorie, portrait), à changer dans *Style*.
+
+**Habillage** : sous-titres « Vivant » (le mot fort en grand, une arrivée qui suit le ton de la phrase, une place choisie pour ne cacher ni bulle ni visage repéré) ou mot à mot synchronisés sur ta voix (6 styles), nom à l’écran (« Bruce Wayne »), accroche d’ouverture posée sur ton visage, fond trame comics, barre de progression, couleur d’accent, signature @compte.
 
 ## 3. Forge apprend de toi
 
@@ -155,6 +157,9 @@ Forge lit et comprend les comics tout seul ; Google n’est qu’un bonus.
 ## 14. Motion comic 2.5D
 
 - **Relief** : un modèle de profondeur local (Depth Anything V2 small, Apache-2.0, ~27 Mo) sépare le personnage du décor ; le trou laissé dans le décor est comblé par un flou des alentours. Pendant le mouvement de caméra, le décor glisse peu, le personnage glisse plus et avance légèrement : effet « motion comic ». Calculé en arrière-plan après le montage auto, à la volée dans l’aperçu, et toujours avant l’export.
+- **Relief dans la page** : pendant que la caméra se déplace dans la page, le personnage se détache du décor et le fond peut devenir doux. Inspecteur du plan > Trajectoire de caméra : active, dose, ou « Montrer le personnage » en l'encadrant.
+- **Mise en scène écrite** (Finitions > Style > « Écrire la mise en scène », ou la palette de commandes) : une ligne par moment, par exemple `« une planète géante » : silence, puis révèle lentement, en profondeur. La musique repart d'un coup.` Forge montre ce qu'il a compris avant d'appliquer.
+- **Musique posée sur l'histoire** : après un silence, le morceau repart sur une mesure qui monte vraiment, au moment fort.
 - **Bulles qui apparaissent une à une** dans l’ordre de lecture (pop), à partir du repérage des bulles.
 
 ## 15. Montage calé sur la voix
@@ -664,7 +669,10 @@ Le rapport qualité affiche l'écart fort / faible, les « s » et le grondement
   - niveau calé sur la mesure (lit musical à −21 LUFS, puis −11 dB sous la voix) ;
   - boucle sur des mesures entières avec fondus croisés si le morceau est trop court ;
   - fondu final calé sur la fin.
-- **Montage auto :** il choisit le morceau selon le profil créatif.
+- **Montage auto :** il choisit le morceau selon l'histoire et le profil créatif, en évitant la musique des dernières vidéos. Si tous les morceaux sont du même genre, il prend le plus proche de l'ambiance du récit.
+- **Vrai début :** le silence d'introduction et la fin éteinte d'un morceau sont laissés de côté.
+- **Ajout depuis une vidéo :** seul le son est gardé, copié sans perte. Les titres se modifient dans la liste.
+- **Pack `.forgemusic` :** toutes tes musiques dans un seul fichier, à garder ou à ajouter sur un autre ordinateur. Il reste chez toi : Forge ne l'envoie nulle part.
 
 **Export 1080p** :
 - **Débits :** Haute 16 Mb/s (24 à 60 i/s) ; Maximale 30 Mb/s (45 à 60 i/s), sans perte visible.

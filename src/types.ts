@@ -33,6 +33,8 @@ export interface Page {
   panels?: Rect[];
   /** drawn faces found on the page (engine/pageFaces, local): where the camera aims */
   faces?: (Rect & { s: number; n: number })[];
+  /** where the page has lettering (balloons, captions, sound effects), found on this computer: the subtitles stay off it */
+  letters?: Rect[];
   srcCount?: number;
   /** AI reading of the page (Gemini) */
   summary?: string;
@@ -174,6 +176,8 @@ export interface Shot {
   focus?: { x: number; y: number };
   /** put on stage by engine/staging: the treatment, and the panel the shot is about (kept when the frame shows the whole page) */
   stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect };
+  /** the figure of a panel stands out while the camera travels in the page (engine/relief); null: flat, chosen by hand */
+  relief?: import('./engine/relief').Relief | null;
   /** why the auto editor made this shot like this (shown in the live view) */
   why?: string;
   /** set by the auto editor; used by Forge Brain to learn from corrections */
@@ -368,7 +372,7 @@ export interface Project {
   audio: AudioClip[];
   aroll: ARoll | null;
   subtitles: Subtitle[];
-  subtitleStyle: Omit<Caption, 'text'> & { on: boolean; maxWords: number; /** TikTok subtitles: no punctuation on screen (« » . , : ? …) */ noPunct?: boolean; /** names, concepts and figures in the accent colour */ keywords?: boolean; /** two sizes: the key word big, the rest small (engine/render drawTierCaption) */ tier?: boolean; /** « simple » (engine/simpleSubs): short chunks, white outlined type, the spoken word in the accent colour; « lettreur »: the voice lettered in a comic caption box, phrase by phrase (engine/lettering) */ mode?: 'classic' | 'lettreur' | 'simple'; /** stressed words chosen by hand or by the optional AI pass, per phrase start (ms) */ stress?: Record<string, string[]> };
+  subtitleStyle: Omit<Caption, 'text'> & { on: boolean; maxWords: number; /** TikTok subtitles: no punctuation on screen (« » . , : ? …) */ noPunct?: boolean; /** names, concepts and figures in the accent colour */ keywords?: boolean; /** two sizes: the key word big, the rest small (engine/render drawTierCaption) */ tier?: boolean; /** « simple » (engine/simpleSubs): short chunks, white outlined type, the spoken word in the accent colour; « lettreur »: the voice lettered in a comic caption box, phrase by phrase (engine/lettering) */ mode?: 'classic' | 'lettreur' | 'simple' | 'vivant'; /** « vivant » (engine/livingSubs): the type family of the strong words */ type?: import('./engine/livingSubs').TypeVoice; /** always at the same height: Forge no longer moves the words off balloons and faces (engine/capPlace) */ fixed?: boolean; /** stressed words chosen by hand or by the optional AI pass, per phrase start (ms) */ stress?: Record<string, string[]> };
   defaultCaption: Omit<Caption, 'text'>;
   watermark: string;
   progressBar: boolean;
@@ -415,8 +419,22 @@ export interface Project {
   twin?: { from: string; fromName: string; picks: ({ pageId: string; rect: Rect } | null)[]; sentences: number };
   /** how the ideas are put on screen (engine/staging); absent: the classic finish */
   staging?: 'cinema' | 'percutant' | 'pose';
+  /** the staging written in plain French, as last played on this edit (engine/sceneScript) */
+  scene?: { v: number; text: string };
+  /** how the first seconds are shown (engine/identity) */
+  opening?: 'direct' | 'image' | 'detail' | 'fin' | 'question';
+  /** a first shot too short to share its time: kept here while the opening stands in its place */
+  openingUnder?: Shot;
+  /** the accent colour Forge took from the comic; another `accent` was set by hand */
+  autoAccent?: string;
   /** what the staging leans towards for the whole video (engine/angle); absent: the staging alone */
   angle?: 'voyage' | 'intime' | 'revelation' | 'duel' | 'chronique' | 'tempete';
+  /** the kind of video, set by hand; absent: read in the voice (engine/subject) */
+  subject?: 'recit' | 'explication' | 'theorie' | 'portrait';
+  /** « Trois versions » (engine/cuts): which version each part of the story comes from */
+  takes?: { pick: ('calme' | 'nerveuse' | 'spectaculaire')[] };
+  /** place sounds under the voice (engine/ambience); absent (older edits): none */
+  ambience?: { on: boolean; volume?: number };
   /** automatic sound design: whooshes on transitions, impacts on splashes */
   autoSfx?: { on: boolean; volume: number; /** whooshes allowed per minute (creative profile) */ perMin?: number; /** 'real' recorded CC0 sounds (default) or the synthesised ones */ pack?: 'real' | 'synth' };
   /** sound engine: voice clean-up and loudness target of the export (LUFS, null = untouched) */

@@ -33,7 +33,7 @@ export function readiness(p: Project): Check[] {
   else out.push({ id: 'lang', level: 'ok', text: `Langue : ${langOf(p) === 'en' ? 'anglais' : 'français'}` });
   if (!p.subtitles.length) out.push({ id: 'subs', level: hasVoice ? 'warn' : 'ok', text: hasVoice ? 'Pas de sous-titres : beaucoup regardent sans le son.' : 'Sous-titres : après l’enregistrement' });
   else if (!p.subtitleStyle.on) out.push({ id: 'subs', level: 'warn', text: 'Sous-titres masqués : beaucoup regardent sans le son.', fix: { label: 'Afficher les sous-titres', apply: (x) => ({ ...x, subtitleStyle: { ...x.subtitleStyle, on: true } }) } });
-  else out.push({ id: 'subs', level: 'ok', text: `Sous-titres ${p.subtitleStyle.mode === 'simple' ? 'Simple' : p.subtitleStyle.mode === 'lettreur' ? 'Lettreur' : 'mot à mot'}, hors des boutons de TikTok et d’Instagram` });
+  else out.push({ id: 'subs', level: 'ok', text: `Sous-titres ${p.subtitleStyle.mode === 'vivant' ? 'Vivant' : p.subtitleStyle.mode === 'simple' ? 'Simple' : p.subtitleStyle.mode === 'lettreur' ? 'Lettreur' : 'mot à mot'}, hors des boutons de TikTok et d’Instagram` });
   const first = firstSecondIssues(p);
   if (first.length) for (const i of first) out.push({ id: 'first', level: 'warn', text: i.text, fix: i.fix, act: i.act });
   else if (p.shots.length) out.push({ id: 'first', level: 'ok', text: 'Première seconde : case forte, coupe nette, voix tout de suite' });

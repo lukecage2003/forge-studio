@@ -27,6 +27,8 @@ export interface UIState {
   libraryOpen?: boolean;
   /** analysis of a video the user likes (engine/watch) */
   watchOpen?: boolean;
+  sceneOpen?: boolean;
+  takesOpen?: boolean;
   liveOpen?: boolean;
   /** express review of doubtful sentence → panel placements */
   reviewOpen?: boolean;
@@ -87,7 +89,7 @@ export function newProject(): Project {
     aroll: null,
     subtitles: [],
     // new projects: simple, readable subtitles (the comic caption box and the word-by-word style stay one click away)
-    subtitleStyle: { ...defaultCaption(), anim: 'words', y: 0.7, on: true, maxWords: 3, mode: 'simple' },
+    subtitleStyle: { ...defaultCaption(), anim: 'words', y: 0.7, on: true, maxWords: 3, mode: 'vivant' },
     progressBar: false,
     accent: '#FF5A1F',
     fx: [],

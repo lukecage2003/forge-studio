@@ -1,6 +1,7 @@
 import type { FxItem } from '../types';
 import { clamp, lerp } from '../lib/util';
 import { hashSeed, rng } from './rng';
+import { volumeFrame, type VolumeKind } from './volume';
 
 /**
  * CINEMA EFFECTS — light, matter and impact laid over the finished picture:
@@ -10,7 +11,7 @@ import { hashSeed, rng } from './rng';
  * (seeded), so the preview and the export are the same. Plain canvas: no
  * graphics card needed.
  */
-export type CineId = 'shock' | 'glow' | 'rays' | 'flare' | 'bolt' | 'sparks' | 'debris' | 'mist' | 'stardust' | 'rift';
+export type CineId = 'shock' | 'glow' | 'rays' | 'flare' | 'bolt' | 'sparks' | 'debris' | 'mist' | 'stardust' | 'rift' | 'blast' | 'smoke';
 export interface CineDef { id: CineId; label: string; desc: string; dur: number; color: string }
 export const CINE: CineDef[] = [
   { id: 'shock', label: 'Onde de choc', desc: 'L’image se déforme en anneau depuis un point, puis revient.', dur: 0.9, color: '#ffffff' },
@@ -23,6 +24,8 @@ export const CINE: CineDef[] = [
   { id: 'mist', label: 'Brume', desc: 'Un voile qui passe, surtout en bas.', dur: 5, color: '#c8d2e0' },
   { id: 'stardust', label: 'Poussière d’étoiles', desc: 'Des étoiles à plusieurs profondeurs dérivent vers toi.', dur: 5, color: '#ffffff' },
   { id: 'rift', label: 'Faille', desc: 'L’image se fend en deux le long d’une ligne de lumière.', dur: 1.4, color: '#ff3b30' },
+  { id: 'blast', label: 'Explosion', desc: 'Une boule de feu en volume, qui passe derrière et devant le personnage.', dur: 2.2, color: '#ff7a1e' },
+  { id: 'smoke', label: 'Fumée', desc: 'Une colonne de fumée en volume, qui passe derrière et devant le personnage.', dur: 3, color: '#ff5a1e' },
 ];
 export const CINE_BY = Object.fromEntries(CINE.map((c) => [c.id, c])) as Record<CineId, CineDef>;
 
@@ -56,7 +59,19 @@ export function boltPath(seed: number, x0: number, y0: number, x1: number, y1: n
   return pts;
 }
 
-export function drawCine(ctx: Ctx, W: number, H: number, f: FxItem, t: number) {
+/** smoke drawn flat, on a computer without WebGL 2: soft puffs, the fire in the middle */
+function flatCloud(ctx: Ctx, W: number, H: number, kind: VolumeKind, cx: number, cy: number, amt: number, t: number, dur: number, seed: number, col: string) {
+  const r = rng(seed), k = t / dur, M = Math.min(W, H) * 0.5 * amt, life = clamp((1 - k) * 2, 0, 1) * clamp(t / 0.1, 0, 1), grow = 1 - Math.exp(-t * (kind === 'blast' ? 3.4 : 1.1));
+  for (let i = 0; i < 34; i++) {
+    const a = r() * Math.PI * 2, q = Math.sqrt(r()), z = r(), up = kind === 'smoke' ? r() * 1.7 * grow : 0;
+    const x = cx + Math.cos(a) * q * M * (kind === 'smoke' ? 0.2 + 0.4 * up : 0.75 * grow), y = cy + (kind === 'smoke' ? M * (0.5 - up) : Math.sin(a) * q * M * 0.75 * grow - 0.16 * t * M), s = M * (0.22 + 0.3 * z) * (0.4 + 0.6 * grow);
+    const hot = clamp((kind === 'blast' ? 1.3 - q - k * 2.4 : 0.5 - up - k) * 1.4, 0, 1), g = ctx.createRadialGradient(x - s * 0.25, y - s * 0.3, 0, x, y, s), grey = Math.round(50 + 90 * z);
+    g.addColorStop(0, hot > 0.1 ? hexA(col, 0.75 * life) : `rgba(${grey},${grey},${grey + 4},${0.6 * life})`); g.addColorStop(1, 'rgba(24,22,24,0)'); ctx.fillStyle = g; ctx.fillRect(x - s, y - s, 2 * s, 2 * s);
+  }
+}
+
+/** `figure` draws the character of the picture again, over what was laid behind them; absent when no outline is known */
+export function drawCine(ctx: Ctx, W: number, H: number, f: FxItem, t: number, figure?: () => void) {
   const id = f.effect ?? 'shock', def = CINE_BY[id], dur = f.duration, k = clamp(t / dur, 0, 1), col = f.color ?? def.color, amt = f.size ?? 1;
   const cx = (f.x ?? 0.5) * W, cy = (f.y ?? 0.45) * H, D = Math.hypot(W, H), U = Math.min(W, H) / 1080, seed = hashSeed(f.id + id), e = envelope(t, dur);
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
@@ -106,6 +121,15 @@ export function drawCine(ctx: Ctx, W: number, H: number, f: FxItem, t: number) {
       const a = r() * Math.PI * 2, sp = 0.25 + r() * 0.9, q = (1 - (1 - k) ** 2.4) * sp * D * 0.62, x = cx + Math.cos(a) * q, y = cy + Math.sin(a) * q + k * k * H * 0.18, s = (8 + r() ** 3 * 70) * U * (0.6 + k), rot = r() * 6 + k * (r() - 0.5) * 14, light = r() > 0.55, m = 3 + Math.floor(r() * 3);
       ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha = clamp((1 - k) * 2.2, 0, 1); const sh = ctx.createLinearGradient(-s, -s, s, s); sh.addColorStop(0, light ? col : '#4a413a'); sh.addColorStop(1, light ? '#5a2410' : '#0c0a09'); ctx.fillStyle = sh; ctx.beginPath(); for (let j = 0; j < m; j++) { const b = (j / m) * Math.PI * 2, l = s * (0.5 + r() * 0.5); ctx[j ? 'lineTo' : 'moveTo'](Math.cos(b) * l, Math.sin(b) * l * 0.7); } ctx.closePath(); ctx.fill(); ctx.restore();
     }
+  } else if (id === 'blast' || id === 'smoke') {
+    // the source of the light: a flash that goes out, then a glow on the drawing while the fire lasts
+    const heat = id === 'blast' ? Math.exp(-t * 2.6) : 0.35 * e, light = (a: number) => { const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, D * 0.6 * amt); g.addColorStop(0, hexA(col, a)); g.addColorStop(1, hexA(col, 0)); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; };
+    const v = { kind: id, x: cx / W, y: cy / H, size: (id === 'blast' ? 1.15 : 1.05) * amt, t, dur, seed, color: col } as const, lay = (c: HTMLCanvasElement) => { ctx.imageSmoothingQuality = 'high'; ctx.drawImage(c, 0, 0, W, H); };
+    light(0.7 * heat);
+    const back = figure && volumeFrame(W, H, v, 'back');
+    if (back && figure) { lay(back); figure(); light(0.25 * heat); const front = volumeFrame(W, H, v, 'front'); if (front) { ctx.globalAlpha = 0.85; lay(front); ctx.globalAlpha = 1; } }
+    else { const all = volumeFrame(W, H, v, 'all'); if (all) lay(all); else flatCloud(ctx, W, H, id, cx, cy, amt, t, dur, seed, col); }
+    if (id === 'blast' && t < 0.14) { ctx.fillStyle = hexA('#fff4e0', 0.8 * (1 - t / 0.14) * Math.min(1, amt)); ctx.fillRect(0, 0, W, H); }
   } else if (id === 'mist') {
     const r = rng(seed); ctx.globalCompositeOperation = 'screen';
     for (let i = 0; i < 11; i++) { const s = W * (0.45 + r() * 0.6), x = ((r() * 1.8 + t * (0.02 + 0.03 * r())) % 1.8) * W - W * 0.4, y = H * (0.55 + r() * 0.5), g = ctx.createRadialGradient(0, 0, 0, 0, 0, s); g.addColorStop(0, hexA(col, 0.2 * amt * e)); g.addColorStop(1, hexA(col, 0)); ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.42); ctx.fillStyle = g; ctx.fillRect(-s, -s, 2 * s, 2 * s); ctx.restore(); }

@@ -40,10 +40,15 @@ export function faceFocus(rect: Rect, faces: PageFace[] | undefined): { x: numbe
 
 const whole = (f: PageFace): PageFace => ({ n: f.n, x: Math.round(f.x), y: Math.round(f.y), w: Math.round(f.w), h: Math.round(f.h), s: +f.s.toFixed(2) });
 let noDrawn = false;
-/** the faces of a page: the detector that knows drawings, else MediaPipe */
-export async function detectPageFaces(img: CanvasImageSource & { width: number; height: number }): Promise<PageFace[]> {
+/** overlapping parts of a page whose panels are not known */
+const parts = (W: number, H: number): Rect[] => [0, 1, 2].flatMap((j) => [0, 1].map((i) => ({ x: Math.round(i * W * 0.45), y: Math.round(j * H * 0.31), w: Math.round(W * 0.55), h: Math.round(H * 0.38) })));
+/** the faces of a page: the detector that knows drawings, panel by panel after the whole page, else MediaPipe */
+export async function detectPageFaces(img: CanvasImageSource & { width: number; height: number }, panels?: Rect[]): Promise<PageFace[]> {
   if (!noDrawn) {
-    try { return (await (await import('./drawnFaces')).drawnFaces(img, img.width, img.height)).map(whole); }
+    try {
+      const D = await import('./drawnFaces'), { yieldToUI } = await import('./resources'), first = await D.drawnFaces(img, img.width, img.height);
+      return [...first, ...(await D.closerFaces(img, panels?.length ? panels : parts(img.width, img.height), first, yieldToUI))].map(whole);
+    }
     catch (e) { noDrawn = true; console.warn('Détecteur de visages dessinés indisponible, MediaPipe prend le relais :', (e as Error).message); }
   }
   return photoFaces(img);

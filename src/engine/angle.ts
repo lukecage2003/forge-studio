@@ -46,9 +46,9 @@ export function leaning<V extends { likes: Partial<Record<Treat, number>>; enter
 
 /** what using an angle again costs, from the previous video back: never one of the last two */
 const WORN = [9, 9, 0.7, 0.35];
-/** the angles from the one that suits this story best to the least, the recent ones (latest first) set back */
-export function rankAngles(themes: Record<Theme, number>, recent: AngleId[] = []): AngleId[] {
-  const score = (id: AngleId) => (Object.entries(ANGLES[id].story) as [Theme, number][]).reduce((n, [t, k]) => n + k * (themes[t] ?? 0), 0)
+/** the angles from the one that suits this story best to the least, the recent ones (latest first) set back; `bias`: what the kind of video calls for (engine/subject) */
+export function rankAngles(themes: Record<Theme, number>, recent: AngleId[] = [], bias: Partial<Record<AngleId, number>> = {}): AngleId[] {
+  const score = (id: AngleId) => (Object.entries(ANGLES[id].story) as [Theme, number][]).reduce((n, [t, k]) => n + k * (themes[t] ?? 0), bias[id] ?? 0)
     - WORN.reduce((n, w, i) => n + (recent[i] === id ? w : 0), 0);
   const s = new Map(ANGLE_IDS.map((id) => [id, score(id)]));
   return [...ANGLE_IDS].sort((a, b) => s.get(b)! - s.get(a)! || ANGLE_IDS.indexOf(a) - ANGLE_IDS.indexOf(b));

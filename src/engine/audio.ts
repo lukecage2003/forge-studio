@@ -8,6 +8,7 @@ export function voiceOf(p: Project): VoiceProcessing {
 }
 import { segmentsOf } from './timeline';
 import { loadSfxPack, scheduleSfx } from './sfx';
+import { scheduleBeds } from './ambience';
 
 type KF = [number, number];
 
@@ -146,6 +147,8 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
   if (voiceIntervals(p).length) applyKfs(sfxBus.gain, duckKfs(p, SFX_UNDER_VOICE), t0, T0);
   sfxBus.connect(dest);
   nodes.push(...scheduleSfx(ctx, sfxBus, p, t0, T0, until));
+  // the sound of the places, on the same lowered bus
+  nodes.push(...scheduleBeds(ctx, sfxBus, p, t0, T0, until));
   return nodes;
 }
 

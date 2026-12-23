@@ -2,7 +2,7 @@ import { pickFiles } from '../lib/util';
 import { PAGE_ACCEPT } from '../engine/importers';
 import { framingMode, withFramingMode, type FramingMode } from '../engine/pageMoves';
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { AudioLines, BookOpen, Check, Loader2, Mic, Wand2, AlertTriangle, FileText, Scissors, Play, X, ChevronDown } from 'lucide-react';
+import { AudioLines, BookOpen, Check, Loader2, Mic, Wand2, AlertTriangle, FileText, Scissors, Play, X, ChevronDown, Clapperboard } from 'lucide-react';
 import { buttonMenu } from '../lib/menu';
 import { getState, setUI, update, useStore } from '../store';
 import { toast } from './Toast';
@@ -10,9 +10,12 @@ import { onRawVoice, rawVoicePreview } from '../engine/audio';
 import { play, seek, voiceAB } from '../engine/transport';
 import { tightPoints, withTightening } from '../engine/tighten';
 import { voiceCuts, voicesMeasured } from '../engine/voiceClean';
+import { isOpeningId, OPENING_IDS, OPENINGS, openingsFor, withOpening } from '../engine/identity';
 import { ANGLE_IDS, ANGLES, type AngleId } from '../engine/angle';
 import { STAGING_IDS, STAGINGS } from '../engine/staging';
-import { noteAngle, rememberStaging, withAngle, withStagingChoice, type StagingChoice } from '../lib/stagingChoice';
+import { canTake } from '../engine/cuts';
+import { isSubjectId, SUBJECT_IDS, SUBJECTS, subjectOf } from '../engine/subject';
+import { noteAngle, rememberStaging, withAngle, withStagingChoice, withSubject, type StagingChoice } from '../lib/stagingChoice';
 import type { Project } from '../types';
 
 const heardOf = (p: Project) => (voicesMeasured(p) ? voiceCuts(p) : undefined);
@@ -158,6 +161,7 @@ function Finishing() {
   const hidden = closed === pid || !!project.aroll;
   // every hook runs before the early return: closing the bar must not change their number (React error #300)
   const pts = useMemo(() => (hidden ? [] : tightPoints(project, heardOf(project))), [project, hidden]);
+  const openings = useMemo(() => (hidden || !style || !project.staging ? [] : openingsFor(project)), [project, hidden, style]);
   if (hidden) return null;
   const kept = pts.filter((_, i) => !off.has(i));
   const gain = kept.reduce((n, q) => n + q.d, 0);
@@ -171,6 +175,15 @@ function Finishing() {
         <ScriptBox />
         {pts.length > 0 && <button className="btn sm" onClick={() => setTight((v) => !v)}><Scissors size={13} /> Resserrer {pts.length} passage{pts.length > 1 ? 's' : ''} (−{pts.reduce((n, q) => n + q.d, 0).toFixed(1)} s)</button>}
         <button className="btn sm" aria-expanded={style} onClick={() => setStyle((v) => !v)} title="Mise en scène et cadrage"><Wand2 size={13} /> Style</button>
+        {project.staging && canTake(project) && <button className="btn sm" onClick={() => setUI({ takesOpen: true })} title="Le même récit monté de trois façons : garde le meilleur passage de chacune"><Clapperboard size={13} /> Trois versions</button>}
+        {style && project.staging && <label className="alone" title={SUBJECTS[subjectOf(project)].hint}>Sujet <select value={project.subject ?? ''} onChange={(e) => {
+          const s = isSubjectId(e.target.value) ? e.target.value : undefined;
+          update((p) => withSubject(p, s)); const now = getState().project; noteAngle(now);
+          toast(`Montage adapté : ${SUBJECTS[subjectOf(now)].label.toLowerCase()} (Ctrl+Z pour revenir).`);
+        }}>
+          <option value="">Reconnu : {SUBJECTS[subjectOf({ ...project, subject: undefined })].label}</option>
+          {SUBJECT_IDS.map((s) => <option key={s} value={s} title={SUBJECTS[s].hint}>{SUBJECTS[s].label}</option>)}
+        </select></label>}
         {style && <label className="alone" title="La façon de mettre chaque idée à l’écran. Tes plans modifiés à la main ne bougent pas.">Mise en scène <select value={project.staging ?? 'classique'} onChange={(e) => {
           const v = e.target.value as StagingChoice;
           rememberStaging(v);
@@ -182,6 +195,7 @@ function Finishing() {
           {STAGING_IDS.map((v) => <option key={v} value={v} title={STAGINGS[v].hint}>{STAGINGS[v].label}</option>)}
           <option value="classique">Classique</option>
         </select></label>}
+        {style && project.staging && <button className="btn sm ghost" onClick={() => setUI({ sceneOpen: true })} title="Dis en français ce que tu veux voir et entendre à chaque moment">Écrire la mise en scène</button>}
         {style && project.staging && <label className="alone" title="Ce qui distingue cette vidéo des autres. Choisi selon l’histoire, jamais le même que la vidéo d’avant.">Parti pris <select value={project.angle ?? ''} onChange={(e) => {
           const a = (e.target.value || undefined) as AngleId | undefined;
           update((p) => withAngle(p, a));
@@ -190,6 +204,12 @@ function Finishing() {
         }}>
           {ANGLE_IDS.map((a) => <option key={a} value={a} title={ANGLES[a].hint}>{ANGLES[a].label}</option>)}
           <option value="">Aucun</option>
+        </select></label>}
+        {style && project.staging && <label className="alone" title="Ce qu’on voit dans la première seconde. Forge évite celles de tes deux dernières vidéos.">Ouverture <select value={project.opening ?? 'direct'} onChange={(e) => {
+          const o = e.target.value; if (!isOpeningId(o)) return;
+          update((p) => withOpening(p, o)); toast(`Ouverture « ${OPENINGS[o].label} » : ${OPENINGS[o].hint} (Ctrl+Z pour revenir).`);
+        }}>
+          {OPENING_IDS.map((o) => <option key={o} value={o} title={OPENINGS[o].hint} disabled={!openings.includes(o)}>{OPENINGS[o].label}</option>)}
         </select></label>}
         {style && !project.staging && <label className="alone" title="Selon l’histoire : la case seule, et la caméra qui voyage dans la page quand le récit s’y prête">Cadrage <select value={framingMode(project)} onChange={(e) => { const m = e.target.value as FramingMode; update((p) => withFramingMode(p, m)); }}>
           <option value="story">Selon l’histoire</option><option value="alone">Case seule</option><option value="page">Dans la page</option>

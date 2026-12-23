@@ -9,6 +9,8 @@ import { getAudio, getImage, importAudio, importImage, importVideo } from './eng
 import { bestPlace, chooseCorner, detailOf } from './engine/overlays';
 import { createRenderer, fullView } from './engine/render';
 import { cachedLines, readLines } from './engine/paddleOcr';
+import { lettersFrom } from './lib/letters';
+import { cachedDetection } from './engine/panelAI';
 import { cutPage } from './engine/detect';
 import { filesToPages } from './engine/importers';
 import { classifyPage, hashDistance, kindFromText, medianAspect, pageHash, trimBottomToArt, type PageText } from './engine/classify';
@@ -128,6 +130,7 @@ export function applyPageAnalysis(pageIds: string[], cuts: Map<string, PageCut &
       pg.cutBy = cut.by;
       if (cut.doubt && cut.rects.length > 2) pg.orderDoubt = cut.doubt;
       pg.bubbles = cut.bubbles;
+      { const det = cachedDetection(pg.mediaId); if (det) pg.letters = lettersFrom(det); }
       pg.analysing = undefined;
       kinds[cls.kind] = (kinds[cls.kind] ?? 0) + 1;
       const whole = cls.kind === 'cover' || cls.kind === 'variant' || cls.kind === 'title' || cls.kind === 'splash' || cls.kind === 'text' || cls.kind === 'ad' || cls.kind === 'blank';
@@ -662,6 +665,9 @@ const balloonCache = new Map<string, Rect[]>();
 export async function prepareMotion(opts: { quiet?: boolean; step?: (i: number, n: number) => Promise<void> } = {}) {
   const { findBalloons } = await import('./engine/understand');
   const { ensureLayers } = await import('./engine/layers');
+  const { withLetters } = await import('./lib/letters');
+  // the lettering of every page shown: subtitles keep off it
+  { const seen = await withLetters(getState().project); amend((x) => (seen.pages.some((g) => g.letters && !x.pages.find((q) => q.id === g.id)?.letters) ? { ...x, pages: x.pages.map((q) => (q.letters ? q : { ...q, ...(seen.pages.find((g) => g.id === q.id)?.letters ? { letters: seen.pages.find((g) => g.id === q.id)!.letters } : {}) })) } : x)); }
   const p = getState().project;
   // balloons: one detection per page
   const withBalloons = new Map<string, Rect[]>();
@@ -801,7 +807,6 @@ export function replacePanel(shotId: string, pageId: string, rect: Rect) {
  */
 export async function setCameraMode(shotId: string, motion: import('./types').Motion) {
   const { pageGlide, panelNavigation, reveal } = await import('./engine/comicCamera');
-  const { cachedDetection } = await import('./engine/panelAI');
   const p = getState().project;
   const s = p.shots.find((x) => x.id === shotId);
   const pg = s?.pageId ? p.pages.find((x) => x.id === s.pageId) : null;
@@ -1061,7 +1066,7 @@ export function withMyDA(p: Project): Project {
   return {
     ...p, accent: '#FFD400', diagramStyle: 'encre',
     // simple subtitles, the spoken word in yellow, on printed paper (never the blurred page, never a black screen)
-    subtitleStyle: { ...p.subtitleStyle, preset: 'tiktok', keywords: true, mode: 'simple' },
+    subtitleStyle: { ...p.subtitleStyle, preset: 'tiktok', keywords: true, mode: 'vivant' },
     background: p.background === 'blur' || p.background === 'color' ? 'paper' : p.background,
     brand: { ...(p.brand ?? {}), bg: '#0B0B0B', ink: '#FFD400' },
   };
@@ -1243,6 +1248,8 @@ function editStats(p: Project) {
 export function saveStats(p: Project) {
   // what became of each automatic decision, once the video is finished (engine/taste)
   void import('./engine/taste').then((t) => t.noteChoices(p));
+  // and what this video looks like, so that the next one is different
+  void import('./lib/identity').then((t) => t.noteVideo(p));
   void import('./engine/trust').then((t) => t.noteTrust(p));
   try { const all = JSON.parse(localStorage.getItem('forge.stats') ?? '[]'); all.push(editStats(p)); localStorage.setItem('forge.stats', JSON.stringify(all.slice(-50))); } catch { /* storage blocked */ }
 }

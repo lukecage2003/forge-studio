@@ -187,24 +187,32 @@ export async function directEdit(): Promise<boolean> {
     await spellNames();
     const { autoMontage, BALLOONS_UNREAD } = await import('../engine/auto');
     const { withProFinish } = await import('../engine/pro');
+    // a story, a concept, a theory or a portrait: read in the voice, it leans the whole edit
+    const { SUBJECTS, subjectOf } = await import('../engine/subject');
     let profile: import('../engine/direction').ProfileId = 'premium';
     try { const v = localStorage.getItem('forge.profile'); if (v && v !== 'none') profile = v as typeof profile; } catch { /* storage off */ }
     // the user's choice: the panel being told alone, moves over the page where the story asks for one, and no page too small to be sharp
     const { withoutBlurryPages } = await import('../engine/alone');
     const { project: ready, out: blurry, kept: allBlurry } = withoutBlurryPages({ ...getState().project, alone: getState().project.alone ?? true });
-    const { project, report } = await autoMontage(ready, { style: 'dynamic', profile, length: 'voice', hook: '', redetect: false, beatSync: true, captionStyle: true, subtitles: true, story: 'auto', onProgress: (l, x) => set({ detail: `${l} ${Math.round(x * 100)} %` }) });
+    const { project, report } = await autoMontage(ready, { style: 'dynamic', profile, length: 'voice', hook: '', redetect: false, beatSync: true, captionStyle: true, subtitles: true, story: 'auto', visuals: SUBJECTS[subjectOf(ready)].visuals, onProgress: (l, x) => set({ detail: `${l} ${Math.round(x * 100)} %` }) });
     try { const { takeVersion } = await import('./studio'); await takeVersion('Avant le montage direct', true); } catch { /* no workspace: undo still works */ }
     const dressed = await withAutoOverlays(project);
     const { withStagedFinish } = await import('../engine/staging');
     const { angleFor, noteAngle, stagingChoice } = await import('./stagingChoice');
     // how the ideas are put on screen: the variant the user chose last (« Cinéma » at first), else the classic finish
     const choice = stagingChoice(), staged = choice === 'classique' || dressed.alone === 'always' ? dressed : withStagedFinish({ ...dressed, angle: angleFor(dressed) }, choice);
-    const cut = staged.staging ? staged : withProFinish(dressed);
+    const dressedUp = staged.staging ? staged : withProFinish(dressed), cut = { ...dressedUp, ambience: dressedUp.ambience ?? { on: true } };
     // the radio voice goes further on a take given as it is (engine/radio); a choice already made stays
     const finished = (cut.mix?.voice ?? 'radio') === 'radio' ? { ...cut, mix: { voiceClean: true, target: -14, ...(cut.mix ?? {}), rich: cut.mix?.rich ?? true } } : cut;
-    const aligned = await alignMusicOnReveal(finished);
-    update(() => aligned?.project ?? finished);
-    noteAngle(finished);
+    // what makes this video its own: opening, colour and movement of the words, silences of the music
+    const { withIdentity, noteVideo } = await import('./identity');
+    // the music laid on the story (engine/musicMap); a track too even for that is moved so that a bar falls on the revelation
+    const { musicOnStory } = await import('./musicStory');
+    const { withLetters } = await import('./letters');
+    // where the pages have lettering: the subtitles keep off it (engine/capPlace)
+    const own = withIdentity(await withLetters(finished, (i, n) => set({ detail: `Bulles et textes des pages ${i + 1} / ${n}…` })).catch(() => finished)), aligned = (await musicOnStory(own).catch(() => null)) ?? await alignMusicOnReveal(own);
+    update(() => aligned?.project ?? own);
+    noteAngle(own);
     setUI({ mode: 'preview', playhead: 0, selection: null });
     // 4. the voice cleaned by itself: repetitions (first take out), hesitations and long blanks shortened.
     // Its own undo step: « Remettre » in the Finitions bar gives the voice back as recorded.
@@ -229,6 +237,7 @@ export async function directEdit(): Promise<boolean> {
     const { prepareVoices } = await import('../engine/audio');
     await prepareVoices(getState().project);
     const fin = getState().project, n = fin.shots.length;
+    noteVideo(fin);
     set({ step: 'fini', running: false, detail: `${n} plans · ${report.duration.toFixed(0)} s · ${fin.subtitles.length} sous-titres` });
     toast(`Montage prêt : ${n} plans sur ta voix, ${report.duration.toFixed(0)} s. Appuie sur Espace pour regarder ; Ctrl+Z revient en arrière.`);
     if (blurry.length) toast(`${blurry.length > 1 ? `${blurry.length} pages floues écartées` : '1 page floue écartée'} du montage (${blurry.slice(0, 3).map((x) => x.name).join(', ')}${blurry.length > 3 ? '…' : ''}). L’œil à côté de la page la remet.`, 'error');

@@ -107,6 +107,8 @@ describe('musique selon l’histoire', () => {
   it('l’humeur vient des mots du script et passe devant le profil', () => {
     expect(storyMood('He was murdered. The secret died with him. Nobody knew the truth.')).toBe('tension');
     expect(storyMood('A quiet day.')).toBeNull();
+    expect(storyMood('Tout meurt. La Terre va être détruite, et ils sont condamnés.')).toBe('tension');
+    expect(storyMood('Le roi quitte la planète. Un autre univers. Il meurt, sa fin est un secret.')).toBe('tension');
     const t = (id: string, mood: Track['mood']): Track => ({ id, name: id, mediaId: id, duration: 200, lufs: -20, bpm: 90, energy: 0.5, dynamics: 0.5, mood, tags: [], added: '' });
     expect(pickTrack([t('calm', 'calme'), t('dark', 'tension')], 'premium', 60, 'tension')!.id).toBe('dark');
     expect(pickTrack([t('calm', 'calme'), t('dark', 'tension')], 'premium', 60, null)!.id).toBe('calm');
