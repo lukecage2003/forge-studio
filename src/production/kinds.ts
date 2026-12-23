@@ -410,7 +410,7 @@ export function registerKinds(q: TaskQueue) {
   /* ---------------------------------------------------- drawn faces (the camera aims at them) */
   q.register<{ pageIds: string[] }, { pageId: string; faces: NonNullable<Project['pages'][number]['faces']> }[]>({
     kind: 'pages.faces', lane: 'heavy', family: 'faces', keepResult: true, priority: 22, maxAttempts: 2,
-    label: (p) => `Visages dessinés (${p.pageIds.length} page${p.pageIds.length > 1 ? 's' : ''}, MediaPipe local)`,
+    label: (p) => `Visages dessinés (${p.pageIds.length} page${p.pageIds.length > 1 ? 's' : ''}, détecteur de dessins local)`,
     key: (p) => `${pid()}|${p.pageIds.join(',')}`,
     guard: (p) => `${pid()}|${p.pageIds.join(',')}`,
     run: async (ctx, p) => {
@@ -436,6 +436,31 @@ export function registerKinds(q: TaskQueue) {
         update((pr) => P.withFaceAim({ ...pr, pages: pr.pages.map((pg) => { const r = res.find((x) => x.pageId === pg.id); return r ? { ...pg, faces: r.faces } : pg; }) }));
         if (n) toast(`Caméra : ${n} visage${n > 1 ? 's' : ''} dessiné${n > 1 ? 's' : ''} repéré${n > 1 ? 's' : ''}, les zooms visent les yeux (Ctrl+Z pour annuler).`);
       });
+    },
+  });
+
+  /* ---------------------------------------------------- small scans enlarged (the page itself is kept) */
+  q.register<{ pageIds: string[] }, { pageId: string; fine: string }[]>({
+    kind: 'pages.enlarge', lane: 'heavy', family: 'upscale', keepResult: true, priority: 24, maxAttempts: 1,
+    label: (p) => `Agrandir ${p.pageIds.length} page${p.pageIds.length > 1 ? 's' : ''} ×2 (waifu2x, local)`,
+    key: (p) => `${pid()}|${p.pageIds.join(',')}`,
+    guard: () => pid(),
+    run: async (ctx, p) => {
+      const { finePage } = await import('../engine/upscale');
+      const out: { pageId: string; fine: string }[] = [], n = p.pageIds.length;
+      for (const [i, id] of p.pageIds.entries()) {
+        const pg = getState().project.pages.find((x) => x.id === id);
+        if (!pg) continue;
+        await ensureMedia(pg.mediaId, 'image');
+        const fine = await finePage(getState().project, pg, async (a, b) => { ctx.progress((i + a / b) / n, `Page ${i + 1} / ${n}`); await ctx.checkpoint(); });
+        if (fine) out.push({ pageId: id, fine });
+      }
+      return out;
+    },
+    commit: (res) => {
+      if (!res.length) return;
+      update((pr) => ({ ...pr, pages: pr.pages.map((pg) => { const r = res.find((x) => x.pageId === pg.id); return r ? { ...pg, fine: r.fine } : pg; }) }));
+      toast(`${res.length} page${res.length > 1 ? 's' : ''} agrandie${res.length > 1 ? 's' : ''} : même cadrage, traits plus nets (Ctrl+Z pour annuler).`);
     },
   });
 

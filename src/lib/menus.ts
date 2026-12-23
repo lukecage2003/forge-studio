@@ -2,7 +2,7 @@ import { getState, setUI, update } from '../store';
 import {
   addDiagram, addFx, addTitleCard, analyzeComics, aiRecut, classifyWithGoogle, clearPage, confirmMatch, deleteSelection, describePanels, duplicateShot, importAudioFiles,
   mergeWithNext, movePanel, moveShot, overlaySelectedPanel, patchFx, patchOverlay, redetect, redetectClassic, removePage, researchComics, setCameraMode, setOverlaySound,
-  setPageKind, splitAtPlayhead, splitPanel, swapAlternative, togglePageLock, togglePageSkip, trimToPlayhead, wholePage,
+  setPageKind, splitAtPlayhead, splitPanel, swapAlternative, togglePageLock, enlargePages, originalPage, togglePageSkip, trimToPlayhead, wholePage,
 } from '../actions';
 import { TRANSITION } from '../engine/effects';
 import { hasGoogle } from '../engine/google';
@@ -118,6 +118,8 @@ export function pageMenu(id: string): MenuItem[] {
     { label: 'Type de page', items: (Object.keys(PAGE_KINDS) as PageKind[]).map((k) => ({ label: PAGE_KINDS[k].label, checked: pg.kind === k, run: () => setPageKind(id, k) })) },
     '-',
     { label: 'Cases', disabled: pg.locked, items: pageCutMenu(id) },
+    pg.fine ? { label: 'Revenir au scan d’origine', title: 'La copie agrandie n’est plus utilisée', run: () => originalPage(id) }
+      : { label: 'Agrandir ×2, traits nets', title: 'Pour un scan trop petit (waifu2x, sur ton ordinateur). L’original est gardé.', run: () => void enlargePages([id]) },
     { label: pg.locked ? 'Déverrouiller les cases' : 'Verrouiller les cases', title: 'Verrouillée : ni la détection ni le montage automatique ne changent ses cases', run: () => togglePageLock(id) },
     '-',
     { label: 'Retirer la planche', danger: true, run: () => { if (!n || confirm('Retirer cette planche et ses cases ?')) removePage(id); } },

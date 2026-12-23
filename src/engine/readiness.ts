@@ -14,7 +14,7 @@ import { gridCheck } from './grid';
 import { LONG_HOLD, paceIssues, splitHeld } from './twin';
 
 export type CheckId = 'voice' | 'edit' | 'length' | 'lang' | 'subs' | 'first' | 'sound' | 'grid' | 'pace' | 'review';
-export interface Check { id: CheckId; level: 'ok' | 'warn' | 'error'; text: string; fix?: Issue['fix']; action?: 'record' | 'edit' | 'split' | 'measure' }
+export interface Check { id: CheckId; level: 'ok' | 'warn' | 'error'; text: string; fix?: Issue['fix']; act?: Issue['act']; action?: 'record' | 'edit' | 'split' | 'measure' }
 
 export function readiness(p: Project): Check[] {
   const out: Check[] = [];
@@ -35,7 +35,7 @@ export function readiness(p: Project): Check[] {
   else if (!p.subtitleStyle.on) out.push({ id: 'subs', level: 'warn', text: 'Sous-titres masqués : beaucoup regardent sans le son.', fix: { label: 'Afficher les sous-titres', apply: (x) => ({ ...x, subtitleStyle: { ...x.subtitleStyle, on: true } }) } });
   else out.push({ id: 'subs', level: 'ok', text: `Sous-titres ${p.subtitleStyle.mode === 'simple' ? 'Simple' : p.subtitleStyle.mode === 'lettreur' ? 'Lettreur' : 'mot à mot'}, hors des boutons de TikTok et d’Instagram` });
   const first = firstSecondIssues(p);
-  if (first.length) for (const i of first) out.push({ id: 'first', level: 'warn', text: i.text, fix: i.fix });
+  if (first.length) for (const i of first) out.push({ id: 'first', level: 'warn', text: i.text, fix: i.fix, act: i.act });
   else if (p.shots.length) out.push({ id: 'first', level: 'ok', text: 'Première seconde : case forte, coupe nette, voix tout de suite' });
   // a picture held too long (a sentence longer in this language than in the original, or a long sentence)
   const held = paceIssues(p);
@@ -49,7 +49,7 @@ export function readiness(p: Project): Check[] {
     else out.push({ id: 'sound', level: 'ok', text: `Voix radio${p.mix?.voiceEq ? ' réglée sur ta voix' : p.mix?.mic === 'lav' ? ' pour micro-cravate' : ''}, volume à −14 LUFS`, action: p.mix?.voiceEq ? undefined : 'measure' });
   }
   // the review's remarks that are not already covered above
-  for (const i of checkProject(p)) if (!first.some((f) => f.text === i.text)) out.push({ id: 'review', level: i.level, text: i.text, fix: i.fix });
+  for (const i of checkProject(p)) if (!first.some((f) => f.text === i.text)) out.push({ id: 'review', level: i.level, text: i.text, fix: i.fix, act: i.act });
   return out;
 }
 

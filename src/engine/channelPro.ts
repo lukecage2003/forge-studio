@@ -92,12 +92,13 @@ export function fairUseIssues(p: Project): Issue[] {
 /* ---------------------------------------------------------------- 8. scan quality */
 /** pages too small for a sharp vertical video (a panel is blown up on a 1080 × 1920 screen) */
 export function lowResPages(p: Project, minWidth = 1500): Page[] {
-  return p.pages.filter((pg) => !pg.skip && pg.width < minWidth);
+  return p.pages.filter((pg) => !pg.skip && pg.width * (pg.fine ? 2 : 1) < minWidth);
 }
 export function scanIssues(p: Project): Issue[] {
   const low = lowResPages(p);
   if (!low.length) return [];
   const w = Math.min(...low.map((x) => x.width));
-  return [{ level: 'warn', text: `${low.length} page(s) en basse définition (dès ${w} px de large) : en vertical, les cases seront floues. Vise des scans d’au moins 2000 px de large ; Forge n’invente jamais de détails.` }];
+  return [{ level: 'warn', text: `${low.length} page(s) en basse définition (dès ${w} px de large) : en vertical, les cases seront floues. Le mieux : des scans d’au moins 2000 px de large. À défaut, Forge peut les agrandir deux fois en gardant les traits nets.`,
+    act: { label: 'Agrandir les pages', run: () => void import('../actions').then((m) => m.enlargePages()) } }];
 }
 

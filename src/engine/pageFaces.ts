@@ -1,6 +1,6 @@
 /**
- * Drawn faces on comic pages (Google MediaPipe face detector, local, free).
- * The page is scanned at several scales; a face is kept when it is found at
+ * Drawn faces on comic pages: ./drawnFaces, or MediaPipe when it can't run (both local, free).
+ * MediaPipe scans the page at several scales; a face is kept when it is found at
  * two scales or with high confidence (drawn emblems and masks rarely are).
  * The result only moves the camera's aim (`shot.focus`): the art is untouched.
  */
@@ -38,8 +38,19 @@ export function faceFocus(rect: Rect, faces: PageFace[] | undefined): { x: numbe
   return { x: +cl(x).toFixed(3), y: +cl(y).toFixed(3), face: f };
 }
 
-/** browser side: tiles the page at 1×1 to 4×4 (with overlap) so small drawn faces reach the model's size */
+const whole = (f: PageFace): PageFace => ({ n: f.n, x: Math.round(f.x), y: Math.round(f.y), w: Math.round(f.w), h: Math.round(f.h), s: +f.s.toFixed(2) });
+let noDrawn = false;
+/** the faces of a page: the detector that knows drawings, else MediaPipe */
 export async function detectPageFaces(img: CanvasImageSource & { width: number; height: number }): Promise<PageFace[]> {
+  if (!noDrawn) {
+    try { return (await (await import('./drawnFaces')).drawnFaces(img, img.width, img.height)).map(whole); }
+    catch (e) { noDrawn = true; console.warn('Détecteur de visages dessinés indisponible, MediaPipe prend le relais :', (e as Error).message); }
+  }
+  return photoFaces(img);
+}
+
+/** the fallback: tiles the page at 1×1 to 4×4 (with overlap) so small drawn faces reach the model's size */
+async function photoFaces(img: CanvasImageSource & { width: number; height: number }): Promise<PageFace[]> {
   const { faceDetector } = await import('./faces');
   const d = await faceDetector();
   const { yieldToUI } = await import('./resources');
@@ -59,5 +70,5 @@ export async function detectPageFaces(img: CanvasImageSource & { width: number; 
       }
     }
   }
-  return mergeFaces(boxes).map((f) => ({ ...f, x: Math.round(f.x), y: Math.round(f.y), w: Math.round(f.w), h: Math.round(f.h), s: +f.s.toFixed(2) }));
+  return mergeFaces(boxes).map(whole);
 }

@@ -89,6 +89,8 @@ export default function App() {
         if (p?.pages) {
           await Promise.allSettled([
             ...p.pages.map((x) => ensureMedia(x.mediaId, 'image')),
+            // the enlarged copy may be gone: the page itself is then drawn
+            ...p.pages.flatMap((x) => (x.fine ? [ensureMedia(x.fine, 'image').catch(() => null)] : [])),
             ...p.audio.map((x) => ensureMedia(x.mediaId, 'audio')),
             ...(p.aroll ? [ensureVideo(p.aroll.mediaId)] : []),
           ]);
