@@ -15,7 +15,10 @@ import { modelsOf, refreshModels } from '../ai/models';
 import { getConfig, routeFor } from '../ai/config';
 import { cooling } from '../ai/ledger';
 import { hasKey } from '../ai/vault';
-import { settled } from './corrections';
+import { overlap, panelOf, settled } from './corrections';
+import { asContext, lesson, reflectPrompt, type LessonWork } from './lessons';
+import { ideasOf, narration } from './narration';
+import { uid } from '../lib/util';
 import { betterThanLocal, byTrust, weakerThanLocal } from './trust';
 import type { AiTask, ProviderId } from '../ai/types';
 
@@ -120,7 +123,7 @@ async function byEye(services: ProviderId[], p: Project, panels: Shot[], sentenc
   return lookAtPages({
     sentences: sentences.map((s) => s.text), panels: list, services, onProgress, skip: (i, by) => fixed.has(i) || weak.has(by) && (guess[i]?.conf ?? 0) >= 0.6, stays: (x) => STAYS.has(x), label: (x) => INFO[x].label,
     guess: guess.map((g) => ({ panel: at.get(g.shotId ?? '') ?? 0, alts: g.alts.map((a) => at.get(a)).filter((x): x is number => x !== undefined), conf: g.conf })),
-    context: p.research ? `CONTEXTE : ${p.research.title}. ${p.research.summary}\n\n` : '',
+    context: contextOf(p, lesson()?.text ?? ''),
     drawPage: (n) => { let d = pages.get(n); if (!d) pages.set(n, d = drawnPage(p, pageIds[n], panels.flatMap((s, i) => (s.pageId === pageIds[n] ? [{ rect: s.rect, i }] : [])), pageIds.length)); return d; },
     drawPanel: (i) => drawnPanel(p, panels[i], i),
     ask: async (by, prompt, images, schema) => {
@@ -129,6 +132,52 @@ async function byEye(services: ProviderId[], p: Project, panels: Shot[], sentenc
     },
   });
 }
+const contextOf = (p: Project, guideline: string) => (p.research ? `CONTEXTE : ${p.research.title}. ${p.research.summary}\n\n` : '') + asContext(guideline);
+
+/**
+ * What engine/lessons needs to learn from this project: the sentences settled by hand, the panels of its pages and
+ * the first AI able to look at them. Null when no AI can.
+ */
+export async function lessonWork(p: Project, signal?: AbortSignal): Promise<{ work: LessonWork; by: string; asked: number } | null> {
+  const by = (await openEyes())[0];
+  if (!by) return null;
+  const sentences = ideasOf(narration(p).sentences), said = sentences.map((s) => s.text);
+  const like = p.shots.find((s) => s.pageId);
+  const shot = (pageId: string, rect: Rect): Shot => { const s = p.shots.find((x) => x.pageId === pageId && overlap(panelOf(x), rect) > 0.7); return { ...(s ?? like!), id: uid(), pageId, rect, stage: undefined, group: undefined, text: s?.text, desc: s?.desc }; };
+  const panels = like ? p.pages.filter((g) => !g.skip).flatMap((g) => (g.panels?.length ? g.panels : p.shots.filter((s) => s.pageId === g.id && !s.diagram).map(panelOf)).map((r) => shot(g.id, r))) : [];
+  // a frame drawn by hand may be none of the panels found: it is offered to the AI too
+  for (const f of p.fixes ?? []) if (p.pages.some((g) => g.id === f.pageId && !g.skip) && !panels.some((s) => s.pageId === f.pageId && overlap(s.rect, f.rect) >= 0.5)) panels.push(shot(f.pageId, f.rect));
+  const order = new Map(p.pages.map((g, i) => [g.id, i]));
+  panels.sort((a, b) => order.get(a.pageId!)! - order.get(b.pageId!)!);
+  const cases = [...settled(p.fixes, said, panels)].map(([sentence, panel]) => ({ sentence, panel })).sort((a, b) => a.sentence - b.sentence).slice(0, by === 'gemini' ? 60 : 20);
+  const local = matchLocal(sentences, panelDocs(p, panels)), at = new Map(panels.map((s, i) => [s.id, i])), pageIds = [...new Set(panels.map((s) => s.pageId!))];
+  const ask = async (prompt: string, images: string[], schema: AiTask['schema']) => JSON.parse(extractJson((await run(eyeTask({ prompt, images, schema, only: [by] }), signal)).answer.text)) as unknown;
+  const pages = new Map<number, Promise<string>>(), what = (i: number) => (panels[i].text || panels[i].desc || 'une image sans texte').replace(/\s+/g, ' ').slice(0, 160);
+  const work: LessonWork = {
+    cases, same: (a, b) => panels[a].pageId === panels[b].pageId && overlap(panels[a].rect, panels[b].rect) >= 0.5,
+    answer: async (guideline) => {
+      const r = await lookAtPages({
+        sentences: said, panels: panels.map((s) => ({ id: s.id, page: pageIds.indexOf(s.pageId!), text: s.text })), services: [by], label: (x) => INFO[x].label,
+        guess: local.map((g) => ({ panel: at.get(g.shotId ?? '') ?? 0, alts: g.alts.map((a) => at.get(a)).filter((x): x is number => x !== undefined), conf: g.conf })),
+        skip: (i) => !cases.some((c) => c.sentence === i), context: contextOf(p, guideline),
+        drawPage: (n) => { let d = pages.get(n); if (!d) pages.set(n, d = drawnPage(p, pageIds[n], panels.flatMap((s, i) => (s.pageId === pageIds[n] ? [{ rect: s.rect, i }] : [])), pageIds.length)); return d; },
+        drawPanel: (i) => drawnPanel(p, panels[i], i), ask: (_, prompt, images, schema) => ask(prompt, images, schema),
+      });
+      if (!r.choices.length && r.stopped.length) throw new Error(r.stopped.join(' · '));
+      return r.choices;
+    },
+    reflect: async (wrong, refused) => {
+      const list = wrong.slice(0, 10), seen = list.slice(0, by === 'gemini' ? 6 : 2);
+      const images = await Promise.all(seen.flatMap((x) => (x.given ? [x.given.panels[0], x.right] : [x.right]).map((i) => drawnPanel(p, panels[i], i))));
+      const j = await ask(reflectPrompt(list.map((x) => ({ said: said[x.sentence], before: said[x.sentence - 1] ?? '', after: said[x.sentence + 1] ?? '', given: x.given ? what(x.given.panels[0]) : '', why: x.given?.why ?? '', right: what(x.right) })), refused, lesson()?.text ?? ''), images,
+        { type: 'object', additionalProperties: false, required: ['consigne'], properties: { consigne: { type: 'string', maxLength: 600 } } });
+      const t = (j as { consigne?: unknown })?.consigne;
+      return typeof t === 'string' ? t : '';
+    },
+  };
+  return { work, by: INFO[by].label, asked: cases.length };
+}
+
 /** « Google Gemini (41 phrases), puis Groq (6) » */
 const credits = (c: Choice[]) => [...new Set(c.map((x) => x.by))].map((b, i) => { const n = c.filter((x) => x.by === b).length; return `${INFO[b].label} (${n}${i ? '' : ` phrase${n > 1 ? 's' : ''}`})`; }).join(', puis ');
 
