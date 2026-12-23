@@ -11,6 +11,7 @@ import { holdFor, HOLD_KIND_FR } from './hold';
 import type { SeqType } from './director';
 import { narration } from './narration';
 import { tooFastToRead } from './readTime';
+import { travels } from './filmed';
 import { buildSubtitles, timelineWords } from './auto';
 import { applyNameFixes, hookCandidate, nameFixes, openWith, repeatedPanels, scriptFixes } from './polish';
 import { firstSecondIssues } from './pro';
@@ -197,7 +198,7 @@ export function checkProject(p: Project): Issue[] {
       fix: voiced ? undefined : { label: 'Allonger jusqu’au temps de lecture', apply: (x) => ({ ...x, shots: x.shots.map((s) => { const m = brief.find((b) => b.t.shot.id === s.id); return m ? { ...s, duration: +m.h.min.toFixed(2) } : s; }) }) } });
   }
   // held for nothing: a long still image with a single framing
-  const idle = holds.filter(({ t, h }) => t.shot.duration > h.max * 1.3 && !['tour', 'read'].includes(t.shot.motion) && t.shot.layout === 'full');
+  const idle = holds.filter(({ t, h }) => t.shot.duration > h.max * 1.3 && !travels(t.shot) && !['tour', 'read'].includes(t.shot.motion) && t.shot.layout === 'full');
   if (idle.length) out.push({ level: 'warn', at: idle[0].t.start,
     text: `${idle.length} image(s) tenue(s) plus longtemps qu’un seul cadrage ne le supporte (ex. ${idle[0].t.shot.duration.toFixed(1)} s, au-delà de ${idle[0].h.max.toFixed(1)} s) : le regard décroche.`,
     fix: { label: 'Explorer l’image en étapes', apply: (x) => ({ ...x, shots: x.shots.map((s) => (idle.some((i) => i.t.shot.id === s.id) ? { ...s, motion: 'tour' as const } : s)) }) } });

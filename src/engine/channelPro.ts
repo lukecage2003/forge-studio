@@ -1,4 +1,5 @@
 import type { Page, Project, Shot } from '../types';
+import { shareOf } from './filmed';
 import { layoutShots } from './timeline';
 import { narrationWords } from './narration';
 import type { Issue } from './qc';
@@ -60,7 +61,7 @@ export function sourceLabel(p: Project, pg: Page): string {
 }
 
 /* ---------------------------------------------------------------- 7. fair use balance */
-const isWholePage = (p: Project, s: Shot) => { const pg = p.pages.find((x) => x.id === s.pageId); return !!pg && (s.rect.w * s.rect.h) / (pg.width * pg.height) > 0.6; };
+const isWholePage = (p: Project, s: Shot) => { const pg = p.pages.find((x) => x.id === s.pageId); return !!pg && shareOf(p, s, pg) > 0.6; };
 /** a commentary video, not a reading of the comic: voice over the images, pages not shown whole for long, a small share of each issue */
 export function fairUseIssues(p: Project): Issue[] {
   const out: Issue[] = [];

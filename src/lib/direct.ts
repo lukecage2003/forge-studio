@@ -173,8 +173,12 @@ export async function directEdit(): Promise<boolean> {
     }
     set({ waitPages: false, detail: '' });
     const pid = getState().project.id;
-    for (let k = 0; k < 600; k++) {
+    // a slow computer is waited for as long as its reading moves on (the last task finds the faces the camera aims at);
+    // only a reading that has stopped for three minutes is left behind
+    let moved = performance.now(), was = '';
+    while (performance.now() - moved < 180_000) {
       const active = queue.active(pid).filter((t) => t.kind.startsWith('pages.') || t.kind === 'comics.read');
+      const now = active.map((t) => `${t.id}${t.state}${t.progress ?? 0}`).join(); if (now !== was) { was = now; moved = performance.now(); }
       if (!active.length && !getState().project.pages.some((pg) => pg.analysing)) break;
       set({ detail: `${active.length} tâche${active.length > 1 ? 's' : ''} en cours` });
       await new Promise((r) => setTimeout(r, 500));

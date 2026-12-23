@@ -3,6 +3,7 @@
  * stays on screen. The words come from the local text reader; nothing is invented when a page was not read.
  */
 import type { Project, Rect, Shot } from '../types';
+import { filmedPanel } from './filmed';
 import { cachedLines } from './paddleOcr';
 import { layoutShots } from './timeline';
 import { narrationWords } from './narration';
@@ -18,7 +19,7 @@ export interface ReadTime { words: number; need: number; shown: number }
 export function readTime(p: Project, s: Shot): ReadTime | null {
   const pg = s.pageId ? p.pages.find((x) => x.id === s.pageId) : null, lines = pg && cachedLines(pg.mediaId);
   if (!lines) return null;
-  const words = wordsIn(lines, s.rect);
+  const words = wordsIn(lines, filmedPanel(s));
   return { words, need: secondsToRead(words), shown: s.duration };
 }
 /** panels whose balloons go by too fast while nobody speaks: with a voice over them, the viewer listens instead of reading */

@@ -137,7 +137,7 @@ export function SettingsModal() {
               <p className="help">Les problèmes rencontrés sont évités et notés ici. Copie ce journal si tu veux me le transmettre.</p>
               <pre className="journal">{journal().slice(0, 8).map((e) => `${e.t.slice(0, 19).replace('T', ' ')} · ${e.where} · ${e.message}`).join('\n')}</pre>
               <div className="row-btns gap">
-                <button className="btn sm" onClick={() => { void navigator.clipboard?.writeText(JSON.stringify(journal(), null, 1)).then(() => toast('Journal copié')).catch(() => {}); }}>Copier le journal</button>
+                <button className="btn sm" onClick={() => { void navigator.clipboard?.writeText(JSON.stringify(journal(), null, 1)).then(() => toast('Journal copié')).catch(() => {}); }}>Copier le journal des erreurs</button>
                 <button className="btn sm ghost" onClick={() => { clearJournal(); bump((x) => x + 1); }}>Vider</button>
               </div>
             </>
@@ -312,7 +312,7 @@ function BenchSection() {
             </tbody>
           </table>
           <p className="muted">Mesuré le {new Date(r.date).toLocaleString('fr-FR')}.</p>
-          <button className="btn sm ghost" onClick={() => void pcReport(r).then((txt) => { void navigator.clipboard?.writeText(txt).catch(() => {}); download(new Blob([txt], { type: 'text/plain' }), 'forge-diagnostic.txt'); toast('Rapport copié et enregistré (forge-diagnostic.txt) : rien n’est envoyé'); })}>Rapport « mon PC » (copier et enregistrer)</button>
+          <button className="btn sm primary" onClick={() => void pcReport(r).then((txt) => { void navigator.clipboard?.writeText(txt).catch(() => {}); download(new Blob([txt], { type: 'text/plain' }), 'forge-diagnostic.txt'); toast('Mesure copiée et enregistrée (forge-diagnostic.txt) : rien n’est envoyé'); })}>Copier la mesure de mon PC</button>
         </>
       )}
     </section>

@@ -1,5 +1,6 @@
-import type { Project, Shot, Subtitle } from '../types';
-import { layoutShots } from './timeline';
+import type { Project, Rect, Shot, Subtitle } from '../types';
+import { layoutShots, type TimedShot } from './timeline';
+import { filmedView, sameness } from './filmed';
 import { comicNames } from './lexicon';
 import { narrationWords } from './narration';
 
@@ -34,13 +35,15 @@ export function openWith(p: Project, id: string): Project {
   return { ...p, shots };
 }
 
-/** panels shown more than twice, or twice in a row */
+/** the same picture shown more than twice, twice in a row, or back within eight seconds: what is on screen counts, not the page behind it */
 export function repeatedPanels(p: Project): { key: string; shots: string[]; times: number[] }[] {
-  const timed = layoutShots(p).filter((t) => t.shot.pageId && !t.shot.diagram);
-  const key = (s: Shot) => `${s.pageId}:${Math.round(s.rect.x / 20)}:${Math.round(s.rect.y / 20)}:${Math.round(s.rect.w / 20)}:${Math.round(s.rect.h / 20)}`;
-  const groups = new Map<string, { shots: string[]; times: number[]; idx: number[] }>();
-  timed.forEach((t, i) => { const g = groups.get(key(t.shot)) ?? { shots: [], times: [], idx: [] }; g.shots.push(t.shot.id); g.times.push(t.start); g.idx.push(i); groups.set(key(t.shot), g); });
-  return [...groups.entries()].filter(([, g]) => g.shots.length > 2 || g.idx.some((x, k) => k > 0 && x === g.idx[k - 1] + 1)).map(([k, g]) => ({ key: k, shots: g.shots, times: g.times }));
+  const timed = layoutShots(p).filter((t) => t.shot.pageId && !t.shot.diagram), groups: { page: string; view: Rect; t: TimedShot[]; idx: number[] }[] = [];
+  timed.forEach((t, i) => {
+    const view = filmedView(p, t.shot), g = groups.find((x) => x.page === t.shot.pageId && sameness(x.view, view) > 0.6);
+    if (g) { g.t.push(t); g.idx.push(i); } else groups.push({ page: t.shot.pageId!, view, t: [t], idx: [i] });
+  });
+  return groups.filter((g) => g.t.length > 2 || g.idx.some((x, k) => k > 0 && (x === g.idx[k - 1] + 1 || g.t[k].start - g.t[k - 1].end < 8)))
+    .map((g) => ({ key: `${g.page}:${Math.round(g.view.x)}:${Math.round(g.view.y)}`, shots: g.t.map((t) => t.shot.id), times: g.t.map((t) => t.start) }));
 }
 
 /* ---------------------------------------------------------------- names in the subtitles */
