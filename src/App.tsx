@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Scissors, MonitorPlay, Upload, FileVideo } from 'lucide-react';
 import { TopBar } from './components/TopBar';
-import { StudioBar } from './components/StudioBar';
 import { Sidebar } from './components/Sidebar';
 import { PageEditor } from './components/PageEditor';
 import { Preview } from './components/Preview';
@@ -16,7 +15,6 @@ const ScriptModal = lazy(() => import('./components/ScriptModal').then((m) => ({
 const WatchModal = lazy(() => import('./components/WatchModal').then((m) => ({ default: m.WatchModal })));
 const AiCenter = lazy(() => import('./components/AiCenter').then((m) => ({ default: m.AiCenter })));
 const AssistantModal = lazy(() => import('./components/AssistantModal').then((m) => ({ default: m.AssistantModal })));
-import { useChannel } from './lib/channel';
 import { ContextMenu } from './components/ContextMenu';
 import { ConsentDialog } from './components/ConsentDialog';
 const LibraryModal = lazy(() => import('./components/LibraryModal').then((m) => ({ default: m.LibraryModal })));
@@ -75,7 +73,7 @@ export default function App() {
   const busy = useStore((s) => s.ui.busy);
   const hasPages = useStore((s) => s.project.pages.length > 0);
   const hasRush = useStore((s) => !!s.project.aroll);
-  const { faceless } = useChannel();
+  const hasElse = useStore((s) => s.project.shots.length > 0 || !!s.ui.selection);
   const [dragging, setDragging] = useState(false);
   const [booted, setBooted] = useState(false);
 
@@ -185,6 +183,8 @@ export default function App() {
     };
   }, []);
 
+  // an empty project: the welcome screen alone, no panel with nothing to act on
+  const bare = !hasPages && !hasRush && !hasElse;
   if (!booted) {
     return <div className="boot"><Mark size={56} /></div>;
   }
@@ -192,12 +192,11 @@ export default function App() {
   return (
     <div className="app">
       <TopBar />
-      <StudioBar />
-      <div className="workspace">
-        <ErrorBoundary area="planches"><Sidebar /></ErrorBoundary>
+      <div className={`workspace${bare ? ' bare' : ''}`}>
+        {!bare && <ErrorBoundary area="planches"><Sidebar /></ErrorBoundary>}
         <main className="center">
-          <div className="mode-tabs" role="tablist">
-            {(!faceless || hasRush || mode === 'rush') && <button role="tab" aria-selected={mode === 'rush'} className={mode === 'rush' ? 'on' : ''} onClick={() => setUI({ mode: 'rush' })}>
+          {!bare && <div className="mode-tabs" role="tablist">
+            {(hasRush || mode === 'rush') && <button role="tab" aria-selected={mode === 'rush'} className={mode === 'rush' ? 'on' : ''} onClick={() => setUI({ mode: 'rush' })}>
               <FileVideo size={15} /> Rush
             </button>}
             <button role="tab" aria-selected={mode === 'cut'} className={mode === 'cut' ? 'on' : ''} onClick={() => setUI({ mode: 'cut' })}>
@@ -206,11 +205,11 @@ export default function App() {
             <button role="tab" aria-selected={mode === 'preview'} className={mode === 'preview' ? 'on' : ''} onClick={() => setUI({ mode: 'preview' })}>
               <MonitorPlay size={15} /> Aperçu
             </button>
-          </div>
+          </div>}
           {(hasPages || hasRush) && <ErrorBoundary area="montage direct"><DirectPanel /></ErrorBoundary>}
           <ErrorBoundary area={mode}>{mode === 'rush' ? <RushEditor /> : !hasPages && !hasRush ? <Welcome mark={<Mark size={64} />} /> : mode === 'cut' ? <PageEditor /> : <Preview />}</ErrorBoundary>
         </main>
-        <ErrorBoundary area="inspecteur"><Inspector /></ErrorBoundary>
+        {!bare && <ErrorBoundary area="inspecteur"><Inspector /></ErrorBoundary>}
       </div>
       <ErrorBoundary area="timeline"><Timeline /></ErrorBoundary>
       <Suspense fallback={null}>

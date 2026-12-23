@@ -78,7 +78,7 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}`); if (
   check(r.name === 'Après plantage' && r.disk === 'Après plantage', `après rechargement brutal, rien n’est perdu (${r.name} / ${r.disk})`);
   check(sawToast, 'Forge signale la récupération');
   // the Projects window, driven like a user
-  await p.getByRole('button', { name: 'Projets' }).click();
+  await p.locator('.topbar').getByRole('button', { name: 'Fichier' }).click(); await p.getByRole('menuitem', { name: 'Projets' }).click();
   await p.getByRole('dialog').waitFor();
   await p.locator('#pj-new-name').fill('Projet C');
   await p.getByRole('button', { name: 'Nouveau projet' }).last().click();

@@ -51,8 +51,8 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   await p.mouse.click(700, 300); check(!(await p.locator('.ctx-menu').count()), 'cliquer ailleurs ferme');
 
   /* empty place of the timeline, near the bottom: the menu stays on screen */
-  const lane = await p.locator('.tl-lane.lane-fx').boundingBox();
-  await p.mouse.click(lane.x + 300, lane.y + 5, { button: 'right' });
+  const lane = await p.locator('.tl-scroll').boundingBox();
+  await p.mouse.click(lane.x + 300, lane.y + lane.height - 12, { button: 'right' });
   const box = await p.locator('.ctx-menu').boundingBox();
   check(box && box.y >= 0 && box.y + box.height <= 900 && box.x + box.width <= 1440, 'le menu reste entier à l’écran');
   await item('Placer le curseur ici').click(); check(await st('(p, u) => u.playhead > 0'), 'placer le curseur');
@@ -74,8 +74,18 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   check(png.readUInt32BE(16) === 1080 && png.readUInt32BE(20) === 1920, 'image enregistrée en 1080 × 1920');
 
   /* top bar */
-  await p.getByRole('button', { name: 'Format 9:16' }).click(); await p.locator('.ctx-menu').getByRole('menuitemradio', { name: /^16:9/ }).click();
-  check(await st('(p) => p.format') === '16:9', 'format changé depuis la barre du haut');
+  await p.getByRole('button', { name: 'Fichier' }).click(); await item('Format : 9:16').click(); await p.locator('.ctx-menu').getByRole('menuitemradio', { name: /^16:9/ }).click();
+  check(await st('(p) => p.format') === '16:9', 'format changé depuis « Fichier »');
+  /* one main button, one « Ajouter », settings folded and kept as left */
+  check((await p.locator('.topbar .btn.primary').first().innerText()).trim() === 'Ajouter ma voix' && await p.locator('.topbar .btn.primary').count() === 2, 'un seul bouton principal : la prochaine chose à faire');
+  await p.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  const add = await item('Planches').isVisible() && await item('Musique').isVisible() && await item('Rush face caméra').isVisible(); await item('Voix').click();
+  check(add && await item('M’enregistrer au prompteur').isVisible(), '« Ajouter » : planches, voix, musique, rush');
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
+  await p.evaluate(async () => (await import('/src/store.ts')).setUI({ selection: null }));
+  const audio = p.locator('.insp-fold', { hasText: 'Audio' });
+  check(await audio.getAttribute('aria-expanded') === 'false', 'réglages secondaires repliés'); await audio.click();
+  check(await p.getByText('Volume des bruitages').isVisible() && await p.evaluate(() => JSON.parse(localStorage.getItem('forge.folds')).Audio === true), 'un clic les ouvre, Forge s’en souvient');
   await p.getByRole('button', { name: 'Outils' }).click(); await item('Réglages').click();
   check(await p.locator('.modal').first().waitFor({ timeout: 10000 }).then(() => true, () => false), 'Outils → Réglages');
   check(!errs.length, `aucune erreur (${errs.join(' | ')})`);

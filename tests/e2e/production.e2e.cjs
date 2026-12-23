@@ -51,7 +51,7 @@ function voiceWav(sentences = 5, sr = 44100) {
   step('ouverture');
 
   /* 1. project, from the Projects window */
-  await p.getByRole('button', { name: 'Projets' }).click();
+  await p.locator('.topbar').getByRole('button', { name: 'Fichier' }).click(); await p.getByRole('menuitem', { name: 'Projets' }).click();
   await p.locator('#pj-new-name').fill('Galactus — production complète');
   await p.getByRole('button', { name: 'Nouveau projet' }).last().click();
   await p.waitForFunction(() => window.__forge.getState().project.name === 'Galactus — production complète', null, { timeout: 30000 }).catch(() => {});
@@ -62,13 +62,14 @@ function voiceWav(sentences = 5, sr = 44100) {
 
   /* 2. French script */
   await p.evaluate((s) => import('/src/store.ts').then((st) => st.update((x) => ({ ...x, script: s }))), SCRIPT);
-  await p.getByRole('tab', { name: /Script/ }).click();
+  await p.getByRole('tab', { name: /Matière/ }).click();
   const scriptCheck = await p.locator('.studio-checks li').first().innerText();
   check(/Script/.test(scriptCheck) && /mots/.test(scriptCheck), `2. script français lu par le studio Script (${scriptCheck.replace(/\n/g, ' ')})`);
   await p.keyboard.press('Escape');
 
-  /* 3. voice-over, through the « Voix off » tile and the file picker */
-  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Voix off' }).click()]);
+  /* 3. voice-over, through the « Matière » step and the file picker */
+  await p.getByRole('tab', { name: /Matière/ }).click();
+  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.locator('.studio-cmds').getByRole('button', { name: 'Importer la voix off' }).click()]);
   await fc.setFiles(voiceWav());
   await p.waitForFunction(() => window.__forge.getState().project.audio.some((a) => a.kind === 'voice'), null, { timeout: 60000 });
   check(true, '3. voix off importée');
@@ -104,8 +105,8 @@ function voiceWav(sentences = 5, sr = 44100) {
   step('import et analyse des planches');
 
   /* 7. storyboard proposal, from the Visual studio */
-  await p.getByRole('tab', { name: /Visuel/ }).click();
-  await p.getByRole('region', { name: /Studio Visuel/ }).getByRole('button', { name: /Storyboard/ }).last().click();
+  await p.getByRole('tab', { name: /Matière/ }).click(); await p.locator('.studio-cmds').getByRole('button', { name: /^Plus/ }).click();
+  await p.getByRole('region', { name: /Étape Matière/ }).getByRole('button', { name: /Storyboard/ }).last().click();
   await p.getByRole('button', { name: /Préparer le storyboard/ }).click();
   await p.waitForSelector('.sb-row', { timeout: 180000 });
   await idle();
@@ -115,7 +116,7 @@ function voiceWav(sentences = 5, sr = 44100) {
   step('storyboard');
 
   /* 8. the edit, following the storyboard */
-  await p.getByRole('button', { name: /Montage auto/ }).first().click();
+  await p.getByRole('button', { name: 'Les autres étapes' }).click(); await p.getByRole('menuitem', { name: /Montage auto/ }).click();
   await p.getByText('Suivre mon storyboard').waitFor({ timeout: 15000 });
   await p.locator('.modal').getByRole('button', { name: /Lancer le montage/ }).click();
   await p.waitForFunction(() => !document.querySelector('.modal .spin') && window.__forge.getState().project.shots.some((s) => s.auto), null, { timeout: 300000, polling: 500 });

@@ -8,6 +8,7 @@ import { addFx, deleteSelection, patchFx } from '../actions';
 import { getImage } from '../engine/media';
 import { useMediaVersion } from '../lib/hooks';
 import { uid } from '../lib/util';
+import { Section } from './Section';
 import { Slider } from './Slider';
 
 /* ------------------------------------------------------------ helpers */
@@ -118,8 +119,7 @@ export function LookSection() {
     { l: 'Papier rétro', look: { grade: 'warm', vignette: 0.35, grain: 0.25, paper: 0.7, handheld: 0.2, chroma: false }, accent: '#D7261E' },
   ];
   return (
-    <section className="insp-section">
-      <div className="insp-head"><h3>Image</h3></div>
+    <Section fold title="Image">
       <div className="look-presets">
         {PRESETS.map((pr) => (
           <button key={pr.l} className="chip" onClick={() => update((x) => ({ ...x, look: { ...x.look, ...pr.look }, accent: pr.accent ?? x.accent }))}>{pr.l}</button>
@@ -169,7 +169,7 @@ export function LookSection() {
           <span>Détourage du visage<small>Pour les effets derrière toi (MediaPipe, local)</small></span>
         </label>
       )}
-    </section>
+    </Section>
   );
 }
 

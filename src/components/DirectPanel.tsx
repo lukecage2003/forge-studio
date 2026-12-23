@@ -2,7 +2,8 @@ import { pickFiles } from '../lib/util';
 import { PAGE_ACCEPT } from '../engine/importers';
 import { framingMode, withFramingMode, type FramingMode } from '../engine/pageMoves';
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { AudioLines, BookOpen, Check, Loader2, Mic, Wand2, AlertTriangle, FileText, Scissors, Play, X } from 'lucide-react';
+import { AudioLines, BookOpen, Check, Loader2, Mic, Wand2, AlertTriangle, FileText, Scissors, Play, X, ChevronDown } from 'lucide-react';
+import { buttonMenu } from '../lib/menu';
 import { getState, setUI, update, useStore } from '../store';
 import { toast } from './Toast';
 import { onRawVoice, rawVoicePreview } from '../engine/audio';
@@ -49,30 +50,13 @@ export function DirectSteps() {
   );
 }
 
-/** over the editor: what is missing for the direct edit, or its steps */
+/** over the editor: the steps while Forge edits, then the finishing touches. What is missing is the main button's job (lib/next). */
 export function DirectPanel() {
   const d = useDirect();
   const hasVoice = useStore((s) => s.project.audio.some((a) => a.kind === 'voice') || !!s.project.aroll);
-  const hasPages = useStore((s) => s.project.pages.some((pg) => !pg.skip));
   const edited = useStore((s) => s.project.shots.some((x) => x.auto && x.match));
-  const show = d.running || !!d.error || (!edited && hasPages !== hasVoice) || (!edited && hasPages && hasVoice);
-  if (!show && edited && hasVoice) return <Finishing />;
-  if (!show || (!hasPages && !hasVoice)) return null;
-  return (
-    <div className="direct-panel">
-      {d.running || d.error ? <DirectSteps /> : !hasVoice ? (
-        <div className="dp-ask"><AudioLines size={18} /><span><b>Il manque ta voix.</b> Dépose ton fichier (DJI, téléphone…) ou enregistre-toi : le montage se fait tout seul.</span>
-          <button className="btn primary sm" onClick={chooseVoice}>Choisir ma voix</button>
-          <button className="btn sm" onClick={() => setUI({ recordOpen: true })}><Mic size={13} /> M’enregistrer</button></div>
-      ) : !hasPages ? (
-        <div className="dp-ask"><BookOpen size={18} /><span><b>Il manque tes planches.</b> Dépose ton PDF, CBZ, CBR ou tes images : le montage se fait tout seul.</span>
-          <button className="btn primary sm" onClick={choosePages}>Choisir mes planches</button></div>
-      ) : (
-        <div className="dp-ask"><Wand2 size={18} /><span><b>Ta voix et tes planches sont là.</b></span>
-          <button className="btn primary sm" onClick={() => void directEdit()}>Faire le montage</button></div>
-      )}
-    </div>
-  );
+  if (d.running || d.error) return <div className="direct-panel"><DirectSteps /></div>;
+  return edited && hasVoice ? <Finishing /> : null;
 }
 
 /** the first screen: give your voice and your comics, Forge edits */
@@ -103,6 +87,11 @@ export function Welcome({ mark }: { mark: React.ReactNode }) {
         <ScriptBox compact />
         <div className="welcome-actions">
           <button className="btn ghost" onClick={() => setUI({ recordOpen: true })}><Mic size={15} /> Pas encore de voix ? M’enregistrer au prompteur</button>
+          <button className="btn ghost" aria-haspopup="menu" onClick={(e) => buttonMenu(e, [
+            { label: 'Mes projets', run: () => setUI({ projectsOpen: true }) },
+            { label: 'Depuis l’Encyclopédie Comics', title: 'Le dernier script envoyé depuis son Studio vidéo, avec ses pages', run: () => void import('../lib/encyclopedie').then((m) => m.importFromEncyclopedie()) },
+            { label: 'Rush face caméra', run: () => pickFiles('video/*', false, (f) => f[0] && void import('../rush').then((m) => m.importRush(f[0]))) },
+          ])}>Autre départ <ChevronDown size={13} /></button>
         </div>
         <span className="muted">ou glisse les deux d’un coup n’importe où dans la fenêtre · le montage démarre dès que les deux sont là</span>
         <DirectSteps />
@@ -163,6 +152,7 @@ function Finishing() {
   const raw = useSyncExternalStore(onRawVoice, rawVoicePreview);
   const [closed, setClosed] = useState<string | null>(null);
   const [tight, setTight] = useState(false);
+  const [style, setStyle] = useState(false);
   const [off, setOff] = useState<Set<number>>(new Set());
   const hidden = closed === pid || !!project.aroll;
   // every hook runs before the early return: closing the bar must not change their number (React error #300)
@@ -179,7 +169,8 @@ function Finishing() {
           {canRestore() && <button className="link-btn" onClick={() => void restoreCleaned().then((ok) => toast(ok ? 'Ta voix est remise telle qu’enregistrée (répétitions et blancs compris).' : 'Impossible : tu as modifié le montage depuis (Ctrl+Z plusieurs fois).'))}>Remettre</button>}</span>}
         <ScriptBox />
         {pts.length > 0 && <button className="btn sm" onClick={() => setTight((v) => !v)}><Scissors size={13} /> Resserrer {pts.length} passage{pts.length > 1 ? 's' : ''} (−{pts.reduce((n, q) => n + q.d, 0).toFixed(1)} s)</button>}
-        <label className="alone" title="La façon de mettre chaque idée à l’écran. Tes plans modifiés à la main ne bougent pas.">Mise en scène <select value={project.staging ?? 'classique'} onChange={(e) => {
+        <button className="btn sm" aria-expanded={style} onClick={() => setStyle((v) => !v)} title="Mise en scène et cadrage"><Wand2 size={13} /> Style</button>
+        {style && <label className="alone" title="La façon de mettre chaque idée à l’écran. Tes plans modifiés à la main ne bougent pas.">Mise en scène <select value={project.staging ?? 'classique'} onChange={(e) => {
           const v = e.target.value as StagingChoice;
           rememberStaging(v);
           update((p) => withStagingChoice(p, v));
@@ -189,8 +180,8 @@ function Finishing() {
         }}>
           {STAGING_IDS.map((v) => <option key={v} value={v} title={STAGINGS[v].hint}>{STAGINGS[v].label}</option>)}
           <option value="classique">Classique</option>
-        </select></label>
-        {!project.staging && <label className="alone" title="Selon l’histoire : la case seule, et la caméra qui voyage dans la page quand le récit s’y prête">Cadrage <select value={framingMode(project)} onChange={(e) => { const m = e.target.value as FramingMode; update((p) => withFramingMode(p, m)); }}>
+        </select></label>}
+        {style && !project.staging && <label className="alone" title="Selon l’histoire : la case seule, et la caméra qui voyage dans la page quand le récit s’y prête">Cadrage <select value={framingMode(project)} onChange={(e) => { const m = e.target.value as FramingMode; update((p) => withFramingMode(p, m)); }}>
           <option value="story">Selon l’histoire</option><option value="alone">Case seule</option><option value="page">Dans la page</option>
         </select></label>}
         <span className="ab" role="group" aria-label="Ta voix avant ou après le traitement">

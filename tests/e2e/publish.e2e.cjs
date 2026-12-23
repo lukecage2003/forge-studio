@@ -28,7 +28,7 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   // the statistics reader is off by default (the user only edits): switched on for this test
   check(await p.evaluate(() => import('/src/lib/channel.ts').then((c) => !c.getChannel().statsTool)), 'lecteur de statistiques coupé par défaut');
   await p.evaluate(() => import('/src/lib/channel.ts').then((c) => c.setChannel({ statsTool: true })));
-  await p.getByRole('button', { name: /^Publier$/ }).click();
+  await p.getByRole('button', { name: 'Les autres étapes' }).click(); await p.getByRole('menuitem', { name: 'Prêt à publier' }).click();
   await p.locator('.publish-modal').waitFor({ timeout: 15000 });
   const txt = await p.locator('.publish-modal').innerText();
   check(/Voix enregistrée/.test(txt) && /Langue : anglais/.test(txt), 'contrôles affichés (voix, langue)');

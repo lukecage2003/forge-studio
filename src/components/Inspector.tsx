@@ -9,6 +9,7 @@ import type { AudioClip, CaptionAnim, CaptionPreset, Layout, Motion, Shot, Trans
 import { getState, patchCaption, patchShot, setUI, update, useStore } from '../store';
 import { LAYOUT_FR } from '../engine/brain';
 import { patchAroll, rebuildSubtitles, removeRush } from '../rush';
+import { Section } from './Section';
 import { Slider } from './Slider';
 import { toast } from './Toast';
 import { CATEGORIES, TRANSITION, TRANSITIONS, tp, type Category } from '../engine/effects';
@@ -42,16 +43,6 @@ export function Inspector() {
 }
 
 /* --------------------------------------------------------- primitives */
-
-function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
-  return (
-    <section className="insp-section">
-      <div className="insp-head"><h3>{title}</h3>{aside}</div>
-      {children}
-    </section>
-  );
-}
-
 
 function Seg<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
@@ -151,7 +142,7 @@ function ShotPanel({ shot }: { shot: Shot }) {
       {!isTitle && (
         <Section title="Mise en page">
           <div className="layout-grid">
-            {LAYOUTS.map((l) => (
+            {LAYOUTS.filter((l) => hasFace || (l !== 'split' && l !== 'pip') || shot.layout === l).map((l) => (
               <button key={l} className={shot.layout === l ? 'on' : ''} disabled={(l === 'split' || l === 'pip') && !hasFace}
                 title={(l === 'split' || l === 'pip') && !hasFace ? 'Nécessite un rush face caméra' : LAYOUT_FR[l]}
                 onClick={() => patchShot(shot.id, { layout: l, group: l === 'grid' && !shot.group?.length ? nextPanels(shot, 1) : shot.group })}>
@@ -206,11 +197,11 @@ function ShotPanel({ shot }: { shot: Shot }) {
         </Section>
       )}
 
-      {shot.pageId && <Section title="Trajectoire de caméra"><CameraPathEditor shot={shot} /></Section>}
-      <Section title="Mes favoris"><FavoritesPanel kinds={['transition', 'animation', 'camera']} shotId={shot.id} /></Section>
+      {shot.pageId && <Section fold title="Trajectoire de caméra"><CameraPathEditor shot={shot} /></Section>}
+      <Section fold title="Mes favoris"><FavoritesPanel kinds={['transition', 'animation', 'camera']} shotId={shot.id} /></Section>
 
       {(index > 0 || overlay) && (
-        <Section title="Transition d’entrée" aside={<button className="link-btn" title="Même transition pour tous les plans" onClick={() => update((p) => ({ ...p, shots: p.shots.map((x, i) => (i === 0 && !p.aroll ? x : { ...x, transition: shot.transition, tp: shot.tp, transitionDur: Math.min(shot.transitionDur, x.duration * 0.45) })) }))}>Appliquer à tous</button>}>
+        <Section fold now={TRANSITION[shot.transition]?.label} title="Transition d’entrée" aside={<button className="link-btn" title="Même transition pour tous les plans" onClick={() => update((p) => ({ ...p, shots: p.shots.map((x, i) => (i === 0 && !p.aroll ? x : { ...x, transition: shot.transition, tp: shot.tp, transitionDur: Math.min(shot.transitionDur, x.duration * 0.45) })) }))}>Appliquer à tous</button>}>
           <select className="input" value={shot.transition} onChange={(e) => {
             const tr = e.target.value as Transition;
             const min = TRANSITION[tr]?.minDur ?? 0;
@@ -235,7 +226,7 @@ function ShotPanel({ shot }: { shot: Shot }) {
         </Section>
       )}
 
-      {!shot.diagram && <Section title={isTitle ? 'Texte' : 'Sous-titre'}>
+      {!shot.diagram && <Section fold={!isTitle} now={shot.caption.text || undefined} title={isTitle ? 'Texte' : 'Sous-titre'}>
         <textarea className="input" rows={3} placeholder={isTitle ? 'Titre…' : 'Ce que dit le narrateur sur cette case…'}
           value={shot.caption.text} onChange={(e) => patchCaption(shot.id, { text: e.target.value }, k('txt'))} />
         <div className="preset-grid">
@@ -329,7 +320,7 @@ function ProjectPanel() {
         <Seg<FramingMode> value={framingMode(p)} options={[['story', 'Histoire'], ['alone', 'Case seule'], ['page', 'Dans la page']]} onChange={(m) => update((x) => withFramingMode(x, m))} />
         <p className="hint">Histoire : la case racontée, seule à l’écran, et la caméra qui voyage dans la page quand le récit s’y prête (nouveau lieu, action qui continue). Chaque plan dit pourquoi.</p>
       </Section>
-      <Section title="Audio">
+      <Section fold title="Audio">
         <label className="toggle">
           <input type="checkbox" checked={p.autoSfx?.on ?? true} onChange={(e) => set({ autoSfx: { volume: p.autoSfx?.volume ?? 0.6, on: e.target.checked } })} />
           <span className="switch" />
@@ -350,7 +341,7 @@ function ProjectPanel() {
         )}
       </Section>
       <LookSection />
-      <Section title="Habillage">
+      <Section fold title="Habillage">
         <ArtPanel />
         <FavoritesPanel kinds={['art', 'subtitles']} />
         <label className="color-row">
@@ -428,7 +419,7 @@ function ProjectPanel() {
           {p.subtitles.length > 0 && <SubtitleEditor />}
         </Section>
       )}
-      <Section title="Textes des cases" aside={<button className="link-btn" onClick={applyDefaultCaptionToAll}>Appliquer partout</button>}>
+      <Section fold title="Textes des cases" aside={<button className="link-btn" onClick={applyDefaultCaptionToAll}>Appliquer partout</button>}>
         <div className="preset-grid">
           {PRESETS.map((x) => (
             <button key={x.v} className={`preset p-${x.v} ${dc.preset === x.v ? 'on' : ''}`} onClick={() => set({ defaultCaption: { ...dc, preset: x.v } })}>
@@ -438,11 +429,11 @@ function ProjectPanel() {
         </div>
         <Seg value={dc.anim} options={ANIMS} onChange={(v) => set({ defaultCaption: { ...dc, anim: v } })} />
       </Section>
-      <Section title="Signature">
+      <Section fold now={p.watermark || undefined} title="Signature">
         <input className="input" placeholder="@toncompte" value={p.watermark} onChange={(e) => set({ watermark: e.target.value }, 'wm')} />
         <p className="help">Affichée discrètement en haut à droite de la vidéo.</p>
       </Section>
-      <Section title="Raccourcis">
+      <Section fold title="Raccourcis">
         <ul className="shortcuts">
           <li><kbd>Espace</kbd> Lecture / pause</li>
           <li><kbd>←</kbd><kbd>→</kbd> Image par image</li>

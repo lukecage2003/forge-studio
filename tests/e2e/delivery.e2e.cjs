@@ -15,7 +15,9 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   await p.goto(`http://localhost:${port}/`); await p.waitForFunction(() => !!globalThis.__forgeQueue, null, { timeout: 60000 });
   await p.locator('input[type=file][accept*="pdf"]').setInputFiles(imgs);
   await p.waitForFunction(() => { const q = globalThis.__forgeQueue; const pr = window.__forge.getState().project; return pr.shots.length > 0 && q.active(pr.id).length === 0; }, null, { timeout: 180000, polling: 250 });
-  await p.locator('input[type=file][accept^="audio/*"]').first().setInputFiles(toneWav(12));
+  await p.getByRole('tab', { name: /Matière/ }).click();
+  const [voice] = await Promise.all([p.waitForEvent('filechooser'), p.locator('.studio-cmds').getByRole('button', { name: 'Importer la voix off' }).click()]);
+  await voice.setFiles(toneWav(12));
   await p.waitForFunction(() => window.__forge.getState().project.audio.length > 0, null, { timeout: 30000 });
   await p.evaluate(async () => { const st = await import('/src/store.ts'); st.update((x) => ({ ...x, name: 'Essai livraison', script: 'Une équipe de héros affronte une menace venue de l’espace. Personne ne sait comment cela va finir.' })); });
   const r = await p.evaluate(async () => {
