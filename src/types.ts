@@ -415,6 +415,12 @@ export interface Project {
   twin?: { from: string; fromName: string; picks: ({ pageId: string; rect: Rect } | null)[]; sentences: number };
   /** how the ideas are put on screen (engine/staging); absent: the classic finish */
   staging?: 'cinema' | 'percutant' | 'pose';
+  /** how the first seconds are shown (engine/identity) */
+  opening?: 'direct' | 'image' | 'detail' | 'fin' | 'question';
+  /** a first shot too short to share its time: kept here while the opening stands in its place */
+  openingUnder?: Shot;
+  /** the accent colour Forge took from the comic; another `accent` was set by hand */
+  autoAccent?: string;
   /** what the staging leans towards for the whole video (engine/angle); absent: the staging alone */
   angle?: 'voyage' | 'intime' | 'revelation' | 'duel' | 'chronique' | 'tempete';
   /** automatic sound design: whooshes on transitions, impacts on splashes */

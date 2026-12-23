@@ -664,7 +664,10 @@ Le rapport qualité affiche l'écart fort / faible, les « s » et le grondement
   - niveau calé sur la mesure (lit musical à −21 LUFS, puis −11 dB sous la voix) ;
   - boucle sur des mesures entières avec fondus croisés si le morceau est trop court ;
   - fondu final calé sur la fin.
-- **Montage auto :** il choisit le morceau selon le profil créatif.
+- **Montage auto :** il choisit le morceau selon l'histoire et le profil créatif, en évitant la musique des dernières vidéos. Si tous les morceaux sont du même genre, il prend le plus proche de l'ambiance du récit.
+- **Vrai début :** le silence d'introduction et la fin éteinte d'un morceau sont laissés de côté.
+- **Ajout depuis une vidéo :** seul le son est gardé, copié sans perte. Les titres se modifient dans la liste.
+- **Pack `.forgemusic` :** toutes tes musiques dans un seul fichier, à garder ou à ajouter sur un autre ordinateur. Il reste chez toi : Forge ne l'envoie nulle part.
 
 **Export 1080p** :
 - **Débits :** Haute 16 Mb/s (24 à 60 i/s) ; Maximale 30 Mb/s (45 à 60 i/s), sans perte visible.

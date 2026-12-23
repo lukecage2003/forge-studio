@@ -14,6 +14,7 @@
  */
 import { FORMATS } from '../types';
 import type { FxItem, Motion, Overlay, Page, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
+import { SUB_ANIMS, withBreaths, withOpening, withoutOpening } from './identity';
 import { leaning, type Theme } from './angle';
 import { keepInside, type CamKey } from './camerapath';
 import { narration } from './narration';
@@ -398,9 +399,11 @@ export function stagedSubtitles(subs: Subtitle[]): Subtitle[] {
  * the whole finish of a staged edit, in place of `withProFinish`: staging, quoted balloons lit, the darkest
  * moments in red and black, the music following the story, the loop. Run again with another variant at any time.
  */
-export function withStagedFinish(p: Project, id: StagingId): Project {
+export function withStagedFinish(p0: Project, id: StagingId): Project {
+  // the opening is laid over the staged edit: taken off, then put back on the new one
+  const p = withoutOpening(p0);
   let x = withStaging(p.staging ? p : withTaste(p).project, id);
-  if (x === p || !x.staging) return p;
+  if (x === p || !x.staging) return p0;
   const V = STAGINGS[id];
   const fx = (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap)_/.test(f.id));
   // a balloon is lit only where the whole page is filmed: elsewhere it would light the wrong place
@@ -411,14 +414,16 @@ export function withStagedFinish(p: Project, id: StagingId): Project {
   const said = narration(x).sentences.flatMap((s) => s.words), deadly = (m: FxItem) => SAYS.shock.test(plain(said.filter((w) => w.s >= m.start - 0.05 && w.s < m.start + m.duration + 1.5).map((w) => w.w).join(' ')));
   if (V.dark) for (const m of darkMoments(x).filter(deadly)) if (!duo.length || m.start - duo[duo.length - 1].start > 40) duo.push(m);
   x = { ...x, fx: [...fx, ...spots, ...duo], autoSfx: { on: true, ...(x.autoSfx ?? {}), volume: 0.45 } };
-  if (x.subtitles.length) x = { ...x, subtitles: stagedSubtitles(x.subtitles), subtitleStyle: x.subtitleStyle.mode === 'lettreur' ? x.subtitleStyle : { ...x.subtitleStyle, mode: undefined, preset: 'tiktok', anim: 'pop', size: 1.18, y: 0.72 } };
+  if (x.subtitles.length) x = { ...x, subtitles: stagedSubtitles(x.subtitles), subtitleStyle: x.subtitleStyle.mode === 'lettreur' ? x.subtitleStyle : { ...x.subtitleStyle, mode: undefined, preset: 'tiktok', anim: p0.staging && SUB_ANIMS.includes(x.subtitleStyle.anim) ? x.subtitleStyle.anim : 'pop', size: 1.18, y: 0.72 } };
   const c = musicCurve(x);
-  return { ...x, musicCurve: c.length ? c : undefined, loopEnd: true };
+  x = { ...x, musicCurve: c.length ? c : undefined, loopEnd: true };
+  return p0.opening ? withBreaths(withOpening(x, p0.opening)) : x;
 }
 
 /** back to one plain shot per panel, ready for the classic finish */
-export function withoutStaging(p: Project): Project {
-  if (!p.staging) return p;
+export function withoutStaging(p0: Project): Project {
+  if (!p0.staging) return p0;
+  const p = withoutOpening(p0);
   const shots: Shot[] = [];
   for (const s of p.shots) {
     if (!s.stage) { shots.push(s); continue; }
@@ -428,7 +433,7 @@ export function withoutStaging(p: Project): Project {
   }
   const st = p.subtitleStyle;
   return { ...p, shots, staging: undefined, overlays: (p.overlays ?? []).filter((o) => !o.auto), fx: p.fx.filter((f) => !/^(duo|spot)_/.test(f.id)),
-    subtitleStyle: st.preset === 'tiktok' && st.anim === 'pop' && !st.mode ? { ...st, mode: 'simple' } : st };
+    subtitleStyle: st.preset === 'tiktok' && SUB_ANIMS.includes(st.anim) && !st.mode ? { ...st, mode: 'simple' } : st };
 }
 
 /** what a staged edit is made of, for the report: « 14 voyages, 9 avancées… » */

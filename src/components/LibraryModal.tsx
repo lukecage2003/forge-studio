@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Music2, X, Play, Square, Trash2, Plus, Loader2, Wand2 } from 'lucide-react';
+import { Music2, X, Play, Square, Trash2, Plus, Loader2, Wand2, Package } from 'lucide-react';
 import { getState, setUI, update, useStore } from '../store';
-import { deleteTrack, listenTrack, listTracks, MOOD_FR, pickTrack, saveTrack, storyMood, withMusic, type Mood, type Track } from '../engine/library';
-import { importAudio, mediaBlob } from '../engine/media';
+import { deleteTrack, listTracks, MOOD_FR, pickTrack, saveTrack, storyMood, storyText, withMusic, type Mood, type Track } from '../engine/library';
+import { recentMusic } from '../lib/identity';
+import { addTrack, isPack, packMusic, unpackMusic } from '../lib/musicPack';
+import { download } from '../lib/util';
+import { mediaBlob } from '../engine/media';
 import { videoDuration } from '../engine/timeline';
-import { uid } from '../lib/util';
 import { toast } from './Toast';
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
@@ -26,9 +28,10 @@ export function LibraryModal() {
     for (const [i, f] of files.entries()) {
       setBusy(`Analyse ${i + 1}/${files.length} : ${f.name}`);
       try {
-        const { id, buffer } = await importAudio(f);
-        const a = await listenTrack(buffer);
-        await saveTrack({ id: uid('t_'), name: f.name.replace(/\.[^.]+$/, ''), mediaId: id, tags: [], added: new Date().toISOString(), ...a });
+        if (isPack(f)) {
+          const r = await unpackMusic(f);
+          toast(`${r.added} musique${r.added > 1 ? 's' : ''} ajoutée${r.added > 1 ? 's' : ''}${r.known ? `, ${r.known} déjà là` : ''}.`);
+        } else await addTrack(f);
       } catch (e) { toast(`${f.name} : ${(e as Error).message}`, 'error'); }
     }
     setBusy(null);
@@ -50,6 +53,7 @@ export function LibraryModal() {
     update((p) => withMusic(p, t, len), 'music');
     toast(`« ${t.name} » mixée : niveau calé sur sa mesure (${t.lufs.toFixed(1)} LUFS), baissée sous la voix, ${t.duration < len ? 'bouclée sur les mesures, ' : ''}fondu final.`);
   };
+  const rename = (t: Track, name: string) => { if (name.trim() && name.trim() !== t.name) void saveTrack({ ...t, name: name.trim() }).then(reload); };
   const setMood = (t: Track, mood: Mood) => { void saveTrack({ ...t, mood }).then(reload); };
 
   return (
@@ -62,20 +66,21 @@ export function LibraryModal() {
           </div>
           <button className="icon-btn ghost" onClick={close} aria-label="Fermer"><X size={18} /></button>
         </header>
-        <input ref={input} type="file" accept="audio/*" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ''; }} />
+        <input ref={input} type="file" aria-label="Musiques à ajouter" accept="audio/*,video/*,.forgemusic" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ''; }} />
         <div className="row-btns gap">
           <button className="btn sm primary" onClick={() => input.current?.click()} disabled={!!busy}><Plus size={14} /> Ajouter des musiques</button>
-          <button className="btn sm" disabled={!tracks?.length || !!busy} onClick={() => { const pr = getState().project; const t = pickTrack(tracks!, profile, videoDuration(pr), storyMood(`${pr.script ?? ''} ${pr.subtitles.map((x) => x.text).join(' ')}`)); if (t) use(t); }}><Wand2 size={14} /> Choisir pour ce montage</button>
+          <button className="btn sm" disabled={!tracks?.length || !!busy} onClick={() => { const pr = getState().project; const t = pickTrack(tracks!, profile, videoDuration(pr), storyMood(storyText(pr)), recentMusic(pr)); if (t) use(t); }}><Wand2 size={14} /> Choisir pour ce montage</button>
+          <button className="btn sm ghost" disabled={!tracks?.length || !!busy} title="Un seul fichier avec toutes tes musiques, à garder ou à ajouter sur un autre ordinateur" onClick={() => { setBusy('Préparation du pack…'); void packMusic().then((b) => download(b, 'mes-musiques.forgemusic')).catch((e) => toast((e as Error).message, 'error')).finally(() => setBusy(null)); }}><Package size={14} /> Sauver le pack</button>
           {busy && <span className="muted"><Loader2 size={13} className="spin" /> {busy}</span>}
         </div>
-        {!tracks ? <p className="muted">Chargement…</p> : !tracks.length ? <p className="muted">Aucune musique : ajoute tes fichiers (MP3, WAV, M4A, OGG). Utilise des musiques dont tu as les droits (bibliothèque de la plateforme, libres de droits).</p> : (
+        {!tracks ? <p className="muted">Chargement…</p> : !tracks.length ? <p className="muted">Aucune musique : ajoute tes fichiers (MP3, WAV, M4A, OGG), une vidéo dont tu veux le son, ou un pack .forgemusic. Utilise des musiques dont tu as les droits (bibliothèque de la plateforme, libres de droits).</p> : (
           <table className="ai-table">
             <thead><tr><th></th><th>Titre</th><th>Ambiance</th><th>Tempo</th><th>Volume</th><th>Durée</th><th></th></tr></thead>
             <tbody>
               {tracks.map((t) => (
                 <tr key={t.id} className={current === t.mediaId ? 'on' : ''}>
                   <td><button className="icon-btn sm ghost" onClick={() => void listen(t)} aria-label="Écouter">{playing === t.id ? <Square size={13} /> : <Play size={13} />}</button></td>
-                  <td><b>{t.name}</b>{current === t.mediaId && <small>dans ce montage</small>}</td>
+                  <td><input className="input sm" aria-label="Titre" defaultValue={t.name} key={t.name} onBlur={(e) => rename(t, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />{current === t.mediaId && <small>dans ce montage</small>}</td>
                   <td><select className="input sm" value={t.mood} onChange={(e) => setMood(t, e.target.value as Mood)}>{(Object.keys(MOOD_FR) as Mood[]).map((m) => <option key={m} value={m}>{MOOD_FR[m]}</option>)}</select></td>
                   <td>{t.bpm ? `${t.bpm} BPM` : '—'}</td>
                   <td>{t.lufs.toFixed(1)} LUFS</td>

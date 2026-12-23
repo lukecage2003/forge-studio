@@ -10,6 +10,7 @@ import { onRawVoice, rawVoicePreview } from '../engine/audio';
 import { play, seek, voiceAB } from '../engine/transport';
 import { tightPoints, withTightening } from '../engine/tighten';
 import { voiceCuts, voicesMeasured } from '../engine/voiceClean';
+import { isOpeningId, OPENING_IDS, OPENINGS, openingsFor, withOpening } from '../engine/identity';
 import { ANGLE_IDS, ANGLES, type AngleId } from '../engine/angle';
 import { STAGING_IDS, STAGINGS } from '../engine/staging';
 import { noteAngle, rememberStaging, withAngle, withStagingChoice, type StagingChoice } from '../lib/stagingChoice';
@@ -158,6 +159,7 @@ function Finishing() {
   const hidden = closed === pid || !!project.aroll;
   // every hook runs before the early return: closing the bar must not change their number (React error #300)
   const pts = useMemo(() => (hidden ? [] : tightPoints(project, heardOf(project))), [project, hidden]);
+  const openings = useMemo(() => (hidden || !style || !project.staging ? [] : openingsFor(project)), [project, hidden, style]);
   if (hidden) return null;
   const kept = pts.filter((_, i) => !off.has(i));
   const gain = kept.reduce((n, q) => n + q.d, 0);
@@ -190,6 +192,12 @@ function Finishing() {
         }}>
           {ANGLE_IDS.map((a) => <option key={a} value={a} title={ANGLES[a].hint}>{ANGLES[a].label}</option>)}
           <option value="">Aucun</option>
+        </select></label>}
+        {style && project.staging && <label className="alone" title="Ce qu’on voit dans la première seconde. Forge évite celles de tes deux dernières vidéos.">Ouverture <select value={project.opening ?? 'direct'} onChange={(e) => {
+          const o = e.target.value; if (!isOpeningId(o)) return;
+          update((p) => withOpening(p, o)); toast(`Ouverture « ${OPENINGS[o].label} » : ${OPENINGS[o].hint} (Ctrl+Z pour revenir).`);
+        }}>
+          {OPENING_IDS.map((o) => <option key={o} value={o} title={OPENINGS[o].hint} disabled={!openings.includes(o)}>{OPENINGS[o].label}</option>)}
         </select></label>}
         {style && !project.staging && <label className="alone" title="Selon l’histoire : la case seule, et la caméra qui voyage dans la page quand le récit s’y prête">Cadrage <select value={framingMode(project)} onChange={(e) => { const m = e.target.value as FramingMode; update((p) => withFramingMode(p, m)); }}>
           <option value="story">Selon l’histoire</option><option value="alone">Case seule</option><option value="page">Dans la page</option>

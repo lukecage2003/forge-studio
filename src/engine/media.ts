@@ -120,9 +120,10 @@ export async function importImage(file: Blob) {
   return { id, asset: a };
 }
 
-export async function importAudio(file: Blob) {
+/** `shared`: used by several projects (music library), so kept out of the open project's own storage whatever its size */
+export async function importAudio(file: Blob, shared = false) {
   const id = uid('m_');
-  await storeBlob(id, file);
+  if (shared) await putShared(id, file); else await storeBlob(id, file);
   const b = await decodeAudio(id, file);
   return { id, buffer: b };
 }
@@ -145,6 +146,9 @@ export async function mediaBlob(id: string) {
   return readBlob(id);
 }
 
+export const putShared = (id: string, blob: Blob) => idb.put('media', id, blob);
+const isShared = async (id: string) => (await import('./library')).listTracks().then((a) => a.some((t) => t.mediaId === id), () => true);
+
 export async function putMediaBlob(id: string, blob: Blob) {
   await storeBlob(id, blob);
 }
@@ -152,6 +156,7 @@ export async function putMediaBlob(id: string, blob: Blob) {
 export async function evictCached(id: string): Promise<number> {
   const b = await idb.get<Blob>('media', id).catch(() => undefined);
   if (!b || b.size < LARGE_MEDIA || !sink || !(await sink.get(id).catch(() => null))) return 0;
+  if (await isShared(id)) return 0;
   await idb.del('media', id);
   return b.size;
 }
@@ -173,7 +178,7 @@ export async function freeCacheCopies(keep: Set<string>): Promise<{ freed: numbe
   for (const k of await idb.keys('media').catch(() => [] as string[])) {
     if (keep.has(k)) continue;
     const b = await idb.get<Blob>('media', k).catch(() => undefined);
-    if (!b || !(await sink.get(k).catch(() => null))) continue;
+    if (!b || !(await sink.get(k).catch(() => null)) || (await isShared(k))) continue;
     await idb.del('media', k);
     freed++; bytes += b.size;
   }

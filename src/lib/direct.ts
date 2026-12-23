@@ -202,9 +202,11 @@ export async function directEdit(): Promise<boolean> {
     const cut = staged.staging ? staged : withProFinish(dressed);
     // the radio voice goes further on a take given as it is (engine/radio); a choice already made stays
     const finished = (cut.mix?.voice ?? 'radio') === 'radio' ? { ...cut, mix: { voiceClean: true, target: -14, ...(cut.mix ?? {}), rich: cut.mix?.rich ?? true } } : cut;
-    const aligned = await alignMusicOnReveal(finished);
-    update(() => aligned?.project ?? finished);
-    noteAngle(finished);
+    // what makes this video its own: opening, colour and movement of the words, silences of the music
+    const { withIdentity, noteVideo } = await import('./identity');
+    const own = withIdentity(finished), aligned = await alignMusicOnReveal(own);
+    update(() => aligned?.project ?? own);
+    noteAngle(own);
     setUI({ mode: 'preview', playhead: 0, selection: null });
     // 4. the voice cleaned by itself: repetitions (first take out), hesitations and long blanks shortened.
     // Its own undo step: « Remettre » in the Finitions bar gives the voice back as recorded.
@@ -229,6 +231,7 @@ export async function directEdit(): Promise<boolean> {
     const { prepareVoices } = await import('../engine/audio');
     await prepareVoices(getState().project);
     const fin = getState().project, n = fin.shots.length;
+    noteVideo(fin);
     set({ step: 'fini', running: false, detail: `${n} plans · ${report.duration.toFixed(0)} s · ${fin.subtitles.length} sous-titres` });
     toast(`Montage prêt : ${n} plans sur ta voix, ${report.duration.toFixed(0)} s. Appuie sur Espace pour regarder ; Ctrl+Z revient en arrière.`);
     if (blurry.length) toast(`${blurry.length > 1 ? `${blurry.length} pages floues écartées` : '1 page floue écartée'} du montage (${blurry.slice(0, 3).map((x) => x.name).join(', ')}${blurry.length > 3 ? '…' : ''}). L’œil à côté de la page la remet.`, 'error');

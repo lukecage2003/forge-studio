@@ -1243,6 +1243,8 @@ function editStats(p: Project) {
 export function saveStats(p: Project) {
   // what became of each automatic decision, once the video is finished (engine/taste)
   void import('./engine/taste').then((t) => t.noteChoices(p));
+  // and what this video looks like, so that the next one is different
+  void import('./lib/identity').then((t) => t.noteVideo(p));
   void import('./engine/trust').then((t) => t.noteTrust(p));
   try { const all = JSON.parse(localStorage.getItem('forge.stats') ?? '[]'); all.push(editStats(p)); localStorage.setItem('forge.stats', JSON.stringify(all.slice(-50))); } catch { /* storage blocked */ }
 }

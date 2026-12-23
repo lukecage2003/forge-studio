@@ -1944,7 +1944,7 @@ function drawTierCaption(ctx: Ctx, W: number, H: number, sub: Subtitle, t: numbe
 function drawHookTitle(ctx: Ctx, W: number, H: number, f: FxItem, local: number, project: Project) {
   const text = (f.text ?? '').trim();
   if (!text) return;
-  const ink = project.brand?.ink ?? '#FFD400';
+  const ink = project.brand?.ink ?? project.autoAccent ?? '#FFD400';
   const out = 1 - clamp((local - (f.duration - 0.25)) / 0.25, 0, 1);
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';

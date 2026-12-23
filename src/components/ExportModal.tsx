@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, X, Captions, ImageDown, Loader2, CheckCircle2, ListOrdered } from 'lucide-react';
 import { FORMATS } from '../types';
 import { getState, setUI, useStore } from '../store';
 import { download, encoderSupport, exportSrt, youtubeChapters, type CodecPref } from '../engine/export';
 import { toast } from './Toast';
 import { checkProject } from '../engine/qc';
+import { TRAIT_FR } from '../engine/identity';
+import { makeDifferent, tooClose } from '../lib/identity';
 import { update } from '../store';
 import { AlertTriangle, XCircle, CheckCheck } from 'lucide-react';
 import { createRenderer, loadFonts } from '../engine/render';
@@ -319,6 +321,14 @@ export function ExportModal() {
 function QualityCheck() {
   const project = useStore((s) => s.project);
   const issues = checkProject(project);
+  const near = useMemo(() => tooClose(project), [project]);
+  if (near) issues.push({
+    level: 'warn', text: `Trop semblable à « ${near.like.name || 'ta vidéo précédente'} » (${Math.round(near.score * 100)} %) : ${near.same.map((t) => TRAIT_FR[t]).join(', ')}.`,
+    act: { label: 'Rendre différent', run: () => { void makeDifferent(getState().project).then((x) => {
+      update(() => x); const now = tooClose(x);
+      toast(now ? `Un peu plus différent (${Math.round(now.score * 100)} %). ${now.same.includes('music') ? 'Ajoute une autre musique à ta bibliothèque pour aller plus loin.' : 'Même récit, mêmes cases : c’est le maximum.'}` : 'Montage rendu différent : même voix, mêmes cases (Ctrl+Z pour revenir).');
+    }); } },
+  });
   if (!issues.length) return <p className="qc-ok"><CheckCheck size={15} /> Contrôle qualité : tout est bon.</p>;
   return (
     <div className="qc">
