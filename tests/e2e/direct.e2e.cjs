@@ -18,7 +18,7 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   // FORGE_OFFLINE=1: no model can be downloaded (every CDN refused); FORGE_OFFLINE=langues: Tesseract itself
   // arrives but not its language files. The edit must still finish, without the balloons.
   const off = process.env.FORGE_OFFLINE;
-  if (off) await ctx.route(off === 'langues' ? /tessdata\.projectnaptha\.com|onnxruntime-web|huggingface/ : /cdn\.jsdelivr\.net|tessdata\.projectnaptha\.com|huggingface\.co/, (r) => r.abort());
+  if (off) await ctx.route(off === 'langues' ? /@tesseract\.js-data|tessdata\.projectnaptha\.com|onnxruntime-web|huggingface/ : /cdn\.jsdelivr\.net|tessdata\.projectnaptha\.com|huggingface\.co/, (r) => r.abort());
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(`http://localhost:${port}/`); await p.waitForFunction(() => !!globalThis.__forgeQueue, null, { timeout: 60000 });
   await p.locator('.welcome-slots').waitFor({ timeout: 20000 });
