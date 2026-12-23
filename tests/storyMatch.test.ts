@@ -33,6 +33,12 @@ describe('images d’après le sens', () => {
     expect(matchMeaning([clue(want), clue(want), clue(want)], panels).map((a) => a.shotId)).toEqual(want.map((j) => `c${j}`));
   });
 
+  it('ne saute pas des pages entières pour un indice à peine meilleur', () => {
+    // the 2nd sentence is told by panel 2 (next page); panel 10, five pages on, answers a hair better
+    const c = clue([0, 2, 4, 6]); c.sim[1][10] = 0.92;
+    expect(matchMeaning([c], panels).map((a) => a.shotId)).toEqual(['c0', 'c2', 'c4', 'c6']);
+  });
+
   it('sans aucun indice, avance dans l’ordre des pages', () => {
     const flat: Clue = { sim: Array.from({ length: 6 }, () => panels.map(() => 0.5)), of: panels.map((_, j) => j), weight: 1 };
     const got = matchMeaning([flat], panels).map((a) => Number(a.shotId!.slice(1)));
@@ -62,6 +68,9 @@ describe('noms des bulles dans la voix', () => {
   it('garde les noms, pas les contractions ni les élisions', () => expect(names).toEqual(["Z'Koran", "N'Balo"]));
   it('écrit le nom comme la bulle, même coupé en deux', () => {
     expect(text(hearNames(words('zkoran arrive avec un balo, et zekoran sourit'), names).words)).toBe("Z'Koran arrive avec N'Balo, et Z'Koran sourit");
+    // the first sound lost, or a neighbour of it: only for a word written as a name
+    expect(text(hearNames(words('puis Koran parle, Zporan répond'), names).words)).toBe("puis Z'Koran parle, Z'Koran répond");
+    expect(hearNames(words('le koran et la zone'), names).fixed).toBe(0);
   });
   it('ne touche à rien d’autre', () => {
     const t = 'le ballon roule et la corne sonne';

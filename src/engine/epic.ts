@@ -1,5 +1,5 @@
 /**
- * GRAND MOMENTS — an explosion, smoke or light on the two or three strongest instants of a video, no more: an
+ * GRAND MOMENTS — a shock wave, sparks or light on the two or three strongest instants of a video, no more: an
  * effect seen every ten seconds is not seen any more. Placed on the word that calls for it (« explose »,
  * « détruite », « brûle », « apparaît »), where the eye already is in the panel. Nothing without such a word.
  */
@@ -9,10 +9,11 @@ import { layoutShots } from './timeline';
 import { fullView } from './render';
 
 type Rule = { re: RegExp; effect: NonNullable<FxItem['effect']>; dur: number; size: number; color?: string; weight: number };
+// a ball of fire or a column of smoke laid by itself hides the one the artist drew: those two stay in the effects menu
 const PLAN: Rule[] = [
-  { re: /^(explo\w*|detona\w*|percut\w*|destroy\w*|aneanti\w*|annihil\w*|pulveris\w*)$/, effect: 'blast', dur: 2.2, size: 1, weight: 3 },
-  { re: /^(detrui\w*|detruit\w*|effondr\w*|ecras\w*|crash\w*|collapse\w*|ravag\w*)$/, effect: 'smoke', dur: 3, size: 1.1, weight: 2.2 },
-  { re: /^(brul\w*|incendi\w*|flamme\w*|enfer|burn\w*|fire|flames?)$/, effect: 'smoke', dur: 3, size: 1, color: '#ff8a3c', weight: 1.8 },
+  { re: /^(explo\w*|detona\w*|percut\w*|destroy\w*|aneanti\w*|annihil\w*|pulveris\w*)$/, effect: 'shock', dur: 0.9, size: 0.9, weight: 3 },
+  { re: /^(detrui\w*|detruit\w*|effondr\w*|ecras\w*|crash\w*|collapse\w*|ravag\w*)$/, effect: 'debris', dur: 1.6, size: 0.9, weight: 2.2 },
+  { re: /^(brul\w*|incendi\w*|flamme\w*|enfer|burn\w*|fire|flames?)$/, effect: 'sparks', dur: 2.6, size: 1, color: '#ff8a3c', weight: 1.8 },
   { re: /^(eclair\w*|foudre|tonnerre|lightning|thunder)$/, effect: 'bolt', dur: 0.6, size: 1, weight: 1.6 },
   // small matter, only for the word itself: « des étincelles », « dans la brume », « les débris »
   { re: /^(etincelle\w*|braises?|sparks?|embers?)$/, effect: 'sparks', dur: 2.6, size: 0.9, weight: 1.5 },

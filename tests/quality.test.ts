@@ -125,8 +125,9 @@ describe('vitesse de la voix', () => {
 describe('adaptation à la machine', () => {
   const pc = (o: Partial<Hardware>): Hardware => ({ cores: 4, memoryGb: 8, webgpu: false, gpu: '', f16: false, maxBufferMb: 0, tier: 'low', ...o });
   it('une petite machine attend plus, elle ne reçoit pas une transcription moins bonne', () => {
-    expect(whisperFor(pc({ cores: 2 }))).toBe('small');
-    expect(whisperFor(pc({ memoryGb: null }))).toBe('small');
+    expect(whisperFor(pc({ cores: 2 }))).toBe('turbo');
+    expect(whisperFor(pc({ memoryGb: null }))).toBe('turbo');
+    expect(whisperFor(pc({ memoryGb: 4 }))).toBe('small');
     expect(whisperFor(pc({ memoryGb: 2 }))).toBe('base');
     expect(advise(pc({})).text.join(' ')).toMatch(/aussi exact/);
   });

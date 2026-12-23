@@ -10,7 +10,7 @@ Audit fait dans le code (commit `523d313`) et par l'exécution des contrôles du
   - WebGL pour les transitions (`gl/`).
 - **Export** : MP4 par WebCodecs avec mediabunny. **Pas de FFmpeg** : il n'y en a nulle part dans le code. Dans un navigateur, WebCodecs encode sur le GPU sans les 30 Mo de FFmpeg.wasm, et ce choix est gardé.
 - **Modèles locaux** :
-  - dans le navigateur, par transformers.js 3.5.1 depuis un CDN, version fixée : Whisper tiny/base/small, CLIP, MiniLM, depth-anything, BiRefNet ;
+  - dans le navigateur, par transformers.js 3.5.1 depuis un CDN, version fixée : Whisper tiny/base/small/turbo, CLIP, MiniLM, depth-anything, BiRefNet ;
   - livrés avec Forge : YOLO pour les cases et les bulles, PaddleOCR détection et lecture ;
   - WebLLM ;
   - whisper.cpp par Forge Bridge (`bridge/`, facultatif).

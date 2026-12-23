@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { alignScript } from '../src/engine/align';
-import { tightPoints, withTightening } from '../src/engine/tighten';
+import { tightPoints, withSpansBack, withTightening } from '../src/engine/tighten';
 import { narrationWords } from '../src/engine/narration';
-import { newProject } from '../src/store';
+import { newProject, newShot } from '../src/store';
 import type { AudioClip, Word } from '../src/types';
 
 const W = (txt: string, t0 = 0, step = 0.35): Word[] => txt.split(' ').map((w, i) => ({ w, s: t0 + i * step, e: t0 + i * step + 0.3 }));
@@ -13,6 +13,13 @@ describe('Sous-titres exacts depuis ton texte', () => {
     const al = alignScript('Il y a des années, Galactus est venu.', heard, { keepExtra: true });
     expect(al.words.map((w) => w.w).join(' ')).toBe('Il y a des années, Galactus est venu.');
     expect(al.words[3].s).toBeCloseTo(heard[2].s, 3);
+  });
+  it('la ponctuation à la française reste, et des mots dits plus tôt que dans le script ne s’écrivent qu’une fois', () => {
+    const say = (t: string) => t.split(' ').map((w, k) => ({ w, s: k * 0.4, e: k * 0.4 + 0.3 }));
+    const q = alignScript('Il crie : « Bonjour ! Qui est là ? » Puis il part.', say('Il crie bonjour qui est là puis il part'), { keepExtra: true });
+    expect(q.words.map((w) => w.w).join('|')).toBe('Il|crie:|Bonjour!|Qui|est|là?|Puis|il|part.');
+    const m = alignScript('La porte grince fort je sais mais un soir elle cède.', say('La porte je sais, grince fort. Mais un soir elle cède.'), { keepExtra: true });
+    expect(m.words.filter((w) => /sais/.test(w.w))).toHaveLength(1);
   });
   it('une phrase improvisée hors du texte reste sous-titrée ; un mot isolé de trop non', () => {
     const heard = [...W('Tout meurt un jour', 0), ...W('franchement je vous jure', 2), ...W('même les dieux', 4), { w: 'euh', s: 5.5, e: 5.7 }];
@@ -124,6 +131,32 @@ describe('Répétitions : la première prise part, la seconde reste entière', (
   it('« le le roi » → « le roi » ; « très très fort », « Tout meurt. Tout meurt. » restent', () => {
     const p = newProject();
     expect(tightPoints({ ...p, audio: [clipOf(W('le le roi du Wakanda', 0, 0.4), 3)] }).map((q) => q.kind)).toEqual(['répétition']);
+    const again = { ...p, audio: [clipOf(W('Sauf un sauf un homme', 0, 0.4), 3)] }, once = withTightening(again, tightPoints(again));
+    expect(once.audio[0].words!.map((w) => w.w).slice(-3).join(' ')).toBe('Sauf un homme');
+    // the sound says where: « le » still rings at 0.42 s (its end is kept) and the second take starts at 0.76 s, before its written time
+    const near = { ...p, audio: [clipOf(W('garde le le roi', 0, 0.4), 2)] }, lev = (t: number) => (Math.abs(t - 0.43) < 0.015 || Math.abs(t - 0.7) < 0.015 ? -80 : -20), [r0] = tightPoints(near, undefined, lev);
+    expect([r0.kind, r0.t, +(r0.t + r0.d).toFixed(2)]).toEqual(['répétition', 0.42, 0.71]);
+    const click = (t: number) => (Math.abs(t - 0.72) < 0.006 ? -30 : t > 0.66 && t < 0.79 ? -75 : -25), [r1] = tightPoints(near, undefined, click);
+    expect(r1.t + r1.d).toBeGreaterThan(0.725); expect(r1.t + r1.d).toBeLessThan(0.8);
+    // the « ouh ! » of relief after the last sentence goes when the script does not end on it
+    const relief = (script?: string) => tightPoints({ ...newProject(), script, audio: [clipOf([{ w: 'Il', s: 0, e: 0.3 }, { w: 'gagne.', s: 0.4, e: 0.9 }, { w: 'Ouh!', s: 2.5, e: 2.9 }], 3.5)] } as Project);
+    expect(relief('Il gagne.').at(-1)).toMatchObject({ t: 1.35, d: 2.15 }); expect(relief().every((q) => q.t + q.d < 2.5)).toBe(true); expect(relief('Il gagne. Ouh !').every((q) => q.t + q.d < 2.5)).toBe(true);
+    // the edit made on the cleaned voice, given back the recorded one: everything returns to its time
+    const back = withSpansBack({ ...p, audio: [{ ...clipOf(W('le roi', 0, 0.4), 2), id: 'x' }], shots: [{ ...newShot(p, {}), duration: 0.8 }, { ...newShot(p, {}), duration: 1.2 }], subtitles: [{ s: 0, e: 0.7, text: 'le roi', words: [{ w: 'le', s: 0, e: 0.3 }, { w: 'roi', s: 0.4, e: 0.7 }] }] }, [clipOf(W('le le roi', 0, 0.4), 2.4)], [{ t: 0.4, d: 0.4, before: '', after: '', why: '', kind: 'répétition' }]);
+    expect(back.shots.map((x) => x.duration)).toEqual([1.2, 1.2]); expect(back.subtitles.map((x) => x.words.map((q) => q.s))).toEqual([[0, 0.8], [0.4]]); expect(back.audio).toHaveLength(1); expect(back.audio[0].duration).toBe(2.4);
+    // a whole sentence said twice stays, unless the pasted script writes it once: the last take is the good one
+    const twice = { ...p, audio: [clipOf(W('garde bien la porte fermée ce soir. garde bien la porte fermée ce soir. merci', 0, 0.4), 6)] };
+    expect(tightPoints(twice)).toEqual([]);
+    expect(tightPoints({ ...twice, script: 'Garde bien la porte fermée ce soir. Merci' }).map((q) => q.after)).toEqual(['garde bien la porte']);
+    expect(tightPoints({ ...twice, script: 'Garde bien la porte fermée ce soir. Garde bien la porte fermée ce soir. Merci' })).toEqual([]);
+    // the first word of the kept take written before the silence that precedes it: the cut goes to the end of that silence
+    const w = W('derrière il y a cette mont il y a cette montagne', 0, 0.4).map((x, i) => (i > 6 ? { ...x, s: x.s + 1, e: x.e + 1 } : i === 6 ? { ...x, e: x.e + 1 } : x));
+    const kept = tightPoints({ ...p, audio: [clipOf(w, 6)] }, [{ s: 2.6, e: 3.6, reason: 'silence' }])[0];
+    expect(kept.t + kept.d).toBeCloseTo(3.6, 2);
+    // a word begun, then said whole: the first take goes with its broken word; two different words stay
+    const said = tightPoints({ ...p, audio: [clipOf(W('derrière il y a cette mont il y a cette montagne bleue', 0, 0.4), 6)] });
+    expect(said.map((q) => q.after)).toEqual(['il y a cette']);
+    expect(tightPoints({ ...p, audio: [clipOf(W('il y a cette porte il y a cette montagne', 0, 0.4), 6)] })).toEqual([]);
     expect(tightPoints({ ...p, audio: [clipOf(W('très très fort', 0, 0.4), 2)] })).toEqual([]);
     // « Sauf un sauf un homme seul. » → « Sauf un homme seul. » (the capital stays at the start)
     const ws = W('Sauf un sauf un homme seul.', 0, 0.4);

@@ -37,8 +37,8 @@ export function standOut(c: Clue): Float64Array[] {
   });
 }
 
-/** going back in the comic, staying on the same panel, and drifting away from the place reached in the story */
-const BACK = 2, FAR = 1.9, STAY = 0.3, AHEAD = 1.1, PLACE = 3;
+/** going back in the comic, each page jumped over on the way, going forward, and drifting away from the place reached in the story */
+const BACK = 2, FAR = 1.9, SKIP = 0.2, AHEAD = 1.1, PLACE = 3;
 
 /** a sentence whose panel is already known (an AI saw it): the others are placed around it */
 const PIN = 1000;
@@ -53,14 +53,16 @@ export function matchMeaning(clues: Clue[], panels: { id: string; page: string }
   const free = known?.size ? ev.map((r) => r.slice()) : ev;
   known?.forEach((j, i) => { if (ev[i] && j >= 0 && j < M) ev[i][j] += PIN; });
   const span = Math.max(1, M - 1), last = Math.max(1, N - 1);
-  const move = (d: number) => (d > 0 ? (-AHEAD * d) / span : d === 0 ? -STAY : -BACK + (FAR * d) / span);
+  const order = [...new Set(panels.map((p) => p.page))], at = panels.map((p) => order.indexOf(p.page));
+  // the voice rarely leaps over whole pages; staying on a panel costs nothing (two sentences are often told by one picture)
+  const move = (a: number, j: number) => { const d = j - a; return (d > 0 ? (-AHEAD * d) / span : d === 0 ? 0 : -BACK + (FAR * d) / span) - SKIP * Math.max(0, at[j] - at[a] - 1); };
   let score = ev[0].slice();
   const from: Int32Array[] = [];
   for (let i = 1; i < N; i++) {
     const nx = new Float64Array(M), bk = new Int32Array(M);
     for (let j = 0; j < M; j++) {
       let best = -Infinity;
-      for (let a = 0; a < M; a++) { const v = score[a] + move(j - a); if (v > best) { best = v; bk[j] = a; } }
+      for (let a = 0; a < M; a++) { const v = score[a] + move(a, j); if (v > best) { best = v; bk[j] = a; } }
       nx[j] = best + ev[i][j] - PLACE * Math.abs(j / span - i / last);
     }
     from.push(bk); score = nx;

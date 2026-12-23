@@ -17,8 +17,8 @@ describe('outils installés tout seuls', () => {
     for (const own of ['forge-panels-1024', 'comic-balloons-640', 'silero-vad-v5', 'ocr-det-v3', 'ocr-rec-en-v5', 'lama-512']) { expect(all).toContain(`models/${own}`); expect(readdirSync('public/models').join()).toContain(own); }
   });
   it('chaque machine reçoit la version faite pour elle', () => {
-    expect(files(PC).join()).toContain('onnx/encoder_model.onnx'); expect(files(PC).join()).toContain('vision_model_fp16.onnx');
-    expect(files(OFFICE).join()).toContain('onnx/encoder_model_quantized.onnx'); expect(files(OFFICE).join()).not.toContain('BiRefNet');
+    expect(files({ ...PC, memoryGb: 4 }).join()).toContain('onnx/encoder_model.onnx'); expect(files(PC).join()).toContain('turbo_timestamped/resolve/main/onnx/encoder_model_q4.onnx'); expect(files(PC).join()).toContain('vision_model_fp16.onnx');
+    expect(files({ ...OFFICE, memoryGb: 4 }).join()).toContain('onnx/encoder_model_quantized.onnx'); expect(files(OFFICE).join()).not.toContain('BiRefNet');
     expect(files(SMALL).join()).toContain('whisper-base'); expect(files(SMALL).join()).not.toContain('wav2vec2'); expect(files(SMALL).join()).not.toContain('bge-m3');
     expect(mb(PC)).toBeLessThan(3000); expect(mb(SMALL)).toBeLessThan(900);
     expect(cacheOf('https://huggingface.co/x')).toBe('transformers-cache'); expect(cacheOf('https://forge.test/models/a')).toBe('forge-models-v1');

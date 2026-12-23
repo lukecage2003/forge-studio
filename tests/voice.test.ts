@@ -72,6 +72,56 @@ describe('transcription par fenêtres', () => {
     expect(words.map((x) => x.w)).toEqual(['un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept']);
     expect(words.map((x) => x.s)).toEqual([0.5, 12, 27, 28.5, 46, 55, 60]);
   });
+  it('n’écrit pas deux fois les mots dont l’heure diffère entre deux fenêtres', async () => {
+    const { mergeWindows } = await import('../src/engine/whisper');
+    const say = (t: string, from: number, step = 0.4) => t.split(' ').map((x, i) => ({ text: ` ${x}`, timestamp: [from + i * step, from + i * step + 0.3] as [number, number] }));
+    // the second window puts the same words 0.8 s later: cut by time alone, « ce n’est pas » came twice
+    const joined = mergeWindows([{ offset: 0, length: 25, chunks: say('alors que ce n’est pas notre maison', 21) }, { offset: 21, length: 25, chunks: say('alors que ce n’est pas notre maison du tout', 0.8) }]);
+    expect(joined.map((x) => x.w).join(' ')).toBe('alors que ce n’est pas notre maison du tout');
+    expect(joined.every((x, i) => !i || x.s >= joined[i - 1].s)).toBe(true);
+    // a word really said twice, heard twice by both windows, stays said twice (the cleaning decides)
+    const twice = mergeWindows([{ offset: 0, length: 25, chunks: say('une autre une autre porte rouge', 21.5) }, { offset: 21, length: 25, chunks: say('une autre une autre porte rouge tombe', 0.5) }]);
+    expect(twice.map((x) => x.w).join(' ')).toBe('une autre une autre porte rouge tombe');
+    // words at the end of a window that the next one did not hear at all: they stay
+    const missed = mergeWindows([{ offset: 0, length: 25, chunks: say('le vent souffle sur la mer', 22.6) }, { offset: 21, length: 25, chunks: say('puis tout se calme', 5) }]);
+    expect(missed.map((x) => x.w).join(' ')).toBe('le vent souffle sur la mer puis tout se calme');
+  });
+});
+
+describe('parole que la transcription n’a pas écrite', () => {
+  // a voice (tone) between silences: said at 1-2.4 s, again at 3-4.4 s
+  const pcm = new Float32Array(16000 * 6).map((_, i) => { const t = i / 16000; return (t > 1 && t < 2.4) || (t > 3 && t < 4.4) ? 0.3 * Math.sin(i / 8) : 0.0003 * Math.sin(i / 3); });
+  const say = (t: string, from: number) => t.split(' ').map((w, k) => ({ w, s: +(from + k * 0.35).toFixed(3), e: +(from + k * 0.35 + 0.3).toFixed(3) }));
+  it('le morceau sans mot est retrouvé, réécouté seul, et ses mots prennent leur place', async () => {
+    const { unheardSpeech, withUnheard } = await import('../src/engine/whisper');
+    const words = say('garde la porte fermée', 1), left = unheardSpeech(pcm, words);
+    expect(left).toHaveLength(1); expect(left[0].s).toBeCloseTo(3, 1); expect(left[0].e).toBeCloseTo(4.4, 1);
+    const all = withUnheard(words, say('garde la porte fermée', 3), left[0], pcm);
+    expect(all.map((w) => w.w).join(' ')).toBe('garde la porte fermée garde la porte fermée');
+    expect(unheardSpeech(pcm, all)).toEqual([]);
+  });
+  it('des mots déjà écrits, mais posés sur un silence, sont remis à leur heure ; une invention est refusée', async () => {
+    const { withUnheard } = await import('../src/engine/whisper');
+    const g = { s: 3, e: 4.4 };
+    expect(withUnheard(say('garde la porte fermée', 4.6), say('garde la porte fermée', 3), g, pcm).map((w) => w.s)).toEqual([3, 3.35, 3.7, 4.05]);
+    const words = say('garde la porte fermée', 1);
+    expect(withUnheard(words, say('sous-titres réalisés par la communauté des amis de la forêt', 3), g, pcm)).toBe(words);
+  });
+  it('une reprise cachée sous un mot étiré est retrouvée, sinon rien ne bouge', async () => {
+    const { hiddenStarts, withRestart } = await import('../src/engine/whisper');
+    // « il garde » said at 1 s, then again at 3 s with « la porte »: written once, « la » drawn out over the second start
+    const words = [{ w: 'il', s: 1, e: 1.3 }, { w: 'garde', s: 1.35, e: 1.65 }, { w: 'la', s: 1.7, e: 3.9 }, { w: 'porte', s: 4, e: 4.3 }], [g] = hiddenStarts(pcm, words);
+    expect(g.at).toBe(1.7); expect(g.s).toBeCloseTo(2.92, 1);
+    const all = withRestart(words, [{ w: 'Il', s: 3, e: 3.3 }, { w: 'garde', s: 3.35, e: 3.6 }, { w: 'la', s: 3.7, e: 3.9 }, { w: 'porte', s: 4, e: 4.3 }], g);
+    expect(all.map((w) => w.w).join(' ')).toBe('il garde il garde la porte'); expect(all[4].s).toBe(3.7);
+    expect(withRestart(words, ['Il', 'garde', 'la'].map((w) => ({ w, s: 9, e: 9.1 })), g).slice(2, 5).every((w, k, l) => w.s >= 2.9 && w.s < 3.9 && (!k || w.s > l[k - 1].s))).toBe(true);
+    expect(withRestart(words, [{ w: 'Mais', s: 3, e: 3.3 }, { w: 'la', s: 3.7, e: 3.9 }], g)).toBe(words);
+    expect(hiddenStarts(pcm, say('garde la porte fermée', 1))).toEqual([]);
+  });
+  it('un fond sonore continu ne dit rien', async () => {
+    const { unheardSpeech } = await import('../src/engine/whisper');
+    expect(unheardSpeech(new Float32Array(16000 * 6).map((_, i) => 0.2 * Math.sin(i / 5)), [])).toEqual([]);
+  });
 });
 
 describe('voix off et script', () => {

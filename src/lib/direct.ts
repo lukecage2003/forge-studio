@@ -191,6 +191,15 @@ export async function directEdit(): Promise<boolean> {
     if (!getState().project.shots.some((x) => x.desc || x.text)) { set({ detail: 'Lecture des bulles…' }); await analyzeComics('local'); }
     // the names the balloons spell (with their apostrophes) put right in what was heard: the picture found by its name, and the subtitles exact
     await spellNames();
+    // the voice cleaned by itself BEFORE the edit: repetitions (first take out), hesitations and long blanks shortened. A sentence
+    // tried four times would otherwise get four pictures and push the ones around it away from what is said.
+    // Heard in the sound itself: real silences, held « euuuh », restarts (the transcription smooths them away)
+    set({ detail: 'Ta voix : répétitions, hésitations, blancs…' });
+    const T = await import('../engine/tighten'), V = await import('../engine/voiceClean');
+    await V.analyseVoices(getState().project).catch(() => undefined);
+    const asRecorded = getState().project, pts = T.tightPoints(asRecorded, V.voicesMeasured(asRecorded) ? V.voiceCuts(asRecorded) : undefined, V.voiceLevel(asRecorded));
+    // only the voice is cut here: the panels waiting to be edited have no time yet
+    const spoken = pts.length ? T.withTightening({ ...asRecorded, shots: [] }, pts).audio : asRecorded.audio;
     const { autoMontage, BALLOONS_UNREAD } = await import('../engine/auto');
     const { withProFinish } = await import('../engine/pro');
     // a story, a concept, a theory or a portrait: read in the voice, it leans the whole edit
@@ -200,7 +209,7 @@ export async function directEdit(): Promise<boolean> {
     // the user's choice: the panel being told alone, moves over the page where the story asks for one, and no page too small to be sharp
     const { withoutBlurryPages } = await import('../engine/alone');
     const U = await import('../engine/upscale'), enlargeable = await U.canEnlarge().catch(() => false);
-    const { project: ready, out: blurry, kept: allBlurry } = withoutBlurryPages({ ...getState().project, alone: getState().project.alone ?? true }, enlargeable);
+    const { project: ready, out: blurry, kept: allBlurry } = withoutBlurryPages({ ...getState().project, audio: spoken, alone: getState().project.alone ?? true }, enlargeable);
     const { project, report } = await autoMontage(ready, { style: 'dynamic', profile, length: 'voice', hook: '', redetect: false, beatSync: true, captionStyle: true, subtitles: true, story: 'auto', visuals: SUBJECTS[subjectOf(ready)].visuals, onProgress: (l, x) => set({ detail: `${l} ${Math.round(x * 100)} %` }) });
     try { const { takeVersion } = await import('./studio'); await takeVersion('Avant le montage direct', true); } catch { /* no workspace: undo still works */ }
     // what the voice describes and no panel shows (two worlds, a journey, a duel): the scene laid on the very words
@@ -226,25 +235,17 @@ export async function directEdit(): Promise<boolean> {
     const { correctByItself, withReadingTime } = await import('../engine/selfCheck'), made = aligned?.project ?? own;
     await (await import('../engine/viz')).ensureViz(made.shots).catch(() => false);
     const read = withReadingTime(made), better = correctByItself(read.project);
-    update(() => better.project);
-    noteAngle(own);
-    setUI({ mode: 'preview', playhead: 0, selection: null });
-    // 4. the voice cleaned by itself: repetitions (first take out), hesitations and long blanks shortened.
-    // Its own undo step: « Remettre » in the Finitions bar gives the voice back as recorded.
-    set({ step: 'voix', detail: 'Répétitions, hésitations, blancs…' });
-    const T = await import('../engine/tighten');
-    const V = await import('../engine/voiceClean');
-    // heard in the sound itself: real silences, held « euuuh », restarts (the transcription smooths them away)
-    await V.analyseVoices(getState().project).catch(() => undefined);
-    const heard = (p: import('../types').Project) => (V.voicesMeasured(p) ? V.voiceCuts(p) : undefined);
-    const pts = T.tightPoints(getState().project, heard(getState().project));
     if (pts.length) {
+      // its own undo step: « Remettre » in the Finitions bar gives the voice back as recorded, the edit laid on it
+      update(() => T.withSpansBack(better.project, asRecorded.audio, pts));
       beforeClean = getState().project;
-      update((p) => T.withTightening(p, T.tightPoints(p, heard(p))), 'tighten');
       const reps = pts.filter((q) => q.kind === 'répétition').length, hes = pts.filter((q) => q.kind === 'hésitation').length;
       set({ cleaned: { reps, hes, blanks: pts.length - reps - hes, seconds: pts.reduce((n, q) => n + q.d, 0) } });
     }
-    // 5. the voice through the radio chain now, so the first listen already sounds finished
+    update(() => better.project);
+    noteAngle(own);
+    setUI({ mode: 'preview', playhead: 0, selection: null });
+    // 4. the voice through the radio chain now, so the first listen already sounds finished
     set({ step: 'voix', detail: 'Plosives (« p », « b » soufflés)…' });
     const fixedN = await repairVoices(['plosive']).catch(() => 0);
     if (fixedN) toast(`${fixedN} plosive${fixedN > 1 ? 's' : ''} atténuée${fixedN > 1 ? 's' : ''} dans ta voix (l’original reste dans le projet ; Ctrl+Z).`);
