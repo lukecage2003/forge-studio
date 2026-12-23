@@ -87,6 +87,7 @@ jobs:
           node tests/e2e/studio.e2e.cjs
           FORGE_OFFLINE=1 node tests/e2e/direct.e2e.cjs
           node tests/e2e/orchestrator.e2e.cjs
+          node tests/e2e/eye.e2e.cjs
           node tests/e2e/delivery.e2e.cjs
           node tests/e2e/storyboard.e2e.cjs
           node tests/e2e/library.e2e.cjs

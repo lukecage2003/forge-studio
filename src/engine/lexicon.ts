@@ -73,7 +73,7 @@ export function hearNames(words: Word[], names: string[]): { words: Word[]; fixe
     const next = words[i + 1];
     if (next && k.length && k.length <= 3 && !post && next.s - w.e < 0.35) {
       const [, , c2, post2] = bare(next.w), n2 = norm(c2);
-      // the next word is the name by itself: this one is a word of its own (« et Todori »)
+      // the next word is the name by itself: this one is a word of its own (« et Zekoran »)
       const two = n2.length >= 4 && !names.some((n) => norm(n) === n2) && !(n2.length >= 5 && near(n2, 1)) ? near(k + n2, 2) : undefined;
       if (two) { fixed++; out.push({ ...next, w: pre + two + post2, s: w.s }); i++; continue; }
     }

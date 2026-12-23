@@ -43,6 +43,8 @@ export const DEFAULT_ROUTES: Record<TaskKind, ProviderId[]> = {
   // lettering: which words of a caption box are stressed (text), where the box sits on the frame (vision)
   'captions.stress': ['groq', 'openrouter', 'gemini', 'agnes', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
   'captions.place': ['gemini', 'openrouter', 'ollama', 'lmstudio', 'local'],
+  // the panel and the camera move of each sentence, chosen by looking at the pages (engine/eye): vision only, Forge's own match stands behind
+  'edit.choose': ['gemini', 'openrouter', 'agnes', 'groq', 'ollama', 'lmstudio'],
   assistant: ['gemini', 'agnes', 'openrouter', 'groq', 'webllm', 'ollama', 'lmstudio', 'local'],
   classify: ['cloudflare', 'groq', 'openrouter', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
   'connection.test': ['local'],

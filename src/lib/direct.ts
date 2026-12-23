@@ -192,7 +192,7 @@ export async function directEdit(): Promise<boolean> {
     // the user's choice: the panel being told alone, moves over the page where the story asks for one, and no page too small to be sharp
     const { withoutBlurryPages } = await import('../engine/alone');
     const { project: ready, out: blurry, kept: allBlurry } = withoutBlurryPages({ ...getState().project, alone: getState().project.alone ?? true });
-    const { project, report } = await autoMontage(ready, { style: 'dynamic', profile, length: 'voice', hook: '', redetect: false, beatSync: true, captionStyle: true, subtitles: true, story: 'local', onProgress: (l, x) => set({ detail: `${l} ${Math.round(x * 100)} %` }) });
+    const { project, report } = await autoMontage(ready, { style: 'dynamic', profile, length: 'voice', hook: '', redetect: false, beatSync: true, captionStyle: true, subtitles: true, story: 'auto', onProgress: (l, x) => set({ detail: `${l} ${Math.round(x * 100)} %` }) });
     try { const { takeVersion } = await import('./studio'); await takeVersion('Avant le montage direct', true); } catch { /* no workspace: undo still works */ }
     const dressed = await withAutoOverlays(project);
     const { withStagedFinish } = await import('../engine/staging');

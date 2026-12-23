@@ -299,6 +299,8 @@ export function withStaging(p: Project, id: StagingId): Project {
       if (t === 'stack') s += 0.7 + (list ? 1.6 : 0) + (b.first ? 1.6 : 0) + Math.min(2, following.length) * 0.5;
       // variety: never twice in a row unless nothing else fits, and nothing worn out
       // (a glide that goes on in the same page is one movement, not a repeat)
+      // the move asked for by the AI that looked at the panel (engine/eye), on the idea it was asked for
+      if (b.opens && b.base.match?.move === t) s += 2.2;
       if (t === 'travel' && samePage) return s - recent(t) * 0.2;
       return s - (used[used.length - 1] === t ? 3 : used[used.length - 2] === t ? 1.1 : 0) - recent(t) * 0.45;
     };
@@ -319,7 +321,7 @@ export function withStaging(p: Project, id: StagingId): Project {
         inPage: undefined, shared: true, linear: undefined, keepFrame: undefined, tp: undefined, rect: page, motion, intensity: 0.4, duration,
         transition: k ? 'cut' : transition, transitionDur: k ? 0 : r3(transitionDur), shake: !k && b.hit && !b.first ? V.shake : 0, sfx: !k && b.hit ? 'impact' : 'none',
         ...(n ? { caption: { ...b.base.caption, text: '' }, nameTag: undefined } : {}),
-        stage: { treat, aim: { ...r } }, why: `Mise en scène : ${FR[treat]}${say ? ` (${SAY_FR[say]})` : ''}${b.hit ? ' · temps fort' : ''}`,
+        stage: { treat, aim: { ...r } }, why: `Mise en scène : ${FR[treat]}${say ? ` (${SAY_FR[say]})` : ''}${b.hit ? ' · temps fort' : ''}${b.opens && !k && b.base.match?.why ? ` · ${b.base.match.by ?? 'IA'} : ${b.base.match.why}` : ''}`,
         auto: { duration, layout: 'full', motion, style: b.base.auto?.style ?? 'dynamic' }, ...s,
       });
     };

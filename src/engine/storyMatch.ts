@@ -40,13 +40,18 @@ export function standOut(c: Clue): Float64Array[] {
 /** going back in the comic, staying on the same panel, and drifting away from the place reached in the story */
 const BACK = 2, FAR = 1.9, STAY = 0.3, AHEAD = 1.1, PLACE = 3;
 
+/** a sentence whose panel is already known (an AI saw it): the others are placed around it */
+const PIN = 1000;
+
 /** the best path through the panels: evidence first, the order of the story when there is little of it */
-export function matchMeaning(clues: Clue[], panels: { id: string; page: string }[]): Assignment[] {
+export function matchMeaning(clues: Clue[], panels: { id: string; page: string }[], known?: Map<number, number>): Assignment[] {
   const N = clues[0]?.sim.length ?? 0, M = panels.length;
   if (!N || !M) return [];
   const norm = Math.sqrt(clues.reduce((s, c) => s + c.weight ** 2, 0));
   const ev = Array.from({ length: N }, () => new Float64Array(M));
   for (const c of clues) standOut(c).forEach((r, i) => { for (let j = 0; j < M; j++) ev[i][j] += (r[j] * c.weight) / norm; });
+  const free = known?.size ? ev.map((r) => r.slice()) : ev;
+  known?.forEach((j, i) => { if (ev[i] && j >= 0 && j < M) ev[i][j] += PIN; });
   const span = Math.max(1, M - 1), last = Math.max(1, N - 1);
   const move = (d: number) => (d > 0 ? (-AHEAD * d) / span : d === 0 ? -STAY : -BACK + (FAR * d) / span);
   let score = ev[0].slice();
@@ -65,7 +70,7 @@ export function matchMeaning(clues: Clue[], panels: { id: string; page: string }
   const path = new Array<number>(N);
   for (let i = N - 1; i >= 0; i--) { path[i] = j; if (i) j = from[i - 1][j]; }
   return path.map((k, i) => {
-    const row = ev[i];
+    const row = free[i];
     // sure when this page stands out from every other one; the order alone chose it otherwise
     let other = -Infinity;
     for (let q = 0; q < M; q++) if (panels[q].page !== panels[k].page && row[q] > other) other = row[q];

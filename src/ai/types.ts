@@ -25,7 +25,7 @@ export interface ModelInfo {
 }
 
 export type TaskKind =
-  | 'script.analyse' | 'script.review' | 'script.translate' | 'audio.transcribe' | 'captions.punctuate' | 'captions.stress' | 'captions.place' | 'assistant' | 'classify' | 'connection.test'
+  | 'script.analyse' | 'script.review' | 'script.translate' | 'audio.transcribe' | 'captions.punctuate' | 'captions.stress' | 'captions.place' | 'edit.choose' | 'assistant' | 'classify' | 'connection.test'
   /** the historical Gemini features of Forge (panel reading, matching, research…) */
   | 'gemini.feature';
 
@@ -50,6 +50,8 @@ export interface AiTask {
   data: DataKind[];
   /** characters of input, for routing (long scripts go to long-context models) */
   size?: number;
+  /** only these providers may take the task (the caller hands over from one to the next itself) */
+  only?: ProviderId[];
   /** skip the cache */
   fresh?: boolean;
   /** the same task done by Forge itself, offline (last resort) */
@@ -70,6 +72,8 @@ export class AiError extends Error {
   kind: ErrorClass;
   retryAfter?: number;
   status?: number;
+  /** nobody could do the task: what the last one tried answered */
+  last?: ErrorClass;
   constructor(kind: ErrorClass, message: string, extra: { retryAfter?: number; status?: number } = {}) {
     super(message);
     this.kind = kind;

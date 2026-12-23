@@ -509,7 +509,7 @@ function MatchSection({ shot }: { shot: Shot }) {
   return (
     <Section title="Narration" aside={<span className={`conf c-${m.conf >= 0.7 ? 'hi' : m.conf >= 0.5 ? 'mid' : 'lo'}`}>{level} · {Math.round(m.conf * 100)} %</span>}>
       <blockquote className="said">« {m.sentence} »</blockquote>
-      <p className="help">Case choisie par {m.source === 'google' ? 'Google (sens de la phrase)' : 'Forge (noms, mots et ordre de lecture)'}.</p>
+      <p className="help">Case choisie par {m.by ? `${m.by}, en regardant la page${m.why ? ` : ${m.why}` : ''}` : m.source === 'google' ? 'Google (sens de la phrase)' : 'Forge (sens, dessins et ordre de l’histoire)'}.</p>
       {alts.length > 0 && (
         <>
           <span className="muted">Autres cases possibles :</span>

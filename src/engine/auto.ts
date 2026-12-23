@@ -653,7 +653,9 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
           transition: tr, transitionDur: Math.min(td, per * 0.45), nameTag,
           ...(screen ? { caption: { ...shot.caption, text: screen, preset: 'impact' as CaptionPreset, anim: 'pop' as CaptionAnim, y: 0.2 } } : {}),
           match: {
-            sentence: se.text, conf, alts: k === 0 ? a.alts : [], source: plan.engine,
+            sentence: se.text, conf, alts: k === 0 ? a.alts : [], source: 'seen' in a && a.seen ? 'google' : 'by' in plan && plan.by ? 'local' : plan.engine,
+            // what the AI saw goes with the panel it chose, not with the one that replaced it
+            ...('seen' in a && a.seen && id === a.shotId ? { by: a.seen.by, why: a.seen.why, move: a.seen.move } : {}),
             // what the user may want instead: the matcher's runners-up, then the panels just before / after in the story
             altPanels: [
               ...(k === 0 ? a.alts : []).map((aid) => byId.get(aid)).filter((x): x is Panel => !!x && !!x.shot.pageId).map((x) => ({ pageId: x.shot.pageId!, rect: x.shot.rect, why: 'autre candidate' })),
@@ -695,7 +697,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     const words = narr.sentences.flatMap((x) => x.words);
     if (o.subtitles && words.length) proj = { ...proj, subtitles: buildSubtitles(words, st.maxWords), subtitleStyle: { ...proj.subtitleStyle, on: true, preset: st.preset, anim: 'words', maxWords: st.maxWords } };
     if ('unread' in plan && plan.unread) notes.push(BALLOONS_UNREAD);
-    notes.push(`Narration suivie (${narr.source === 'script' ? 'script, durées estimées' : 'voix'}) · associations ${plan.engine === 'google' ? 'Google' : 'locales'}${'fallback' in plan && plan.fallback ? ` (Google non utilisé : ${plan.fallback})` : ''} · ${used.size} cases retenues sur ${panels.length}${reviewN ? ` · ${reviewN} à vérifier` : ''}.`);
+    notes.push(`Narration suivie (${narr.source === 'script' ? 'script, durées estimées' : 'voix'}) · associations ${'by' in plan && plan.by ? `choisies en regardant les pages : ${plan.by}` : plan.engine === 'google' ? 'Google' : 'locales'}${'fallback' in plan && plan.fallback ? ` (${'by' in plan && plan.by ? 'arrêt en route' : 'IA en ligne non utilisée'} : ${plan.fallback})` : ''} · ${used.size} cases retenues sur ${panels.length}${reviewN ? ` · ${reviewN} à vérifier` : ''}.`);
   } else if (hasFace) {
     /* ============================ face cam + comics ============================ */
     const ar = proj.aroll!;
