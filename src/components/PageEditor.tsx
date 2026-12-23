@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronDown, Lock, LockOpen, ScanSearch, MousePointerSquareDashed } from 'lucide-react';
+import { ChevronDown, Lock, MousePointerSquareDashed } from 'lucide-react';
 import { getImage } from '../engine/media';
 import { useMediaVersion } from '../lib/hooks';
-import { patchShot, setUI, update, useStore } from '../store';
+import { patchShot, setUI, useStore } from '../store';
 import { PANEL_MIME } from '../engine/panelEdit';
-import { addShotRect, movePanel, redetect, togglePageLock } from '../actions';
+import { addShotRect, movePanel, togglePageLock } from '../actions';
 import { buttonMenu, contextMenu } from '../lib/menu';
 import { pageCutMenu, pageMenu, panelFixes, panelMenu } from '../lib/menus';
 import type { Rect } from '../types';
@@ -24,7 +24,6 @@ export function PageEditor() {
   const page = useStore((s) => s.project.pages.find((p) => p.id === s.ui.activePageId));
   const shots = useStore((s) => s.project.shots);
   const sel = useStore((s) => s.ui.selection);
-  const rtl = useStore((s) => s.project.readingOrder === 'rtl');
   const stageRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(1);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -148,17 +147,11 @@ export function PageEditor() {
   return (
     <div className="stage cut">
       <div className="stage-toolbar">
-        <button className="btn sm" onClick={() => void redetect(page.id)} title="Re-détecte les cases et les bulles avec l'IA locale (gratuite, hors ligne), l'algorithme classique en secours">
-          <ScanSearch size={15} /> Détection auto
-        </button>
-        <button className="btn sm ghost menu-btn" aria-haspopup="menu" disabled={page.locked} onClick={(e) => buttonMenu(e, pageCutMenu(page.id))} title="Autres détections, planche entière, effacer">Cases <ChevronDown size={13} /></button>
-        <button className={`btn sm ${page.locked ? '' : 'ghost'}`} onClick={() => togglePageLock(page.id)} title="Verrouillée : ni la détection ni le montage automatique ne changent ses cases">
-          {page.locked ? <Lock size={14} /> : <LockOpen size={14} />} {page.locked ? 'Verrouillée' : 'Verrouiller'}
-        </button>
+        <button className="btn sm ghost menu-btn" aria-haspopup="menu" onClick={(e) => buttonMenu(e, [{ label: page.locked ? 'Déverrouiller' : 'Verrouiller', title: 'Verrouillée : ni la détection ni le montage automatique ne changent ses cases', run: () => togglePageLock(page.id) }, '-', ...(page.locked ? [] : pageCutMenu(page.id))])} title="Détecter, verrouiller, planche entière, sens de lecture">{page.locked && <Lock size={13} />} Cases <ChevronDown size={13} /></button>
         {sel?.kind === 'shot' && pageShots.some(({ s: q }) => q.id === sel.id) && (
           <span className="seg sm" aria-label="Ordre de lecture">
-            <button onClick={() => movePanel(sel.id, -1)} title="Cette case est lue plus tôt">◀ plus tôt</button>
-            <button onClick={() => movePanel(sel.id, 1)} title="Cette case est lue plus tard">plus tard ▶</button>
+            <button onClick={() => movePanel(sel.id, -1)} title="Cette case est lue plus tôt" aria-label="Lire plus tôt">◀</button>
+            <button onClick={() => movePanel(sel.id, 1)} title="Cette case est lue plus tard" aria-label="Lire plus tard">▶</button>
           </span>
         )}
         {sel?.kind === 'shot' && pageShots.some(({ s: q }) => q.id === sel.id) && (
@@ -169,23 +162,19 @@ export function PageEditor() {
           return q ? (
             <span className="drag-chip" draggable
               onDragStart={(e) => { e.dataTransfer.setData(PANEL_MIME, JSON.stringify({ pageId: page.id, rect: q.rect })); e.dataTransfer.effectAllowed = 'copy'; }}
-              title="Glisse cette case sur un plan de la timeline : le plan montre cette case, son mouvement et sa durée restent">⠿ Glisser sur un plan</span>
+              title="Glisse cette case sur un plan de la timeline : le plan montre cette case, son mouvement et sa durée restent">⠿</span>
           ) : null;
         })()}
         <div className="toolbar-spacer" />
-        <div className="seg sm" role="radiogroup" aria-label="Sens de lecture">
-          <button className={!rtl ? 'on' : ''} onClick={() => update((p) => ({ ...p, readingOrder: 'ltr' }))} title="Lecture occidentale">BD →</button>
-          <button className={rtl ? 'on' : ''} onClick={() => update((p) => ({ ...p, readingOrder: 'rtl' }))} title="Lecture manga">← Manga</button>
-        </div>
         {(() => {
           const cur = pageShots.find(({ s: q }) => sel?.kind === 'shot' && q.id === sel.id)?.s.rect ?? draft;
           return cur ? (
             <span className="coords" title="Position et taille en pixels de la page">x {Math.round(cur.x)} · y {Math.round(cur.y)} · {Math.round(cur.w)}×{Math.round(cur.h)}</span>
-          ) : <span className="hint">Glisse pour tracer · flèches : 1 px (Maj : 10) · Alt+flèches : taille · Alt en glissant : sans aimant</span>;
+          ) : !pageShots.length && <span className="hint">Glisse pour tracer · flèches : 1 px (Maj : 10) · Alt+flèches : taille · Alt en glissant : sans aimant</span>;
         })()}
       </div>
       {page.orderDoubt && (
-        <div className="order-doubt">Ordre de lecture à vérifier : {page.orderDoubt}. Sélectionne une case et utilise « plus tôt / plus tard » si besoin.</div>
+        <div className="order-doubt">Ordre de lecture à vérifier : {page.orderDoubt}. Sélectionne une case et utilise ◀ ▶ si besoin.</div>
       )}
       <div className="stage-canvas" ref={stageRef}>
         <div className="page-wrap" style={{ width: W * fit, height: H * fit }}>

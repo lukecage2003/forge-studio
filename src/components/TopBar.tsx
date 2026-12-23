@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { ChevronDown, Download, FolderKanban, ListTodo, Redo2, Rocket, Undo2, Wand2 } from 'lucide-react';
+import { AudioLines, BookOpen, ChevronDown, Download, ListTodo, Loader2, Redo2, Undo2, Wand2 } from 'lucide-react';
 import { Wordmark } from '../brand/Logo';
 import { FORMATS, type Format } from '../types';
 import { getState, loadProject, newProject, redo, setUI, undo, update, useHistory, useStore } from '../store';
@@ -7,12 +7,47 @@ import { download } from '../lib/util';
 import { buttonMenu } from '../lib/menu';
 import { downloadPcApp, inPcApp } from '../lib/commands';
 import { toast } from './Toast';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useSyncExternalStore } from 'react';
+import { PAGE_ACCEPT } from '../engine/importers';
+import { importPages } from '../actions';
+import { StepBar } from './StepBar';
+import { nextAction, type NextId } from '../lib/next';
+import { choosePages, chooseVoice } from './DirectPanel';
+import { directEdit, directState, onDirect } from '../lib/direct';
 /** only while tasks are running; the queue is otherwise in the « Fichier » menu */
 const TaskButton = lazy(() => import('./TasksPanel').then((m) => ({ default: () => {
   const n = m.useActiveTasks();
   return n ? <button className="icon-btn badge-host" title="File de tâches : progression, pause, relance" aria-label="File de tâches" onClick={() => setUI({ tasksOpen: !getState().ui.tasksOpen })}><ListTodo size={17} /><span className="task-badge">{n}</span></button> : null;
 } })));
+
+const NEXT: Record<NextId, { icon: typeof Wand2; run: () => void }> = {
+  voice: { icon: AudioLines, run: chooseVoice },
+  pages: { icon: BookOpen, run: choosePages },
+  edit: { icon: Wand2, run: () => void directEdit() },
+  export: { icon: Download, run: () => setUI({ exportOpen: true }) },
+};
+/** the only orange button: what comes next. Its arrow opens every step, in order, so none is ever out of reach. */
+function NextButton() {
+  const next = useStore((s) => nextAction(s.project)?.id), label = useStore((s) => nextAction(s.project)?.label), why = useStore((s) => nextAction(s.project)?.why);
+  const running = useSyncExternalStore(onDirect, directState).running;
+  if (!next) return null;
+  const { icon: Icon, run } = NEXT[next];
+  return (
+    <span className="next-btn">
+      <button className="btn primary" disabled={running} title={why} onClick={run}>{running ? <Loader2 size={16} className="spin" /> : <Icon size={16} />} {running ? 'Montage en cours…' : label}</button>
+      <button className="btn primary next-more" title="Les autres étapes" aria-label="Les autres étapes" aria-haspopup="menu" onClick={(e) => buttonMenu(e, [
+        { label: 'Ajouter ma voix', run: chooseVoice },
+        { label: 'M’enregistrer au prompteur', run: () => setUI({ recordOpen: true }) },
+        { label: 'Ajouter mes planches', run: choosePages },
+        '-',
+        { label: 'Montage auto, avec réglages', keys: 'A', title: 'Rythme, style, musique : tu choisis avant de lancer', run: () => setUI({ autoOpen: true }) },
+        '-',
+        { label: 'Prêt à publier', title: 'Contrôle, export TikTok + Reels, accroches, deux parties, autre langue', run: () => setUI({ publishOpen: true }) },
+        { label: 'Exporter la vidéo', run: () => setUI({ exportOpen: true }) },
+      ])}><ChevronDown size={14} /></button>
+    </span>
+  );
+}
 
 export function TopBar() {
   const name = useStore((s) => s.project.name);
@@ -59,18 +94,21 @@ export function TopBar() {
       <Wordmark size={30} />
       <div className="topbar-sep" />
       <div className="file-actions">
-        <button className="icon-btn" title="Projets : liste, avancement, versions" aria-label="Projets" onClick={() => setUI({ projectsOpen: true })}><FolderKanban size={17} /></button>
         <button className="btn ghost sm menu-btn" aria-haspopup="menu" onClick={(e) => buttonMenu(e, [
+          { label: 'Projets', title: 'Liste, avancement, versions', run: () => setUI({ projectsOpen: true }) },
           { label: 'Nouveau projet', run: () => void fresh() },
           { label: 'Ouvrir un projet .forge', run: () => openRef.current?.click() },
           { label: 'Enregistrer le projet (.forge)', run: () => void saveFile() },
           '-',
+          { label: `Format : ${format}`, items: (Object.keys(FORMATS) as Format[]).map((f) => ({ label: `${f} · ${FORMATS[f].hint}`, checked: format === f, run: () => update((p) => ({ ...p, format: f })) })) },
           { label: 'Storyboard', title: 'Une image par phrase, à corriger avant le montage', run: () => setUI({ storyboardOpen: true }) },
           { label: 'Médiathèque', title: 'Pages, voix et rushes de tous tes projets', run: () => setUI({ mediaOpen: true }) },
           { label: 'File de tâches', title: 'Progression, pause, relance', run: () => setUI({ tasksOpen: true }) },
           ...(inPcApp() ? [] : ['-' as const, { label: 'Télécharger Forge pour PC', title: 'L’application Windows : sa propre fenêtre, sans internet', run: downloadPcApp }]),
         ])}>Fichier <ChevronDown size={13} /></button>
         <Suspense fallback={null}><TaskButton /></Suspense>
+        {/* always there: « Ajouter » opens it, whatever is on screen */}
+        <input id="import-pages" type="file" accept={PAGE_ACCEPT} multiple hidden onChange={(e) => { void importPages([...(e.target.files ?? [])]); e.target.value = ''; }} />
         <input ref={openRef} type="file" accept=".forge,application/json,application/zip" hidden onChange={(e) => { void openFile(e.target.files?.[0]); e.target.value = ''; }} />
       </div>
       <input
@@ -82,35 +120,20 @@ export function TopBar() {
       <span className={`save-dot ${where === 'reconnect' && saved === 'saved' ? 'reconnect' : saved}`} title={savedTitle} aria-label={savedTitle} role="status" />
       {where === 'reconnect' && <button className="btn sm topbar-reconnect" onClick={() => void reconnect()}>Reconnecter le dossier</button>}
 
-      <div className="topbar-center">
-        <button className="btn ghost sm menu-btn" aria-haspopup="menu" aria-label={`Format ${format}`} title={FORMATS[format].hint} onClick={(e) => buttonMenu(e, (Object.keys(FORMATS) as Format[]).map((f) => ({ label: `${f} · ${FORMATS[f].hint}`, checked: format === f, run: () => update((p) => ({ ...p, format: f })) })))}>
-          <span className={`ratio-ico r${format.replace(':', '-')}`} /> {format} <ChevronDown size={13} />
-        </button>
-        <span className="format-hint">{FORMATS[format].hint} · {FORMATS[format].w}×{FORMATS[format].h}</span>
-      </div>
+      <div className="topbar-center"><StepBar /></div>
 
       <div className="topbar-right">
         <button className="icon-btn" disabled={!canUndo} onClick={undo} title="Annuler (Ctrl+Z)"><Undo2 size={17} /></button>
         <button className="icon-btn" disabled={!canRedo} onClick={redo} title="Rétablir (Ctrl+Maj+Z)"><Redo2 size={17} /></button>
-        <button className="cmd-btn" onClick={() => setUI({ paletteOpen: true })} title="Toutes les commandes">
-          <span>Commandes</span><kbd>Ctrl K</kbd>
-        </button>
         <button className="btn ghost sm menu-btn" aria-haspopup="menu" onClick={(e) => buttonMenu(e, [
+          { label: 'Toutes les commandes', keys: 'Ctrl K', run: () => setUI({ paletteOpen: true }) },
           { label: 'Assistant de montage', title: 'Tu demandes, il propose, tu valides', run: () => setUI({ assistantOpen: true }) },
           { label: 'Centre de contrôle IA', title: 'Fournisseurs, clés, coûts, confidentialité', run: () => setUI({ aiOpen: true }) },
           '-',
           { label: 'Ma chaîne', title: 'Identité, intro, fin, miniatures', run: () => setUI({ channelOpen: true }) },
           { label: 'Réglages', title: 'Google AI, apprentissage', run: () => setUI({ settingsOpen: true }) },
         ])}>Outils <ChevronDown size={13} /></button>
-        <button className="btn accent-outline" onClick={() => setUI({ autoOpen: true })} title="Montage automatique (A)">
-          <Wand2 size={16} /> Montage auto
-        </button>
-        <button className="btn accent-outline" onClick={() => setUI({ publishOpen: true })} title="Prêt à publier : contrôle, export TikTok + Reels, accroches, deux parties, autre langue">
-          <Rocket size={16} /> Publier
-        </button>
-        <button className="btn primary" onClick={() => setUI({ exportOpen: true })}>
-          <Download size={16} /> Exporter
-        </button>
+        <NextButton />
       </div>
     </header>
   );

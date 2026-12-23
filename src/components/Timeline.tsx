@@ -1,7 +1,7 @@
 import { setTimelineHeight } from '../lib/panes';
 import { useEffect, useRef, useState } from 'react';
 import { useChannel } from '../lib/channel';
-import { Film, Type, Music2, AudioLines, Volume2, ChevronDown, ZoomIn, ZoomOut, Maximize2, ScanFace, Sparkles, Layers } from 'lucide-react';
+import { Film, Type, Music2, AudioLines, Volume2, ChevronDown, Maximize2, ScanFace, Sparkles, Layers } from 'lucide-react';
 import { FX_LABEL } from './FxDiagram';
 import { patchFx, patchOverlay, OVERLAY_TRACKS } from '../actions';
 import type { AudioClip, AudioKind, Project, Rect, Shot } from '../types';
@@ -62,7 +62,6 @@ export function Timeline() {
     window.addEventListener('pointerup', up);
   };
 
-  const zoom = (f: number) => setUI({ pxPerSec: clamp(pps * f, 8, 400) });
   const fitAll = () => {
     const el = scrollRef.current;
     if (el) setUI({ pxPerSec: clamp((el.clientWidth - 40) / Math.max(vdur, adur, 5), 8, 400) });
@@ -178,7 +177,7 @@ export function Timeline() {
     const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); if (h) setTimelineHeight(h); };
     el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   };
-  // a lane with nothing on it stays there (its name, its menu, what is dropped on it) but gives its height away
+  // a lane with nothing on it is not shown: « Ajouter » and the right click bring it back with its first element
   const bare = (k: string) => (k === 'overlay' ? !project.overlays?.length : k === 'text' ? !project.subtitles.length && !project.shots.some((x) => x.caption.text.trim())
     : k === 'fx' ? !project.fx?.length : k === 'voice' || k === 'music' || k === 'sfx' ? !project.audio.some((c) => c.kind === k) : false) ? ' bare' : '';
   const step = pps > 120 ? 0.5 : pps > 50 ? 1 : pps > 20 ? 5 : 10;
@@ -194,12 +193,10 @@ export function Timeline() {
         <span className="tl-title">Timeline</span>
         <span className="tl-meta">{project.shots.length} plans · {fmtShort(vdur)}</span>
         <div className="toolbar-spacer" />
-        <button className="btn ghost sm menu-btn" aria-haspopup="menu" disabled={!sel || sel.kind === 'aroll'} title="Ce que tu peux faire de l’élément choisi (ou clic droit dessus)" onClick={(e) => buttonMenu(e, selectionMenu())}>Actions <ChevronDown size={13} /></button>
-        <button className="icon-btn sm" onClick={() => zoom(1 / 1.4)} title="Dézoomer"><ZoomOut size={15} /></button>
+        {sel && sel.kind !== 'aroll' && <button className="btn ghost sm menu-btn" aria-haspopup="menu" title="Ce que tu peux faire de l’élément choisi (ou clic droit dessus)" onClick={(e) => buttonMenu(e, selectionMenu())}>Actions <ChevronDown size={13} /></button>}
         <input className="zoom-range" type="range" min={8} max={400} value={pps}
           style={{ ['--p' as string]: ((pps - 8) / 392) * 100 + '%' }}
           onChange={(e) => setUI({ pxPerSec: +e.target.value })} aria-label="Zoom timeline" />
-        <button className="icon-btn sm" onClick={() => zoom(1.4)} title="Zoomer"><ZoomIn size={15} /></button>
         <button className="icon-btn sm" onClick={fitAll} title="Tout afficher"><Maximize2 size={15} /></button>
       </div>
       <div className="tl-body">

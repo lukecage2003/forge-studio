@@ -293,9 +293,13 @@ Dans Chrome ou Edge : icône « Installer » dans la barre d'adresse, ou *Ctrl K
 - **Ctrl+Z** fonctionne après un rechargement de la page et dans un projet rouvert depuis un `.forge` (les 30 dernières étapes sont gardées).
 - **Calques d'après le script** : *Ctrl K → Proposer des calques d'après le script*. Une comparaison (« alors que », « face à »…) propose deux cases côte à côte, « pendant ce temps » une incrustation de l'autre lieu, « plus tôt » une case d'avant ; chaque proposition se valide ou se refuse.
 
-## Studios
+## Quatre étapes, un seul gros bouton
 
-La barre sous le menu regroupe les outils par étape : Production, Recherche et script, Visuel, Montage, Son, Animation et sous-titres, Finition, Publication. Ce ne sont pas des applications séparées : les huit travaillent sur le même projet. Chaque studio dit ce qu'il reste à faire, lu dans le projet (un point vert quand l'étape est faite), et propose ses vraies commandes, les mêmes que la palette *Ctrl K*.
+En haut, quatre étapes : **Matière**, **Montage**, **Finition**, **Publication**. Un clic montre ce qu'il reste à faire, lu dans le projet, et les commandes principales ; « Plus » donne toutes les autres, les mêmes que la palette *Ctrl K*.
+
+Le bouton orange est toujours la prochaine chose à faire : *Ajouter ma voix*, *Ajouter mes planches*, *Faire le montage*, puis *Exporter*. Sa flèche ouvre toutes ces étapes, dont *Montage auto, avec réglages* et *Prêt à publier*.
+
+À gauche, **« + Ajouter »** réunit planches, voix, musique, bruitage, rush, titres, schémas et scènes 3D. *Projets* et le format de la vidéo sont dans *Fichier*. À droite, les réglages se replient d'un clic sur leur titre, et Forge s'en souvient.
 
 ## Architecture
 

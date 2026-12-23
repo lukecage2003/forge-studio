@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, SkipBack, SkipForward, ShieldCheck, Maximize, Repeat } from 'lucide-react';
+import { Pause, Play, SkipBack, SkipForward, MoreHorizontal } from 'lucide-react';
 import { FORMATS } from '../types';
 import { createRenderer, loadFonts } from '../engine/render';
 import { useMediaVersion } from '../lib/hooks';
@@ -13,7 +13,7 @@ import { arollPlayer, overlayVideos } from '../engine/video';
 import { OverlayHandle } from './OverlayHandle';
 import { toSource } from '../engine/speech';
 import { download, fmtTime } from '../lib/util';
-import { contextMenu, tidy } from '../lib/menu';
+import { buttonMenu, contextMenu, tidy } from '../lib/menu';
 import { shotMenu } from '../lib/menus';
 import { loadSegmenter, segmenterReady } from '../engine/segment';
 import { notifyMedia } from '../engine/media';
@@ -158,7 +158,7 @@ export function Preview() {
     createRenderer(w, h).draw(x, project, t, ar ? () => arollPlayer.frame(ar.mediaId) : undefined, (id, src) => overlayVideos.frame(id, src, false));
     c.toBlob((b) => { if (b) download(b, `${project.name || 'image'}-${t.toFixed(1)}s.png`); }, 'image/png');
   };
-  const previewMenu = () => tidy([
+  const previewMenu = (withShot = true) => tidy([
     { label: 'Enregistrer cette image', title: 'PNG à la taille de l’export', run: saveFrame },
     { label: 'Affichage', items: [
       { label: 'Plein écran', run: () => void screenRef.current?.requestFullscreen?.().catch(() => {}) },
@@ -166,7 +166,7 @@ export function Preview() {
       ...(project.format === '9:16' ? [{ label: 'Zones cachées par TikTok', checked: safe, run: () => setUI({ safeZones: !safe }) }] : []),
     ] },
     '-',
-    ...(idx < 0 ? [] : shotMenu(timed[idx].shot.id)),
+    ...(idx < 0 || !withShot ? [] : shotMenu(timed[idx].shot.id)),
   ]);
 
   return (
@@ -195,12 +195,8 @@ export function Preview() {
           <button className="icon-btn" onClick={() => jump(1)} title="Case suivante"><SkipForward size={17} /></button>
         </div>
         <span className="tc dim">{fmtTime(dur, project.fps)}</span>
-        <button className={`icon-btn ${loop ? 'active' : ''}`} title="Lecture en boucle" onClick={() => setUI({ loop: !loop })}><Repeat size={17} /></button>
-        <button className="icon-btn" title="Plein écran" onClick={() => void screenRef.current?.requestFullscreen?.().catch(() => {})}><Maximize size={17} /></button>
-        <button className={`icon-btn ${safe ? 'active' : ''}`} title="Zones de sécurité TikTok (interface de l’appli)"
-          onClick={() => { pause(); setUI({ safeZones: !safe }); }} disabled={project.format !== '9:16'}>
-          <ShieldCheck size={17} />
-        </button>
+        <button className={`icon-btn ${loop || safe ? 'active' : ''}`} title="Plein écran, boucle, zones cachées par TikTok, enregistrer l’image (ou clic droit sur l’image)" aria-label="Options de l’aperçu" aria-haspopup="menu"
+          onClick={(e) => { pause(); buttonMenu(e, previewMenu(false)); }}><MoreHorizontal size={17} /></button>
       </div>
     </div>
   );

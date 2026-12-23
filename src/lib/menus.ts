@@ -133,6 +133,8 @@ export const pageCutMenu = (id: string): MenuItem[] => [
   '-',
   { label: 'Une seule case : la planche entière', run: () => wholePage(id) },
   { label: 'Effacer toutes les cases', danger: true, run: () => clearPage(id) },
+  '-',
+  { label: 'Sens de lecture', items: ([['ltr', 'BD, de gauche à droite'], ['rtl', 'Manga, de droite à gauche']] as const).map(([v, label]) => ({ label, checked: (getState().project.readingOrder ?? 'ltr') === v, run: () => update((p) => ({ ...p, readingOrder: v })) })) },
 ];
 /** corrections of one panel, on its page */
 export const panelFixes = (id: string): MenuItem[] => [
@@ -189,3 +191,17 @@ export function selectionMenu(): MenuItem[] {
   const s = getState().ui.selection;
   return s?.kind === 'shot' ? shotMenu(s.id) : s?.kind === 'audio' ? audioMenu(s.id) : s?.kind === 'overlay' ? overlayMenu(s.id) : s?.kind === 'fx' ? fxMenu(s.id) : s?.kind === 'page' ? pageMenu(s.id) : [];
 }
+
+/** the one « Ajouter » of the left column: pages, sound, face camera, then what is laid over the video */
+export const addAnyMenu = (quickRecord: () => void): MenuItem[] => [
+  { label: 'Planches', title: 'PDF, CBZ, CBR ou images', run: () => document.getElementById('import-pages')?.click() },
+  { label: 'Depuis l’Encyclopédie Comics', title: 'Le dernier script envoyé depuis son Studio vidéo, avec ses pages', run: () => void import('./encyclopedie').then((m) => m.importFromEncyclopedie()) },
+  '-',
+  { label: 'Voix', items: [{ label: 'Voix off (fichier)', run: () => importAudio('voice') }, { label: 'M’enregistrer au prompteur', title: 'Coupe les blancs et les reprises', run: () => setUI({ recordOpen: true }) },
+    { label: 'Enregistrement rapide', title: 'Sans prompteur, au curseur', run: quickRecord }] },
+  { label: 'Musique', title: 'Tes morceaux, mixés au bon niveau', run: () => setUI({ libraryOpen: true }) },
+  { label: 'Bruitage', run: () => importAudio('sfx') },
+  { label: 'Rush face caméra', run: () => pick('video/*', false, (f) => f[0] && void import('../rush').then((m) => m.importRush(f[0]))) },
+  '-',
+  ...addMenu(),
+];
