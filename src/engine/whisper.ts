@@ -72,13 +72,17 @@ export function whisperTranscribe(
   return heavy('whisper', async () => {
     const words = await withLighter(pcm, model, language, onProgress), left = unheardSpeech(pcm, words).sort((a, b) => b.e - b.s - (a.e - a.s)).slice(0, 6).sort((a, b) => a.s - b.s);
     let out = words;
-    for (const [i, g] of left.entries()) {
+    const alone = async (g: { s: number; e: number }, label: string) => {
       // each piece alone, with a little silence around it: next to its first take, a repeat is swallowed again
-      const a = Math.max(0, Math.floor(g.s * 16000)), part = pcm.subarray(a, Math.ceil(g.e * 16000)), alone = new Float32Array(part.length + 16000);
-      alone.set(part, 8000);
-      const again = await withLighter(alone, model, language, () => onProgress(`Passage réécouté ${i + 1}/${left.length}`, 0.99)).catch(() => [] as Word[]);
-      out = withUnheard(out, again.map((w) => ({ ...w, s: +(w.s - 0.5 + g.s).toFixed(3), e: +(w.e - 0.5 + g.s).toFixed(3) })), g, pcm);
-    }
+      const part = pcm.subarray(Math.max(0, Math.floor(g.s * 16000)), Math.ceil(g.e * 16000)), padded = new Float32Array(part.length + 16000);
+      padded.set(part, 8000);
+      const again = await withLighter(padded, model, language, () => onProgress(label, 0.99)).catch(() => [] as Word[]);
+      return again.map((w) => ({ ...w, s: +(w.s - 0.5 + g.s).toFixed(3), e: +(w.e - 0.5 + g.s).toFixed(3) }));
+    };
+    for (const [i, g] of left.entries()) out = withUnheard(out, await alone(g, `Passage réécouté ${i + 1}/${left.length}`), g, pcm);
+    // a false start hidden under a word drawn out over it
+    const hidden = hiddenStarts(pcm, out).slice(0, 8);
+    for (const [i, g] of hidden.entries()) out = withRestart(out, await alone(g, `Reprise réécoutée ${i + 1}/${hidden.length}`), g);
     return out;
   });
 }
@@ -124,6 +128,41 @@ export function withUnheard(words: Word[], again: Word[], g: { s: number; e: num
     if (Math.abs(old[0].s - g.s) < 12 && old.map(key).join(' ') === run && old.filter(quiet).length > old.length / 2) return [...words.slice(0, i), ...words.slice(i + fresh.length), ...fresh].sort((a, b) => a.s - b.s);
   }
   return [...words, ...fresh.map((w) => ({ ...w, s: Math.max(g.s - 0.05, w.s) }))].sort((a, b) => a.s - b.s);
+}
+
+/**
+ * « qui veut déjà… qui veut absolument », written « qui veut absolument » with a last word two seconds long: under a word
+ * far longer than it takes to say, the voice stops then speaks again. `g` is that second start, with a little of what follows to be understood.
+ */
+export function hiddenStarts(pcm: Float32Array, words: Word[]): { s: number; e: number; at: number }[] {
+  const { on, step } = voiced(pcm), dt = step / 16000, out: { s: number; e: number; at: number }[] = [];
+  for (const w of words) {
+    if (w.e - w.s < spoken(w).e - w.s + 0.5 || w.e - w.s > 4) continue;
+    // the last silence of 0.25 s or more inside the word, with voice before it
+    let from = -1, quiet = 0, before = 0;
+    for (let i = Math.floor(w.s / dt); i < Math.min(on.length, Math.ceil(w.e / dt)); i++) {
+      if (!on[i]) { quiet++; continue; }
+      if (quiet * dt >= 0.25 && before * dt >= 0.1) from = i;
+      quiet = 0; before++;
+    }
+    if (from >= 0 && w.e - from * dt >= 0.2) out.push({ s: +Math.max(w.s, from * dt - 0.08).toFixed(3), e: +(w.e + 0.9).toFixed(3), at: w.s });
+  }
+  return out;
+}
+
+/** the second start takes its words back: only when it comes back to the very word that hid it, after words just said */
+export function withRestart(words: Word[], again: Word[], g: { s: number; e: number; at: number }): Word[] {
+  const key = (w: Word) => w.w.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, ''), i = words.findIndex((w) => w.s === g.at);
+  if (i < 0) return words;
+  const all = again.filter((w) => key(w)), fresh = all.slice(0, all.findIndex((w) => key(w) === key(words[i])) + 1).map((w) => ({ ...w }));
+  if (fresh.length < 2 || fresh.length > 7) return words;
+  const said = fresh.slice(0, -1), n = said.length;
+  if (words.slice(Math.max(0, i - n), i).map(key).join(' ') !== said.map(key).join(' ')) return words;
+  // on so short a piece the times are sometimes lost (all at its end): the words share the time there is
+  const end = words[i].e, lost = fresh.some((w, k) => w.s < g.s - 0.3 || w.s >= end || (k > 0 && w.s <= fresh[k - 1].s));
+  if (lost) fresh.forEach((w, k) => { w.s = +(g.s + 0.08 + ((end - g.s - 0.08) * k) / (n + 1)).toFixed(3); w.e = +(g.s + 0.08 + ((end - g.s - 0.08) * (k + 1)) / (n + 1)).toFixed(3); });
+  const last = fresh[n], kept = { ...words[i], s: Math.max(last.s, g.s), e: Math.max(end, last.s + 0.1) };
+  return [...words.slice(0, i), ...said.map((w) => ({ ...w, w: w.w.toLowerCase(), s: Math.max(w.s, g.s) })), kept, ...words.slice(i + 1)];
 }
 
 function withLighter(pcm: Float32Array, model: WhisperModel, language: 'fr' | 'en', onProgress: (label: string, p: number) => void): Promise<Word[]> {

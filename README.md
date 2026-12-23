@@ -585,7 +585,7 @@ Une légende apparaît dès que les degrés sont mélangés. Un nouveau schéma 
 
 **Description des cases** (`src/engine/seePanels.ts`, menu de lecture des planches) : un modèle local regarde chaque case (Qwen3-VL 2B, 1,6 Go, 8 Go de mémoire) et le montage auto s'en sert pour choisir les images. Mesuré sur une page récente de 7 cases, 3 phrases à placer parmi les 7 (35 combinaisons) : bonne case 39 fois sur 105 avec les bulles seules, 91 fois avec les descriptions. C'est long (environ 55 s par case sur un seul cœur, comme sur le site), et c'est un indice : il se trompe parfois de personnage, donc aucun nom n'est inscrit sur la case.
 
-**Rien d'oublié dans la voix** (`src/engine/whisper.ts`) : Whisper lisse une voix, et une phrase dite trois fois n'est écrite qu'une fois. Un passage parlé sans aucun mot est donc réécouté seul (six passages au plus), puis les reprises sont coupées. Avec ton script collé, une phrase écrite une seule fois garde sa dernière prise.
+**Rien d'oublié dans la voix** (`src/engine/whisper.ts`) : Whisper lisse une voix, et une phrase dite trois fois n'est écrite qu'une fois. Un passage parlé sans aucun mot est donc réécouté seul (six passages au plus). Un faux départ peut aussi se cacher sous un mot étiré : quand la voix s'arrête puis repart à l'intérieur d'un mot trop long, la suite est réécoutée. Puis les reprises sont coupées. Avec ton script collé, une phrase écrite une seule fois garde sa dernière prise.
 
 **Transcription vérifiée** (`src/engine/transcriptCheck.ts`) : une transcription qui tourne en boucle (hallucination de Whisper) ou au débit impossible n'est jamais utilisée pour couper. Les sous-titres prennent alors ton script, calé sur les passages de voix.
 

@@ -107,6 +107,17 @@ describe('parole que la transcription n’a pas écrite', () => {
     const words = say('garde la porte fermée', 1);
     expect(withUnheard(words, say('sous-titres réalisés par la communauté des amis de la forêt', 3), g, pcm)).toBe(words);
   });
+  it('une reprise cachée sous un mot étiré est retrouvée, sinon rien ne bouge', async () => {
+    const { hiddenStarts, withRestart } = await import('../src/engine/whisper');
+    // « il garde » said at 1 s, then again at 3 s with « la porte »: written once, « la » drawn out over the second start
+    const words = [{ w: 'il', s: 1, e: 1.3 }, { w: 'garde', s: 1.35, e: 1.65 }, { w: 'la', s: 1.7, e: 3.9 }, { w: 'porte', s: 4, e: 4.3 }], [g] = hiddenStarts(pcm, words);
+    expect(g.at).toBe(1.7); expect(g.s).toBeCloseTo(2.92, 1);
+    const all = withRestart(words, [{ w: 'Il', s: 3, e: 3.3 }, { w: 'garde', s: 3.35, e: 3.6 }, { w: 'la', s: 3.7, e: 3.9 }, { w: 'porte', s: 4, e: 4.3 }], g);
+    expect(all.map((w) => w.w).join(' ')).toBe('il garde il garde la porte'); expect(all[4].s).toBe(3.7);
+    expect(withRestart(words, ['Il', 'garde', 'la'].map((w) => ({ w, s: 9, e: 9.1 })), g).slice(2, 5).every((w, k, l) => w.s >= 2.9 && w.s < 3.9 && (!k || w.s > l[k - 1].s))).toBe(true);
+    expect(withRestart(words, [{ w: 'Mais', s: 3, e: 3.3 }, { w: 'la', s: 3.7, e: 3.9 }], g)).toBe(words);
+    expect(hiddenStarts(pcm, say('garde la porte fermée', 1))).toEqual([]);
+  });
   it('un fond sonore continu ne dit rien', async () => {
     const { unheardSpeech } = await import('../src/engine/whisper');
     expect(unheardSpeech(new Float32Array(16000 * 6).map((_, i) => 0.2 * Math.sin(i / 5)), [])).toEqual([]);

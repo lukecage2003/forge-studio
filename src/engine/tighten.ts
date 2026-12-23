@@ -91,7 +91,7 @@ function toTheSilence(q: Tight, heard: HeardCut[], real: Word[]): Tight {
 
 const tokN = (w: string) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
 /** a short word said twice by accident (« le le », « de de »); a word said twice on purpose (« très très », « non, non ») stays */
-const STUTTER = new Set(['le', 'la', 'les', 'l', 'de', 'du', 'des', 'd', 'un', 'une', 'et', 'il', 'elle', 'ils', 'on', 'je', 'j', 'tu', 'que', 'qu', 'qui', 'en', 'a', 'au', 'aux', 'ce', 'c', 'se', 's', 'ne', 'n', 'y', 'mais', 'pour', 'dans', 'sur', 'par', 'the', 'an', 'and', 'to', 'of', 'i', 'he', 'she', 'it', 'they', 'we', 'you', 'in', 'on', 'is', 'was', 'that', 'but']);
+const STUTTER = new Set(['le', 'la', 'les', 'l', 'de', 'du', 'des', 'd', 'un', 'une', 'et', 'il', 'elle', 'ils', 'on', 'je', 'j', 'tu', 'que', 'qu', 'qui', 'en', 'a', 'au', 'aux', 'ce', 'c', 'se', 's', 'ne', 'n', 'y', 'mais', 'alors', 'donc', 'puis', 'pour', 'dans', 'sur', 'par', 'the', 'an', 'and', 'to', 'of', 'i', 'he', 'she', 'it', 'they', 'we', 'you', 'in', 'on', 'is', 'was', 'that', 'but']);
 
 /**
  * A group of words said again right away (« les hommes les hommes les plus puissants »): the speaker
@@ -111,7 +111,8 @@ function retakePoints(real: Word[]): Tight[] {
       if (!same) continue;
       if (n === 1 && !STUTTER.has(n0[i])) continue;
       if (real.slice(i, j).some((w) => SENT_END.test(w.w.trim()))) continue;
-      if (real[j].s - real[j - 1].e > 2) continue;
+      // three words or more said again the same: a restart, even after a longer hesitation
+      if (real[j].s - real[j - 1].e > (n >= 3 ? 4 : 2)) continue;
       const t = Math.max(real[i].s - 0.03, i > 0 ? real[i - 1].e + 0.02 : 0);
       const d = +(real[j].s - 0.03 - t).toFixed(3);
       if (d < 0.1) continue;
