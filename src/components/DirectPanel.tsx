@@ -9,6 +9,8 @@ import { onRawVoice, rawVoicePreview } from '../engine/audio';
 import { play, seek, voiceAB } from '../engine/transport';
 import { tightPoints, withTightening } from '../engine/tighten';
 import { voiceCuts, voicesMeasured } from '../engine/voiceClean';
+import { STAGING_IDS, STAGINGS } from '../engine/staging';
+import { rememberStaging, withStagingChoice, type StagingChoice } from '../lib/stagingChoice';
 import type { Project } from '../types';
 
 const heardOf = (p: Project) => (voicesMeasured(p) ? voiceCuts(p) : undefined);
@@ -173,9 +175,20 @@ function Finishing() {
           {canRestore() && <button className="link-btn" onClick={() => void restoreCleaned().then((ok) => toast(ok ? 'Ta voix est remise telle qu’enregistrée (répétitions et blancs compris).' : 'Impossible : tu as modifié le montage depuis (Ctrl+Z plusieurs fois).'))}>Remettre</button>}</span>}
         <ScriptBox />
         {pts.length > 0 && <button className="btn sm" onClick={() => setTight((v) => !v)}><Scissors size={13} /> Resserrer {pts.length} passage{pts.length > 1 ? 's' : ''} (−{pts.reduce((n, q) => n + q.d, 0).toFixed(1)} s)</button>}
-        <label className="alone" title="Selon l’histoire : la case seule, et la caméra qui voyage dans la page quand le récit s’y prête">Cadrage <select value={framingMode(project)} onChange={(e) => { const m = e.target.value as FramingMode; update((p) => withFramingMode(p, m)); }}>
-          <option value="story">Selon l’histoire</option><option value="alone">Case seule</option><option value="page">Dans la page</option>
+        <label className="alone" title="La façon de mettre chaque idée à l’écran. Tes plans modifiés à la main ne bougent pas.">Mise en scène <select value={project.staging ?? 'classique'} onChange={(e) => {
+          const v = e.target.value as StagingChoice;
+          rememberStaging(v);
+          update((p) => withStagingChoice(p, v));
+          const now = getState().project;
+          if (v !== 'classique' && now.staging !== v) { toast('Ce montage garde sa propre mise en scène (vidéo large, face caméra ou script de l’Encyclopédie).'); return; }
+          toast(v === 'classique' ? 'Mise en scène classique (Ctrl+Z pour revenir).' : `Mise en scène « ${STAGINGS[v].label} » : ${now.shots.length} plans (Ctrl+Z pour revenir).`);
+        }}>
+          {STAGING_IDS.map((v) => <option key={v} value={v} title={STAGINGS[v].hint}>{STAGINGS[v].label}</option>)}
+          <option value="classique">Classique</option>
         </select></label>
+        {!project.staging && <label className="alone" title="Selon l’histoire : la case seule, et la caméra qui voyage dans la page quand le récit s’y prête">Cadrage <select value={framingMode(project)} onChange={(e) => { const m = e.target.value as FramingMode; update((p) => withFramingMode(p, m)); }}>
+          <option value="story">Selon l’histoire</option><option value="alone">Case seule</option><option value="page">Dans la page</option>
+        </select></label>}
         <span className="ab" role="group" aria-label="Ta voix avant ou après le traitement">
           <span>Ta voix :</span>
           <button className={raw ? 'on' : ''} onClick={() => voiceAB(true)} title="Ta voix telle qu’enregistrée (dans l’aperçu seulement)">Avant</button>

@@ -1,0 +1,433 @@
+/**
+ * STAGING — how each idea of the voice is put on screen (« Mise en scène »).
+ *
+ * The matching (engine/auto) says WHICH panel goes with a sentence. This module decides HOW it is shown, as an
+ * editor would: the sentence is cut into its ideas, and each idea gets the treatment its meaning and the shape of
+ * the drawing ask for: a travel through the page, a slow push on a face, a tight view that opens on the whole
+ * page, a page shown then entered, rows of panels falling in step with the words, two panels facing each other,
+ * a tall drawing swept from top to bottom, a panel held whole. Never the same treatment twice in a row, never
+ * enlarged past what the scan can give, a cut always just before the word it illustrates.
+ *
+ * Three variants share the same reading of the story and differ in pace and taste. Pure and deterministic, made
+ * from the voice and the matched panels only, so a variant can be swapped at any time (`aim` keeps the panel each
+ * shot is about). Shots the user changed by hand, title cards and diagrams are never touched. Every choice says why.
+ */
+import { FORMATS } from '../types';
+import type { FxItem, Motion, Overlay, Page, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
+import { keepInside, type CamKey } from './camerapath';
+import { narration } from './narration';
+import { faceFocus } from './pageFaces';
+import { cachedLines } from './paddleOcr';
+import { darkMoments, musicCurve, spotlights, untouched, withSpotCamera } from './pro';
+import { cutoutBoxes, STAGE_UPSCALE } from './render';
+import { chunksOf } from './simpleSubs';
+import { withTaste } from './taste';
+import { layoutShots, type TimedShot } from './timeline';
+
+export type StagingId = 'cinema' | 'percutant' | 'pose';
+export type Treat = 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack';
+export interface StageInfo { treat: Treat; aim: Rect }
+
+interface Variant {
+  label: string; hint: string;
+  /** seconds an idea stays on screen */
+  min: number; max: number;
+  /** taste: added to the score of each treatment */
+  likes: Partial<Record<Treat, number>>;
+  /** entrances of a new part of the story, in turn, and the seconds between two of them */
+  enter: Transition[]; enterEvery: number;
+  /** entrances of the strong moments, in turn, and the seconds between two of them */
+  hit: Transition[]; hitEvery: number;
+  /** how far the camera goes in a push (share of the view) */
+  push: number;
+  shake: number;
+  dark: boolean;
+}
+export const STAGINGS: Record<StagingId, Variant> = {
+  cinema: { label: 'Cinéma', hint: 'La caméra voyage dans les pages, quelques chocs bien placés', min: 1.5, max: 3.6, likes: { travel: 0.5, open: 0.3 },
+    enter: ['fade', 'crosszoom', 'slide', 'defocus', 'iris', 'dip', 'zoom'], enterEvery: 5, hit: ['flash', 'impact', 'flash'], hitEvery: 13, push: 0.2, shake: 0.55, dark: true },
+  percutant: { label: 'Percutant', hint: 'Plans courts, écrans partagés, rythme TikTok', min: 1, max: 2.3, likes: { stack: 0.8, split: 0.8, push: 0.2 },
+    enter: ['whip', 'slide', 'crosszoom', 'smear', 'zoom', 'wipe'], enterEvery: 3.5, hit: ['impact', 'flash'], hitEvery: 7, push: 0.3, shake: 0.8, dark: true },
+  pose: { label: 'Posé', hint: 'Plans longs, mouvements lents, pour laisser parler le dessin', min: 2.6, max: 6, likes: { push: 0.4, card: 0.5, page: 0.4, split: -0.6 },
+    enter: ['fade', 'dip', 'defocus'], enterEvery: 8, hit: ['flash', 'dip'], hitEvery: 28, push: 0.13, shake: 0.25, dark: false },
+};
+export const STAGING_IDS = Object.keys(STAGINGS) as StagingId[];
+export const isStagingId = (v: unknown): v is StagingId => typeof v === 'string' && v in STAGINGS;
+
+/** the cut comes this long before the word: seen at the moment it is heard */
+const LEAD = 0.05;
+
+const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').replace(/[^a-z0-9? ]+/g, ' ').replace(/\s+/g, ' ')} `;
+/* what an idea is about: French first, English for the copies in the other language */
+const SAYS = {
+  shock: / (meur[ts]?|meurent|mort[es]?|tu(e|er|ee?s?)|detrui\w*|explos\w*|abat\w*|assassin\w*|massacr\w*|ecras\w*|percut\w*|disparait|disparaissent|sacrifi\w*|die[sd]?|dead|kill\w*|destroy\w*|explode\w*|crash\w*|murder\w*) /,
+  reveal: / (appara\w*|surgi\w*|revel\w*|decouvr\w*|secret\w*|en realite|en fait|soudain|tout a coup|change|geant\w*|immense|gigantesque|enorme|ciel|appears?|reveal\w*|discover\w*|suddenly|giant|huge|sky|actually) /,
+  oppose: / (contre|face a|deux|entre|ou bien|un autre|une autre|l autre|tandis que|alors que|mais|sauf que|versus|vs|against|two|between|while|whereas|another|but) /,
+  move: / (puis|ensuite|alors|avanc\w*|descend\w*|cour[ts]?|courent|fui\w*|poursui\w*|attaqu\w*|frapp\w*|lanc\w*|traverse\w*|emmen\w*|amen\w*|arriv\w*|rejoin\w*|then|next|runs?|chas\w*|attack\w*|walks?|arrives?|goes) /,
+  place: / (il y a|annees?|pays|monde|ville|planete|terre|univers|royaume|palais|jungle|cache|pendant ce temps|ailleurs|le lendemain|years? ago|country|world|city|planet|earth|universe|kingdom|meanwhile|elsewhere|the next day) /,
+  look: / (regarde\w*|yeux|visage|retiens|retenez|garde[sz]?|imagine[zs]?|dit|repond|murmur\w*|supplie|priere|look\w*|eyes|face|remember|imagine|says?|whisper\w*|prays?) /,
+};
+type Say = keyof typeof SAYS;
+const LIST = /,[^,]+(,| et | and )/;
+
+/* ------------------------------------------------------------------ ideas */
+
+const LINK = /^(et|mais|puis|donc|car|ou|qui|que|qu|pour|quand|alors|sauf|parce|avant|apres|sous|dans|and|but|then|so|or|who|that|when|because|before|after|with|avec)$/;
+const bare = (w: string) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’'].*$/, '').replace(/[^a-z0-9]/g, '');
+
+export interface Idea { words: Word[]; text: string }
+/** the sentence cut into its ideas: at the commas and the breaths first, then before a link word; each long enough to be seen */
+export function ideas(words: Word[], min: number, max: number): Idea[] {
+  if (!words.length) return [];
+  const len = (a: Word[]) => a[a.length - 1].e - a[0].s;
+  const split = (ws: Word[]): Word[][] => {
+    // from the start of one idea to the start of the next is what the eye gets
+    if (ws.length < 4 || len(ws) < 2 * min) return [ws];
+    let best = -1, top = -Infinity;
+    for (let k = 1; k < ws.length; k++) {
+      const a = ws[k].s - ws[0].s, b = ws[ws.length - 1].e - ws[k].s;
+      if (a < min || b < min) continue;
+      const gap = Math.max(0, ws[k].s - ws[k - 1].e);
+      const q = (/[,;:—–]["”’)]?$/.test(ws[k - 1].w) ? 2.2 : 0) + Math.min(2, gap * 5) + (LINK.test(bare(ws[k].w)) ? 1 : 0)
+        - (LINK.test(bare(ws[k - 1].w)) || bare(ws[k - 1].w).length < 3 ? 1.2 : 0) - Math.abs(a - b) / (a + b) * 0.8;
+      if (q > top) { top = q; best = k; }
+    }
+    if (best < 0) return [ws];
+    // a clear articulation is a cut; without one, only an idea held too long is divided
+    if (top < 1 && len(ws) <= max) return [ws];
+    return [...split(ws.slice(0, best)), ...split(ws.slice(best))];
+  };
+  return split(words).map((ws) => ({ words: ws, text: ws.map((w) => w.w).join(' ') }));
+}
+
+/* --------------------------------------------------------------- geometry */
+
+interface View { cx: number; cy: number; vw: number }
+interface Geo { W: number; H: number; A: number }
+const mid = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+const near = (a: Rect, b: Rect) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.w - b.w) + Math.abs(a.h - b.h) < 24;
+const covers = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) / Math.max(1, Math.min(a.w * a.h, b.w * b.h));
+
+/** the narrowest view still pleasant on this page */
+const tightest = (g: Geo, pg: Page) => Math.min(g.W / STAGE_UPSCALE, pg.width, pg.height * g.A);
+/** the widest view with no empty band */
+const widest = (g: Geo, pg: Page) => Math.min(pg.width, pg.height * g.A);
+const inside = (g: Geo, pg: Page, v: View): View => {
+  const vw = Math.min(widest(g, pg), Math.max(tightest(g, pg), v.vw));
+  const k = keepInside([{ t: 0, cx: v.cx, cy: v.cy, vw }], { x: 0, y: 0, w: pg.width, h: pg.height }, g.A)[0];
+  return { cx: k.cx, cy: k.cy, vw: k.vw };
+};
+/** where the eye goes in a panel: a face, else what the matching found, else a little above the middle */
+export function aimAt(pg: Page, r: Rect, focus?: { x: number; y: number }): { x: number; y: number } {
+  const f = faceFocus(r, pg.faces) ?? focus;
+  return f ? { x: r.x + f.x * r.w, y: r.y + f.y * r.h } : { x: r.x + r.w / 2, y: r.y + r.h * 0.45 };
+}
+/** the frame filled by the panel, around a point of it */
+function onPanel(g: Geo, pg: Page, r: Rect, at: { x: number; y: number }, k = 1): View {
+  const vw = Math.max(tightest(g, pg), Math.min(r.w, r.h * g.A) * k), vh = vw / g.A;
+  const hold = (c: number, a: number, size: number, v: number) => (size <= v ? a + size / 2 : Math.min(a + size - v / 2, Math.max(a + v / 2, c)));
+  return inside(g, pg, { cx: hold(at.x, r.x, r.w, vw), cy: hold(at.y, r.y, r.h, vh), vw });
+}
+/** panels of a page in rows, top to bottom, each row left to right (or right to left) */
+export function rowsOf(panels: Rect[], rtl = false): Rect[][] {
+  const rows: Rect[][] = [];
+  for (const r of [...panels].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const row = rows.find((q) => { const y0 = Math.min(...q.map((x) => x.y)), y1 = Math.max(...q.map((x) => x.y + x.h)); return Math.min(y1, r.y + r.h) - Math.max(y0, r.y) > 0.5 * Math.min(y1 - y0, r.h); });
+    if (row) row.push(r); else rows.push([r]);
+  }
+  rows.forEach((q) => q.sort((a, b) => (rtl ? b.x - a.x : a.x - b.x)));
+  return rows;
+}
+/** the rows of a page as a stack that fills the frame; null when they would leave it half empty or too enlarged */
+function stackOf(g: Geo, pg: Page, rtl: boolean): number[][][] | null {
+  const ps = pg.panels ?? [];
+  if (ps.length < 3 || ps.some((a, i) => ps.some((b, j) => j > i && covers(a, b) > 0.12))) return null;
+  const rows = rowsOf(ps, rtl);
+  if (rows.length < 3 || rows.length > 5) return null;
+  const gap = Math.round(g.W * 0.014);
+  const h = rows.map((q) => (g.W - gap * (q.length - 1)) / q.reduce((n, r) => n + r.w / r.h, 0));
+  const total = h.reduce((n, v) => n + v, 0) + gap * (rows.length - 1);
+  if (total < g.H * 0.74 || total > g.H * 1.27) return null;
+  if (rows.some((q, i) => q.some((r) => h[i] / r.h > STAGE_UPSCALE))) return null;
+  return rows.map((q) => q.map((r) => [r.x / pg.width, r.y / pg.height, r.w / pg.width, r.h / pg.height]));
+}
+/** a free height for the subtitle over a stack: where the fewest balloons are */
+function freeHeight(g: Geo, pg: Page, rows: number[][][]): number {
+  const lines = cachedLines(pg.mediaId) ?? [];
+  if (!lines.length) return 0.72;
+  const boxes = cutoutBoxes({ kind: 'pile', rows, whole: true }, pg.width, pg.height, g.W, g.H);
+  const cost = (y: number) => {
+    const top = (y - 0.045) * g.H, bot = (y + 0.045) * g.H;
+    let c = Math.abs(y - 0.72) * 0.3;
+    for (const l of lines) {
+      const b = boxes.find((q) => l.x + l.w / 2 >= q.src.x && l.x + l.w / 2 <= q.src.x + q.src.w && l.y + l.h / 2 >= q.src.y && l.y + l.h / 2 <= q.src.y + q.src.h);
+      if (!b) continue;
+      const k = b.dst.h / b.src.h, y0 = b.dst.y + (l.y - b.src.y) * k, y1 = y0 + l.h * k;
+      c += Math.max(0, Math.min(bot, y1) - Math.max(top, y0)) / g.H * (l.w * k / g.W) * 40;
+    }
+    return c;
+  };
+  return [0.72, 0.62, 0.77, 0.52, 0.42, 0.3].reduce((a, b) => (cost(b) < cost(a) - 1e-9 ? b : a));
+}
+/** the crop of a panel that fills half of the frame, around where the eye goes; null when the panel is too small for it */
+function halfOf(g: Geo, pg: Page, r: Rect, tall: boolean, focus?: { x: number; y: number }): Rect | null {
+  const a = tall ? g.W / 2 / g.H : g.W / (g.H / 2), out = tall ? g.W / 2 : g.W;
+  const w = Math.min(r.w, r.h * a), h = w / a;
+  if (w < out / STAGE_UPSCALE) return null;
+  const at = aimAt(pg, r, focus), x = Math.min(r.x + r.w - w, Math.max(r.x, at.x - w / 2)), y = Math.min(r.y + r.h - h, Math.max(r.y, at.y - h / 2));
+  return { x, y, w, h };
+}
+
+/* ---------------------------------------------------------------- staging */
+
+/** a vertical video on comics only: the face camera and wide videos keep their own direction */
+export const canStage = (p: Project) => !p.aroll && FORMATS[p.format].h > FORMATS[p.format].w && !p.scriptCues?.length && !p.twin?.picks.length;
+
+const FR: Record<Treat, string> = {
+  travel: 'la caméra voyage dans la page', push: 'lente avancée vers le regard', open: 'du détail vers l’ensemble', page: 'la page, puis la plongée dans la case',
+  tilt: 'le dessin parcouru de haut en bas', card: 'la case entière, tenue', split: 'deux cases face à face', stack: 'les cases tombent au rythme des mots',
+};
+const SAY_FR: Record<Say, string> = { shock: 'mot choc', reveal: 'révélation', oppose: 'opposition', move: 'action', place: 'lieu', look: 'regard' };
+
+const root = (id: string) => id.replace(/_s\d+$/, '');
+const r3 = (v: number) => +v.toFixed(3);
+/** what a shot is about: the panel the matching chose (kept through every staging) */
+const aimOf = (s: Shot): Rect => s.stage?.aim ?? s.rect;
+const ours = (s: Shot) => !!s.pageId && !s.diagram && !s.titleBg && !!s.auto && untouched({ ...s, auto: { ...s.auto, layout: s.layout } }) && (s.layout === 'full' || s.layout === 'page' || s.layout === 'grid') && !(s.cutout && !s.stage);
+
+interface Beat { at: number; end: number; text: string; words: Word[]; base: Shot; pg: Page; aim: Rect; says: Set<Say>; hit: boolean; opens: boolean; first: boolean; last: boolean }
+
+/** the edit put on stage; unchanged when there is no voice to follow or nothing of it to stage */
+export function withStaging(p: Project, id: StagingId): Project {
+  const V = STAGINGS[id], { sentences } = narration(p);
+  if (!canStage(p) || !sentences.length) return p;
+  const f = FORMATS[p.format], g: Geo = { W: f.w, H: f.h, A: f.w / f.h }, rtl = p.readingOrder === 'rtl';
+  const timed = layoutShots(p), pages = new Map(p.pages.map((x) => [x.id, x]));
+  if (!timed.length || !timed.some((t) => ours(t.shot))) return p;
+
+  /* 1. the timeline cut into stretches: one sentence and the shots that carry it, or something to leave alone */
+  const senAt = (t: number) => { let k = -1; sentences.forEach((s, i) => { if (s.s <= t + 0.05) k = i; }); return Math.max(0, k); };
+  interface Run { start: number; end: number; shots: TimedShot[]; sen: number }
+  const runs: Run[] = [];
+  for (const t of timed) {
+    const sen = ours(t.shot) && pages.get(t.shot.pageId!)?.width ? senAt((t.start + t.end) / 2) : -1, last = runs[runs.length - 1];
+    if (last && sen >= 0 && last.sen === sen) { last.shots.push(t); last.end = t.end; } else runs.push({ start: t.start, end: t.end, shots: [t], sen });
+  }
+  // the cut between two sentences sits just before the first word of the second one
+  for (let i = 1; i < runs.length; i++) {
+    const a = runs[i - 1], b = runs[i];
+    if (a.sen < 0 || b.sen < 0) continue;
+    const at = r3(sentences[b.sen].s - LEAD);
+    if (Math.abs(at - b.start) < 1 && at > a.start + 0.4 && at < b.end - 0.4) { a.end = at; b.start = at; }
+  }
+
+  /* 2. each sentence cut into its ideas, each idea given its panel */
+  const beats: (Beat | TimedShot)[] = [];
+  runs.forEach((run, ri) => {
+    if (run.sen < 0) { beats.push(...run.shots); return; }
+    const words = sentences.filter((_, k) => k === run.sen || (k > run.sen && sentences[k].s < run.end - 0.2 && !(runs[ri + 1]?.sen === k))).flatMap((s) => s.words).filter((w) => w.s > run.start - 0.3 && w.s < run.end);
+    const list: Idea[] = words.length ? ideas(words, V.min, V.max) : [{ words: [], text: run.shots[0].shot.match?.sentence ?? '' }];
+    const nextAim = runs[ri + 1]?.sen >= 0 ? runs[ri + 1].shots[0].shot : null;
+    let prev: { page: string; aim: Rect } | null = null;
+    list.forEach((q, k) => {
+      const at = k === 0 ? run.start : r3(q.words[0].s - LEAD), end = k === list.length - 1 ? run.end : r3(list[k + 1].words[0].s - LEAD);
+      const base = (run.shots.find((t) => (at + end) / 2 < t.end) ?? run.shots[run.shots.length - 1]).shot, pg = pages.get(base.pageId!)!;
+      let aim = aimOf(base);
+      // the same panel for several ideas: the eye goes on reading the page, unless the next sentence is about that panel
+      if (prev && prev.page === pg.id && near(prev.aim, aim)) {
+        const order = rowsOf(pg.panels ?? [], rtl).flat(), i = order.findIndex((r) => near(r, aim) || covers(r, aim) > 0.8);
+        const nx = i >= 0 ? order[i + 1] : undefined;
+        if (nx && k % 2 === 1 && !(nextAim?.pageId === pg.id && near(aimOf(nextAim), nx)) && nx.w * nx.h > pg.width * pg.height * 0.03) aim = nx;
+      }
+      const txt = plain(q.text), says = new Set((Object.keys(SAYS) as Say[]).filter((s) => SAYS[s].test(txt)));
+      beats.push({ at, end, text: q.text, words: q.words, base, pg, aim, says, hit: false, opens: k === 0, first: false, last: false });
+      prev = { page: pg.id, aim };
+    });
+  });
+  const live = beats.filter((b): b is Beat => 'says' in b);
+  if (!live.length) return p;
+  live[0].first = live[0].at < 0.1; live[live.length - 1].last = true;
+
+  /* 3. the strong moments: the best ones, with room between them so each one counts */
+  const strength = (b: Beat) => (b.says.has('shock') ? 3 : 0) + (b.says.has('reveal') ? 2 : 0) + (b.first ? 4 : 0) + (b.last ? 1.5 : 0) + (b.opens ? 0.6 : 0) + (b.pg.kind === 'splash' ? 0.8 : 0);
+  const kept: number[] = [];
+  for (const b of [...live].sort((a, c) => strength(c) - strength(a) || a.at - c.at)) {
+    if (strength(b) < 2 || kept.some((t) => Math.abs(t - b.at) < V.hitEvery)) continue;
+    b.hit = true; kept.push(b.at);
+    // on the word itself, sound and picture together
+    if (!b.first && b.words.length) { const i = beats.indexOf(b), at = r3(b.words[0].s), pv = beats[i - 1]; if (pv && 'says' in pv && at < b.end - 0.4 && Math.abs(pv.end - b.at) < 1e-6) { pv.end = at; b.at = at; } }
+  }
+
+  /* 4. a treatment for each idea */
+  const out: Shot[] = [], overlays: Overlay[] = [];
+  const used: Treat[] = [], seen = new Set<string>(), count = new Map<string, number>();
+  let view: { page: string; v: View } | null = null, lastEnter = -99, enters = 0, hits = 0, skipTo = -1;
+  const recent = (t: Treat) => used.slice(-8).filter((x) => x === t).length;
+  beats.forEach((b, bi) => {
+    if (!('says' in b)) { out.push(b.shot); view = null; used.push('card'); return; }
+    if (bi <= skipTo) return;
+    const { pg, aim: r } = b, page: Rect = { x: 0, y: 0, w: pg.width, h: pg.height }, fresh = !seen.has(pg.id);
+    const at = aimAt(pg, r, near(r, aimOf(b.base)) ? b.base.focus : undefined), d = b.end - b.at, ratio = r.w / r.h;
+    const samePage: View | null = view && (view as { page: string; v: View }).page === pg.id ? (view as { page: string; v: View }).v : null;
+    const following: Beat[] = [];
+    for (let j = bi + 1; j < beats.length; j++) { const n = beats[j]; if (!('says' in n) || n.pg.id !== pg.id || n.hit) break; following.push(n); }
+    const order = rowsOf(pg.panels ?? [], rtl).flat(), here = order.findIndex((q) => covers(q, r) > 0.8);
+    const other = [order[here + 1], order[here - 1]].find((q) => q && covers(q, r) < 0.3);
+    const flat = (() => { const a = halfOf(g, pg, r, false), c = other && halfOf(g, pg, other, false); return a && c ? { a, c, tall: false } : null; })();
+    const tallPair = (() => { if (flat || !other || ratio > 0.55 || other.w / other.h > 0.55) return null; const a = halfOf(g, pg, r, true), c = halfOf(g, pg, other, true); return a && c ? { a, c, tall: true } : null; })();
+    const pair = flat ?? tallPair;
+    const rows = d >= 1.2 || following.length ? stackOf(g, pg, rtl) : null;
+    const wideV = widest(g, pg), closeV = onPanel(g, pg, r, at);
+    const list = LIST.test(b.text), S = (s: Say) => b.says.has(s);
+
+    const can: Record<Treat, boolean> = {
+      travel: !!samePage || ratio > g.A * 1.5, push: true, open: closeV.vw < wideV * 0.8, page: fresh && closeV.vw < wideV * 0.75 && d >= 1.6,
+      tilt: r.h / (closeV.vw / g.A) > 1.25, card: ratio > 0.5 && ratio < 0.86 && r.h > pg.height * 0.3 && r.w > pg.width * 0.3 && r.w < pg.width * 0.97,
+      split: !!pair && d >= 1.1 && (S('oppose') || list),
+      // panels lit one after the other on a dark page: only to open the video or to count things, never to fill time
+      stack: !!rows && !count.has('stack:' + pg.id) && (list || b.first),
+    };
+    const score = (t: Treat) => {
+      let s = V.likes[t] ?? 0;
+      if (t === 'travel') s += 1.3 + (S('move') ? 1.4 : 0) + (S('place') ? 0.8 : 0) + (samePage ? 1.6 : 0);
+      if (t === 'push') s += 1.1 + (S('look') ? 1.6 : 0) + (b.text.includes('?') ? 1 : 0) + (S('shock') ? 0.8 : 0);
+      if (t === 'open') s += 0.7 + (S('reveal') ? 2.2 : 0) + (b.last ? 2 : 0) + (pg.kind === 'splash' ? 1 : 0);
+      if (t === 'page') s += 0.7 + (S('place') ? 1.6 : 0) + (b.opens ? 0.5 : 0);
+      if (t === 'tilt') s += 1.2 + (S('reveal') ? 0.9 : 0) + (S('move') ? 0.4 : 0);
+      if (t === 'card') s += 0.9 + (S('look') ? 0.6 : 0);
+      if (t === 'split') s += 0.4 + (S('oppose') ? 2.6 : 0) + (list ? 1 : 0);
+      if (t === 'stack') s += 0.7 + (list ? 1.6 : 0) + (b.first ? 1.6 : 0) + Math.min(2, following.length) * 0.5;
+      // variety: never twice in a row unless nothing else fits, and nothing worn out
+      // (a glide that goes on in the same page is one movement, not a repeat)
+      // the move asked for by the AI that looked at the panel (engine/eye), on the idea it was asked for
+      if (b.opens && b.base.match?.move === t) s += 2.2;
+      if (t === 'travel' && samePage) return s - recent(t) * 0.2;
+      return s - (used[used.length - 1] === t ? 3 : used[used.length - 2] === t ? 1.1 : 0) - recent(t) * 0.45;
+    };
+    const treat = (Object.keys(can) as Treat[]).filter((t) => can[t]).reduce((a, t) => (score(t) > score(a) + 1e-9 ? t : a), 'push');
+
+    /* the way in: a strong moment, a new part of the story, else a plain cut */
+    const newPage = !samePage && !!out.length;
+    let transition: Transition = 'cut', transitionDur = 0;
+    if (b.hit && out.length) { transition = V.hit[hits % V.hit.length]; transitionDur = Math.min(0.3, d * 0.25); hits++; lastEnter = b.at; }
+    else if (newPage && b.opens && b.at - lastEnter >= V.enterEvery) { transition = V.enter[enters % V.enter.length]; transitionDur = Math.min(id === 'pose' ? 0.6 : 0.4, d * 0.25); enters++; lastEnter = b.at; }
+
+    const say = (['shock', 'reveal', 'oppose', 'place', 'move', 'look'] as Say[]).find(S);
+    const key = root(b.base.id), emit = (s: Partial<Shot>, start: number, end: number, k = 0, motion: Motion = 'zoom-in') => {
+      const n = count.get(key) ?? 0; count.set(key, n + 1);
+      const duration = r3(end - start);
+      out.push({
+        ...b.base, id: n ? `${key}_s${n}` : key, pageId: pg.id, layout: 'full', framing: 'fill', group: undefined, zone: undefined, shape: undefined, focus: undefined, balloons: undefined, path: undefined, cutout: undefined,
+        inPage: undefined, shared: true, linear: undefined, keepFrame: undefined, tp: undefined, rect: page, motion, intensity: 0.4, duration,
+        transition: k ? 'cut' : transition, transitionDur: k ? 0 : r3(transitionDur), shake: !k && b.hit && !b.first ? V.shake : 0, sfx: !k && b.hit ? 'impact' : 'none',
+        ...(n ? { caption: { ...b.base.caption, text: '' }, nameTag: undefined } : {}),
+        stage: { treat, aim: { ...r } }, why: `Mise en scène : ${FR[treat]}${say ? ` (${SAY_FR[say]})` : ''}${b.hit ? ' · temps fort' : ''}${b.opens && !k && b.base.match?.why ? ` · ${b.base.match.by ?? 'IA'} : ${b.base.match.why}` : ''}`,
+        auto: { duration, layout: 'full', motion, style: b.base.auto?.style ?? 'dynamic' }, ...s,
+      });
+    };
+    const path = (a: View, z: View, ease: CamKey['ease'] = 'smooth'): CamKey[] => [{ t: 0, ...a, ease }, { t: 1, ...z, ease }];
+    const go = (a: View, z: View, motion: Motion, ease?: CamKey['ease']) => { emit({ path: path(a, z, ease), balloons: b.base.balloons }, b.at, b.end, 0, motion); view = { page: pg.id, v: z }; };
+
+    if (treat === 'travel') {
+      const vw = Math.min(wideV, Math.max(closeV.vw, Math.min(wideV * 0.8, r.w * 0.62)));
+      const wide = ratio > g.A * 1.5 && r.w > vw * 1.25, z = inside(g, pg, { cx: wide && !samePage ? (at.x >= mid(r).x ? r.x + r.w : r.x) : at.x, cy: mid(r).y, vw });
+      const a = samePage ?? inside(g, pg, { cx: at.x >= mid(r).x ? r.x : r.x + r.w, cy: mid(r).y, vw });
+      // already there: the camera goes in instead of standing still
+      go(a, Math.hypot(a.cx - z.cx, a.cy - z.cy) < vw * 0.12 && Math.abs(a.vw - z.vw) < vw * 0.1 ? onPanel(g, pg, r, at, 0.8) : z, z.cx >= a.cx ? 'pan-right' : 'pan-left');
+    } else if (treat === 'push') {
+      const a = inside(g, pg, { ...closeV, vw: Math.min(wideV, Math.max(closeV.vw * 1.06, tightest(g, pg) * (1 + V.push))) });
+      // already in this page: the camera goes there from where it is, no jump
+      if (samePage && Math.hypot(samePage.cx - closeV.cx, samePage.cy - closeV.cy) > closeV.vw * 0.12) go(samePage, closeV, 'zoom-in');
+      else go(a, onPanel(g, pg, r, at, (a.vw * (1 - V.push)) / Math.max(1, Math.min(r.w, r.h * g.A))), 'zoom-in');
+    } else if (treat === 'open') {
+      const z = inside(g, pg, { cx: pg.kind === 'splash' ? pg.width / 2 : mid(r).x, cy: pg.kind === 'splash' ? pg.height / 2 : mid(r).y, vw: Math.min(wideV, Math.max(closeV.vw * 1.6, wideV * 0.85)) });
+      go(samePage && samePage.vw < z.vw * 0.8 ? samePage : onPanel(g, pg, r, at, 0.85), z, 'zoom-out');
+    } else if (treat === 'page') {
+      const a = inside(g, pg, { cx: at.x, cy: at.y, vw: wideV }), hold = Math.min(0.35, 0.7 / d);
+      emit({ path: [{ t: 0, ...a, hold, ease: 'smooth' }, { t: Math.min(0.92, Math.max(hold + 0.2, 1.7 / d)), ...closeV, ease: 'smooth' }, { t: 1, ...onPanel(g, pg, r, at, 0.95), ease: 'linear' }], balloons: b.base.balloons }, b.at, b.end);
+      view = { page: pg.id, v: closeV };
+    } else if (treat === 'tilt') {
+      const vh = closeV.vw / g.A, top = inside(g, pg, { cx: at.x, cy: r.y + vh / 2, vw: closeV.vw }), bot = inside(g, pg, { cx: at.x, cy: r.y + r.h - vh / 2, vw: closeV.vw });
+      // towards where the eye goes: up to a face, down to what is discovered
+      const up = at.y < mid(r).y; go(up ? bot : top, up ? top : bot, up ? 'pan-up' : 'pan-down');
+    } else if (treat === 'card') {
+      emit({ rect: r, shared: undefined, framing: 'fit', focus: near(r, aimOf(b.base)) ? b.base.focus : undefined, motion: 'zoom-in', intensity: 0.25 }, b.at, b.end);
+      view = null;
+    } else if (treat === 'split' && pair) {
+      // the picture under the halves is the first panel: nothing empty while the second one comes in
+      const start = b.at, turn = b.words.findIndex((w, i) => i > 0 && /^(contre|mais|et|ou|face|entre|sauf|autre|une|un|deux|against|but|and|or|another|two)$/.test(bare(w.w)) && w.s - start > 0.25 && w.s < b.end - 0.7);
+      const second = Math.max(start + 0.25, Math.min(b.end - 0.6, turn > 0 ? b.words[turn].s - LEAD : start + Math.min(0.5, d * 0.25)));
+      emit({ path: path(onPanel(g, pg, r, at, 1), onPanel(g, pg, r, at, 1 - V.push / 2)) }, b.at, b.end);
+      const id0 = out[out.length - 1].id, half = (rect: Rect, s: number, place: Overlay['place'], n: number): Overlay => ({
+        id: `stg_${id0}_${n}`, track: n + 1, start: r3(s), duration: r3(b.end - s), source: { kind: 'panel', pageId: pg.id, rect }, place, zoom: 1, fade: 0.22, enter: 'slide', split: false, auto: true, why: 'Mise en scène : deux cases face à face' });
+      overlays.push(half(pair.a, start, pair.tall ? 'left' : 'top', 0), half(pair.c, second, pair.tall ? 'right' : 'bottom', 1));
+      view = null;
+    } else if (treat === 'stack' && rows) {
+      // one row per idea while the voice stays on this page; alone, every row falls on a word
+      count.set('stack:' + pg.id, 1);
+      const capY = freeHeight(g, pg, rows), group = following.slice(0, rows.length - 1), n = rows.length;
+      if (list && (group.length >= n - 1 || group.length >= 2)) {
+        const all = [b, ...group];
+        all.forEach((q, k) => { const upto = k === all.length - 1 ? n - 1 : k; emit({ shared: undefined, cutout: { kind: 'pile', rows, upto, focus: upto, capY, whole: true, ...(b.first && !k ? { slam: true } : {}) }, stage: { treat, aim: { ...q.aim } } }, q.at, q.end, k); });
+        skipTo = bi + group.length;
+      } else {
+        const falls = Array.from({ length: n }, (_, k) => { if (!k) return 0; const t = b.at + Math.min(d * 0.6, 0.42 * n) * k / (n - 1); const w = b.words.map((x) => x.s).filter((x) => Math.abs(x - t) < 0.12)[0] ?? t; return r3(Math.min(0.85, (w - b.at) / d)); });
+        emit({ shared: undefined, cutout: { kind: 'pile', rows, beats: falls, capY, whole: true, ...(b.first || b.hit ? { slam: true } : {}) } }, b.at, b.end);
+      }
+      view = null;
+    }
+    seen.add(pg.id); used.push(treat);
+  });
+
+  return { ...p, shots: out, overlays: [...(p.overlays ?? []).filter((o) => !o.auto), ...overlays], staging: id };
+}
+
+/** the subtitles cut on the meaning, a few words at a time, on the exact words of the voice */
+export function stagedSubtitles(subs: Subtitle[]): Subtitle[] {
+  const ch = chunksOf(subs);
+  return ch.map((c, i) => ({ s: c.s, e: r3(Math.min(c.e + 0.35, ch[i + 1]?.s ?? c.e + 0.35)), text: c.words.map((w) => w.w).join(' '), words: c.words.map((w) => ({ w: w.w, s: w.s, e: w.e })) }));
+}
+
+/**
+ * the whole finish of a staged edit, in place of `withProFinish`: staging, quoted balloons lit, the darkest
+ * moments in red and black, the music following the story, the loop. Run again with another variant at any time.
+ */
+export function withStagedFinish(p: Project, id: StagingId): Project {
+  let x = withStaging(p.staging ? p : withTaste(p).project, id);
+  if (x === p || !x.staging) return p;
+  const V = STAGINGS[id];
+  const fx = (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap)_/.test(f.id));
+  // a balloon is lit only where the whole page is filmed: elsewhere it would light the wrong place
+  const spots = spotlights(x).filter((s) => !(x.overlays ?? []).some((o) => o.start < s.start + s.duration && s.start < o.start + o.duration));
+  if (spots.length) x = withSpotCamera(x, spots);
+  const duo: FxItem[] = [];
+  // red and black is for a death or a destruction, and only once in a while
+  const said = narration(x).sentences.flatMap((s) => s.words), deadly = (m: FxItem) => SAYS.shock.test(plain(said.filter((w) => w.s >= m.start - 0.05 && w.s < m.start + m.duration + 1.5).map((w) => w.w).join(' ')));
+  if (V.dark) for (const m of darkMoments(x).filter(deadly)) if (!duo.length || m.start - duo[duo.length - 1].start > 40) duo.push(m);
+  x = { ...x, fx: [...fx, ...spots, ...duo], autoSfx: { on: true, ...(x.autoSfx ?? {}), volume: 0.45 } };
+  if (x.subtitles.length) x = { ...x, subtitles: stagedSubtitles(x.subtitles), subtitleStyle: x.subtitleStyle.mode === 'lettreur' ? x.subtitleStyle : { ...x.subtitleStyle, mode: undefined, preset: 'tiktok', anim: 'pop', size: 1.18, y: 0.72 } };
+  const c = musicCurve(x);
+  return { ...x, musicCurve: c.length ? c : undefined, loopEnd: true };
+}
+
+/** back to one plain shot per panel, ready for the classic finish */
+export function withoutStaging(p: Project): Project {
+  if (!p.staging) return p;
+  const shots: Shot[] = [];
+  for (const s of p.shots) {
+    if (!s.stage) { shots.push(s); continue; }
+    const last = shots[shots.length - 1], rect = s.stage.aim;
+    if (last && root(last.id) === root(s.id) && last.pageId === s.pageId && near(last.rect, rect)) { last.duration = r3(last.duration + s.duration); last.auto = last.auto && { ...last.auto, duration: last.duration }; continue; }
+    shots.push({ ...s, rect, stage: undefined, path: undefined, cutout: undefined, shared: undefined, inPage: undefined, framing: 'fit', sfx: 'auto', shake: 0, why: undefined });
+  }
+  const st = p.subtitleStyle;
+  return { ...p, shots, staging: undefined, overlays: (p.overlays ?? []).filter((o) => !o.auto), fx: p.fx.filter((f) => !/^(duo|spot)_/.test(f.id)),
+    subtitleStyle: st.preset === 'tiktok' && st.anim === 'pop' && !st.mode ? { ...st, mode: 'simple' } : st };
+}
+
+/** what a staged edit is made of, for the report: « 14 voyages, 9 avancées… » */
+export function stagingSummary(p: Project): Record<Treat, number> {
+  const n: Record<Treat, number> = { travel: 0, push: 0, open: 0, page: 0, tilt: 0, card: 0, split: 0, stack: 0 };
+  for (const s of p.shots) if (s.stage) n[s.stage.treat]++;
+  return n;
+}

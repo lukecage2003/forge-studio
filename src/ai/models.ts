@@ -2,7 +2,7 @@
 import type { Capability, ModelInfo, ProviderId } from './types';
 import { ADAPTERS, INFO } from './providers';
 import { keyOf } from './vault';
-import { getConfig } from './config';
+import { getConfig, setConfig } from './config';
 
 const KEY = 'forge.ai.models';
 let cat: Partial<Record<ProviderId, { at: string; models: ModelInfo[] }>> = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } })();
@@ -27,7 +27,9 @@ export function pickModel(id: ProviderId, needs: Capability[]): ModelInfo | null
   const chosen = transcribe ? s.transcribeModel : s.model;
   const list = modelsOf(id);
   const fits = (m: ModelInfo) => needs.every((n) => m.caps.includes(n) || (n === 'json' && m.caps.includes('text')));
-  if (chosen) return list.find((m) => m.id === chosen) ?? { id: chosen, provider: id, caps: [...needs], price: id === 'openrouter' ? undefined : null };
+  // the chosen model cannot see: a picture goes to one of the same provider that can
+  const own = list.find((m) => m.id === chosen);
+  if (chosen && !(needs.includes('vision') && own && !own.caps.includes('vision') && list.some(fits))) return own ?? { id: chosen, provider: id, caps: [...needs], price: id === 'openrouter' ? undefined : null };
   const ok = list.filter(fits);
   if (ok.length) {
     // prefer verified-free models, then larger context
@@ -38,3 +40,16 @@ export function pickModel(id: ProviderId, needs: Capability[]): ModelInfo | null
   return { id: hint, provider: id, caps: [...needs], price: id === 'openrouter' ? (hint === 'openrouter/free' ? { input: 0, output: 0 } : undefined) : null };
 }
 export const isZero = (m: ModelInfo) => !!m.price && m.price.input === 0 && m.price.output === 0;
+
+/** the everyday Gemini model of a catalogue: the newest « flash » that reads images, neither a light, a preview nor a special-purpose one (pure) */
+export function newestFlash(ids: string[]): string | null {
+  const v = (id: string) => Number(/^gemini-(\d+(?:\.\d+)?)-flash$/.exec(id)?.[1] ?? NaN);
+  return ids.filter((id) => !Number.isNaN(v(id))).sort((a, b) => v(b) - v(a))[0] ?? (ids.includes('gemini-flash-latest') ? 'gemini-flash-latest' : null);
+}
+/** the chosen Gemini model was withdrawn: reads the catalogue, keeps the replacement for next time; null when there is none */
+export async function currentGemini(gone: string, signal?: AbortSignal): Promise<string | null> {
+  const list = await refreshModels('gemini', signal).catch(() => [] as ModelInfo[]);
+  const next = newestFlash(list.filter((m) => m.id !== gone).map((m) => m.id));
+  if (next) setConfig((c) => ({ ...c, providers: { ...c.providers, gemini: { ...c.providers.gemini, model: next } } }));
+  return next;
+}

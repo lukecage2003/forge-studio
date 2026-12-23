@@ -101,6 +101,10 @@ describe('genre de page lu dans le texte', async () => {
     expect(kindFromText(readPageText('I AM LEAVING THE INTRINSIC FIELD CHAMBER TO HAVE LUNCH WITH JANEY. THE WATCH IS BROKEN.'), 6, 0.3)).toBeNull();
   });
   it('une publicité', () => {
+    // a letters page cut in columns: many words, a few false balloons; a talkative story page stays a story page
+    const prose = Array.from({ length: 300 }, (_, k) => ['dear', 'editors', 'really', 'enjoyed', 'that', 'issue'][k % 6]).join(' ');
+    expect(kindFromText(readPageText(prose), 4, 0.3, 3)?.kind).toBe('text');
+    expect(kindFromText(readPageText(prose), 12, 0.3, 6)).toBeNull();
     expect(kindFromText(readPageText('NOW AVAILABLE in stores and on www.dccomics.com — subscribe today, order now'), 0, 0.8)?.kind).toBe('ad');
   });
 });
@@ -203,5 +207,28 @@ describe('lecture PaddleOCR : regroupement des lignes', () => {
     expect(ocrCanon('panvers')).toBe(ocrCanon('danvers'));
     expect(ocrCanon('glass')).toBe('glass'); // a double s is not a plural
     expect(ocrCanon('was')).toBe('was');
+  });
+});
+
+describe('pages qui ne sont pas de la BD', () => {
+  const W = 1000, H = 1540, line = (text: string, x: number, y: number, w: number, h: number) => ({ text, conf: 0.95, x, y, w, h });
+  it('courrier des lecteurs en colonnes, même pris pour 3 cases et 4 bulles', async () => {
+    const { notComics } = await import('../src/engine/classify');
+    const page = [40, 360, 680].flatMap((x) => Array.from({ length: 40 }, (_, i) => line('dear editors we really enjoyed', x, 60 + i * 35, 290, 24)));
+    expect(notComics(page, W, H, 0.4, 4)?.kind).toBe('text');
+  });
+  it('logo seul sur fond noir : page-titre ; même logo sur un dessin, ou planche muette : gardés', async () => {
+    const { notComics } = await import('../src/engine/classify');
+    const logo = [line('THE GUARDIANS', 40, 500, 900, 120)];
+    expect(notComics(logo, W, H, 0.95, 0)?.kind).toBe('title');
+    expect(notComics(logo, W, H, 0.95, 1)?.kind).toBe('title'); // the title taken for a balloon
+    expect(notComics(logo, W, H, 0.95, 4)).toBeNull();
+    expect(notComics(logo, W, H, 0.3, 0)).toBeNull();
+    expect(notComics([], W, H, 0.95, 0)).toBeNull();
+  });
+  it('planche très bavarde : gardée', async () => {
+    const { notComics } = await import('../src/engine/classify');
+    const page = Array.from({ length: 14 }, (_, b) => Array.from({ length: 6 }, (_, i) => line('YOU HAVE TO UNDERSTAND', 30 + (b % 3) * 320, 40 + Math.floor(b / 3) * 300 + i * 24, 200, 18))).flat();
+    expect(notComics(page, W, H, 0.4, 14)).toBeNull();
   });
 });

@@ -37,6 +37,51 @@ export function comicNames(p: Project): Name[] {
   return [...map.values()];
 }
 
+/**
+ * Names written with an apostrophe in the balloons (T'CHALLA, N'KONO, D'KEN): no English word looks like that
+ * (I'LL, WE'RE, DON'T do not) and no French elision either (L'HOMME, D'ACCORD: always before a vowel or an H),
+ * so once is enough, and the balloon gives the right spelling.
+ */
+export function balloonNames(texts: string[]): string[] {
+  const out = new Map<string, string>();
+  for (const t of texts) for (const m of t.matchAll(/(?<![\p{L}'’])(\p{L})['’]((?![aeiouyhàâéèêëîïôû])\p{L}{3,})/giu)) {
+    const k = norm(m[1] + m[2]);
+    if (k !== 'oclock' && !out.has(k)) out.set(k, `${m[1].toUpperCase()}'${m[2][0].toUpperCase()}${m[2].slice(1).toLowerCase()}`);
+  }
+  return [...out.values()];
+}
+
+const consonants = (s: string) => s.replace(/[aeiouy]/g, '');
+/**
+ * Those names heard by a speech model: written in lower case, or cut in two (« un balo » for N'Balo, « et zekoran »
+ * for Z'Koran). Same consonants in the same order and at most one sound of difference (two when it was cut in two).
+ */
+export function hearNames(words: Word[], names: string[]): { words: Word[]; fixed: number } {
+  const forms = names.map((f) => ({ f, p: phon(norm(f)) })).filter((x) => consonants(x.p).length >= 3);
+  const bare = (w: string) => /^([^\p{L}]*)(.*?)([^\p{L}]*)$/u.exec(w)!;
+  const near = (s: string, max: number) => {
+    const p = phon(s);
+    return forms.map((x) => ({ x, d: consonants(p) === consonants(x.p) ? lev(p, x.p) : 9 })).filter((q) => q.d <= max).sort((a, b) => a.d - b.d)[0]?.x.f;
+  };
+  const out: Word[] = [];
+  let fixed = 0;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i], [, pre, core, post] = bare(w.w), k = norm(core);
+    if (names.some((n) => norm(n) === k)) { const f = names.find((n) => norm(n) === k)!; if (core !== f) fixed++; out.push({ ...w, w: pre + f + post }); continue; }
+    const one = k.length >= 5 ? near(k, 1) : undefined;
+    if (one) { fixed++; out.push({ ...w, w: pre + one + post }); continue; }
+    const next = words[i + 1];
+    if (next && k.length && k.length <= 3 && !post && next.s - w.e < 0.35) {
+      const [, , c2, post2] = bare(next.w), n2 = norm(c2);
+      // the next word is the name by itself: this one is a word of its own (« et Zekoran »)
+      const two = n2.length >= 4 && !names.some((n) => norm(n) === n2) && !(n2.length >= 5 && near(n2, 1)) ? near(k + n2, 2) : undefined;
+      if (two) { fixed++; out.push({ ...next, w: pre + two + post2, s: w.s }); i++; continue; }
+    }
+    out.push(w);
+  }
+  return { words: out, fixed };
+}
+
 function lev(a: string, b: string) {
   const m = a.length, n = b.length;
   const d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);

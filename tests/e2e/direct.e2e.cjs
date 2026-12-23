@@ -55,6 +55,12 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   check(st.st.step === 'fini' && !st.st.error, `montage fait tout seul (${st.st.detail || st.st.error})`);
   if (off) check(await p.locator('.toast', { hasText: 'Bulles non lues' }).count() > 0, 'hors ligne : Forge dit que les bulles n’ont pas été lues');
   check(st.shots >= 4 && st.subs > 0 && st.mode === 'preview', `chaque phrase a sa case, sous-titres, aperçu ouvert (${st.shots} plans associés, ${st.subs} sous-titres)`);
+  // the staging: each idea filmed in its page, in different ways; then « Classique » puts one panel per shot back, as one undo step
+  const staged = await p.evaluate(() => { const x = window.__forge.getState().project; return { id: x.staging, treats: x.shots.map((s) => s.stage?.treat), rich: x.mix?.rich, why: x.shots[0].why }; });
+  check(staged.id === 'cinema' && staged.treats.every(Boolean) && new Set(staged.treats).size >= 2 && /^Mise en scène/.test(staged.why), `mise en scène « Cinéma » variée et expliquée (${staged.treats.join(', ')})`);
+  check(staged.rich === true, 'voix d’antenne activée sur une prise donnée telle quelle');
+  const pick = p.locator('label.alone', { hasText: 'Mise en scène' }).locator('select');
+  await pick.selectOption('classique');
   // the panel alone: in the middle of every shot, one panel colour only (each panel of a test page has its own)
   const seen = await p.evaluate(async () => {
     const x = window.__forge.getState().project;
@@ -70,7 +76,10 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
       return n.filter((v) => v > 60).length;
     }) };
   });
-  check(seen.alone === true && seen.shots.length > 0 && seen.shots.every((n) => n === 1), `une seule case à l’écran, sauf quand la caméra voyage dans la page (cases visibles par plan : ${seen.shots.join(', ')} ; ${seen.moves} voyage(s))`);
+  check(seen.alone === true && seen.shots.length > 0 && seen.shots.every((n) => n === 1), `« Classique » : une seule case à l’écran, sauf quand la caméra voyage dans la page (cases visibles par plan : ${seen.shots.join(', ')} ; ${seen.moves} voyage(s))`);
+  await p.keyboard.press('Control+z');
+  check(await p.evaluate(() => window.__forge.getState().project.staging) === 'cinema' && await pick.inputValue() === 'cinema', 'mise en scène : Ctrl+Z rend « Cinéma »');
+  await p.evaluate(() => localStorage.removeItem('forge.staging'));
   if (shot) await p.screenshot({ path: shot });
   // the voice cleaned by itself: the restart and the long blank are gone, and « Remettre » gives them back
   await p.locator('.finishing .cleaned').waitFor({ timeout: 10000 });

@@ -199,6 +199,34 @@ const STRICT = [
 
 type TBox = { t: string; x: number; y: number; w: number; h: number };
 
+export interface PageLine { text: string; conf: number; x: number; y: number; w: number; h: number }
+
+/**
+ * Is this page something else than comics? Read from where its lines of text are, whatever the panel detector believed
+ * it saw (columns look like panels, blocks of text like balloons):
+ * - a letters page, a catalogue, an editorial: type covers a third of the page or more, or runs in long regular columns
+ *   (the most talkative story page stays under 15 %, and its balloons never stack more than a few lines);
+ * - a logo or title card: a few huge letters on an empty background, no real balloon.
+ * `flat` = share of the page that is plain black or white (pageStats).
+ */
+export function notComics(lines: PageLine[], width: number, height: number, flat: number, bubbles: number): { kind: PageKind; why: string } | null {
+  const ok = lines.filter((l) => l.conf >= 0.5 && /\p{L}/u.test(l.text)).sort((a, b) => a.y - b.y);
+  const words = ok.reduce((n, l) => n + l.text.split(/\s+/).filter((w) => /\p{L}{2,}/u.test(w)).length, 0);
+  const cover = ok.reduce((n, l) => n + l.w * l.h, 0) / (width * height);
+  // the longest run of lines that start at the same left edge, one right under the other
+  let column = 0;
+  for (let i = 0; i < ok.length; i++) {
+    let run = 1, c = ok[i];
+    for (let j = i + 1; j < ok.length; j++) if (Math.abs(ok[j].x - ok[i].x) < ok[i].h * 1.2 && ok[j].y > c.y && ok[j].y - c.y < c.h * 2.6) { run++; c = ok[j]; }
+    column = Math.max(column, run);
+  }
+  if (words >= 150 && (cover >= 0.3 || (cover >= 0.2 && column >= 16))) return { kind: 'text', why: `courrier, catalogue ou texte : ${words} mots sur ${Math.round(cover * 100)} % de la page` };
+  const big = ok.filter((l) => l.h > height * 0.045 && l.w > width * 0.4);
+  // the detector may take the title itself for a balloon
+  if (bubbles <= Math.min(2, ok.length) && flat >= 0.8 && words >= 1 && words <= 12 && big.length) return { kind: 'title', why: `page-titre : « ${big.map((l) => l.text).join(' ').slice(0, 40)} » sur fond uni` };
+  return null;
+}
+
 /** OCR words joined into printed lines: same baseline band, small gaps */
 export function wordsToLines(words: TBox[]): TBox[] {
   const ws = words.filter((w) => w.t.trim() && w.h > 0).sort((a, b) => a.y - b.y || a.x - b.x);
@@ -266,6 +294,9 @@ export function kindFromText(pt: PageText, bubbles: number, biggest: number, pan
   if (pt.ad >= 2 && bubbles <= 1) return { kind: 'ad', why: 'texte publicitaire' };
   // prose (letters page, recap, afterword): lots of words and no panel structure
   if (pt.words >= 140 && bubbles <= 2 && panels <= 1) return { kind: 'text', why: `${pt.words} mots de texte suivi, sans cases` };
+  // a letters page or a list of titles laid out in columns looks like panels: far more words than its few « balloons »
+  // could hold tells it apart (a talkative story page has a balloon for every 15 to 30 words)
+  if (pt.words >= 220 && bubbles >= 0 && pt.words / Math.max(1, bubbles) > 45) return { kind: 'text', why: `${pt.words} mots pour ${bubbles} bulle${bubbles > 1 ? 's' : ''} : courrier, catalogue ou texte` };
   return null;
 }
 

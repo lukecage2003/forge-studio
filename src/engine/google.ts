@@ -10,7 +10,7 @@ import { keyOf, setKey } from '../ai/vault';
 import { getConfig, setConfig } from '../ai/config';
 import { coolDown, cooling, logAttempt, recordUse } from '../ai/ledger';
 import { costRefusal, getConsentAsker } from '../ai/orchestrator';
-import { pickModel } from '../ai/models';
+import { currentGemini, pickModel } from '../ai/models';
 export interface GoogleSettings { apiKey: string; model: string; language: string }
 
 const KEY = 'forge.google';
@@ -43,7 +43,7 @@ export async function migrateGoogleKey() {
 export const hasGoogle = () => !!getGoogle().apiKey;
 let lastSources: string[] = [];
 
-async function generate(parts: unknown[], schema?: unknown, signal?: AbortSignal, tools?: unknown[]) {
+async function generate(parts: unknown[], schema?: unknown, signal?: AbortSignal, tools?: unknown[], again = false): Promise<string> {
   const g = getGoogle();
   if (!g.apiKey) throw new Error('Ajoute ta clé API Google (Gemini) dans les réglages.');
   const c = getConfig();
@@ -86,6 +86,8 @@ async function generate(parts: unknown[], schema?: unknown, signal?: AbortSignal
     const msg = data?.error?.message || res.statusText;
     if (res.status === 400 && /API key/i.test(msg) || res.status === 401 || res.status === 403) { coolDown('gemini', 'auth', 24 * 3600, 'clé'); logFail('auth', 'Clé refusée'); throw new Error('Clé API Google refusée : vérifie-la dans le centre de contrôle IA.'); }
     if (res.status === 429) { coolDown('gemini', 'quota', Number(res.headers.get('retry-after')) || 60, 'quota'); logFail('quota', 'Quota atteint'); throw new Error('Quota Google atteint : réessaie dans une minute ou vérifie ta facturation.'); }
+    // the model was withdrawn: the current one of the catalogue, once
+    if (res.status === 404 && !again) { const next = await currentGemini(g.model, signal); if (next) { try { localStorage.setItem(KEY, JSON.stringify({ model: next, language: g.language })); } catch { /* storage blocked */ } return generate(parts, schema, signal, tools, true); } }
     logFail(res.status >= 500 ? 'server' : 'bad-request', String(msg).slice(0, 120));
     throw new Error('Google : ' + msg);
   }

@@ -56,6 +56,24 @@ Comic video editor (TikTok, Shorts, YouTube) in the browser: React 19 + TypeScri
 - **Test UI end to end** with a Playwright script against the dev server. Use a Watchmen PDF or a synthetic project from `tests/visual/scene.ts`.
 - **Never claim untested results.** Say "non testé" when a check could not be run, for example with no API key or no real GPU.
 
+## Staging (« Mise en scène »)
+
+- `engine/staging` decides HOW each idea of the voice is shown (travel, push, open, page, tilt, card, split, stack), after the matching decided WHICH panel. Three variants (`STAGINGS`): « Cinéma » (default), « Percutant », « Posé »; « Classique » is `withProFinish`. `lib/stagingChoice` keeps the last choice; `shot.stage.aim` keeps the panel, so a variant can be swapped at any time and running one twice changes nothing.
+- Staged shots are filmed in the page (`shared` + `path`), never alone (`isAlone`), and may go up to `STAGE_UPSCALE`. A cut sits 50 ms before its word, an impact on the word itself.
+- **Glide first.** In a page already on screen the camera starts from where it is (`samePage`), so consecutive ideas read as one movement. Panels lit one by one on a dark page (`stack`) are only for opening the video or counting things, `split` for an opposition or a list: the user finds them useless as filler.
+- Nothing is heard just before a phrase: `sfxEvents` drops a whoosh that rises into a first word. `engine/radio` (`mix.rich`, « Voix d’antenne ») closes the silences, tunes the tone on what leaves the chain, adds warmth and density.
+- A sentence started then said again goes (`tighten.draftPoints`); a refrain stays.
+
+## The right picture for each sentence
+
+- **The match comes first, the staging second.** `engine/story` (`byMeaning`) scores every idea in context against the whole page and the panel, by the balloons (`engine/embed`: BGE-M3 with 8 GB or more, else e5-small) and by the drawing (CLIP); `engine/storyMatch` follows the story through those scores. A low `conf` is a real doubt: it must stay visible, never be hidden.
+- **An AI that looks at the pages goes over it** (`engine/eye`, pure; pictures in `engine/eyePictures`, wiring in `story.byEye`). Task `edit.choose`: every page drawn with its panels named P1, P2…, the whole script, and for each sentence a panel, a camera move and what it saw. Gemini gets the whole issue in one request; the other services get 5 sentences and the 3 pages the local match points at. The services take turns: one that stops (limit, key, network) is left alone and the next gets only the sentences still without an answer; the local match places the rest around the panels already seen (`matchMeaning(…, known)`). Never retry around a limit, never several keys of one service to get past it.
+- An answer is believed only for asked sentences and shown panels (`readChoices`). The camera move is a weight in the staging's score (`match.move`), not an order: variety and what the panel allows still rule.
+- `narration.ideasOf` cuts a long sentence into ideas, one picture each; not used when the user wrote cues, a board or picks.
+- A panel already shown is replaced by another panel of the SAME page only: a nearer unseen panel elsewhere shows something the voice does not say.
+- Taking a span out of the voice takes exactly the same time out of the pictures (`tighten.removeSpan`): a minimum length per shot there made every later picture late on the words.
+- Measured by hand-made answers, on two comics (figures at the top of `storyMatch.ts`). Before changing a weight, measure on both: a gain on one alone is luck. Whisper large-v3-turbo was tried in the browser: as many errors as `small` on the test voice (16 %), much slower, so not used.
+
 ## Quality first, adapted to the machine
 
 - **Large models come from `engine/hfModel`**: pinned revision, one cache. In onnxruntime-web, 8-bit convolutions exist in uint8 only: an `_int8` export of a network with convolutions fails there although it runs natively. Always try a model in the browser, not only in Python.

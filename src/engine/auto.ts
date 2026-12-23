@@ -13,7 +13,7 @@ import { segmentsOf } from './timeline';
 import { alignScript } from './align';
 import { isFiller, keptShare, toTimeline, segsDuration, type Seg } from './speech';
 import { validateProject } from './validate';
-import { narration } from './narration';
+import { ideasOf, narration } from './narration';
 import { planStory, type StoryPlan } from './story';
 import { applyCueMontage, cueLook, cueOf } from './sourceHints';
 import { applyBoardChoices, boardToPlan, type Board } from './storyboard';
@@ -540,7 +540,8 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
   const narr = o.story ? narration(proj) : { sentences: [], source: 'none' as const };
   if (o.story && narr.sentences.length && panels.length) {
     /* ============================ story mode: follow the narration ============================ */
-    const sents = narr.sentences;
+    // one picture per idea, not per sentence; a storyboard, a twin video or the cues of a script count by sentence
+    const sents = o.board || proj.twin?.picks.length || proj.scriptCues?.length ? narr.sentences : ideasOf(narr.sentences);
     const fromBoard = o.board ? boardToPlan(o.board, sents) : null;
     if (o.board && !fromBoard) notes.push('Le script a changé depuis le storyboard : nouvelle association phrase → case. Refais le storyboard pour garder tes choix.');
     else if (fromBoard) notes.push('Montage fait d’après ton storyboard');
@@ -589,16 +590,18 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         return c ? proj.pages.find((pg) => pg.name.replace(/\.jpe?g$/i, '') === c.page.replace(/\.jpe?g$/i, ''))?.id : undefined;
       })();
       const onCue = (id: string) => !cuePage || byId.get(id)?.shot.pageId === cuePage;
-      // a panel already shown is not shown again while the pages still hold unseen ones: the matcher's
-      // unused runner-up first, else the nearest unseen panel in story order (forward first)
+      // a panel already shown gives way to one not seen yet OF THE SAME PAGE (nearest first, forward first): the
+      // moment told is there. Never another page's: a picture that does not show what is said is worse than one
+      // seen twice, which the staging frames differently.
+      const samePage = (id: string) => byId.get(id)?.shot.pageId === byId.get(a.shotId!)?.shot.pageId;
       let firstId = a.shotId;
-      if (used.has(firstId)) {
-        const k0 = order.indexOf(firstId);
-        let alt = a.alts.find((id) => byId.has(id) && !used.has(id) && onCue(id)) ?? null;
-        for (let d = 1; !alt && d < order.length; d++) {
-          if (k0 + d < order.length && !used.has(order[k0 + d]) && onCue(order[k0 + d])) alt = order[k0 + d];
-          else if (k0 - d >= 0 && !used.has(order[k0 - d]) && onCue(order[k0 - d])) alt = order[k0 - d];
-        }
+      // the same picture asked again right away: the idea goes on, the picture stays (3 s at most: beyond, another panel of the page keeps it alive)
+      const now = out[out.length - 1];
+      const goesOn = now?.id === firstId && Math.abs((now.start ?? 0) + now.duration - ws) < 0.05 && now.duration + len <= 3;
+      if (used.has(firstId) && !goesOn) {
+        const k0 = order.indexOf(firstId), free = (id: string | undefined) => !!id && !used.has(id) && samePage(id) && onCue(id);
+        let alt: string | null = null;
+        for (let d = 1; !alt && d < order.length; d++) alt = free(order[k0 + d]) ? order[k0 + d] : free(order[k0 - d]) ? order[k0 - d] : null;
         if (alt) { firstId = alt; swapped++; } else if (!cuePage) repeated++;
       }
       let ids = [firstId, ...a.more].filter((id) => byId.has(id) && (id === firstId || (!used.has(id) && onCue(id))));
@@ -609,7 +612,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         { seq: seqTypeOf(se.text, i, sents.length), density: clamp((main.w - 0.65) / 0.9, 0, 1.5), ranges: proj.holds, pace: 0.6, narrated: true });
       const keepOne = important(hold) && len <= hold.max * 1.3;
       const want = keepOne ? 1 : Math.max(1, model ? Math.min(6, Math.round(len / ((ws < 10 ? Math.max(0.7, model.open) : st.base) * pace))) : Math.min(3, Math.round(len / (st.base * pace * 1.1))));
-      for (let k = order.indexOf(ids[ids.length - 1]) + 1; ids.length < want && k < order.length; k++) if (!used.has(order[k]) && onCue(order[k])) ids.push(order[k]);
+      for (let k = order.indexOf(ids[ids.length - 1]) + 1; ids.length < want && k < order.length; k++) if (!used.has(order[k]) && samePage(order[k]) && onCue(order[k])) ids.push(order[k]);
       ids = ids.slice(0, want);
       const per = len / ids.length;
       ids.forEach((id, k) => {
@@ -617,7 +620,8 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         used.add(id);
         const start = ws + k * per;
         const prev = out[out.length - 1];
-        if (prev && prev.id === id && Math.abs((prev.start ?? 0) + prev.duration - start) < 0.05) { prev.duration += per; return; }
+        // the same panel again: one shot while it stays short, then a new framing of it (never one still picture for long)
+        if (prev && prev.id === id && prev.duration + per <= 4 && Math.abs((prev.start ?? 0) + prev.duration - start) < 0.05) { prev.duration += per; return; }
         let layout: Layout = pn.shot.group?.length ? 'grid' : pickLayout((hasFace ? st.faceLayouts : st.soloLayouts).filter(([l]) => l !== 'grid' && !(l === lastLayout && l === 'page')), rand());
         if (pn.splash && (layout === 'split' || layout === 'page')) layout = 'full';
         lastLayout = layout;
@@ -649,7 +653,9 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
           transition: tr, transitionDur: Math.min(td, per * 0.45), nameTag,
           ...(screen ? { caption: { ...shot.caption, text: screen, preset: 'impact' as CaptionPreset, anim: 'pop' as CaptionAnim, y: 0.2 } } : {}),
           match: {
-            sentence: se.text, conf, alts: k === 0 ? a.alts : [], source: plan.engine,
+            sentence: se.text, conf, alts: k === 0 ? a.alts : [], source: 'seen' in a && a.seen ? 'google' : 'by' in plan && plan.by ? 'local' : plan.engine,
+            // what the AI saw goes with the panel it chose, not with the one that replaced it
+            ...('seen' in a && a.seen && id === a.shotId ? { by: a.seen.by, why: a.seen.why, move: a.seen.move } : {}),
             // what the user may want instead: the matcher's runners-up, then the panels just before / after in the story
             altPanels: [
               ...(k === 0 ? a.alts : []).map((aid) => byId.get(aid)).filter((x): x is Panel => !!x && !!x.shot.pageId).map((x) => ({ pageId: x.shot.pageId!, rect: x.shot.rect, why: 'autre candidate' })),
@@ -661,8 +667,8 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         prevPage = pn.shot.pageId;
       });
     });
-    if (swapped) notes.push(`${swapped} phrase${swapped > 1 ? 's' : ''} : case déjà montrée remplacée par une case encore jamais vue`);
-    if (repeated) notes.push(`${repeated} case${repeated > 1 ? 's' : ''} montrée${repeated > 1 ? 's' : ''} deux fois : toutes les cases des pages sont déjà utilisées. Ajoute des pages pour plus de variété.`);
+    if (swapped) notes.push(`${swapped} phrase${swapped > 1 ? 's' : ''} : case déjà montrée remplacée par une autre case de la même page`);
+    if (repeated) notes.push(`${repeated} case${repeated > 1 ? 's' : ''} montrée${repeated > 1 ? 's' : ''} à nouveau : c’est elle qui montre ce que tu dis à ce moment-là.`);
     // schemas proposed by Google replace the panels of their sentence
     for (const sc of plan.schemas) {
       const se = sents[sc.sentence];
@@ -691,7 +697,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     const words = narr.sentences.flatMap((x) => x.words);
     if (o.subtitles && words.length) proj = { ...proj, subtitles: buildSubtitles(words, st.maxWords), subtitleStyle: { ...proj.subtitleStyle, on: true, preset: st.preset, anim: 'words', maxWords: st.maxWords } };
     if ('unread' in plan && plan.unread) notes.push(BALLOONS_UNREAD);
-    notes.push(`Narration suivie (${narr.source === 'script' ? 'script, durées estimées' : 'voix'}) · associations ${plan.engine === 'google' ? 'Google' : 'locales'}${'fallback' in plan && plan.fallback ? ` (Google non utilisé : ${plan.fallback})` : ''} · ${used.size} cases retenues sur ${panels.length}${reviewN ? ` · ${reviewN} à vérifier` : ''}.`);
+    notes.push(`Narration suivie (${narr.source === 'script' ? 'script, durées estimées' : 'voix'}) · associations ${'by' in plan && plan.by ? `choisies en regardant les pages : ${plan.by}` : plan.engine === 'google' ? 'Google' : 'locales'}${'fallback' in plan && plan.fallback ? ` (${'by' in plan && plan.by ? 'arrêt en route' : 'IA en ligne non utilisée'} : ${plan.fallback})` : ''} · ${used.size} cases retenues sur ${panels.length}${reviewN ? ` · ${reviewN} à vérifier` : ''}.`);
   } else if (hasFace) {
     /* ============================ face cam + comics ============================ */
     const ar = proj.aroll!;

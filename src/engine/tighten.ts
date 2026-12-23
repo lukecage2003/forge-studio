@@ -42,7 +42,10 @@ export function tightPoints(p: Project, heard?: HeardCut[]): Tight[] {
   if (p.aroll || !p.audio.some((a) => a.kind === 'voice')) return [];
   const words = voiceWords(p);
   const real = words.filter((w) => !w.filler);
-  if (heard) return fromHeard(heard, real);
+  if (heard) {
+    const far = draftPoints(real);
+    return far.length ? mergeSpans([...far, ...fromHeard(heard, real).filter((b) => !far.some((q) => b.t < q.t + q.d + 0.05 && b.t + b.d > q.t - 0.05))]) : fromHeard(heard, real);
+  }
   const out: Tight[] = [];
   for (let i = 0; i < real.length - 1; i++) {
     const a = real[i], b = real[i + 1];
@@ -62,7 +65,7 @@ export function tightPoints(p: Project, heard?: HeardCut[]): Tight[] {
     out.push({ t, d, before: ctx(i, -1), after: ctx(i + 1, 1), kind: hes ? 'hésitation' : 'blanc', why: hes ? `hésitation de ${gap.toFixed(1)} s` : end ? `blanc de ${gap.toFixed(1)} s entre deux phrases` : `blanc de ${gap.toFixed(1)} s au milieu d’une phrase` });
   }
   // repetitions: the first take of a repeated group goes, the blanks inside it with it
-  const reps = retakePoints(real);
+  const reps = [...draftPoints(real), ...retakePoints(real)].filter((q, i, a) => !a.slice(0, i).some((b) => q.t < b.t + b.d && q.t + q.d > b.t));
   return mergeSpans([...reps, ...out.filter((b) => !reps.some((r) => b.t < r.t + r.d + 0.05 && b.t + b.d > r.t - 0.05))]);
 }
 
@@ -99,6 +102,34 @@ export function retakePoints(real: Word[]): Tight[] {
   return out;
 }
 
+/**
+ * A sentence started, lost, then said again from its beginning, up to 20 s later (« pour que la ville tienne, une
+ * porte… quoi… une porte… pour que la ville tienne, une porte entière doit… »): the draft goes, the take that
+ * goes through stays. It is a draft only when nearly all its words are in the second take: a refrain, or two
+ * sentences that begin alike and say something else, are left alone, and so is a whole sentence said twice.
+ */
+export function draftPoints(real: Word[]): Tight[] {
+  const out: Tight[] = [], n0 = real.map((w) => tokN(w.w)), START = 5;
+  for (let i = 0; i < real.length - START; i++) {
+    let found = -1;
+    // the last good start wins: several drafts go in one piece
+    for (let j = i + START; j < real.length - START + 1 && real[j].s - real[i].s <= 20; j++) {
+      let k = 0; while (k < START && n0[i + k] && n0[i + k] === n0[j + k]) k++;
+      if (k < START) continue;
+      const draft = n0.slice(i, j).filter(Boolean), later = new Set(n0.slice(j, j + draft.length + 8));
+      if (draft.filter((w) => later.has(w)).length < draft.length * 0.7) continue;
+      const end = (a: number) => { let q = a; while (q < real.length - 1 && !SENT_END.test(real[q].w.trim())) q++; return q; };
+      if (n0.slice(i, end(i) + 1).join(' ') === n0.slice(j, end(j) + 1).join(' ')) continue;
+      found = j;
+    }
+    if (found < 0) continue;
+    const t = Math.max(real[i].s - 0.03, i > 0 ? real[i - 1].e + 0.02 : 0), d = +(real[found].s - 0.03 - t).toFixed(3);
+    out.push({ t: +t.toFixed(3), d, kind: 'répétition', before: real.slice(Math.max(0, i - 3), i).map((w) => w.w).join(' '), after: real.slice(found, found + 4).map((w) => w.w).join(' '), why: `phrase reprise depuis son début : première prise retirée (${d.toFixed(1)} s)` });
+    i = found - 1;
+  }
+  return out;
+}
+
 /** shorten the blanks (from the last to the first, so earlier times never move under a later cut) */
 export function withTightening(p: Project, pts: Tight[]): Project {
   if (!pts.length || p.aroll) return p;
@@ -106,6 +137,9 @@ export function withTightening(p: Project, pts: Tight[]): Project {
   for (const b of [...pts].sort((u, v) => v.t - u.t)) x = removeSpan(x, b.t, b.d);
   return x;
 }
+
+/** a picture shorter than this, left by a cut, is seen as a blink (s) */
+const FLASH = 0.7;
 
 /** take [t, t + d] out of the voice timeline: the clip is split around it, everything after moves earlier by d */
 export function removeSpan(p: Project, t: number, d: number): Project {
@@ -143,6 +177,9 @@ export function removeSpan(p: Project, t: number, d: number): Project {
     return [{ ...s, text, words, s: words.length ? Math.min(...words.map((w) => w.s)) : shift(s.s), e: Math.max((words.length ? Math.max(...words.map((w) => w.e)) : shift(s.e)), shift(s.s) + 0.05) }];
   });
   const fx = (p.fx ?? []).map((f) => (f.start >= t ? { ...f, start: shift(f.start) } : f));
+  // what sits over the picture follows the voice too: moved earlier, or shortened by what is taken out under it
+  const overlays = p.overlays?.flatMap((o) => { const s = shift(o.start), e = shift(o.start + o.duration); return e - s < 0.1 && o.duration >= 0.1 ? [] : [{ ...o, start: s, duration: r(e - s) }]; });
+  const musicCurve = p.musicCurve?.map(([x, g]): [number, number] => [shift(x), g]);
   const stress = p.subtitleStyle.stress ? Object.fromEntries(Object.entries(p.subtitleStyle.stress).map(([k, v]) => [String(Math.round(shift(Number(k) / 1000) * 1000)), v])) : undefined;
   let shots: Shot[];
   if (p.shots.some((s) => s.start != null)) shots = p.shots.map((s) => {
@@ -155,19 +192,26 @@ export function removeSpan(p: Project, t: number, d: number): Project {
     return { ...s, duration: dur, ...(s.auto && Math.abs(s.auto.duration - s.duration) < 0.05 ? { auto: { ...s.auto, duration: dur } } : {}) };
   });
   else {
-    // sequential shots: the time comes out of the shots it falls in (never under 0.4 s)
-    let acc = 0, left = d;
-    shots = p.shots.map((s) => {
-      const s0 = acc; acc += s.duration;
-      if (left <= 0 || acc <= t || s0 >= t1) return s;
-      const cut = Math.min(left, Math.min(acc, t1) - Math.max(s0, t), Math.max(0, s.duration - 0.4));
-      if (cut <= 0) return s;
-      left -= cut;
-      const dur = r(s.duration - cut);
-      return { ...s, duration: dur, ...(s.auto && Math.abs(s.auto.duration - s.duration) < 0.05 ? { auto: { ...s.auto, duration: dur } } : {}) };
-    });
+    // sequential shots: the time comes out of the shots it falls in, exactly, so every later picture stays on its
+    // words. A shot whose sentence is gone would be a flash: it leaves, and what is left of it goes to its neighbour.
+    let acc = 0;
+    const lasting = (x: Shot, dur: number): Shot => ({ ...x, duration: r(dur), ...(x.auto && Math.abs(x.auto.duration - x.duration) < 0.05 ? { auto: { ...x.auto, duration: r(dur) } } : {}) });
+    const left: Shot[] = [];
+    let owed = 0;
+    for (const x of p.shots) {
+      const s0 = acc; acc += x.duration;
+      const cut = Math.max(0, Math.min(acc, t1) - Math.max(s0, t)), dur = x.duration - cut;
+      if (cut > 0.001 && dur < FLASH && p.shots.length > 1) {
+        const prev = left[left.length - 1];
+        if (prev) left[left.length - 1] = lasting(prev, prev.duration + dur); else owed += dur;
+        continue;
+      }
+      left.push(cut > 0.001 || owed ? lasting(x, dur + owed) : x);
+      owed = 0;
+    }
+    shots = left.length || !p.shots.length ? left : [lasting(p.shots[0], Math.max(0.4, owed))];
   }
-  return { ...p, audio, subtitles, fx, shots, emphasis: p.emphasis?.map(shift), subtitleStyle: stress ? { ...p.subtitleStyle, stress } : p.subtitleStyle };
+  return { ...p, audio, subtitles, fx, shots, ...(overlays ? { overlays } : {}), ...(musicCurve ? { musicCurve } : {}), emphasis: p.emphasis?.map(shift), subtitleStyle: stress ? { ...p.subtitleStyle, stress } : p.subtitleStyle };
 }
 
 /** the measured spans as cuts: a silence keeps a breath (more after a sentence), the rest goes whole */

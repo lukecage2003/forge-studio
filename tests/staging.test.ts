@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest';
+import { canStage, ideas, rowsOf, stagedSubtitles, stagingSummary, STAGING_IDS, STAGINGS, withoutStaging, withStagedFinish, withStaging } from '../src/engine/staging';
+import { fullView, STAGE_UPSCALE } from '../src/engine/render';
+import { layoutShots } from '../src/engine/timeline';
+import { phraseStarts, sfxEvents } from '../src/engine/sfx';
+import { draftPoints, removeSpan } from '../src/engine/tighten';
+import { newProject, newShot } from '../src/store';
+import type { Project, Word } from '../src/types';
+
+/** words at a natural pace: 0.32 s each, a breath after a comma, a pause after a sentence */
+function say(text: string, t = 0.2): Word[] {
+  return text.split(' ').map((w) => { const s = t, e = t + 0.28; t = e + (/[.!?]$/.test(w) ? 0.4 : /,$/.test(w) ? 0.25 : 0.04); return { w, s: +s.toFixed(3), e: +e.toFixed(3) }; });
+}
+const STORY = [
+  'Tout s’arrête, et la ville retient son souffle.', 'Il y a dix ans, cinq gardiens venus de partout se sont réunis en secret.',
+  'Leur refuge est un pays caché, au bout de la carte.', 'Soudain une planète géante apparaît au-dessus de la ville.',
+  'Imagine deux mondes qui se percutent, ville contre ville.', 'Elle le regarde droit dans les yeux et lui dit la vérité.',
+  'Puis elle déclenche une explosion, et la planète est détruite.', 'Et toi, entre la ville et ton ami, tu sauves qui ?',
+];
+const strips = [0, 1, 2, 3].map((i) => ({ x: 40, y: 40 + i * 540, w: 1420, h: 510 }));
+const mixed = [{ x: 40, y: 40, w: 1420, h: 600 }, { x: 40, y: 680, w: 690, h: 900 }, { x: 770, y: 680, w: 690, h: 900 }, { x: 40, y: 1620, w: 1420, h: 580 }];
+const tall = [{ x: 40, y: 40, w: 460, h: 2180 }, { x: 530, y: 40, w: 460, h: 2180 }, { x: 1020, y: 40, w: 440, h: 2180 }];
+function edit(): Project {
+  const p = newProject();
+  p.format = '9:16'; p.alone = true;
+  p.pages = [strips, mixed, tall, mixed].map((panels, i) => ({ id: 'pg' + i, name: 'p' + i, mediaId: 'm' + i, width: 1500, height: 2260, kind: 'story', panels })) as Project['pages'];
+  const words = say(STORY.join(' ')), T = words[words.length - 1].e + 0.8;
+  p.audio = [{ id: 'v', kind: 'voice', name: 'v', mediaId: 'mv', start: 0, offset: 0, duration: T, sourceDuration: T, volume: 1, fadeIn: 0, fadeOut: 0, words }];
+  p.subtitles = [{ s: 0, e: T, text: STORY.join(' '), words }];
+  let n = 0;
+  const starts = STORY.map((s) => { const at = words[n].s; n += s.split(' ').length; return at; });
+  p.shots = STORY.map((sentence, i) => {
+    const pg = p.pages[i % 4], duration = +((starts[i + 1] ?? T) - (i ? starts[i] : 0)).toFixed(3);
+    return { ...newShot(p, { id: 's' + i, pageId: pg.id, rect: pg.panels![i % pg.panels!.length], duration, layout: 'full', motion: 'zoom-in' }), match: { sentence, conf: 0.8, alts: [], source: 'local' as const }, auto: { duration, layout: 'full' as const, motion: 'zoom-in' as const, style: 'dynamic' } };
+  });
+  p.autoSfx = { on: true, volume: 0.5 };
+  return p;
+}
+const end = (p: Project) => layoutShots(p).at(-1)!.end;
+
+describe('mise en scène', () => {
+  it('une phrase est coupée à ses virgules et ses respirations, jamais en idées trop courtes', () => {
+    const w = say('Il y a dix ans, les gardiens les plus anciens se sont réunis, puis ils ont voté en secret.');
+    const list = ideas(w, 1.2, 3);
+    expect(list.map((x) => x.text)).toEqual(['Il y a dix ans,', 'les gardiens les plus anciens se sont réunis,', 'puis ils ont voté en secret.']);
+    expect(ideas(say('Tout tombe.'), 1.2, 3)).toHaveLength(1);
+  });
+  it.each(STAGING_IDS)('« %s » : la durée ne bouge pas, chaque coupe précède son mot, jamais deux fois le même traitement de suite', (id) => {
+    const p = edit(), x = withStaging(p, id), ts = layoutShots(x), words = p.audio[0].words!;
+    expect(end(x)).toBeCloseTo(end(p), 1);
+    expect(x.shots.length).toBeGreaterThanOrEqual(p.shots.length);
+    for (const t of ts.slice(1)) { const gap = Math.min(...words.map((w) => Math.abs(w.s - t.start - (t.shot.sfx === 'impact' ? 0 : 0.05)))); expect(gap).toBeLessThan(0.02); }
+    const T = x.shots.map((s) => s.stage!.treat).filter((t, i, a) => !(t === 'stack' && a[i - 1] === 'stack'));
+    expect(T.filter((t, i) => t === T[i - 1]).length).toBeLessThanOrEqual(1);
+    expect(new Set(T).size).toBeGreaterThanOrEqual(4);
+    expect(new Set(x.shots.map((s) => s.id)).size).toBe(x.shots.length);
+    expect(x.shots.every((s) => s.why?.startsWith('Mise en scène'))).toBe(true);
+  });
+  it('jamais plus agrandi que la limite, jamais hors de la page', () => {
+    for (const id of STAGING_IDS) { const x = withStaging(edit(), id); for (const s of x.shots) if (s.path) for (const u of [0, 0.3, 0.7, 1]) {
+      const v = fullView(x, s, u, 9 / 16);
+      expect(1080 / v.vw).toBeLessThanOrEqual(STAGE_UPSCALE + 0.01);
+      expect(v.cx - v.vw / 2).toBeGreaterThan(-1); expect(v.cx + v.vw / 2).toBeLessThan(1501);
+      expect(v.cy - v.vw * 16 / 18).toBeGreaterThan(-1); expect(v.cy + v.vw * 16 / 18).toBeLessThan(2261);
+    } }
+  });
+  it('les variantes diffèrent : Percutant coupe plus que Posé, les temps forts sont espacés', () => {
+    const a = withStaging(edit(), 'percutant'), b = withStaging(edit(), 'pose'), c = withStaging(edit(), 'cinema');
+    expect(a.shots.length).toBeGreaterThan(b.shots.length);
+    expect(stagingSummary(a)).not.toEqual(stagingSummary(c));
+    for (const [id, x] of [['percutant', a], ['pose', b], ['cinema', c]] as const) {
+      const hits = layoutShots(x).filter((t) => t.shot.sfx === 'impact').map((t) => t.start);
+      expect(hits.length).toBeGreaterThan(0);
+      hits.slice(1).forEach((t, i) => expect(t - hits[i]).toBeGreaterThan(STAGINGS[id].hitEvery - 0.2));
+    }
+  });
+  it('deux mondes face à face : l’écran partagé vient sur la phrase qui oppose', () => {
+    const x = withStaging(edit(), 'percutant'), at = x.shots.filter((s) => s.stage?.treat === 'split');
+    expect(at.length).toBeGreaterThan(0);
+    expect(x.overlays!.length).toBe(at.length * 2);
+    expect(x.overlays!.every((o) => o.auto && o.split === false && o.start + o.duration <= end(x) + 0.01)).toBe(true);
+  });
+  it('refaire la même variante ne change rien ; changer puis revenir redonne le même montage ; déterministe', () => {
+    const p = edit(), one = withStagedFinish(p, 'cinema'), sig = (x: Project) => x.shots.map((s) => `${s.pageId}${s.stage?.treat}${s.duration}`).join('|');
+    expect(sig(withStagedFinish(p, 'cinema'))).toBe(sig(one));
+    expect(sig(withStagedFinish(one, 'cinema'))).toBe(sig(one));
+    expect(end(withStagedFinish(withStagedFinish(one, 'percutant'), 'cinema'))).toBeCloseTo(end(one), 1);
+  });
+  it('un plan changé à la main, un carton titre : intacts ; retour au classique : une case par plan', () => {
+    const p = edit();
+    p.shots[2] = { ...p.shots[2], motion: 'pan-left' };
+    const x = withStaging(p, 'cinema');
+    expect(x.shots.find((s) => s.id === 's2')).toBe(p.shots[2]);
+    const back = withoutStaging(x);
+    expect(back.shots.every((s) => !s.stage && !s.path && !s.cutout)).toBe(true);
+    expect(end(back)).toBeCloseTo(end(p), 1);
+  });
+  it('vidéo large ou face caméra : la mise en scène ne s’applique pas', () => {
+    const p = { ...edit(), format: '16:9' as const };
+    expect(canStage(p)).toBe(false); expect(withStagedFinish(p, 'cinema')).toBe(p);
+  });
+  it('cases en rangées ; sous-titres : tous les mots, dans l’ordre', () => {
+    expect(rowsOf(mixed).map((r) => r.length)).toEqual([1, 2, 1]);
+    const p = edit(), s = stagedSubtitles(p.subtitles);
+    expect(s.flatMap((x) => x.words.map((w) => w.w)).join(' ')).toBe(STORY.join(' '));
+    s.slice(1).forEach((x, i) => expect(s[i].e).toBeLessThanOrEqual(x.s + 1e-6));
+  });
+});
+
+describe('rien ne s’entend juste avant une phrase', () => {
+  it('un souffle de transition qui monte vers le premier mot est retiré, l’impact sur le mot reste', () => {
+    const p = edit(), at = phraseStarts(p);
+    expect(at.length).toBeGreaterThan(STORY.length - 1);
+    p.shots = p.shots.map((s, i) => ({ ...s, sfx: i === 3 ? 'impact' as const : 'whoosh' as const }));
+    const ev = sfxEvents(p);
+    expect(ev.some((e) => e.kind === 'impact')).toBe(true);
+    for (const e of ev) if (e.kind === 'whoosh') expect(at.some((t) => t > e.t + 0.02 && t < e.t + 0.6)).toBe(false);
+  });
+});
+
+describe('phrase ratée puis reprise', () => {
+  it('le brouillon part, la bonne prise reste entière', () => {
+    const w = say('Écoute bien ceci. Pour que cette ville tienne une porte entière vient. Une porte ville quoi une porte pour que cette ville tienne une porte ville entière doit être fermée.');
+    const d = draftPoints(w);
+    expect(d).toHaveLength(1);
+    const left = w.filter((x) => x.s < d[0].t || x.s >= d[0].t + d[0].d).map((x) => x.w).join(' ');
+    expect(left).toBe('Écoute bien ceci. pour que cette ville tienne une porte ville entière doit être fermée.');
+  });
+  it('un refrain, ou deux phrases qui commencent pareil, restent', () => {
+    expect(draftPoints(say('Il ne faut pas que tu partes demain. Il ne faut pas que tu partes demain.'))).toEqual([]);
+    expect(draftPoints(say('Je veux que tu saches que Tony ment depuis dix ans. Je veux que tu saches que Steve gardait la gemme.'))).toEqual([]);
+  });
+  it('ce qui est posé sur l’image suit la voix quand un passage est retiré', () => {
+    const p = edit();
+    p.overlays = [{ id: 'o', track: 1, start: 10, duration: 2, source: { kind: 'panel', pageId: 'pg0', rect: strips[0] }, place: 'top', zoom: 1, fade: 0.2 }];
+    expect(removeSpan(p, 5, 1).overlays![0]).toMatchObject({ start: 9, duration: 2 });
+    expect(removeSpan(p, 11, 0.5).overlays![0]).toMatchObject({ start: 10, duration: 1.5 });
+  });
+});
+
+describe('images et voix après un nettoyage', () => {
+  const shots = (d: number[]) => d.map((duration, i) => ({ id: 's' + i, pageId: 'p' + i, duration }));
+  const left = (d: number[], t: number, len: number) => removeSpan({ ...newProject(), shots: shots(d) as never }, t, len).shots.map((s) => [s.id, s.duration]);
+  it('un faux départ retiré emporte ses images : pas de clignotement, aucun retard ensuite', () => {
+    expect(left([3, 1, 1, 1, 4], 3, 3)).toEqual([['s0', 3], ['s4', 4]]);
+    expect(left([3, 1, 1, 4], 3.2, 1.6)).toEqual([['s0', 3.4], ['s3', 4]]);
+  });
+  it('un blanc raccourcit seulement le plan où il tombe', () => {
+    expect(left([3, 4, 2], 4, 1)).toEqual([['s0', 3], ['s1', 3], ['s2', 2]]);
+  });
+  it('au tout début, le reste va au plan suivant', () => {
+    expect(left([1, 3], 0, 0.8)).toEqual([['s1', 3.2]]);
+  });
+});
+
+describe('glisser plutôt que clignoter', () => {
+  it('tout un récit sur la même page : la caméra repart d’où elle est, les cases ne tombent pas pour meubler', () => {
+    const p = edit();
+    p.shots = p.shots.map((s) => ({ ...s, pageId: 'pg1', rect: mixed[p.shots.indexOf(s) % mixed.length] }));
+    const x = withStaging(p, 'cinema'), n = stagingSummary(x);
+    expect(n.travel).toBeGreaterThan(x.shots.length / 3);
+    const piles = x.shots.filter((s) => s.cutout?.kind === 'pile');
+    expect(piles.every((s) => s === x.shots[0] || /,.*(,| et )/.test(s.match?.sentence ?? ''))).toBe(true);
+    let joined = 0;
+    x.shots.forEach((s, i) => { const a = x.shots[i - 1]?.path?.at(-1), b = s.path?.[0]; if (a && b && a.cx === b.cx && a.cy === b.cy && a.vw === b.vw) joined++; });
+    expect(joined).toBeGreaterThan(x.shots.length / 3);
+  });
+});

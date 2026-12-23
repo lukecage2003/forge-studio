@@ -4,7 +4,7 @@
  * different model family, the previous one is unloaded first so two large
  * models never sit in memory together. The light work (preview, UI) is never queued.
  */
-type Family = 'whisper' | 'vision' | 'audio' | 'llm' | 'panels' | 'ocr' | 'clip' | 'lama' | 'vad' | 'align' | 'sam' | 'llama' | 'media';
+type Family = 'whisper' | 'vision' | 'audio' | 'llm' | 'panels' | 'ocr' | 'clip' | 'lama' | 'vad' | 'align' | 'sam' | 'llama' | 'media' | 'meaning';
 const releases = new Map<Family, () => void>();
 let chain: Promise<unknown> = Promise.resolve();
 let current: Family | null = null;

@@ -4,7 +4,7 @@ import { audioCtx, ensureClean, getAudio, voiceBuffer, voiceReady, type VoicePro
 /** how the voice of this project is processed (radio by default; « voiceClean: false » of old projects = untouched) */
 export function voiceOf(p: Project): VoiceProcessing {
   const preset = p.mix?.voice ?? (p.mix?.voiceClean === false ? 'off' : 'radio');
-  return { denoise: p.mix?.denoise ?? 'auto', preset, mic: p.mix?.mic ?? 'studio', eq: p.mix?.voiceEq };
+  return { denoise: p.mix?.denoise ?? 'auto', preset, mic: p.mix?.mic ?? 'studio', eq: p.mix?.voiceEq, rich: !!p.mix?.rich };
 }
 import { segmentsOf } from './timeline';
 import { loadSfxPack, scheduleSfx } from './sfx';

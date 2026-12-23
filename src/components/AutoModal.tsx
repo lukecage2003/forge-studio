@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Wand2, X, Zap, Film, BookOpen, Loader2, Mic2, GraduationCap, Sparkles } from 'lucide-react';
 import { PROFILE, PROFILES, type ProfileId } from '../engine/direction';
 import { MODELS, type ProductionModel } from '../engine/auto';
@@ -7,6 +7,7 @@ import { geminiHooks, geminiMatchPanels, hasGoogle } from '../engine/google';
 import { getState, setUI, update, useStore } from '../store';
 import { aiRecut, analyzeComics, prepareMotion, researchComics, withAutoOverlays, alignMusicOnReveal } from '../actions';
 import { narration } from '../engine/narration';
+import { eyes, openEyes } from '../engine/story';
 import { sentenceKey } from '../engine/storyboard';
 import { toast } from './Toast';
 import { FORMATS } from '../types';
@@ -57,7 +58,10 @@ export function AutoModal({ onClose }: { onClose: () => void }) {
   const [useBoard, setUseBoard] = useState(true);
   const [calques, setCalques] = useState(true);
   const [pro, setPro] = useState(true);
-  const [storyEngine, setStoryEngine] = useState<'local' | 'google'>(hasGoogle() ? 'google' : 'local');
+  const [storyEngine, setStoryEngine] = useState<'local' | 'google'>(hasGoogle() || eyes().length ? 'google' : 'local');
+  const [online, setOnline] = useState(hasGoogle() || eyes().length > 0);
+  // Ollama, LM Studio, OpenRouter… say which of their models see pictures: asked when the dialog opens
+  useEffect(() => { let on = true; void openEyes().then((l) => { if (on && l.length) { setOnline(true); setStoryEngine('google'); } }); return () => { on = false; }; }, []);
   const google = hasGoogle();
 
   const suggest = async () => {
@@ -79,8 +83,11 @@ export function AutoModal({ onClose }: { onClose: () => void }) {
       }
       // read the comics first if nothing is known about the panels yet
       if (story && !getState().project.shots.some((x) => x.desc || x.text)) {
-        setBusy(storyEngine === 'google' ? 'Google lit les comics…' : 'Lecture des bulles…');
-        await analyzeComics(storyEngine);
+        // an AI that looks at the pages while choosing does not need them described first: seven requests less on an issue
+        const look = storyEngine === 'google' && (await openEyes()).length > 0;
+        setBusy(storyEngine === 'google' && !look ? 'Google lit les comics…' : 'Lecture des bulles…');
+        if (!look) await analyzeComics(storyEngine);
+        else if (aiCut && google && unsure) { setBusy('Google recoupe les pages incertaines…'); await aiRecut(); }
       } else if (aiCut && google && unsure) { setBusy('Google recoupe les pages incertaines…'); await aiRecut(); }
       if (story && google && !getState().project.research) { setBusy('Recherche Google sur les comics…'); await researchComics(); }
       const p0 = getState().project;
@@ -221,8 +228,8 @@ export function AutoModal({ onClose }: { onClose: () => void }) {
             hint={hasVoiceWords ? 'Voix transcrite trouvée' : script.trim() ? 'Durées estimées depuis le script' : 'Transcris ta voix ou colle un script'} />
           {story && (
             <div className="seg full">
-              <button className={storyEngine === 'local' ? 'on' : ''} onClick={() => setStoryEngine('local')}>Local · noms et mots</button>
-              <button className={storyEngine === 'google' ? 'on' : ''} disabled={!google} onClick={() => setStoryEngine('google')}>Google · compréhension</button>
+              <button className={storyEngine === 'local' ? 'on' : ''} onClick={() => setStoryEngine('local')}>Local · hors ligne</button>
+              <button className={storyEngine === 'google' ? 'on' : ''} disabled={!online} title={online ? 'Gemini, puis tes autres IA qui voient les images ; l’IA locale finit si une limite est atteinte' : 'Ajoute une clé (Gemini, OpenRouter…) dans le centre de contrôle IA'} onClick={() => setStoryEngine('google')}>IA qui regarde les pages</button>
             </div>
           )}
         </div>

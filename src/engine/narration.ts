@@ -58,3 +58,53 @@ export function narration(p: Project): { sentences: Sentence[]; source: 'audio' 
   if (p.script?.trim()) return { sentences: scriptSentences(p.script), source: 'script' };
   return { sentences: [], source: 'none' };
 }
+
+/** words that open a new idea inside a sentence */
+const OPENS = new Set('et mais puis car donc quand alors sauf pour or parce pendant avant après and but then because when so while before after except'.split(' '));
+/** words that begin a group: where to cut when nothing else shows (a transcription without punctuation) */
+const BEGINS = new Set('le la les un une il elle ils elles je tu on nous vous ce cest son sa ses the a an he she they it we you his her their'.split(' '));
+/** words that call for what follows: a hesitation after one of them is not the end of an idea */
+const HOLDS = new Set('le la les un une des de du d l au aux et ou que qui pour par sur dans en a ce cette ces son sa ses notre votre leur autre the of to in on and or that for with his her their our this'.split(' '));
+const plainWord = (w: string) => w.toLowerCase().replace(/[^\p{L}]/gu, '');
+/** what one picture tells: about 2.6 s, never under 1.1 s, and no more than 5 s when the sentence offers a place to cut */
+const IDEA = { aim: 2.6, min: 1.1, max: 5 };
+
+/**
+ * A long sentence tells several things (« Son frère garde la porte du nord, et sous la montagne il y a une
+ * ville »): each idea gets its own picture. Cut only where the voice or the text breathes (comma, colon,
+ * quote, silence, « et », « mais », « puis »…), at the places that give the most even ideas.
+ */
+export function ideasOf(sentences: Sentence[]): Sentence[] {
+  return sentences.flatMap((se) => {
+    const w = se.words, n = w.length;
+    if (se.e - se.s <= IDEA.aim * 1.25 || n < 4) return [se];
+    // cost of cutting before word k; Infinity = the thought is not over there
+    const cut = w.map((x, k) => {
+      if (!k) return 0;
+      const before = w[k - 1].w;
+      if (/[,;:.…!?»”"—–)]$/.test(before) || /^[«“"(]/.test(x.w)) return 0;
+      if (HOLDS.has(plainWord(before))) return Infinity;
+      // some transcriptions stretch a word over the silence after it: far longer than its letters take, it holds a pause
+      if (x.s - w[k - 1].e >= 0.25 || x.s - w[k - 1].s >= 0.45 + 0.075 * before.length) return 0.2;
+      return OPENS.has(plainWord(x.w)) ? 0.5 : BEGINS.has(plainWord(x.w)) ? 1 : Infinity;
+    });
+    const start = (k: number) => (k ? w[k].s : se.s), end = (k: number) => (k < n ? w[k].s : se.e);
+    const best = new Array<number>(n + 1).fill(Infinity), from = new Array<number>(n + 1).fill(0);
+    best[0] = 0;
+    for (let b = 1; b <= n; b++) {
+      if (b < n && cut[b] === Infinity) continue;
+      for (let a = 0; a < b; a++) {
+        if (best[a] === Infinity) continue;
+        const d = end(b) - start(a);
+        const v = best[a] + (b < n ? cut[b] : 0) + (d - IDEA.aim) ** 2 * 0.3 + (d < IDEA.min ? 4 : 0) + Math.max(0, d - IDEA.max) * 2;
+        if (v < best[b]) { best[b] = v; from[b] = a; }
+      }
+    }
+    const marks = [n];
+    while (marks[0] > 0) marks.unshift(from[marks[0]]);
+    return marks.slice(1).map((b, i) => {
+      const a = marks[i], part = w.slice(a, b);
+      return { ...se, text: part.map((x) => x.w).join(' '), s: start(a), e: b < n ? part[part.length - 1].e : se.e, words: part };
+    });
+  });
+}

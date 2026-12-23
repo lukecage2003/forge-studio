@@ -13,7 +13,7 @@
 import { AiError, type AiAnswer, type AiTask, type AttemptLog, type ModelInfo, type ProviderId } from './types';
 import { getConfig, routeFor, setConfig } from './config';
 import { ADAPTERS, INFO } from './providers';
-import { isZero, modelsOf, pickModel, refreshModels } from './models';
+import { currentGemini, isZero, modelsOf, pickModel, refreshModels } from './models';
 import { hasKey, keyOf, scrub } from './vault';
 import { lastHardware } from '../engine/hardware';
 import { cacheGet, cachePut, clearCool, coolDown, cooling, hashOf, logAttempt, monthCost, recordUse, slot } from './ledger';
@@ -58,7 +58,7 @@ export function costRefusal(p: ProviderId, model: ModelInfo): string | null {
 
 /** candidates in order, each with its model or the reason it is skipped */
 export function plan(task: AiTask): { provider: ProviderId; model: ModelInfo | null; skip: string | null }[] {
-  const order = routeFor(task.kind).filter((p, i, a) => a.indexOf(p) === i);
+  const order = routeFor(task.kind).filter((p, i, a) => a.indexOf(p) === i && (!task.only || task.only.includes(p)));
   if (!order.includes('local') && task.local) order.push('local');
   const out = order.map((p) => {
     const model = p === 'local' ? { id: 'forge-local', provider: 'local' as const, caps: [], price: { input: 0, output: 0 } } : pickModel(p, task.needs);
@@ -97,7 +97,7 @@ export async function run(task: AiTask & { local?: () => Promise<AiAnswer> }, si
 
 async function runOnce(task: AiTask, key: string | null, signal?: AbortSignal): Promise<RunResult> {
   // OpenRouter: read the catalogue (with prices) before choosing, so « free » is checked, not assumed
-  if (routeFor(task.kind).includes('openrouter') && getConfig().providers.openrouter.enabled && hasKey('openrouter') && !modelsOf('openrouter').length) {
+  if (routeFor(task.kind).includes('openrouter') && (!task.only || task.only.includes('openrouter')) && getConfig().providers.openrouter.enabled && hasKey('openrouter') && !modelsOf('openrouter').length) {
     try { await refreshModels('openrouter', signal); } catch { /* keep the hint */ }
   }
   const steps = plan(task);
@@ -139,7 +139,13 @@ async function runOnce(task: AiTask, key: string | null, signal?: AbortSignal): 
           return a.transcribe(k, m.id, task, signal);
         }
         if (!a.chat) throw new AiError('unsupported', `${INFO[p].label} ne fait pas de texte.`);
-        return a.chat(k, m.id, task, signal);
+        try { return await a.chat(k, m.id, task, signal); }
+        catch (e) {
+          // the model no longer exists at Google: the current one of the catalogue, once
+          const next = p === 'gemini' && e instanceof AiError && e.status === 404 ? await currentGemini(m.id, signal) : null;
+          if (!next) throw e;
+          return a.chat(k, next, task, signal);
+        }
       });
       if (task.json) JSON.parse(extractJson(answer.text)); // checked here: a broken answer falls back
       const ms = Math.round(performance.now() - t0);
@@ -165,7 +171,9 @@ async function runOnce(task: AiTask, key: string | null, signal?: AbortSignal): 
     }
   }
   const why = steps.map((s) => `${INFO[s.provider].label} : ${s.skip ?? attempts.find((a) => a.provider === s.provider)?.message ?? 'échec'}`).join(' · ');
-  throw new AiError('unsupported', `Aucune IA disponible pour cette tâche. ${why}`);
+  const none = new AiError('unsupported', task.only?.length === 1 ? attempts[attempts.length - 1]?.message ?? why : `Aucune IA disponible pour cette tâche. ${why}`);
+  none.last = attempts[attempts.length - 1]?.error;
+  throw none;
 }
 
 /** the JSON object inside an answer (models sometimes wrap it in ``` fences or text) */

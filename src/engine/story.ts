@@ -1,29 +1,128 @@
-import type { Project, Shot } from '../types';
+import type { Project, Rect, Shot } from '../types';
 import type { Sentence } from './narration';
 import { matchLocal, panelDocs, type Assignment, type Doc } from './understand';
-import { cosine, embed } from './embed';
+import { embed, meaningFor } from './embed';
+import { dot, embedImages } from './clip';
+import { ensureMedia, getImage } from './media';
+import { inContext, matchMeaning, type Clue } from './storyMatch';
 import { geminiMatchStory, hasGoogle, type SchemaIdea } from './google';
 import { applySourceHints } from './sourceHints';
+import { look as lookAtPages, type Choice, type EyePanel, type Move } from './eye';
+import { drawnPage, drawnPanel } from './eyePictures';
+import { extractJson, plan, run } from '../ai/orchestrator';
+import { INFO } from '../ai/providers';
+import { modelsOf, refreshModels } from '../ai/models';
+import { getConfig, routeFor } from '../ai/config';
+import { cooling } from '../ai/ledger';
+import { hasKey } from '../ai/vault';
+import type { AiTask, ProviderId } from '../ai/types';
 
 /**
  * Decide which panels illustrate which sentence. Google understands meaning
- * (theories, cosmology, recaps, translations); the local matcher uses names,
- * numbers and shared words with a reading-order alignment.
+ * (theories, cosmology, recaps, translations); the local matcher uses
+ * the meaning of the balloons, the drawings and the order of the story (engine/storyMatch),
+ * or shared words when no model can be loaded.
  */
-export interface StoryPlan { assign: (Assignment & { more: string[] })[]; schemas: SchemaIdea[]; engine: 'local' | 'google'; /** why Google was not used when it was asked for (refused by the cost mode, quota, network…) */ fallback?: string; /** the balloons could not be read (reader not downloaded): the match used the script, the names and the order only */ unread?: boolean }
+export interface StoryPlan { assign: (Assignment & { more: string[]; seen?: { by: string; why?: string; move?: NonNullable<Shot['match']>['move'] } })[]; schemas: SchemaIdea[]; engine: 'local' | 'google'; /** who looked at the pages, in words */ by?: string; /** why Google was not used when it was asked for (refused by the cost mode, quota, network…) */ fallback?: string; /** the balloons could not be read (reader not downloaded): the match used the script, the names and the order only */ unread?: boolean }
 
-/** semantic similarity sentence × panel with the local multilingual model (null if unavailable) */
-async function semantic(sentences: Sentence[], docs: Doc[], onProgress?: (l: string, p: number) => void): Promise<Float32Array[] | undefined> {
-  const withText = docs.filter((d) => d.text.trim().length > 12);
-  if (!withText.length) return undefined;
-  try {
-    const sv = await embed(sentences.map((s) => s.text), onProgress);
-    const dv = await embed(docs.map((d) => d.text.slice(0, 600)), onProgress);
-    return sv.map((a) => Float32Array.from(dv, (b, j) => (docs[j].text.trim().length > 12 ? cosine(a, b) : 0)));
-  } catch {
-    return undefined; // offline or blocked: keywords + order still work
-  }
+/** a picture reduced to the square the picture model looks at: the whole of it, nothing cut from a tall page */
+async function square(img: CanvasImageSource, r: Rect): Promise<Blob | null> {
+  const c = document.createElement('canvas');
+  c.width = c.height = 224;
+  const x = c.getContext('2d')!;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, 224, 224);
+  return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
 }
+const pictures = new Map<string, ArrayLike<number>>();
+/** picture vectors, kept: a second edit of the same pages does not look at them again */
+async function look(p: Project, list: { pageId: string; rect: Rect }[], onProgress?: (l: string, p: number) => void): Promise<(ArrayLike<number> | null)[]> {
+  const media = (x: { pageId: string }) => p.pages.find((g) => g.id === x.pageId)?.mediaId;
+  const key = (x: { pageId: string; rect: Rect }) => [media(x), x.rect.x, x.rect.y, x.rect.w, x.rect.h].map((v) => (typeof v === 'number' ? Math.round(v) : v)).join('|');
+  const todo: { k: string; b: Blob }[] = [];
+  for (const x of list) {
+    const k = key(x), id = media(x);
+    if (pictures.has(k) || !id || todo.some((t) => t.k === k)) continue;
+    if (!getImage(id)) await ensureMedia(id, 'image').catch(() => null);
+    const a = getImage(id), b = a && await square(a.img, x.rect);
+    if (b) todo.push({ k, b });
+  }
+  if (todo.length) (await embedImages(todo.map((t) => t.b), onProgress)).forEach((v, i) => pictures.set(todo[i].k, v));
+  return list.map((x) => pictures.get(key(x)) ?? null);
+}
+
+/**
+ * The local match by meaning: what the balloons say and what the drawings show, sentence in context × page and
+ * panel (engine/storyMatch); called again with the panels already known, it places the others around them. Null when no model could be loaded: the shared words and the order still guide.
+ */
+async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs: Doc[], onProgress?: (l: string, p: number) => void): Promise<((known?: Map<number, number>) => Assignment[]) | null> {
+  const said = sentences.map((s) => s.text), around = inContext(said);
+  const pageIds = [...new Set(panels.map((s) => s.pageId ?? ''))];
+  const ofPage = panels.map((s) => pageIds.indexOf(s.pageId ?? '')), ofPanel = panels.map((_, j) => j);
+  const clues: Clue[] = [];
+  const table = (q: ArrayLike<number>[], d: (ArrayLike<number> | null)[]) => q.map((a) => d.map((b) => (b?.length ? dot(a, b) : NaN)));
+
+  const panelText = docs.map((d) => (d.text.trim().length > 2 ? d.text.slice(0, 1000) : ''));
+  const pageText = pageIds.map((id) => [p.pages.find((g) => g.id === id)?.summary, ...panels.filter((s) => (s.pageId ?? '') === id).map((s) => [s.text, s.desc ?? s.seen].filter(Boolean).join(' '))].filter(Boolean).join(' ').slice(0, 2000));
+  if (pageText.some(Boolean)) {
+    const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+    for (const m of meaningFor(mem) === 'large' ? (['large', 'small'] as const) : (['small'] as const)) {
+      try {
+        const q = await embed(around, m, 'query', onProgress), pg = await embed(pageText, m, 'passage', onProgress), pn = await embed(panelText, m, 'passage', onProgress);
+        clues.push({ sim: table(q, pg), of: ofPage, weight: 1 }, { sim: table(q, pn), of: ofPanel, weight: 1 });
+        break;
+      } catch { /* too big for this computer, or not downloaded: the lighter one, else the drawings alone */ }
+    }
+  }
+  try {
+    const whole = pageIds.map((id) => { const g = p.pages.find((x) => x.id === id); return { pageId: id, rect: { x: 0, y: 0, w: g?.width ?? 1, h: g?.height ?? 1 } }; });
+    const seen = await look(p, [...whole, ...panels.map((s) => ({ pageId: s.pageId ?? '', rect: s.rect }))], onProgress);
+    if (seen.some(Boolean)) {
+      const pg = seen.slice(0, whole.length), pn = seen.slice(whole.length);
+      for (const q of [await embed(said, 'picture', 'query', onProgress), await embed(around, 'picture', 'query', onProgress)])
+        clues.push({ sim: table(q, pg), of: ofPage, weight: 0.5 }, { sim: table(q, pn), of: ofPanel, weight: 0.5 });
+    }
+  } catch { /* offline: the balloons alone */ }
+  const list = panels.map((s) => ({ id: s.id, page: s.pageId ?? '' }));
+  return clues.length ? (known) => matchMeaning(clues, list, known) : null;
+}
+
+const eyeTask = (over: Partial<AiTask> = {}): AiTask => ({ kind: 'edit.choose', needs: ['text', 'json', 'vision'], data: ['texte', 'images'], json: true, ...over });
+/** the services that can look at the pages right now (key there, allowed by the cost mode, not paused, able to see) */
+export const eyes = (): ProviderId[] => plan(eyeTask()).filter((s) => !s.skip && s.provider !== 'local').map((s) => s.provider);
+const TREAT: Record<Move, NonNullable<NonNullable<Shot['match']>['move']>> = { glisser: 'travel', approcher: 'push', reculer: 'open', page: 'page', descendre: 'tilt' };
+
+/** a service that could look if we knew its models: switched on, its key there, not paused, and nothing known about it yet */
+const unknown = () => { const c = getConfig(); return routeFor('edit.choose').filter((x) => x !== 'gemini' && x !== 'local' && c.providers[x]?.enabled && !(c.localOnly && !STAYS.has(x)) && !(INFO[x].needsKey && !hasKey(x)) && !cooling(x) && !modelsOf(x).length); };
+/** the services ready to look; the catalogues say which model sees pictures: read once, nothing of the project is sent */
+export async function openEyes(): Promise<ProviderId[]> {
+  await Promise.all(unknown().map((x) => refreshModels(x, AbortSignal.timeout(8000)).catch(() => undefined)));
+  // a service whose catalogue stays unknown is only kept when it is Gemini (every one of its models sees)
+  return eyes().filter((x) => (x === 'gemini' || modelsOf(x).length > 0) && !(saidNo && !STAYS.has(x)));
+}
+const STAYS = new Set<ProviderId>(['ollama', 'lmstudio']);
+/** the user refused to send the pages: not asked again until Forge is opened again */
+let saidNo = false;
+
+/** an AI looks at the pages and chooses; whatever it leaves, or a service that stops, goes to the next one, then to the local match */
+async function byEye(services: ProviderId[], p: Project, panels: Shot[], sentences: Sentence[], guess: Assignment[], onProgress?: (l: string, p: number) => void) {
+  const pageIds = [...new Set(panels.map((s) => s.pageId ?? ''))], at = new Map(panels.map((s, i) => [s.id, i]));
+  const list: EyePanel[] = panels.map((s) => ({ id: s.id, page: pageIds.indexOf(s.pageId ?? ''), text: s.text }));
+  const pages = new Map<number, Promise<string>>();
+  return lookAtPages({
+    sentences: sentences.map((s) => s.text), panels: list, services, onProgress, stays: (x) => STAYS.has(x), label: (x) => INFO[x].label,
+    guess: guess.map((g) => ({ panel: at.get(g.shotId ?? '') ?? 0, alts: g.alts.map((a) => at.get(a)).filter((x): x is number => x !== undefined), conf: g.conf })),
+    context: p.research ? `CONTEXTE : ${p.research.title}. ${p.research.summary}\n\n` : '',
+    drawPage: (n) => { let d = pages.get(n); if (!d) pages.set(n, d = drawnPage(p, pageIds[n], panels.flatMap((s, i) => (s.pageId === pageIds[n] ? [{ rect: s.rect, i }] : [])), pageIds.length)); return d; },
+    drawPanel: (i) => drawnPanel(p, panels[i], i),
+    ask: async (by, prompt, images, schema) => {
+      try { return JSON.parse(extractJson((await run(eyeTask({ prompt, images, schema, only: [by] }))).answer.text)); }
+      catch (e) { if ((e as { last?: string }).last === 'blocked') saidNo = true; throw e; }
+    },
+  });
+}
+/** « Google Gemini (41 phrases), puis Groq (6) » */
+const credits = (c: Choice[]) => [...new Set(c.map((x) => x.by))].map((b, i) => { const n = c.filter((x) => x.by === b).length; return `${INFO[b].label} (${n}${i ? '' : ` phrase${n > 1 ? 's' : ''}`})`; }).join(', puis ');
 
 export async function planStory(p: Project, panels: Shot[], sentences: Sentence[], engine: 'auto' | 'local' | 'google', onProgress?: (l: string, p: number) => void): Promise<StoryPlan> {
   // matching needs to know what each panel SAYS: read the balloons now if nobody did (once; kept in the project)
@@ -36,9 +135,31 @@ export async function planStory(p: Project, panels: Shot[], sentences: Sentence[
       for (const s of unread) { const t = texts.get(s.id); if (t) s.text = t; }
     } catch { blind = true; /* offline: names in the script and the order of the story still guide the match */ }
   }
-  const useGoogle = engine === 'google' || (engine === 'auto' && hasGoogle());
+  const docs = panelDocs(p, panels);
+  const meaning = await byMeaning(p, panels, sentences, docs, onProgress);
+  const place = (known?: Map<number, number>) => meaning?.(known) ?? matchLocal(sentences, docs);
+  const local = place();
+  const online = engine === 'google' || engine === 'auto';
   let fallback: string | undefined;
-  if (useGoogle) try {
+  const services = online ? await openEyes() : [];
+  if (services.length) {
+    const { choices, stopped } = await byEye(services, p, panels, sentences, local, onProgress);
+    fallback = stopped.join(' · ') || undefined;
+    if (choices.length) {
+      // the panels seen by an AI hold; the sentences left without one are placed around them by the local match
+      const around = place(new Map(choices.map((c) => [c.sentence, c.panels[0]]))), seen = new Map(choices.map((c) => [c.sentence, c]));
+      const assign = around.map((a) => {
+        const c = seen.get(a.sentence);
+        if (!c) return { ...a, more: [] };
+        const ids = c.panels.map((k) => panels[k].id);
+        return { sentence: a.sentence, shotId: ids[0], conf: c.conf, alts: [...new Set([local[a.sentence]?.shotId, ...a.alts])].filter((x): x is string => !!x && x !== ids[0]).slice(0, 3), more: ids.slice(1), seen: { by: INFO[c.by].label, why: c.why, move: c.move && TREAT[c.move] } };
+      });
+      const left = sentences.length - choices.length;
+      return applySourceHints({ assign, schemas: [], engine: 'google', by: credits(choices) + (left > 0 ? `, puis l’IA locale (${left})` : ''), fallback, unread: blind }, p, panels, sentences);
+    }
+  }
+  // no service can look at the pages, but Gemini may still read their description (images refused, for one)
+  if (engine === 'google' && hasGoogle() || engine === 'auto' && hasGoogle() && !saidNo && panels.some((s) => s.desc)) try {
     // short aliases keep the request small: P1, P2…
     const alias = new Map(panels.map((s, i) => [`P${i + 1}`, s.id]));
     const catalog = panels.map((s, i) => {
@@ -59,17 +180,13 @@ export async function planStory(p: Project, panels: Shot[], sentences: Sentence[
       }
       for (const sc of r.schemas) schemas.push({ ...sc, sentence: k + sc.sentence, items: sc.items.map((it) => ({ ...it, panel: alias.get(it.panel) ?? '' })).filter((it) => it.panel) });
     }
-    // sentences Google skipped: fill from the local matcher so nothing is left empty
-    const docsG = panelDocs(p, panels);
-    const local = matchLocal(sentences, docsG, await semantic(sentences, docsG, onProgress));
+    // sentences Google skipped: filled by the local match so nothing is left empty
     for (const l of local) if (!assign.some((a) => a.sentence === l.sentence)) assign.push({ ...l, conf: Math.min(l.conf, 0.4), more: [] });
     for (const a of assign) a.alts = local[a.sentence]?.alts.filter((x) => x !== a.shotId) ?? [];
     return applySourceHints({ assign: assign.sort((a, b) => a.sentence - b.sentence), schemas, engine: 'google', unread: blind }, p, panels, sentences);
   } catch (e) {
     // Google refused or unreachable (cost mode, budget, quota, network): the edit goes on with the local matcher, and says why
-    fallback = (e as Error).message;
+    fallback = [...new Set([fallback, (e as Error).message])].filter(Boolean).join(' · ');
   }
-  const docs = panelDocs(p, panels);
-  const sim = await semantic(sentences, docs, onProgress);
-  return applySourceHints({ assign: matchLocal(sentences, docs, sim).map((a) => ({ ...a, more: [] })), schemas: [], engine: 'local', fallback, unread: blind }, p, panels, sentences);
+  return applySourceHints({ assign: local.map((a) => ({ ...a, more: [] })), schemas: [], engine: 'local', fallback, unread: blind }, p, panels, sentences);
 }
