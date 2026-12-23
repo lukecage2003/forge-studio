@@ -1,4 +1,4 @@
-import { CPU_THREADS, noteDevice } from './hardware';
+import { CPU_THREADS, noteDevice, GPU_PICK, STRONG_CARD } from './hardware';
 import { LOAD_LIMIT_MS } from './modelWait';
 import type { Rect } from '../types';
 import { cutPage, type PageCut } from './detect';
@@ -25,14 +25,15 @@ const code = `
 import * as ort from '${ORT}ort.webgpu.min.mjs';
 ort.env.wasm.wasmPaths = '${ORT}';
 ort.env.wasm.numThreads = ${CPU_THREADS};
+${STRONG_CARD}
+${GPU_PICK}
 let sess = null, device = 'wasm', bal = null;
 // 8-bit network: made for the processor, slower on a graphics card
 const loadBalloons = async (url) => bal || (bal = await ort.InferenceSession.create(await (await fetch(url)).arrayBuffer(), { executionProviders: ['wasm'] }));
 async function load(url) {
   if (sess) return sess;
   const buf = await (await fetch(url)).arrayBuffer();
-  let gpu = false;
-  try { gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch {}
+  const gpu = await gpuPick();
   if (gpu) {
     try { sess = await ort.InferenceSession.create(buf, { executionProviders: ['webgpu'] }); device = 'webgpu'; return sess; } catch {}
   }

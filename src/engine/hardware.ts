@@ -103,6 +103,10 @@ export const cardName = (s: string) => (/^ANGLE \([^,]+, (.+)$/.exec(s)?.[1] ?? 
 /** the small chip inside a processor: a laptop that also has a real card can be told to use that one */
 export const smallCard = (name: string) => /\b(iris|uhd|hd graphics|vega \d|radeon(\(tm\))? graphics)\b/i.test(name);
 
+/** worker snippets: a laptop often has two graphics chips; the real card, not the one of the processor (onnxruntime alone, then through transformers.js) */
+export const STRONG_CARD = "try { ort.env.webgpu.powerPreference = 'high-performance'; } catch {}";
+export const STRONG_CARD_TR = "try { env.backends.onnx.webgpu.powerPreference = 'high-performance'; } catch {}";
+
 /** worker snippet: the WebGPU settings for transformers.js when a real card answers, else null */
 export const GPU_PICK = `
 const gpuPick = async () => {

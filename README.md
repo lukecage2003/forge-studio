@@ -280,6 +280,8 @@ Forge s'adapte au temps de calcul, pas à la qualité : un PC modeste attend plu
 
 - **Transcription** : le modèle le plus précis que la mémoire peut porter. Mesuré sur 2 minutes de voix française : 7 % de mots faux avec `small`, 23 % avec `base`. Sans carte graphique, compte environ 1 min 30 de calcul par minute de voix.
 - **Mémoire** : un modèle qui ne sert plus est déchargé après 5 minutes (1 minute avec 4 Go ou moins).
+- **Outils installés tout seuls** : à l'ouverture, Forge télécharge en arrière-plan les modèles faits pour cette machine (environ 1,8 Go, 2,9 Go avec une carte graphique ; moins sur une petite machine), une seule fois. La progression est sur l'accueil et dans *Réglages → Outils installés*, où l'on peut l'arrêter. Test : `node tests/e2e/tools.e2e.cjs` (réseau nécessaire, puis coupé).
+- **Carte graphique** : la carte puissante est demandée pour chaque modèle qui sait s'en servir (transcription, cases, lecture, visages, relief, recherche d'images, décor, agrandissement, détourage). Le calage des mots, le sens des phrases et le détourage à la main sont des modèles compacts faits pour le processeur.
 - **Tous les cœurs utiles** : les modèles locaux utilisent la moitié des cœurs du processeur (8 au plus), dans l'application PC et sur le site à partir de la deuxième ouverture (Chrome et Edge récents). *Réglages → Performance* dit combien, et quelle carte graphique dessine ; l'application PC demande la carte puissante.
 - **Voix ou bruit** : un second détecteur (Silero VAD) reconnaît ta voix. Ventilateur, souffles et chocs ne trompent plus la coupe des blancs, et un mot transcrit n'est jamais coupé.
 - **Bulles** : un détecteur entraîné sur les comics repère bulles et récitatifs avant la lecture.

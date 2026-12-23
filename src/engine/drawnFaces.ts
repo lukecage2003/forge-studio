@@ -1,4 +1,4 @@
-import { CPU_THREADS } from './hardware';
+import { CPU_THREADS, GPU_PICK, noteDevice, STRONG_CARD } from './hardware';
 import { HF_FILE, hfUrl } from './hfModel';
 import { heavy, onRelease } from './jobs';
 import { QUIET_MS, watchWorker, withQuietLimit } from './modelWait';
@@ -44,20 +44,25 @@ export function readBoxes(d: ArrayLike<number>, n: number, kx: number, ky: numbe
 }
 
 const code = `
-import * as ort from '${ORT}ort.wasm.min.mjs';
+import * as ort from '${ORT}ort.webgpu.min.mjs';
 ort.env.wasm.wasmPaths = '${ORT}';
 ort.env.wasm.numThreads = ${CPU_THREADS};
+${STRONG_CARD}
 ${HF_FILE}
-let sess = null;
+${GPU_PICK}
+let sess = null, device = '';
 self.onmessage = async (ev) => {
   const { id, rgba, w, h } = ev.data, P = w * h;
   try {
-    sess ??= await ort.InferenceSession.create(await (await hfFile('${URL_}', () => self.postMessage({ alive: true }))).arrayBuffer(), { executionProviders: ['wasm'] });
+    const open = async (on) => { const s = await ort.InferenceSession.create(await (await hfFile('${URL_}', () => self.postMessage({ alive: true }))).arrayBuffer(), { executionProviders: [on] }); device = on; return s; };
+    if (!sess) { if (await gpuPick()) { try { sess = await open('webgpu'); } catch {} } sess ??= await open('wasm'); }
     const t = new Float32Array(3 * P);
     for (let i = 0; i < P; i++) for (let c = 0; c < 3; c++) t[c * P + i] = rgba[i * 4 + c] / 255;
-    const o = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', t, [1, 3, h, w]) });
+    const feed = () => ({ [sess.inputNames[0]]: new ort.Tensor('float32', t, [1, 3, h, w]) });
+    // a card that gives up on the way (memory, driver): the processor finishes the job
+    const o = await sess.run(feed()).catch(async (e) => { if (device !== 'webgpu') throw e; sess = await open('wasm'); return sess.run(feed()); });
     const r = o[sess.outputNames[0]], out = r.data.slice();
-    self.postMessage({ id, ok: true, out, n: r.dims[2] }, [out.buffer]);
+    self.postMessage({ id, ok: true, out, n: r.dims[2], device }, [out.buffer]);
   } catch (e) { self.postMessage({ id, ok: false, message: String(e && e.message || e) }); }
 };`;
 /** several looks at once where the processor has the cores for it (12 MB of model each), one at a time elsewhere */
@@ -85,6 +90,7 @@ async function look(img: CanvasImageSource, part: Rect, side: number, min: numbe
       alive();
       if (ev.data.id !== id) return;
       watch.done();
+      if (ev.data.device) noteDevice('Visages dessinés', ev.data.device);
       if (ev.data.ok) resolve(ev.data); else reject(new Error(ev.data.message));
     };
     wk.postMessage({ id, rgba, w, h }, [rgba.buffer]);

@@ -22,6 +22,7 @@ const heardOf = (p: Project) => (voicesMeasured(p) ? voiceCuts(p) : undefined);
 import { canRestore, directEdit, directState, importAudioAuto, maybeDirect, onDirect, restoreCleaned, STEPS } from '../lib/direct';
 import { importPages } from '../actions';
 import { NeuralOrb } from './NeuralOrb';
+import { installText, useInstall } from '../lib/autoInstall';
 
 /**
  * The direct edit, in plain sight: the two things the user gives (their voice, their comics), what is still
@@ -98,6 +99,7 @@ export function Welcome({ mark }: { mark: React.ReactNode }) {
           ])}>Autre départ <ChevronDown size={13} /></button>
         </div>
         <span className="muted">ou glisse les deux d’un coup n’importe où dans la fenêtre · le montage démarre dès que les deux sont là</span>
+        <InstallLine />
         <DirectSteps />
       </div>
     </div>
@@ -240,4 +242,11 @@ function Finishing() {
       )}
     </div>
   );
+}
+
+/** the tools being installed, said where the user lands; nothing once they are there */
+function InstallLine() {
+  const it = useInstall();
+  if (!['installing', 'waiting', 'full', 'private', 'metered', 'offline', 'failed'].includes(it.state)) return null;
+  return <p className="muted" role="status">{installText(it)}</p>;
 }

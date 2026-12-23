@@ -46,4 +46,6 @@ export const enqueue = (kind: string, params: Record<string, unknown>, o: { afte
   queue.enqueue(kind, params, { projectId: projectId(), ...o });
 
 /* for tests and power users */
+/** a task is running, whatever the project: the background installation waits */
+export const forgeBusy = () => queue.tasks.some((t) => t.state === 'running');
 (globalThis as unknown as { __forgeQueue?: TaskQueue }).__forgeQueue = queue;

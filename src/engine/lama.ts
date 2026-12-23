@@ -1,5 +1,5 @@
 import type { Rect } from '../types';
-import { CPU_THREADS, noteDevice } from './hardware';
+import { CPU_THREADS, noteDevice, GPU_PICK, STRONG_CARD } from './hardware';
 import { heavy, onRelease } from './jobs';
 import { LOAD_LIMIT_MS } from './modelWait';
 import { hasWebGPU } from './vision';
@@ -21,14 +21,15 @@ const code = `
 import * as ort from '${ORT}ort.webgpu.min.mjs';
 ort.env.wasm.wasmPaths = '${ORT}';
 ort.env.wasm.numThreads = ${CPU_THREADS};
+${STRONG_CARD}
+${GPU_PICK}
 let sess = null, device = 'wasm';
 async function load(url) {
   if (sess) return sess;
   const res = await fetch(url);
   if (!res.ok) throw new Error('modèle introuvable (' + res.status + ')');
   const buf = await res.arrayBuffer();
-  let gpu = false;
-  try { gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch {}
+  const gpu = await gpuPick();
   if (gpu) { try { sess = await ort.InferenceSession.create(buf, { executionProviders: ['webgpu'] }); device = 'webgpu'; return sess; } catch {} }
   sess = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
   return sess;

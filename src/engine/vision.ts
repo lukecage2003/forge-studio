@@ -7,12 +7,13 @@ import { heavy, onRelease } from './jobs';
  */
 const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 
-import { GPU_PICK, noteDevice } from './hardware';
+import { GPU_PICK, noteDevice, STRONG_CARD_TR } from './hardware';
 import { watchWorker } from './modelWait';
 
 const code = `
 import { pipeline, RawImage, env } from '${LIB}';
 env.allowLocalModels = false;
+${STRONG_CARD_TR}
 ${GPU_PICK}
 const pipes = {}, devices = {};
 async function get(task) {

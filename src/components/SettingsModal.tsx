@@ -11,6 +11,8 @@ import { download } from '../lib/util';
 import { APP_VERSION as APP_BUILD } from '../lib/schema';
 import { Download, Gauge } from 'lucide-react';
 import { lastBench, type BenchResult } from '../engine/bench';
+import { autoInstallOn, install, installed, installText, setAutoInstall, useInstall } from '../lib/autoInstall';
+import { forgeBusy } from '../production/orchestrator';
 import { drawingCard, modelCores, smallCard } from '../engine/hardware';
 
 /** the channel's habits (language of the videos, faceless) and this project's language */
@@ -221,6 +223,7 @@ async function pcReport(r: BenchResult): Promise<string> {
     `Image 1080p : ${ms(r.frame1080)} · image 4K : ${ms(r.frame4k)} · transition GPU : ${ms(r.frameGl)} · 3D : ${ms(r.frame3d)}`,
     `Export : ${r.exportFactor == null ? 'impossible' : `${r.exportFactor.toFixed(2)} × la durée de la vidéo`}`,
     `Encodeurs : H.264 ${r.h264 ? 'oui' : 'non'} · H.264 4K ${r.h264_4k ? 'oui' : 'non'} · AAC ${r.aac ? 'oui' : 'non'}`,
+    `IA locale : ${r.ai ? `${ms(r.ai.ms)} sur ${r.ai.device}` : 'non mesurée'}`,
     `Aperçu : ${r.previewFps} images/s`, '',
     'Carte graphique utilisée par (moteurs déjà lancés pendant cette session) :',
     ...(devicesInUse().length ? devicesInUse().map(([e, d]) => `- ${e} : ${d === 'webgpu' ? 'carte graphique' : 'processeur'}`) : ['- aucun moteur d’IA locale lancé pour l’instant : importe des planches ou lance une transcription, puis refais le rapport']),
@@ -230,47 +233,33 @@ async function pcReport(r: BenchResult): Promise<string> {
 }
 
 function OfflineSection() {
+  const it = useInstall();
   const [st, setSt] = useState<Awaited<ReturnType<typeof import('../lib/offlineModels').offlineStatus>> | null>(null);
-  const [run, setRun] = useState<{ label: string; done: number; total: number } | null>(null);
-  const [packs, setPacks] = useState<import('../lib/offlineModels').ModelPack[]>([]);
-  const [pick, setPick] = useState<Set<string>>(new Set());
-  const refresh = () => void import('../lib/offlineModels').then(async (m) => { setPacks(m.MODEL_PACKS); setSt(await m.offlineStatus()); });
-  useEffect(() => { void import('../lib/offlineModels').then((m) => { setPacks(m.MODEL_PACKS); setPick(new Set(m.MODEL_PACKS.map((x) => x.id))); }); refresh(); }, []);
-  const mo = (b: number) => `${(b / 1048576).toFixed(b > 10485760 ? 0 : 1).replace('.', ',')} Mo`;
-  const total = packs.filter((x) => pick.has(x.id)).reduce((a, x) => a + x.mb, 0);
-  const start = async () => {
-    const m = await import('../lib/offlineModels');
-    setRun({ label: 'Préparation…', done: 0, total: pick.size });
-    const r = await m.prefetchModels([...pick], (label, done, n) => setRun({ label, done, total: n }));
-    setRun(null);
-    refresh();
-    if (!r.cached) toast('Modèles chargés, mais ce navigateur ne permet pas de les garder hors ligne.', 'error');
-    else if (r.failed.length) toast(`Téléchargés : ${r.ok.length}. Impossible ici : ${r.failed.map((id) => packs.find((x) => x.id === id)?.label).join(', ')}.`, 'error');
-    else toast(`${r.ok.length} modèles gardés sur cet ordinateur : Forge marche hors ligne`);
-  };
+  const [packs, setPacks] = useState<{ id: string; label: string; mb: number; ready: boolean }[]>([]);
+  const [auto, setAuto] = useState(autoInstallOn);
+  // the list and the room taken, again each time a tool is ready
+  useEffect(() => { void installed().then(setPacks).catch(() => {}); void import('../lib/offlineModels').then(async (m) => setSt(await m.offlineStatus())); }, [it.ready, it.state]);
+  const going = ['checking', 'installing', 'waiting'].includes(it.state), missing = packs.some((x) => !x.ready);
+  const go = (b: number) => `${(b / 1e9).toFixed(1).replace('.', ',')} Go`;
   return (
     <section className="set-section">
-      <h3><Download size={15} /> Modèles hors ligne</h3>
-      <p className="help">Les outils d’IA de Forge tournent sur ton ordinateur. Télécharge-les une fois : ils restent en cache et marchent sans connexion. Rien n’est envoyé.</p>
-      <ul className="offline-packs">
-        {packs.map((x) => (
-          <li key={x.id}>
-            <label className="toggle-line"><input type="checkbox" checked={pick.has(x.id)} disabled={!!run}
-              onChange={(e) => setPick((s) => { const n = new Set(s); if (e.target.checked) n.add(x.id); else n.delete(x.id); return n; })} />
-              <b>{x.label}</b> <span className="muted">· {x.what} · ~{x.mb} Mo</span></label>
-          </li>
-        ))}
-      </ul>
-      {run ? (
+      <h3><Download size={15} /> Outils installés</h3>
+      <p className="help">Les outils d’IA de Forge tournent sur ton ordinateur. Ils s’installent tout seuls, une seule fois, puis marchent sans connexion. Rien n’est envoyé.</p>
+      {going ? (
         <div className="progress-wrap">
-          <div className="progress"><div style={{ width: `${(run.done / Math.max(1, run.total)) * 100}%` }} /></div>
-          <div className="progress-label"><Loader2 size={15} className="spin" /><span>{run.label ? `${run.label} (${run.done + 1}/${run.total})` : 'Terminé'}</span></div>
+          <div className="progress"><div style={{ width: `${(it.mb / Math.max(1, it.mbTotal)) * 100}%` }} /></div>
+          <div className="progress-label"><Loader2 size={15} className="spin" /><span>{installText(it)}</span></div>
         </div>
-      ) : <button className="btn sm" disabled={!pick.size} onClick={() => void start()}>Télécharger ({pick.size} · ~{total} Mo)</button>}
+      ) : <p>{installText(it) || (packs.length ? `${packs.filter((x) => x.ready).length}/${packs.length} outils prêts.` : '')}</p>}
+      <ul className="offline-packs">
+        {packs.map((x) => <li key={x.id}>{x.ready ? <CheckCircle2 size={14} aria-label="installé" /> : <Download size={14} aria-label="à installer" />} <b>{x.label}</b> <span className="muted">· {x.ready ? 'installé' : `~${x.mb} Mo`}</span>{!x.ready && !going && <> <button className="link-btn" onClick={() => void install(forgeBusy, true, x.id)}>Installer</button></>}</li>)}
+      </ul>
+      <label className="toggle-line"><input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); setAutoInstall(e.target.checked, forgeBusy); }} /> Installer tout seul</label>
+      {missing && !going && <button className="btn sm" onClick={() => void install(forgeBusy, true)}>Installer maintenant</button>}
       {st && (
         <p className="muted">
-          Gardé ici : {mo(st.models.bytes + st.hf.bytes)} ({st.models.files + st.hf.files} fichiers){st.persisted ? ' · conservé par le navigateur' : ''}{st.active ? '' : ' · cache pas encore actif (recharge la page une fois)'}
-          {' '}<button className="link-btn" disabled={!!run} onClick={() => void import('../lib/offlineModels').then(async (m) => { await m.clearModelCache(); refresh(); toast('Cache des modèles vidé : ils seront retéléchargés au besoin'); })}>Vider</button>
+          Place prise : {go(st.models.bytes + st.hf.bytes)}{st.persisted ? ' · conservé par le navigateur' : ''}
+          {' '}<button className="link-btn" disabled={going} onClick={() => void import('../lib/offlineModels').then(async (m) => { await m.clearModelCache(); await installed().then(setPacks); setSt(await m.offlineStatus()); toast('Outils effacés : ils se réinstalleront à la prochaine ouverture'); })}>Vider</button>
         </p>
       )}
     </section>
@@ -312,6 +301,7 @@ function BenchSection() {
               <tr><td>Export (temps / durée vidéo)</td><td>{r.exportFactor == null ? 'impossible' : `× ${r.exportFactor.toFixed(2).replace('.', ',')}`}</td></tr>
               <tr><td>Encodeur H.264 · 4K · AAC</td><td>{[r.h264, r.h264_4k, r.aac].map((x) => (x ? 'oui' : 'non')).join(' · ')}</td></tr>
               <tr><td>Carte graphique utilisée</td><td>{card || 'non précisée'}</td></tr>
+              {r.ai && <tr><td>IA locale (cases d’une page)</td><td>{ms(r.ai.ms)} · sur {r.ai.device === 'webgpu' ? 'la carte graphique' : 'le processeur'}</td></tr>}
               <tr><td>Cœurs par modèle local</td><td>{modelCores()} sur {r.cores || '?'}{self.crossOriginIsolated ? '' : ' (rouvre Forge pour en utiliser plus)'}</td></tr>
               <tr><td>Processeurs · WebGL · WebGPU</td><td>{r.cores || '?'} · {r.webgl ? 'oui' : 'non'} · {r.webgpu ? 'oui' : 'non'}</td></tr>
             </tbody>

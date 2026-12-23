@@ -1,6 +1,6 @@
 import { heavy, onRelease } from './jobs';
 import type { Word } from '../types';
-import { GPU_PICK, noteDevice } from './hardware';
+import { GPU_PICK, noteDevice, STRONG_CARD_TR } from './hardware';
 
 /**
  * Local transcription with Whisper (transformers.js) in a Web Worker.
@@ -19,8 +19,7 @@ export type WhisperModel = keyof typeof WHISPER_MODELS;
 const workerCode = `
 import { pipeline, env } from '${LIB}';
 env.allowLocalModels = false;
-// a laptop often has two graphics chips: the real card, not the one of the processor
-try { env.backends.onnx.webgpu.powerPreference = 'high-performance'; } catch {}
+${STRONG_CARD_TR}
 ${GPU_PICK}
 let asr = null, loaded = '', dev = 'wasm';
 self.onmessage = async (ev) => {

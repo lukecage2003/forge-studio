@@ -7,6 +7,7 @@ import { queue } from '../production/orchestrator';
 import { renders } from '../production/kinds';
 import { download } from '../lib/util';
 import { toast } from './Toast';
+import { installText, useInstall } from '../lib/autoInstall';
 
 const STATE: Record<TaskState, { label: string; icon: typeof Loader2; tone: string }> = {
   waiting: { label: 'En attente', icon: Clock, tone: 'muted' },
@@ -35,6 +36,7 @@ export function useActiveTasks() {
 export function TasksPanel() {
   useQueue();
   const pid = useStore((s) => s.project.id);
+  const tools = useInstall();
   const [b, setB] = useState(budget());
   useEffect(() => { const t = setInterval(() => setB(budget()), 1000); return () => clearInterval(t); }, []);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setUI({ tasksOpen: false }); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
@@ -54,6 +56,7 @@ export function TasksPanel() {
       </div>
       {queue.pausedAll && <p className="tasks-note">File en pause : aucune nouvelle tâche ne démarre. Celles en cours s’arrêtent à leur prochain point d’arrêt si tu les mets en pause.</p>}
       {others > 0 && <p className="tasks-note">{others} tâche{others > 1 ? 's' : ''} d’autres projets reprendr{others > 1 ? 'ont' : 'a'} quand tu les rouvriras.</p>}
+      {['installing', 'waiting', 'full', 'private', 'failed'].includes(tools.state) && <p className="tasks-note">{installText(tools)}</p>}
       <ul className="tasks-list">
         {active.map((t) => <Row key={t.id} t={t} />)}
         {!active.length && <li className="tasks-empty">Rien en cours.</li>}
