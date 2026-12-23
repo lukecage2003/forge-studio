@@ -61,6 +61,15 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   check(staged.rich === true, 'voix d’antenne activée sur une prise donnée telle quelle');
   await p.locator('.finishing button', { hasText: 'Style' }).click();
   const pick = p.locator('label.alone', { hasText: 'Mise en scène' }).locator('select');
+  // the angle: chosen from the story and remembered; another one gives another edit on the same voice, one undo step
+  const angle = p.locator('label.alone', { hasText: 'Parti pris' }).locator('select');
+  const look = () => p.evaluate(() => { const x = window.__forge.getState().project; return { angle: x.angle, id: x.id, dur: x.shots.reduce((n, s) => n + s.duration, 0), sig: x.shots.map((s) => `${s.stage?.treat}${JSON.stringify(s.path)}`).join('|'), used: JSON.parse(localStorage.getItem('forge.angles') || '[]') }; });
+  const an0 = await look(), next = an0.angle === 'intime' ? 'voyage' : 'intime';
+  check(!!an0.angle && await angle.inputValue() === an0.angle && an0.used[0]?.a === an0.angle && an0.used[0]?.p === an0.id, `parti pris choisi selon l’histoire et retenu (${an0.angle})`);
+  await angle.selectOption(next); const an1 = await look();
+  check(an1.angle === next && an1.sig !== an0.sig && Math.abs(an1.dur - an0.dur) < 0.05 && an1.used.length === 1 && an1.used[0].a === next, `autre parti pris (${next}) : autre montage, même durée`);
+  await p.keyboard.press('Control+z'); const an2 = await look();
+  check(an2.angle === an0.angle && an2.sig === an0.sig, 'parti pris : Ctrl+Z rend le montage d’avant');
   await pick.selectOption('classique');
   // the panel alone: in the middle of every shot, one panel colour only (each panel of a test page has its own)
   const seen = await p.evaluate(async () => {

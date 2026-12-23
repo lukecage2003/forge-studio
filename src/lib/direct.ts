@@ -196,14 +196,15 @@ export async function directEdit(): Promise<boolean> {
     try { const { takeVersion } = await import('./studio'); await takeVersion('Avant le montage direct', true); } catch { /* no workspace: undo still works */ }
     const dressed = await withAutoOverlays(project);
     const { withStagedFinish } = await import('../engine/staging');
-    const { stagingChoice } = await import('./stagingChoice');
+    const { angleFor, noteAngle, stagingChoice } = await import('./stagingChoice');
     // how the ideas are put on screen: the variant the user chose last (« Cinéma » at first), else the classic finish
-    const choice = stagingChoice(), staged = choice === 'classique' || dressed.alone === 'always' ? dressed : withStagedFinish(dressed, choice);
+    const choice = stagingChoice(), staged = choice === 'classique' || dressed.alone === 'always' ? dressed : withStagedFinish({ ...dressed, angle: angleFor(dressed) }, choice);
     const cut = staged.staging ? staged : withProFinish(dressed);
     // the radio voice goes further on a take given as it is (engine/radio); a choice already made stays
     const finished = (cut.mix?.voice ?? 'radio') === 'radio' ? { ...cut, mix: { voiceClean: true, target: -14, ...(cut.mix ?? {}), rich: cut.mix?.rich ?? true } } : cut;
     const aligned = await alignMusicOnReveal(finished);
     update(() => aligned?.project ?? finished);
+    noteAngle(finished);
     setUI({ mode: 'preview', playhead: 0, selection: null });
     // 4. the voice cleaned by itself: repetitions (first take out), hesitations and long blanks shortened.
     // Its own undo step: « Remettre » in the Finitions bar gives the voice back as recorded.

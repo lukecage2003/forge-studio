@@ -1,5 +1,6 @@
 import { withProFinish } from '../engine/pro';
-import { isStagingId, withoutStaging, withStagedFinish, type StagingId } from '../engine/staging';
+import { isAngleId, rankAngles, type AngleId } from '../engine/angle';
+import { isStagingId, themesOf, withoutStaging, withStagedFinish, type StagingId } from '../engine/staging';
 import type { Project } from '../types';
 
 /** the staging the user chose last, kept for the next edits on this computer */
@@ -15,4 +16,21 @@ export function rememberStaging(v: StagingChoice) { try { localStorage.setItem(K
 export function withStagingChoice(p: Project, v: StagingChoice): Project {
   if (v !== 'classique') return withStagedFinish(p, v);
   return p.staging ? withProFinish(withoutStaging(p)) : p;
+}
+
+/* the angle of each video, latest first: two videos in a row never get the same one */
+const ANGLES_KEY = 'forge.angles';
+interface Used { p: string; a: AngleId }
+const usedAngles = (): Used[] => { try { const v = JSON.parse(localStorage.getItem(ANGLES_KEY) || '[]'); return Array.isArray(v) ? v.filter((u) => u && typeof u.p === 'string' && isAngleId(u.a)) : []; } catch { return []; } };
+/** remembered once per video, with the angle it has now */
+export function noteAngle(p: Project) {
+  if (!p.angle) return;
+  try { localStorage.setItem(ANGLES_KEY, JSON.stringify([{ p: p.id, a: p.angle }, ...usedAngles().filter((u) => u.p !== p.id)].slice(0, 12))); } catch { /* storage off */ }
+}
+/** the angle that suits this story, away from those of the other recent videos; the one it already has stays */
+export const angleFor = (p: Project): AngleId => p.angle ?? rankAngles(themesOf(p), usedAngles().filter((u) => u.p !== p.id).map((u) => u.a))[0];
+/** the same edit seen from another angle, one undo step */
+export function withAngle(p: Project, a: AngleId | undefined): Project {
+  const x = { ...p, angle: a };
+  return p.staging ? withStagedFinish(x, p.staging) : x;
 }
