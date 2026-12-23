@@ -80,16 +80,16 @@ const PROFILE_MOODS: Record<string, Mood[]> = {
   character: ['calme', 'tension', 'epique'], science: ['calme', 'tension'], timeline: ['calme', 'epique'], power: ['epique', 'energique', 'tension'], editorial: ['energique', 'calme', 'tension'],
 };
 const MOOD_WORDS: Record<Mood, RegExp> = {
-  tension: /\b(die[sd]?|death|dead|kill\w*|murder\w*|secret|truth|betray\w*|fear|afraid|dark\w*|threat|hunt\w*|nightmare|blood|mort\w*|tu[ée]\w*|secret|v[ée]rit[ée]|trahi\w*|peur|sombre|menace|sang)\b/gi,
-  epique: /\b(war|battle|army|universe|cosmic|god\w*|legend\w*|power\w*|empire|destiny|hero\w*|planet\w*|guerre|bataille|arm[ée]e|univers|dieu\w*|l[ée]gende\w*|pouvoir|destin|h[ée]ros|plan[èe]te\w*)\b/gi,
+  tension: /\b(die[sd]?|death|dead|kill\w*|murder\w*|secret|truth|betray\w*|fear|afraid|dark\w*|threat|hunt\w*|nightmare|blood|mort\w*|tu[ée]\w*|secret|v[ée]rit[ée]|trahi\w*|peur|sombre|menace|sang|meur\w*|d[ée]trui\w*|condamn\w*|disparai\w*|sacrifi\w*|danger\w*)\b/gi,
+  epique: /\b(war|battle|army|universe|cosmic|god\w*|legend\w*|power\w*|empire|destiny|hero\w*|planet\w*|guerre|bataille|arm[ée]e|univers|dieu\w*|l[ée]gende\w*|pouvoir|destin|h[ée]ros|plan[èe]te\w*|mondes?|terres?|royaumes?|cosmique\w*)\b/gi,
   energique: /\b(fight\w*|punch\w*|explo\w*|run\w*|chase\w*|attack\w*|smash\w*|fast|crash\w*|combat\w*|frapp\w*|attaqu\w*|poursuite|course|vite)\b/gi,
   calme: /\b(love\w*|remember\w*|memor\w*|lost|alone|sad\w*|quiet|home|family|dream\w*|amour|souvenir\w*|m[ée]moire|perdu|seul\w*|triste|famille|r[êe]v\w*)\b/gi,
 };
-/** the mood the story itself calls for (words of the script or the voice); null when nothing stands out */
+/** the mood the story itself calls for (words of the script or the voice); null when nothing stands out. Two moods as strong as each other: the darker one, first in the list */
 export function storyMood(text: string): Mood | null {
   const n = (m: Mood) => (text.match(MOOD_WORDS[m]) ?? []).length;
   const ranked = (Object.keys(MOOD_WORDS) as Mood[]).map((m) => [m, n(m)] as const).sort((a, b) => b[1] - a[1]);
-  return ranked[0][1] >= 2 && ranked[0][1] > ranked[1][1] ? ranked[0][0] : null;
+  return ranked[0][1] >= 2 ? ranked[0][0] : null;
 }
 /** how much each track suits a mood next to the others (0 to 1): a library of one single genre has the same label everywhere */
 function suits(tracks: Track[], mood: Mood): Map<string, number> {
