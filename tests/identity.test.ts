@@ -81,6 +81,13 @@ describe('musique', () => {
     expect(c.at(-1)!.start + c.at(-1)!.duration).toBeCloseTo(70, 1);
     expect(musicClips(track('old'), 30)[0].offset).toBe(0);
   });
+  it('exactement huit secondes de musique après un silence : le silence est quand même laissé de côté', () => {
+    const sr = 48000, x = new Float32Array(sr * 10);
+    for (let i = sr * 2; i < x.length; i++) x[i] = 0.4 * Math.sin(i * 0.03);
+    expect(usefulPart(x, sr).from).toBeCloseTo(1.95, 2);
+    // under eight seconds, the whole file is kept
+    expect(usefulPart(x.slice(0, sr * 9), sr).from).toBe(0);
+  });
   it('jamais la musique des dernières vidéos tant qu’il y en a une autre', () => {
     const all = [track('a'), track('b'), track('c', { mood: 'calme' })];
     expect(pickTrack(all, 'power', 50, 'epique')!.id).toBe('a');

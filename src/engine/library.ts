@@ -24,7 +24,7 @@ export function usefulPart(x: Float32Array, sr: number): { from: number; to: num
   // half a second in a row, so that one stray note is not the start; a bed may start softer than its chorus
   const on = L.map((v, i) => v > usual - 9 && (L[i + 1] ?? v) > usual - 9), a = on.indexOf(true), b = on.lastIndexOf(true);
   const all = { from: 0, to: +(x.length / sr).toFixed(3) };
-  if (a < 0 || (b - a) * step < 8) return all;
+  if (a < 0 || (b - a + 1) * step < 8) return all;
   return { from: +Math.max(0, a * step - 0.05).toFixed(3), to: +Math.min(all.to, (b + 2) * step).toFixed(3) };
 }
 

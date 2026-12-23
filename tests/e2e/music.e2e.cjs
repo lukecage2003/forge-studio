@@ -26,7 +26,7 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
     const t = (await L.listTracks()).find((x) => x.name === 'Clip'), blob = await M.mediaBlob(t.mediaId);
     return { type: blob.type, size: blob.size, duration: t.duration, from: t.from, to: t.to };
   });
-  check(kept.type === 'audio/mp4' && kept.size < video.length * 0.8 && Math.abs(kept.duration - 10) < 0.3, `de la vidéo, seul le son est gardé (${kept.size} octets sur ${video.length}, ${kept.duration} s)`);
+  check(kept.type === 'audio/mp4' && kept.size < video.length * 0.8 && Math.abs(kept.duration - 12) < 0.3, `de la vidéo, seul le son est gardé (${kept.size} octets sur ${video.length}, ${kept.duration} s)`);
   check(kept.from > 1.5 && kept.from < 2.1, `le silence du début est repéré (la musique part à ${kept.from} s)`);
   const one = p.getByLabel('Titre', { exact: true }).nth(await p.getByLabel('Titre', { exact: true }).evaluateAll((a) => a.findIndex((i) => i.value === 'Clip')));
   await one.fill('Nuit de pluie'); await one.press('Enter');
