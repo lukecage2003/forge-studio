@@ -181,7 +181,7 @@ function Dashboard() {
         </tbody>
       </table>
       <Machine />
-      <p className="help">Quotas : Forge compte ses propres appels et respecte les limites renvoyées par chaque service (attente imposée après un « trop de requêtes »). Les quotas gratuits changent : vérifie-les dans la console de chaque fournisseur.</p>
+      <p className="help">Quotas : Forge compte ses propres appels et respecte les limites renvoyées par chaque service (attente imposée après un « trop de requêtes »). Les quotas gratuits changent : vérifie-les dans la console de chaque fournisseur. <a href="licences.txt" target="_blank" rel="noreferrer">Code repris d’Open Ultron et d’OpenJarvis : licences</a>.</p>
     </div>
   );
 }

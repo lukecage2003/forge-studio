@@ -165,12 +165,14 @@ export function Timeline() {
   };
 
   // ruler ticks
+  // nothing to lay out yet: only its bar, the room goes to the welcome screen
+  const nothing = !project.pages.length && !project.shots.length && !project.audio.length && !project.aroll;
   const step = pps > 120 ? 0.5 : pps > 50 ? 1 : pps > 20 ? 5 : 10;
   const ticks: number[] = [];
   for (let t = 0; t <= total; t += step) ticks.push(t);
 
   return (
-    <section className="timeline" aria-label="Timeline">
+    <section className={`timeline ${nothing ? 'nothing' : ''}`} aria-label="Timeline">
       <div className="tl-toolbar">
         <span className="tl-title">Timeline</span>
         <span className="tl-meta">{project.shots.length} plans · {fmtShort(vdur)}</span>

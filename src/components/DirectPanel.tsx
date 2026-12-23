@@ -16,6 +16,7 @@ import type { Project } from '../types';
 const heardOf = (p: Project) => (voicesMeasured(p) ? voiceCuts(p) : undefined);
 import { canRestore, directEdit, directState, importAudioAuto, maybeDirect, onDirect, restoreCleaned, STEPS } from '../lib/direct';
 import { importPages } from '../actions';
+import { NeuralOrb } from './NeuralOrb';
 
 /**
  * The direct edit, in plain sight: the two things the user gives (their voice, their comics), what is still
@@ -32,6 +33,8 @@ export function DirectSteps() {
   if (!d.step && !d.error) return null;
   const at = STEPS.findIndex((s) => s.id === d.step);
   return (
+    <div className="direct-work">
+    {d.running && <NeuralOrb beat={`${d.step} ${d.detail}`} size={92} />}
     <div className="direct-steps" role="status">
       {STEPS.map((s, i) => (
         <div key={s.id} className={`ds ${i < at || d.step === 'fini' ? 'done' : i === at ? (d.error ? 'err' : 'now') : ''}`}>
@@ -41,6 +44,7 @@ export function DirectSteps() {
         </div>
       ))}
       {d.error && <p className="err">{d.error} <button className="btn sm" onClick={() => void directEdit()}>Réessayer</button></p>}
+    </div>
     </div>
   );
 }

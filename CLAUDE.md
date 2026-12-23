@@ -71,6 +71,7 @@ Comic video editor (TikTok, Shorts, YouTube) in the browser: React 19 + TypeScri
 - **What the user corrected holds** (`engine/corrections`): `project.fixes` keeps the panel picked or confirmed by hand for a sentence; `planStory` starts from it, that sentence is asked to no AI, and the repeat rule leaves it alone. Every new way to pick a panel by hand must go through `withFix`.
 - **Each AI is judged on finished videos** (`engine/trust`): `match.first` = the panel first chosen, compared at the export. The order changes only with enough samples (40 panels, 2 videos) and a clear gap, never when the user set the route.
 - **A small model of this computer is not trusted on its word** (Ollama, LM Studio): asked only where Forge's match hesitates (< 0.6), and flagged to check when it leaves its page, until `engine/trust` proves it better.
+- **Code copied from another project** goes in `src/vendor/<project>` with its author, licence and the changes made at the top, and is listed in `public/licences.txt` (shipped with the site). Only licences that allow it (MIT, BSD, Apache-2.0, ISC).
 - **Check-up** (`ai/doctor`): reads catalogues only, never calls a service on pause.
 - An answer is believed only for asked sentences and shown panels (`readChoices`). The camera move is a weight in the staging's score (`match.move`), not an order: variety and what the panel allows still rule.
 - `narration.ideasOf` cuts a long sentence into ideas, one picture each; not used when the user wrote cues, a board or picks.

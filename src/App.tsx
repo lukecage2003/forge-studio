@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Scissors, MonitorPlay, Upload, FileVideo, Loader2 } from 'lucide-react';
+import { Scissors, MonitorPlay, Upload, FileVideo } from 'lucide-react';
 import { TopBar } from './components/TopBar';
 import { StudioBar } from './components/StudioBar';
 import { Sidebar } from './components/Sidebar';
@@ -32,6 +32,7 @@ const ReviewModal = lazy(() => import('./components/ReviewModal').then((m) => ({
 const LiveLog = lazy(() => import('./components/LiveModal').then((m) => ({ default: m.LiveLog })));
 import { RushEditor } from './components/RushEditor';
 import { importRush, analysisOf } from './rush';
+import { Working } from './components/NeuralOrb';
 import { Toasts, toast } from './components/Toast';
 import { StaleVersion } from './components/StaleVersion';
 import { installStaleHandlers } from './lib/staleVersion';
@@ -234,7 +235,7 @@ export default function App() {
       </Suspense>
       <ConsentDialog />
       <ContextMenu />
-      {busy && <div className="busy-pill" role="status"><Loader2 size={15} className="spin" /> {busy}</div>}
+      {busy && <Working text={busy} />}
       {dragging && (
         <div className="drop-overlay">
           <div><Upload size={36} /><strong>Dépose tes fichiers</strong><span>Ta voix (audio) + tes planches (PDF, CBZ, CBR, images) : le montage se fait tout seul</span></div>
