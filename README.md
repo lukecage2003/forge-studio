@@ -155,6 +155,9 @@ Forge lit et comprend les comics tout seul ; Google n’est qu’un bonus.
 ## 14. Motion comic 2.5D
 
 - **Relief** : un modèle de profondeur local (Depth Anything V2 small, Apache-2.0, ~27 Mo) sépare le personnage du décor ; le trou laissé dans le décor est comblé par un flou des alentours. Pendant le mouvement de caméra, le décor glisse peu, le personnage glisse plus et avance légèrement : effet « motion comic ». Calculé en arrière-plan après le montage auto, à la volée dans l’aperçu, et toujours avant l’export.
+- **Relief dans la page** : pendant que la caméra se déplace dans la page, le personnage se détache du décor et le fond peut devenir doux. Inspecteur du plan > Trajectoire de caméra : active, dose, ou « Montrer le personnage » en l'encadrant.
+- **Mise en scène écrite** (Finitions > Style > « Écrire la mise en scène », ou la palette de commandes) : une ligne par moment, par exemple `« une planète géante » : silence, puis révèle lentement, en profondeur. La musique repart d'un coup.` Forge montre ce qu'il a compris avant d'appliquer.
+- **Musique posée sur l'histoire** : après un silence, le morceau repart sur une mesure qui monte vraiment, au moment fort.
 - **Bulles qui apparaissent une à une** dans l’ordre de lecture (pop), à partir du repérage des bulles.
 
 ## 15. Montage calé sur la voix

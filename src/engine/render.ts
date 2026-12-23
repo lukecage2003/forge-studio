@@ -8,7 +8,8 @@ import { balloonTimes } from './polish';
 let splitDepth = 0;
 import { personMask } from './segment';
 import { faceAt } from './faces';
-import { layersFor, type Layers } from './layers';
+import { layersFor, softOf, type Layers } from './layers';
+import { pinsOf, reliefAt } from './relief';
 import { emphasisAt } from './emphasis';
 import { brandOf, drawChapter, drawEndScreen, drawIntro } from './brand';
 import { tr } from './lang';
@@ -532,7 +533,7 @@ export function justifiedBoxes(aspects: number[], area: { x: number; y: number; 
 let lastMag = 0;
 
 /** Draw a panel of a page inside `box`, seen through `view`, clipped to `clip`. */
-function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
+function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; /** the figure of a panel moving in front of its page */ lifted?: { L: Layers; rect: Rect; dx: number; dy: number; s: number; blur: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
   const page = project.pages.find((p) => p.id === pageId);
   const asset = page && getImage(page.mediaId);
   ctx.save();
@@ -598,6 +599,17 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
     const fw = clip.w * sc, fh = clip.h * sc;
     ctx.drawImage(L.fg, clip.x + clip.w / 2 - fw / 2 + dx * 0.65, clip.y + clip.h / 2 - fh / 2 + dy * 0.65, fw, fh);
   } else ctx.drawImage(art.img, 0, 0, asset.width, asset.height);
+  if (opts.lifted) {
+    // filmed inside the page: the scenery stays where it is printed, only the figure of the panel moves (engine/relief)
+    const { L, rect: r, dx, dy, s: g, blur } = opts.lifted;
+    if (dx || dy || g !== 1 || blur) {
+      ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+      ctx.drawImage(L.bg, r.x, r.y, r.w, r.h);
+      if (blur > 0) { ctx.globalAlpha = blur; ctx.drawImage(softOf(L), r.x, r.y, r.w, r.h); ctx.globalAlpha = 1; }
+      ctx.drawImage(L.fg, r.x + dx - L.at.x * r.w * (g - 1), r.y + dy - L.at.y * r.h * (g - 1), r.w * g, r.h * g);
+      ctx.restore();
+    }
+  }
   if (page?.tone) ctx.filter = 'none';
   // parts of the page never shown (a credits block): a strong blur of that area, so it cannot be read
   if (opts.hide?.length) for (const r of opts.hide) {
@@ -2266,8 +2278,9 @@ export function createRenderer(W: number, H: number): Renderer {
         const view = override?.view ?? fullView(project, shot, p, W / H);
         if (!override) lastFull = { id: shot.id, view };
         const L = !override && project.look?.parallax !== false && !shot.zone ? layersFor(project, shot) : null;
+        const alone0 = isAlone(project, shot);
         let layers;
-        if (L) {
+        if (L && !shot.relief) {
           // 2.5D: the layers part a little in the middle of the shot and meet again at both ends, so the
           // first and last frames are exactly the drawing (no jump at a cut or a glide); small enough that
           // the filled hole behind the subject never shows (blur); further when the scenery was redrawn (LaMa)
@@ -2277,14 +2290,15 @@ export function createRenderer(W: number, H: number): Renderer {
           const dir = m === 'pan-right' ? [-1, 0] : m === 'pan-left' ? [1, 0] : m === 'pan-down' ? [0, -1] : m === 'pan-up' ? [0, 1] : [rtl ? 1 : -1, 0];
           layers = { L, dx: dir[0] * A, dy: dir[1] * A, s: 1 + (m === 'zoom-out' ? 0.006 : L.redrawn ? 0.024 : 0.014) * env };
         }
+        const lifted = L && shot.relief && shot.path?.length && !alone0 ? { L, rect: shot.relief.rect, ...reliefAt(shot, shot.relief, p, pinsOf(project.shots).get(shot.id) ?? 0) } : undefined;
         // balloons pop on the words the voice says over the shot (engine/polish), else at a fixed rhythm
         // right after a page reveal the balloons were just read on the page: they stay, no pop-in again
         const balloons = !override && project.look?.balloonPop && !shot.stage && shot.balloons?.length && !ts.shot.why?.includes('planche entière') && !prevWasPage(project, ts) ? { rects: shot.balloons, local, dur: shot.duration, follow: resolveMotion(shot, W / H, rtl).motion === 'read', times: balloonTimes(project, shot.id, ts.start, shot.duration, shot.balloons.length), mode: project.look?.balloonMode ?? 'accent' } : undefined;
         // shared composition: filmed inside the whole page, the neighbouring art stays
-        const alone = isAlone(project, shot);
+        const alone = alone0;
         const pg = shot.shared && !alone ? project.pages.find((x) => x.id === shot.pageId) : null;
         const clipR = override?.clip ?? (alone ? aloneRect(project, shot) : pg ? { x: 0, y: 0, w: pg.width, h: pg.height } : shot.rect);
-        drawPanelIn(ctx, project, shot.pageId!, full, view, clipR, { hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
+        drawPanelIn(ctx, project, shot.pageId!, full, view, clipR, { hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
         break;
       }
       case 'pip': {

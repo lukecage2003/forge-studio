@@ -184,6 +184,7 @@ function Finishing() {
           {STAGING_IDS.map((v) => <option key={v} value={v} title={STAGINGS[v].hint}>{STAGINGS[v].label}</option>)}
           <option value="classique">Classique</option>
         </select></label>}
+        {style && project.staging && <button className="btn sm ghost" onClick={() => setUI({ sceneOpen: true })} title="Dis en français ce que tu veux voir et entendre à chaque moment">Écrire la mise en scène</button>}
         {style && project.staging && <label className="alone" title="Ce qui distingue cette vidéo des autres. Choisi selon l’histoire, jamais le même que la vidéo d’avant.">Parti pris <select value={project.angle ?? ''} onChange={(e) => {
           const a = (e.target.value || undefined) as AngleId | undefined;
           update((p) => withAngle(p, a));

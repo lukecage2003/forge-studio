@@ -204,7 +204,9 @@ export async function directEdit(): Promise<boolean> {
     const finished = (cut.mix?.voice ?? 'radio') === 'radio' ? { ...cut, mix: { voiceClean: true, target: -14, ...(cut.mix ?? {}), rich: cut.mix?.rich ?? true } } : cut;
     // what makes this video its own: opening, colour and movement of the words, silences of the music
     const { withIdentity, noteVideo } = await import('./identity');
-    const own = withIdentity(finished), aligned = await alignMusicOnReveal(own);
+    // the music laid on the story (engine/musicMap); a track too even for that is moved so that a bar falls on the revelation
+    const { musicOnStory } = await import('./musicStory');
+    const own = withIdentity(finished), aligned = (await musicOnStory(own).catch(() => null)) ?? await alignMusicOnReveal(own);
     update(() => aligned?.project ?? own);
     noteAngle(own);
     setUI({ mode: 'preview', playhead: 0, selection: null });

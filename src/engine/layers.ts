@@ -2,6 +2,7 @@ import type { Project, Rect, Shot } from '../types';
 import { getImage, notifyMedia } from './media';
 import { sharpest } from './upscale';
 import { cutoutOf, depthOf, hasWebGPU } from './vision';
+import { hashSeed } from './rng';
 import { idb } from '../lib/db';
 import { fillHole, holeBox, lamaAllowed } from './lama';
 
@@ -13,16 +14,23 @@ import { fillHole, holeBox, lamaAllowed } from './lama';
  * PC has a graphics card, a soft blur otherwise. Only what the character hid is
  * filled; the drawing itself is never touched.
  */
-export interface Layers { fg: HTMLCanvasElement; bg: HTMLCanvasElement; /** the scenery behind was redrawn: the layers may part further */ redrawn?: boolean }
+export interface Layers { fg: HTMLCanvasElement; bg: HTMLCanvasElement; /** the middle of the figure (0..1 of the panel) */ at: { x: number; y: number }; /** the scenery out of focus, made when first asked for */ soft?: HTMLCanvasElement; /** the scenery behind was redrawn: the layers may part further */ redrawn?: boolean }
 const cache = new Map<string, Layers | 'pending' | 'none'>();
 /** in memory, a change of filling builds the layers again */
 const memo = (p: Project, k: string) => `${p.look?.parallaxFill ?? 'auto'}|${k}`;
 const key = (mediaId: string, r: Rect) => `${mediaId}:${Math.round(r.x)}:${Math.round(r.y)}:${Math.round(r.w)}:${Math.round(r.h)}`;
 
+/** the panel the figure is lifted from: the shot's own, or the one it films inside its page (engine/relief) */
+const region = (s: Shot): Rect => s.relief?.rect ?? s.rect;
+/** another figure shown by hand in the same panel is another cut-out */
+const shown = (s: Shot) => (s.relief?.by ? ':' + hashSeed(JSON.stringify(s.relief.by)) : '');
 /** 2.5D is for one panel, never a whole page (several panels would drift apart) */
 function oneImage(p: Project, s: Shot) {
   const pg = p.pages.find((x) => x.id === s.pageId);
   if (!pg) return null;
+  if (s.relief) return pg;
+  // filmed along a path with no relief of its own: nothing would be drawn from the layers
+  if (s.path?.length) return null;
   const share = (s.rect.w * s.rect.h) / Math.max(1, pg.width * pg.height);
   // a whole page is often several panels the detector could not split: parallax only on a real panel
   return share > 0.6 ? null : pg;
@@ -31,31 +39,53 @@ function oneImage(p: Project, s: Shot) {
 export function layersFor(p: Project, s: Shot): Layers | null {
   const pg = oneImage(p, s);
   if (!pg) return null;
-  const v = cache.get(memo(p, key(pg.fine ?? pg.mediaId, s.rect)));
+  const v = cache.get(memo(p, key(pg.fine ?? pg.mediaId, region(s)) + shown(s)));
   return v && v !== 'pending' && v !== 'none' ? v : null;
+}
+
+/** the scenery out of focus (half size: a blur has no detail to lose) */
+export function softOf(L: Layers): HTMLCanvasElement {
+  if (L.soft) return L.soft;
+  const c = document.createElement('canvas'); c.width = Math.max(4, L.bg.width >> 1); c.height = Math.max(4, L.bg.height >> 1);
+  const x = c.getContext('2d')!, b = Math.max(1.5, Math.min(c.width, c.height) / 90);
+  // drawn a little larger, so that the blur has no dark rim on the sides of the panel
+  x.drawImage(L.bg, 0, 0, c.width, c.height);
+  x.filter = `blur(${b}px)`; x.drawImage(L.bg, -b * 2, -b * 2, c.width + b * 4, c.height + b * 4);
+  return (L.soft = c);
 }
 
 export async function ensureLayers(p: Project, s: Shot, onLoad?: (pr: number) => void): Promise<void> {
   const pg = oneImage(p, s);
   const a = pg && getImage(pg.mediaId);
   if (!pg || !a) return;
-  const k = key(pg.fine ?? pg.mediaId, s.rect);
-  const mk = memo(p, k);
+  const k = key(pg.fine ?? pg.mediaId, region(s)) + shown(s);
+  const mk = memo(p, k), r = region(s);
   if (cache.has(mk)) return;
   cache.set(mk, 'pending');
   try {
     // with a graphics card: the character's real silhouette (BiRefNet cut-out) is the front layer,
     // sharper than a depth threshold; otherwise (or if it finds no clear figure) the depth map
     let L: Layers | null = null;
+    if (s.relief) {
+      // filmed inside the page: a real outline or nothing (a depth map cuts through heads and arms, and here it would show)
+      const { figureOf } = await import('./figure'), id = 'fig1:' + k;
+      const fig = (await storedDepth(id)) ?? (await figureOf(k, a.img, r, pg.faces ?? (await (await import('./drawnFaces')).drawnFaces(a.img, a.width, a.height).catch(() => [])), s.relief.by));
+      if (fig) void storeDepth(id, fig);
+      const cut = fig ?? (await hasWebGPU() ? alphaToGrey(await cutoutOf(a.img, r, onLoad)) : null);
+      const own = cut && await build(sharpest(pg, a), r, cut, s.balloons ?? [], true, (await lamaAllowed(p.look?.parallaxFill)) ? k : null, s.relief.by ? 0.01 : 0.04);
+      cache.set(mk, own ?? 'none');
+      if (own) notifyMedia();
+      return;
+    }
     const redraw = (await lamaAllowed(p.look?.parallaxFill)) ? k : null;
     if (p.look?.parallaxCut !== 'depth' && (p.look?.parallaxCut === 'cutout' || await hasWebGPU())) {
-      const cut = (await storedDepth('cut:' + k)) ?? (await cutoutOf(a.img, s.rect, onLoad).then((c) => { const m = alphaToGrey(c); void storeDepth('cut:' + k, m); return m; }).catch(() => null));
-      if (cut) L = await build(sharpest(pg, a), s.rect, cut, s.balloons ?? [], true, redraw);
+      const cut = (await storedDepth('cut:' + k)) ?? (await cutoutOf(a.img, r, onLoad).then((c) => { const m = alphaToGrey(c); void storeDepth('cut:' + k, m); return m; }).catch(() => null));
+      if (cut) L = await build(sharpest(pg, a), r, cut, s.balloons ?? [], true, redraw);
     }
     if (!L) {
-      const depth = (await storedDepth(k)) ?? (await depthOf(a.img, s.rect, onLoad).then((d) => { if (d) void storeDepth(k, d); return d; }));
+      const depth = (await storedDepth(k)) ?? (await depthOf(a.img, r, onLoad).then((d) => { if (d) void storeDepth(k, d); return d; }));
       if (!depth) { cache.set(mk, 'none'); return; }
-      L = await build(sharpest(pg, a), s.rect, depth, s.balloons ?? [], false, redraw);
+      L = await build(sharpest(pg, a), r, depth, s.balloons ?? [], false, redraw);
     }
     cache.set(mk, L ?? 'none');
     if (L) notifyMedia();
@@ -79,7 +109,7 @@ async function storedDepth(k: string): Promise<HTMLCanvasElement | null> {
     return c;
   } catch { return null; }
 }
-async function storeDepth(k: string, c: HTMLCanvasElement) {
+export async function storeDepth(k: string, c: HTMLCanvasElement) {
   try { const b = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/png')); if (b) await idb.put('media', 'depth:' + k, b); } catch { /* storage full: computed again next time */ }
 }
 
@@ -154,7 +184,7 @@ function alphaToGrey(c: HTMLCanvasElement): HTMLCanvasElement {
   return m;
 }
 
-async function build(art: { img: CanvasImageSource; k: number }, r: Rect, depth: HTMLCanvasElement, balloons: Rect[] = [], silhouette = false, redraw: string | null = null): Promise<Layers | null> {
+async function build(art: { img: CanvasImageSource; k: number }, r: Rect, depth: HTMLCanvasElement, balloons: Rect[] = [], silhouette = false, redraw: string | null = null, least = 0): Promise<Layers | null> {
   // long pixel passes: the interface gets a frame between each (preview and live view stay fluid)
   const { yieldToUI } = await import('./resources');
   // full resolution of the panel (up to 2400 px): a zoomed 2.5D shot is as sharp as the plain one
@@ -173,13 +203,14 @@ async function build(art: { img: CanvasImageSource; k: number }, r: Rect, depth:
   // a silhouette is already black and white: its own edge, not the closest 35 %
   const thr = silhouette ? 128 : vals[Math.floor(vals.length * 0.65)];
   const lo = thr - 12, hi = thr + 12;
-  let fgN = 0;
+  let fgN = 0, sx = 0, sy = 0;
   for (let i = 0; i < W * H; i++) {
     const v = id.data[i * 4];
     const a = v <= lo ? 0 : v >= hi ? 255 : Math.round(((v - lo) / (hi - lo)) * 255);
     id.data[i * 4 + 3] = a;
-    if (a > 127) fgN++;
+    if (a > 127) { fgN++; sx += i % W; sy += Math.floor(i / W); }
   }
+  const at = { x: sx / Math.max(1, fgN) / W, y: sy / Math.max(1, fgN) / H };
   // balloons and captions stay on the drawing (background layer): lettering never floats
   for (const b of balloons) {
     const x0 = Math.max(0, Math.floor((b.x - r.x) * k) - 3), y0 = Math.max(0, Math.floor((b.y - r.y) * k) - 3);
@@ -189,9 +220,9 @@ async function build(art: { img: CanvasImageSource; k: number }, r: Rect, depth:
   await yieldToUI();
   const share = fgN / (W * H);
   // a clear subject only (not a flat panel, not half the picture): otherwise no parallax at all
-  if (share < 0.1 || share > 0.55) return null;
+  if (least ? share < least || share > 0.85 : share < 0.1 || share > 0.55) return null;
   // the subject must be one solid figure, not depth noise scattered over the panel
-  if (!compact(id.data, W, H)) return null;
+  if (!least && !compact(id.data, W, H)) return null;
   dx.putImageData(id, 0, 0);
   const mask = mk(), mx = mask.getContext('2d')!;
   mx.filter = `blur(${Math.max(1, W / 300)}px)`;
@@ -229,5 +260,5 @@ async function build(art: { img: CanvasImageSource; k: number }, r: Rect, depth:
   fl.globalCompositeOperation = 'destination-in';
   fl.drawImage(wide, 0, 0);
   bx.drawImage(fill, 0, 0);
-  return { fg, bg, redrawn };
+  return { fg, bg, redrawn, at };
 }

@@ -17,6 +17,7 @@ import { DiagramPanel, FxAdd, FxPanel, LookSection } from './FxDiagram';
 import { ArtPanel } from './ArtPanel';
 import { OverlayPanel } from './OverlayPanel';
 import { FavoritesPanel } from './FavoritesPanel';
+import { ReliefField } from './ReliefField';
 import { CameraPathEditor } from './CameraPathEditor';
 import { applyDefaultCaptionToAll, confirmMatch, deleteSelection, duplicateShot, fitMusicToVideo, setCameraMode, swapPanel } from '../actions';
 import { PanelPicker } from './FxDiagram';
@@ -199,7 +200,7 @@ function ShotPanel({ shot }: { shot: Shot }) {
         </Section>
       )}
 
-      {shot.pageId && <Section fold title="Trajectoire de caméra"><CameraPathEditor shot={shot} /></Section>}
+      {shot.pageId && <Section fold title="Trajectoire de caméra"><CameraPathEditor shot={shot} /><ReliefField shot={shot} /></Section>}
       <Section fold title="Mes favoris"><FavoritesPanel kinds={['transition', 'animation', 'camera']} shotId={shot.id} /></Section>
 
       {(index > 0 || overlay) && (

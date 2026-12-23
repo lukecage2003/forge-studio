@@ -174,6 +174,8 @@ export interface Shot {
   focus?: { x: number; y: number };
   /** put on stage by engine/staging: the treatment, and the panel the shot is about (kept when the frame shows the whole page) */
   stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect };
+  /** the figure of a panel stands out while the camera travels in the page (engine/relief); null: flat, chosen by hand */
+  relief?: import('./engine/relief').Relief | null;
   /** why the auto editor made this shot like this (shown in the live view) */
   why?: string;
   /** set by the auto editor; used by Forge Brain to learn from corrections */
@@ -415,6 +417,8 @@ export interface Project {
   twin?: { from: string; fromName: string; picks: ({ pageId: string; rect: Rect } | null)[]; sentences: number };
   /** how the ideas are put on screen (engine/staging); absent: the classic finish */
   staging?: 'cinema' | 'percutant' | 'pose';
+  /** the staging written in plain French, as last played on this edit (engine/sceneScript) */
+  scene?: { v: number; text: string };
   /** how the first seconds are shown (engine/identity) */
   opening?: 'direct' | 'image' | 'detail' | 'fin' | 'question';
   /** a first shot too short to share its time: kept here while the opening stands in its place */

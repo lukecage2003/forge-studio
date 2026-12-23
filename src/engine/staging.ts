@@ -21,6 +21,7 @@ import { narration } from './narration';
 import { faceFocus } from './pageFaces';
 import { cachedLines } from './paddleOcr';
 import { darkMoments, musicCurve, spotlights, untouched, withSpotCamera } from './pro';
+import { withRelief } from './relief';
 import { cutoutBoxes, STAGE_UPSCALE } from './render';
 import { chunksOf } from './simpleSubs';
 import { withTaste } from './taste';
@@ -324,7 +325,7 @@ export function withStaging(p: Project, id: StagingId): Project {
       const n = count.get(key) ?? 0; count.set(key, n + 1);
       const duration = r3(end - start);
       out.push({
-        ...b.base, id: n ? `${key}_s${n}` : key, pageId: pg.id, layout: 'full', framing: 'fill', group: undefined, zone: undefined, shape: undefined, focus: undefined, balloons: undefined, path: undefined, cutout: undefined,
+        ...b.base, id: n ? `${key}_s${n}` : key, pageId: pg.id, layout: 'full', framing: 'fill', group: undefined, zone: undefined, shape: undefined, focus: undefined, balloons: undefined, path: undefined, relief: undefined, cutout: undefined,
         inPage: undefined, shared: true, linear: undefined, keepFrame: undefined, tp: undefined, rect: page, motion, intensity: 0.4, duration,
         transition: k ? 'cut' : transition, transitionDur: k ? 0 : r3(transitionDur), shake: !k && b.hit && !b.first ? V.shake : 0, sfx: !k && b.hit ? 'impact' : 'none',
         ...(n ? { caption: { ...b.base.caption, text: '' }, nameTag: undefined } : {}),
@@ -386,7 +387,7 @@ export function withStaging(p: Project, id: StagingId): Project {
     seen.add(pg.id); used.push(treat);
   });
 
-  return { ...p, shots: out, overlays: [...(p.overlays ?? []).filter((o) => !o.auto), ...overlays], staging: id };
+  return withRelief({ ...p, shots: out, overlays: [...(p.overlays ?? []).filter((o) => !o.auto), ...overlays], staging: id });
 }
 
 /** the subtitles cut on the meaning, a few words at a time, on the exact words of the voice */
@@ -429,7 +430,7 @@ export function withoutStaging(p0: Project): Project {
     if (!s.stage) { shots.push(s); continue; }
     const last = shots[shots.length - 1], rect = s.stage.aim;
     if (last && root(last.id) === root(s.id) && last.pageId === s.pageId && near(last.rect, rect)) { last.duration = r3(last.duration + s.duration); last.auto = last.auto && { ...last.auto, duration: last.duration }; continue; }
-    shots.push({ ...s, rect, stage: undefined, path: undefined, cutout: undefined, shared: undefined, inPage: undefined, framing: 'fit', sfx: 'auto', shake: 0, why: undefined });
+    shots.push({ ...s, rect, stage: undefined, path: undefined, relief: undefined, cutout: undefined, shared: undefined, inPage: undefined, framing: 'fit', sfx: 'auto', shake: 0, why: undefined });
   }
   const st = p.subtitleStyle;
   return { ...p, shots, staging: undefined, overlays: (p.overlays ?? []).filter((o) => !o.auto), fx: p.fx.filter((f) => !/^(duo|spot)_/.test(f.id)),
