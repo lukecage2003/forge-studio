@@ -29,6 +29,7 @@ Audit fait dans le code (commit `523d313`) et par l'exécution des contrôles du
 - **Contrôle qualité et livraison** : relecture du MP4, règles TikTok, Shorts et Reels, kit de publication (`delivery.e2e`).
 - **Son** : nettoyage de la voix, loudness, contrôle de l'enregistrement (`voice.test`).
 - **Transcription** Whisper locale par fenêtres, sous-titres alignés sur le script.
+- **Choix des cases en regardant les pages** : une IA qui voit (Gemini, puis les autres, puis Ollama ou LM Studio) choisit la case et le mouvement de chaque phrase, le relais passe au suivant à la limite et l'IA locale finit (`eye.test`, `eye.e2e` avec des services simulés ; **non testé avec une vraie clé Gemini**).
 - **Orchestrateur IA** : Zéro coût, quotas, cache, coffre de clés chiffré (`ai.test`).
 - **Publication web** : anciens fichiers gardés, vérification des références, contrôle du site en ligne (`update.e2e`, `verify-live`).
 

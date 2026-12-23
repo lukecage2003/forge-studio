@@ -12,6 +12,9 @@ import { drawnPage, drawnPanel } from './eyePictures';
 import { extractJson, plan, run } from '../ai/orchestrator';
 import { INFO } from '../ai/providers';
 import { modelsOf, refreshModels } from '../ai/models';
+import { getConfig, routeFor } from '../ai/config';
+import { cooling } from '../ai/ledger';
+import { hasKey } from '../ai/vault';
 import type { AiTask, ProviderId } from '../ai/types';
 
 /**
@@ -89,9 +92,11 @@ const eyeTask = (over: Partial<AiTask> = {}): AiTask => ({ kind: 'edit.choose', 
 export const eyes = (): ProviderId[] => plan(eyeTask()).filter((s) => !s.skip && s.provider !== 'local').map((s) => s.provider);
 const TREAT: Record<Move, NonNullable<NonNullable<Shot['match']>['move']>> = { glisser: 'travel', approcher: 'push', reculer: 'open', page: 'page', descendre: 'tilt' };
 
-/** the catalogues say which model sees pictures: read once, before anything is sent */
-async function openEyes(): Promise<ProviderId[]> {
-  await Promise.all(eyes().filter((x) => x !== 'gemini' && !modelsOf(x).length).map((x) => refreshModels(x).catch(() => undefined)));
+/** a service that could look if we knew its models: switched on, its key there, not paused, and nothing known about it yet */
+const unknown = () => { const c = getConfig(); return routeFor('edit.choose').filter((x) => x !== 'gemini' && x !== 'local' && c.providers[x]?.enabled && !(c.localOnly && !STAYS.has(x)) && !(INFO[x].needsKey && !hasKey(x)) && !cooling(x) && !modelsOf(x).length); };
+/** the services ready to look; the catalogues say which model sees pictures: read once, nothing of the project is sent */
+export async function openEyes(): Promise<ProviderId[]> {
+  await Promise.all(unknown().map((x) => refreshModels(x, AbortSignal.timeout(8000)).catch(() => undefined)));
   // a service whose catalogue stays unknown is only kept when it is Gemini (every one of its models sees)
   return eyes().filter((x) => (x === 'gemini' || modelsOf(x).length > 0) && !(saidNo && !STAYS.has(x)));
 }

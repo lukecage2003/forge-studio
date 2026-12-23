@@ -74,6 +74,17 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}`); if (
   run = edit(); await allow(false); r = await run;
   check(calls.length === 0 && r.engine === 'local' && r.all, `envoi refusé : rien n’est parti, demandé une seule fois (${r.engine})`);
   await edit(); check(calls.length === 0, 'et la question ne revient pas au montage suivant');
+  // an AI of this computer (Ollama), no key, nothing known about it yet: found and used, even after « non »
+  let local = 0;
+  await ctx.route('http://localhost:11434/**', (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: head });
+    if (/models$/.test(r.request().url())) return r.fulfill({ status: 200, headers: head, json: { data: [{ id: 'texte:7b' }, { id: 'qwen3-vl:4b' }] } });
+    const q = r.request().postDataJSON(); if (q.model === 'qwen3-vl:4b') local++;
+    return r.fulfill({ status: 200, headers: head, json: { choices: [{ message: { content: answer(q.messages[0].content[0].text).json } }] } });
+  });
+  await p.evaluate(async () => { const C = await import('/src/ai/config.ts'); C.setConfig((c) => ({ ...c, providers: { ...c.providers, ollama: { ...c.providers.ollama, enabled: true } } })); });
+  r = await edit();
+  check(local === 1 && calls.length === 0 && /^Ollama/.test(r.by), `Ollama sur l’ordinateur : trouvé tout seul, son modèle qui voit est pris (${r.by})`);
   check(!errs.length, `aucune erreur de page ${errs.join(' | ')}`);
   await b.close();
   if (fails.length) { console.error(`\n${fails.length} échec(s)`); process.exit(1); }
