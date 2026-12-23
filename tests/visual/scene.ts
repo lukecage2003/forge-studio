@@ -189,3 +189,28 @@ export async function renderGrid(): Promise<Record<string, string>> {
   }
   return out;
 }
+
+/** every composition in every visual system, and the cinema effects over a page */
+export async function renderViz(): Promise<Record<string, string>> {
+  const [{ COMPOSITIONS }, { ensureViz }, { CINE }] = await Promise.all([import('../../src/engine/viz/scenes'), import('../../src/engine/viz'), import('../../src/engine/cine')]);
+  const p = await buildScene({ handheld: 0 }, ['cut']); p.format = '9:16';
+  const W = 270, H = 480, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const out: Record<string, string> = {}, x = c.getContext('2d')!, styles = ['cinema', 'documentaire', 'science', 'editorial'] as const;
+  const labels = ['Paris', 'Le Caire', 'New York', 'Tokyo'], subs = ['1963', '1984', '2001', '2013'];
+  let n = 0;
+  for (const [kind, comps] of Object.entries(COMPOSITIONS)) for (const comp of comps!) {
+    const visual = styles[n++ % styles.length]; // the four systems in turn: every composition once, every system seven times or more
+    const diagram = { kind, title: 'Essai', visual, comp: comp.id, reveal: 'cascade', pageId: kind === 'map' ? 'pg1' : undefined, links: kind === 'network' ? [{ a: 0, b: 1, kind: 'allie' }, { a: 0, b: 2, kind: 'ennemi' }] : [],
+      items: labels.slice(0, kind === 'versus' || comp.id === 'collision' ? 2 : 4).map((label, i) => ({ id: 'i' + i, label, sub: subs[i], value: 20 + i * 25, pageId: kind === 'versus' || kind === 'network' ? 'pg1' : undefined, rect: { x: 30, y: 30, w: 740, h: 360 }, x: 0.2 + i * 0.2, y: 0.3 + i * 0.15 })) };
+    const proj = { ...p, fx: [], shots: [{ ...p.shots[0], pageId: null, duration: 5, diagram }] } as unknown as typeof p;
+    await ensureViz(proj.shots);
+    createRenderer(W, H).draw(x, proj, 3.5);
+    out[`viz-${kind}-${comp.id}`] = c.toDataURL('image/png');
+  }
+  for (const e of CINE) {
+    const proj = { ...p, shots: [{ ...p.shots[0], motion: 'static' as const, shake: 0 }], fx: [{ id: 'c', kind: 'cine', effect: e.id, start: 0, duration: 2, x: 0.5, y: 0.45, size: 1 }] } as unknown as typeof p;
+    createRenderer(W, H).draw(x, proj, 0.7);
+    out['cine-' + e.id] = c.toDataURL('image/png');
+  }
+  return out;
+}

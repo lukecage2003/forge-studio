@@ -39,7 +39,7 @@ export function measureBands(x: Float32Array, sr: number): number[] | null {
 }
 
 /** the correction for a measured take: 60 % of the gap to the broadcast curve, at most ±3 dB per band */
-export function voiceCorrection(bands: number[]): { f: number; g: number }[] {
+function voiceCorrection(bands: number[]): { f: number; g: number }[] {
   return BANDS.map((f, i) => ({ f, g: +Math.max(-3, Math.min(3, (TARGET[i] - bands[i]) * 0.6)).toFixed(1) }))
     // the 200–400 Hz body is the reference: it never moves; tiny corrections are not worth a filter
     .filter((b) => b.f !== 200 && b.f !== 400 && Math.abs(b.g) >= 0.5);

@@ -12,14 +12,12 @@ type Segmenter = { segment: (img: CanvasImageSource) => { confidenceMasks?: { wi
 
 let seg: Segmenter | null = null;
 let loading: Promise<boolean> | null = null;
-let failed = false;
 const IN = 256;
 let input: HTMLCanvasElement | null = null;
 let mask: HTMLCanvasElement | null = null;
 let last: { key: unknown; ok: boolean } = { key: null, ok: false };
 
 export const segmenterReady = () => !!seg;
-export const segmenterFailed = () => failed;
 
 export function loadSegmenter(): Promise<boolean> {
   if (seg) return Promise.resolve(true);
@@ -36,7 +34,6 @@ export function loadSegmenter(): Promise<boolean> {
       catch { seg = await v.ImageSegmenter.createFromOptions(files, opts('CPU')); }
       return true;
     } catch {
-      failed = true;
       return false;
     }
   })();

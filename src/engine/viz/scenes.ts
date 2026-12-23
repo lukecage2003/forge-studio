@@ -376,9 +376,9 @@ const sign = (S: Scene, x: number, y: number, max: number, at: number, align: 'l
   text(S, s, x, y, S.v.type.body, { align, max, lines: 2, color: color ?? S.v.color.muted, on, weight: 700 }); S.ctx.restore();
 };
 const plain: Draw = (S, A) => {
-  const { ctx, U, v } = S, centre = v.id === 'cinema', b: Box = { x: A.x + (centre ? 0 : 40 * U), y: A.y + 130 * U, w: A.w - (centre ? 0 : 40 * U), h: A.h - 260 * U };
+  const { ctx, U, v } = S, centre = v.id === 'cinema', drop = S.d.title ? 130 * U : 0, b: Box = { x: A.x + (centre ? 0 : 40 * U), y: A.y + 130 * U + drop, w: A.w - (centre ? 0 : 40 * U), h: A.h - 260 * U - drop };
   // the quotation mark, large: the only ornament
-  ctx.save(); ctx.globalAlpha = clamp(S.local / 0.5, 0, 1); ctx.font = `${v.weight.title} ${300 * U}px ${v.font.title}`; ctx.textBaseline = 'top'; ctx.textAlign = centre ? 'center' : 'left'; ctx.fillStyle = v.color.accent; ctx.fillText('«', centre ? A.x + A.w / 2 : A.x, A.y - 150 * U); ctx.restore();
+  ctx.save(); ctx.globalAlpha = clamp(S.local / 0.5, 0, 1); ctx.font = `${v.weight.title} ${300 * U}px ${v.font.title}`; ctx.textBaseline = 'top'; ctx.textAlign = centre ? 'center' : 'left'; ctx.fillStyle = v.color.accent; ctx.fillText('«', centre ? A.x + A.w / 2 : A.x, A.y - 150 * U + drop); ctx.restore();
   const q = quoteWords(S, b, 104, centre ? 'center' : 'left');
   sign(S, centre ? A.x + A.w / 2 : b.x, b.y + q.h + 34 * U, b.w, q.end, centre ? 'center' : 'left', v.id === 'editorial' ? v.color.ink : undefined);
 };
@@ -461,7 +461,7 @@ const world = (globe: boolean): Draw => (S, A0) => {
     const span = Math.max(50, (Math.max(...lons) - Math.min(...lons)) * 1.5, (Math.max(...lats) - Math.min(...lats)) * 1.6 * (A.w / A.h));
     proj = G.d3.geoNaturalEarth1().rotate([-mid[0], 0]).center([0, mid[1]]).scale((W * 0.92) / ((span * Math.PI) / 180) * lerp(0.82, 1, sm(S.local / 2.5))).translate([A.x + A.w / 2, A.y + A.h / 2]).precision(0.3);
   } else proj = G.d3.geoNaturalEarth1().center(pts[0] ? [0, pts[0][1] * 0.6] : [0, 10]).rotate([-(pts[0]?.[0] ?? 0), 0]).scale(W * 0.3 * lerp(0.9, 1.05, sm(S.local / S.dur))).translate([A.x + A.w / 2, A.y + A.h / 2]).precision(0.3);
-  const path = G.d3.geoPath(proj, ctx), sea = v.id === 'cinema' ? '#0d1a26' : v.id === 'documentaire' ? mix(c.bg, c.accent2, 0.22) : v.id === 'science' ? '#dfe9f1' : c.accent2, land = v.id === 'cinema' ? '#3a4149' : v.id === 'documentaire' ? c.surface : v.id === 'science' ? '#ffffff' : c.bg;
+  const path = G.d3.geoPath(proj, ctx), sea = v.id === 'cinema' ? '#0d1a26' : v.id === 'documentaire' ? mix(c.bg, c.accent2, 0.22) : v.id === 'science' ? '#dfe9f1' : c.accent2, land = v.id === 'cinema' ? '#5a6672' : v.id === 'documentaire' ? c.surface : v.id === 'science' ? '#ffffff' : c.bg;
   ctx.save(); if (!globe) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); }
   ctx.beginPath(); path({ type: 'Sphere' }); ctx.fillStyle = sea; ctx.fill();
   ctx.beginPath(); path(G.d3.geoGraticule10()); ctx.strokeStyle = alpha(v.id === 'editorial' ? '#ffffff' : c.line, 0.28); ctx.lineWidth = v.stroke.hair * U; ctx.stroke();
@@ -612,7 +612,7 @@ const system: Draw = (S, A) => {
   ctx.fillStyle = v.id === 'cinema' ? '#fff1cf' : c.accent; ctx.beginPath(); ctx.arc(cx, cy, sun, 0, Math.PI * 2); ctx.fill(); if (v.id !== 'cinema') { ctx.strokeStyle = c.ink; ctx.lineWidth = v.stroke.line * U; ctx.stroke(); }
   for (let k = 0; k < rings; k++) { const q = 0.36 + (0.64 * (k + 1)) / rings - (rings === 1 ? 0.1 : 0), p = S.v.motion.ease(clamp((S.local - 0.1 - k * 0.15) / 0.9, 0, 1)); ctx.beginPath(); ctx.ellipse(cx, cy, rx * q, ry * q, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); ctx.strokeStyle = alpha(v.id === 'cinema' ? c.accent : c.ink, 0.38); ctx.lineWidth = v.stroke.hair * U; ctx.stroke(); }
   S.d.items.forEach((it, i) => {
-    const k = i % rings, q = 0.36 + (0.64 * (k + 1)) / rings - (rings === 1 ? 0.1 : 0), a = -Math.PI / 2 + (i / n) * Math.PI * 2 + S.local * 0.04, x = cx + Math.cos(a) * rx * q, y = cy + Math.sin(a) * ry * q, r = Math.min(A.w, A.h) * (n > 8 ? 0.05 : 0.07) * (0.75 + 0.5 * rng(hashSeed(it.label + i))()) * lerp(1, 1.25, S.focus.some((f) => f < 0.5) ? S.focus[i] : 0);
+    const k = i % rings, q = 0.36 + (0.64 * (k + 1)) / rings - (rings === 1 ? 0.1 : 0), a = -Math.PI / 2 + (i / n) * Math.PI * 2 + S.local * 0.04, x = cx + Math.cos(a) * rx * q, y = cy + Math.sin(a) * ry * q, r = Math.min(A.w, A.h) * (n > 8 ? 0.06 : 0.07) * (0.75 + 0.5 * rng(hashSeed(it.label + i))()) * lerp(1, 1.25, S.focus.some((f) => f < 0.5) ? S.focus[i] : 0);
     enter(S, i, x, y, () => { planet(S, it.label + i, x, y, r * clamp(S.app(i), 0, 1.2), S.local); if (it.label) label(S, it, clamp(x, A.x + 70 * U, A.x + A.w - 70 * U), y + r + 12 * U, 240 * U, { align: 'center', size: v.type.name * 0.66, lines: 1, plate: false }); }, [0, 0]);
   });
 };
@@ -622,6 +622,43 @@ const constellation: Draw = (S, A) => {
   const ls = S.d.links.length ? linksOf(S.d) : S.d.items.slice(1).map((_, i) => ({ a: i, b: i + 1 }) as Diagram['links'][number]);
   ls.forEach((l) => link(S, pos[l.a], pos[l.b], v.motion.ease(S.raw(Math.max(l.a, l.b))), { kind: l.kind, status: l.status, width: v.stroke.line }));
   S.d.items.forEach((it, i) => { const [x, y] = pos[i], r = Math.min(bs[i].w, bs[i].h) * 0.17; enter(S, i, x, y, () => { planet(S, it.label + i, x, y, r * clamp(S.app(i), 0, 1.2), S.local); label(S, it, x, y + r + 14 * U, bs[i].w, { align: 'center', size: v.type.name * 0.75, lines: 2, plate: false }); }, [0, 0]); });
+};
+
+/** the Earth with its real coastlines (Natural Earth); without them, a planet drawn from its name */
+function earth(S: Scene, name: string, x: number, y: number, r: number, turn: number, red: boolean) {
+  const G = geoNow(); if (!G) { planet(S, name, x, y, r, turn); return; }
+  const { ctx, U, v } = S, c = v.color, flat = v.id === 'editorial' || v.id === 'science';
+  const sea = v.id === 'cinema' ? (red ? '#4a1512' : '#0f3a5c') : v.id === 'editorial' ? (red ? c.bg2 : c.accent2) : v.id === 'science' ? (red ? '#f3dcd8' : '#d6e6f2') : mix(c.surface, red ? '#8a3324' : c.accent2, 0.45), land = v.id === 'cinema' ? (red ? '#b0523a' : '#5f8a55') : v.id === 'editorial' ? (red ? c.accent : c.bg) : v.id === 'science' ? '#ffffff' : c.surface;
+  if (v.id === 'cinema') { const g = ctx.createRadialGradient(x, y, r * 0.95, x, y, r * 1.28); g.addColorStop(0, alpha(red ? '#ff6a45' : '#5fb4ff', 0.55)); g.addColorStop(1, alpha(red ? '#ff6a45' : '#5fb4ff', 0)); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 1.28, 0, Math.PI * 2); ctx.fill(); }
+  const proj = G.d3.geoOrthographic().rotate([turn, -12]).scale(r).translate([x, y]).clipAngle(90).precision(0.6), path = G.d3.geoPath(proj, ctx), disc = () => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); };
+  disc(); ctx.fillStyle = sea; ctx.fill(); ctx.beginPath(); path(G.land); ctx.fillStyle = land; ctx.fill(); if (flat) { ctx.strokeStyle = c.ink; ctx.lineWidth = v.stroke.hair * U; ctx.stroke(); }
+  if (!flat) { disc(); const g = ctx.createRadialGradient(x - r * 0.45, y - r * 0.5, r * 0.15, x - r * 0.1, y - r * 0.1, r * 1.2); g.addColorStop(0, 'rgba(255,255,255,0.2)'); g.addColorStop(0.4, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.88)'); ctx.fillStyle = g; ctx.fill(); }
+  else { disc(); ctx.strokeStyle = c.ink; ctx.lineWidth = v.stroke.line * U; ctx.stroke(); }
+}
+/** two Earths on a collision course; with a moment that lights one of them, they hold and the other one burns away */
+const collision: Draw = (S) => {
+  sky(S);
+  const { ctx, W, H, U, v, vertical } = S, c = v.color, hold = (S.d.states ?? []).some((s) => s.focus != null), r = vertical ? W * (S.d.title ? 0.255 : 0.285) : H * 0.27, an = vertical ? 1.12 : 0.12, cx = W / 2, cy = vertical ? H * (S.d.title ? 0.5 : 0.445) : H * 0.55;
+  // slow, then faster and faster; they touch just before the end
+  const hit = Math.max(0.6, S.dur - 0.75), k = clamp(S.local / hit, 0, 1), far = vertical ? 1.75 : 1.9, gap = hold ? lerp(1.35, 1.12, sm(S.local / S.dur)) : lerp(far, 0.97, k ** 2.2), shake = !hold && S.local > hit ? Math.exp(-(S.local - hit) * 5) * 16 * U : 0;
+  const ux = Math.cos(an), uy = Math.sin(an), near = hold ? 0 : clamp((1.35 - gap) / 0.38, 0, 1);
+  const at = [0, 1].map((i): [number, number] => { const s = i ? 1 : -1; return [cx + s * ux * r * gap + Math.sin(S.local * 71 + i) * shake, cy + s * uy * r * gap + Math.cos(S.local * 67 + i) * shake]; });
+  at.forEach(([x, y], i) => {
+    if (i >= S.d.items.length) return;
+    const gone = hold ? clamp((1 - S.focus[i]) / 0.65, 0, 1) : 0, rr = r * (1 - 0.12 * gone);
+    ctx.save(); ctx.globalAlpha *= clamp(S.local / 0.35, 0, 1) * (1 - gone) + 0.0001; earth(S, S.d.items[i].label + i, x, y, rr, -20 + i * 150 + S.local * 9, !!i); ctx.restore();
+    if (gone > 0) { // ember and fragments blown away from the other world
+      const q = rng(hashSeed(S.d.items[i].label + 'gone')), s = i ? 1 : -1; ctx.save(); ctx.globalCompositeOperation = v.id === 'cinema' ? 'screen' : 'source-over';
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r * 1.1); g.addColorStop(0, alpha('#ff7a3c', 0.55 * Math.sin(Math.PI * Math.min(1, gone * 0.85)))); g.addColorStop(1, alpha('#ff7a3c', 0)); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 1.1, 0, Math.PI * 2); ctx.fill();
+      for (let j = 0; j < 260; j++) { const a = q() * Math.PI * 2, d0 = Math.sqrt(q()) * r, sp = q(), dr = gone * (0.25 + sp) * r * 1.3 + (S.local * 14 * sp * U) * gone, z = (1.5 + 6 * q() ** 3) * U; ctx.fillStyle = alpha(j % 5 ? '#ff8a4a' : '#ffe3b8', (1 - 0.65 * gone) * (0.4 + 0.6 * q()) * Math.min(1, gone * 4)); ctx.beginPath(); ctx.arc(x + Math.cos(a) * d0 + s * ux * dr, y + Math.sin(a) * d0 + s * uy * dr, z, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    }
+  });
+  if (near > 0) { // the light where they meet
+    ctx.save(); ctx.globalCompositeOperation = v.id === 'cinema' ? 'screen' : 'source-over'; const R = r * (0.25 + 1.5 * near * near), g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R); g.addColorStop(0, alpha('#ffffff', near)); g.addColorStop(0.25, alpha(v.id === 'cinema' ? '#ffb46b' : c.accent, 0.8 * near)); g.addColorStop(1, alpha(v.id === 'cinema' ? '#ff5a2a' : c.accent, 0)); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(cx, cy); ctx.rotate(an + Math.PI / 2); ctx.scale(1, 0.05); ctx.beginPath(); ctx.arc(0, 0, R * 1.5, 0, Math.PI * 2); ctx.fillStyle = g; ctx.translate(-cx, -cy); ctx.restore();
+  }
+  S.d.items.slice(0, 2).forEach((it, i) => { const [x, y] = at[i], left = 1 - near * (hold ? 0 : 1), gone = hold ? clamp((1 - S.focus[i]) / 0.65, 0, 1) : 0; if (!it.label || left < 0.05) return; ctx.save(); ctx.globalAlpha *= left * lerp(1, 0.55, gone) * clamp((S.local - 0.2) / 0.3, 0, 1); nameplate(S, it.label, clamp(x, W * 0.24, W * 0.76), y + (vertical ? (i ? -0.35 : -0.1) * r : 0.75 * r), r * 1.7, v.type.name); ctx.restore(); });
 };
 
 /* ------------------------------------------------------------ catalogue */
@@ -639,7 +676,7 @@ export const COMPOSITIONS: Partial<Record<DiagramKind, Composition[]>> = {
   tree: [C('generations', 'Générations', 'Un rang par génération.', generations), C('branches', 'Branches', 'Une ligne par personne, décalée sous son parent.', branches)],
   process: [C('etapes', 'Étapes', 'L’une après l’autre.', steps), C('cycle', 'Cycle', 'La dernière ramène à la première.', cycle)],
   chart: [C('courbe', 'Courbe', 'La ligne se trace point par point.', curve(false)), C('aire', 'Aire', 'Surface remplie, l’axe part de zéro.', curve(true))],
-  stars: [C('systeme', 'Système', 'Des planètes en orbite.', system), C('constellation', 'Constellation', 'Des mondes reliés entre eux.', constellation)],
+  stars: [C('systeme', 'Système', 'Des planètes en orbite.', system), C('constellation', 'Constellation', 'Des mondes reliés entre eux.', constellation), C('collision', 'Collision', 'Deux Terres qui se percutent ; avec un « moment », l’une tient et l’autre disparaît.', collision, true)],
 };
 
 /** the composition that suits the content, and why (rules only, the same content always gives the same choice) */

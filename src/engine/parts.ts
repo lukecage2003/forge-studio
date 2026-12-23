@@ -37,7 +37,7 @@ export function splitPoint(p: Project): SplitPoint | null {
 const sameRows = (a?: Shot, b?: Shot) => !!a?.cutout && !!b?.cutout && a.pageId === b.pageId && JSON.stringify(a.cutout.rows) === JSON.stringify(b.cutout.rows);
 
 /** the last row already on screen when a shot with a cut-out plan opens (what the renderer uses) */
-export function shownBefore(shots: Shot[], i: number): number {
+function shownBefore(shots: Shot[], i: number): number {
   const plan = shots[i].cutout!;
   if (!sameRows(shots[i - 1], shots[i])) return plan.from ?? (plan.beats?.length || plan.slam ? -1 : Infinity);
   return shots[i - 1].cutout!.upto ?? Infinity;
@@ -49,7 +49,7 @@ export function shownBefore(shots: Shot[], i: number): number {
  * arrive after the cut are left out (upto); when the piece opens a part (`opening`), the rows already shown
  * stay on screen (from) instead of arriving again, and only the ones still to come land (with their shock).
  */
-export function cutPlan(plan: CutoutPlan, prevUp: number, D: number, lo: number, hi: number, opening: boolean): CutoutPlan {
+function cutPlan(plan: CutoutPlan, prevUp: number, D: number, lo: number, hi: number, opening: boolean): CutoutPlan {
   const last = plan.rows.length - 1;
   const up = plan.kind === 'pile' ? Math.min(plan.upto ?? last, last) : 0;
   const beats = plan.beats?.length ? plan.beats : null;
@@ -164,7 +164,7 @@ export const RECALL = 0.8;
  * Part 2 opens on the last picture of part 1 (no words on screen): whoever saw part 1 knows at once it goes
  * on, and the voice comes in 0.8 s later. Everything else moves by that much.
  */
-export function withRecall(part2: Project, last: Shot | undefined): Project {
+function withRecall(part2: Project, last: Shot | undefined): Project {
   if (!last?.pageId) return part2;
   const R = RECALL, sh = (v: number) => +(v + R).toFixed(3);
   const plan = last.cutout;

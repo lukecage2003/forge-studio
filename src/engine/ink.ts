@@ -234,7 +234,7 @@ export function panelFrame(ctx: Ctx, W: number, H: number, U: number, seed: numb
 }
 
 /** set the font, shrinking it until `text` fits `maxW` */
-export function fitFont(ctx: Ctx, text: string, family: string, weight: string, size: number, maxW: number) {
+function fitFont(ctx: Ctx, text: string, family: string, weight: string, size: number, maxW: number) {
   let s = size;
   ctx.font = `${weight} ${s}px ${family}`;
   while (ctx.measureText(text).width > maxW && s > size * 0.45) { s *= 0.92; ctx.font = `${weight} ${s}px ${family}`; }

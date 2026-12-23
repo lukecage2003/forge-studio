@@ -13,7 +13,7 @@
 import type { ProviderId } from '../ai/types';
 import type { Schema } from '../ai/schemas';
 
-export const MOVES = ['glisser', 'approcher', 'reculer', 'page', 'descendre'] as const;
+const MOVES = ['glisser', 'approcher', 'reculer', 'page', 'descendre'] as const;
 export type Move = (typeof MOVES)[number];
 export interface EyePanel { /** panel (shot) id */ id: string; /** page, in reading order */ page: number; text?: string }
 export interface EyeGuess { /** index in the panel list */ panel: number; alts: number[]; conf: number }
@@ -25,7 +25,7 @@ export const tag = (i: number) => `P${i + 1}`;
 /* -------------------------------------------------------------- how much a service takes at once */
 export interface Reach { pages: number; sentences: number; /** can look again at the doubtful ones */ again: boolean }
 /** Gemini reads a whole issue in one request; the others get the few pages each passage may be on */
-export const reachOf = (p: ProviderId): Reach => (p === 'gemini' ? { pages: 30, sentences: 80, again: true } : { pages: 3, sentences: 5, again: false });
+const reachOf = (p: ProviderId): Reach => (p === 'gemini' ? { pages: 30, sentences: 80, again: true } : { pages: 3, sentences: 5, again: false });
 
 export interface Window { sentences: number[]; pages: number[] }
 /** the sentences still to place, cut into requests, each with the pages it may be on (the local match says where to look) */
@@ -73,11 +73,11 @@ export function askFor(w: Window, sentences: string[], panels: EyePanel[], conte
     `Les images sont ${w.pages.length > 1 ? `${w.pages.length} pages, dans l’ordre de l’histoire` : 'une page'}.\nPHRASES DEMANDÉES : ${w.sentences.join(', ')}.\n${SHAPE}`;
 }
 /** second look: only the candidates, one picture each */
-export function askAgain(items: { sentence: number; candidates: number[] }[], sentences: string[]): string {
+function askAgain(items: { sentence: number; candidates: number[] }[], sentences: string[]): string {
   return `${RULES}\n\nTu as hésité sur ces phrases. Voici leurs cases possibles, en grand, une image par case, dans cet ordre : ${[...new Set(items.flatMap((x) => x.candidates))].map(tag).join(', ')}.\n` +
     items.map((x) => `[${x.sentence}] ${sentences[x.sentence]}\n   avant : ${sentences[x.sentence - 1] ?? '(début)'}\n   après : ${sentences[x.sentence + 1] ?? '(fin)'}\n   choisis entre ${x.candidates.map(tag).join(', ')}`).join('\n') + `\n${SHAPE}`;
 }
-export const eyeSchema = (sentences: number[], tags: string[]): Schema => ({
+const eyeSchema = (sentences: number[], tags: string[]): Schema => ({
   type: 'object', additionalProperties: false, required: ['choix'],
   properties: { choix: { type: 'array', minItems: sentences.length, maxItems: sentences.length, items: {
     type: 'object', additionalProperties: false, required: ['phrase', 'raison', 'cases', 'mouvement', 'sur'],

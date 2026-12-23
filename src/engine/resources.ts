@@ -22,7 +22,7 @@ export interface Signals {
   hidden: boolean;
   battery: { charging: boolean; level: number } | null;
 }
-export type Mode = 'normal' | 'interface' | 'economie' | 'memoire';
+type Mode = 'normal' | 'interface' | 'economie' | 'memoire';
 export interface Budget { slots: Record<Lane, number>; mode: Mode; /** pause added between render steps while the user works, ms */ yieldMs: number; reason: string }
 
 /** pure: the budget for a profile and the live signals (tested) */
@@ -78,7 +78,7 @@ export function startGovernor(pf?: Profile) {
 }
 export const setProfile = (pf: Profile) => { profile = pf; };
 
-export function signals(): Signals {
+function signals(): Signals {
   const mem = (performance as Performance & { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }).memory;
   const sorted = [...lags].sort((a, b) => a - b);
   return {

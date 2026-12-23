@@ -1,14 +1,15 @@
 import { Component, type ReactNode } from 'react';
 import { logError } from '../lib/errors';
-import { isChunkLoadError, reportStale } from '../lib/staleVersion';
+import { isChunkLoadError, reportStale, staleState } from '../lib/staleVersion';
 
 /** If a part of the interface crashes, it is redrawn instead of the whole app going blank; the project is untouched. */
 export class ErrorBoundary extends Component<{ children: ReactNode; area: string }, { failed: string | null; n: number }> {
   state = { failed: null as string | null, n: 0 };
-  static getDerivedStateFromError(e: Error) { return { failed: e.message }; }
+  // when the reload proposal is already up, Vite hands back an empty module and React fails on it with another message: same cause
+  static getDerivedStateFromError(e: Error) { return { failed: staleState() && !isChunkLoadError(e) ? 'ChunkLoadError' : e.message }; }
   componentDidCatch(e: Error) {
     // a window whose file is gone from the server (Forge published again): the reload proposal, not a crash
-    if (isChunkLoadError(e)) { reportStale(e); return; }
+    if (isChunkLoadError(e) || staleState()) { reportStale(e); return; }
     logError('interface:' + this.props.area, e);
   }
   render() {

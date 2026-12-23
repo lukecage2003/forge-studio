@@ -37,7 +37,7 @@ export const sentenceKey = (sents: { text: string }[]) => {
 };
 
 /** the camera that suits a panel: balloons are read, a splash is revealed, a big busy image is explored */
-export function suggestCamera(s: Shot | undefined, bubbles: number, len: number): { camera: BoardCamera; why: string } {
+function suggestCamera(s: Shot | undefined, bubbles: number, len: number): { camera: BoardCamera; why: string } {
   if (!s) return { camera: 'auto', why: '' };
   if (s.zone === 'splash') return { camera: len > 3 ? 'reveal' : 'zoom-in', why: 'pleine page : révélée' };
   if (bubbles >= 2 && len > 2.2) return { camera: 'read', why: `${bubbles} bulles à lire` };

@@ -1151,7 +1151,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
 }
 
 /** "Before_Watchmen_Dr._Manhattan_Issue_3" → "Before Watchmen Dr. Manhattan #3" */
-export function prettySource(src: string) {
+function prettySource(src: string) {
   return src
     .replace(/^[0-9a-f]{6,}-/i, '')
     .replace(/[_]+/g, ' ')

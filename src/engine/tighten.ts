@@ -78,7 +78,7 @@ const STUTTER = new Set(['le', 'la', 'les', 'l', 'de', 'du', 'des', 'd', 'un', '
  * restarted. The first take is removed, from just before its first word to just before the second take,
  * so the kept take is whole. A group that ends a sentence is never a restart (« Tout meurt. Tout meurt. »).
  */
-export function retakePoints(real: Word[]): Tight[] {
+function retakePoints(real: Word[]): Tight[] {
   const out: Tight[] = [];
   const n0 = real.map((w) => tokN(w.w));
   for (let i = 0; i < real.length; i++) {

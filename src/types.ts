@@ -79,7 +79,7 @@ export type Motion =
   /** page-level camera paths (comic camera engine): glide across the page, panel to panel, reveal from a detail */
   | 'page-glide' | 'panel-nav' | 'reveal';
 
-export type Framing = 'fit' | 'fill';
+type Framing = 'fit' | 'fill';
 
 export type Transition = 'cut' | 'glide' | 'fade' | 'slide' | 'zoom' | 'whip' | 'flash' | 'slash' | 'iris' | 'glitch' | 'dip' | 'blur' | 'burn'
   // GPU transitions (gl-transitions)
@@ -300,7 +300,7 @@ export interface AudioClip {
 
 export interface Word { w: string; s: number; e: number; filler?: boolean; conf?: number }
 
-export type CutReason = 'silence' | 'hesitation' | 'filler' | 'retake' | 'manual';
+type CutReason = 'silence' | 'hesitation' | 'filler' | 'retake' | 'manual';
 
 export interface Cut { s: number; e: number; reason: CutReason; on: boolean; label?: string }
 

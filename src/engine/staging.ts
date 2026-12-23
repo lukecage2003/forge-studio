@@ -118,7 +118,7 @@ const inside = (g: Geo, pg: Page, v: View): View => {
   return { cx: k.cx, cy: k.cy, vw: k.vw };
 };
 /** where the eye goes in a panel: a face, else what the matching found, else a little above the middle */
-export function aimAt(pg: Page, r: Rect, focus?: { x: number; y: number }): { x: number; y: number } {
+function aimAt(pg: Page, r: Rect, focus?: { x: number; y: number }): { x: number; y: number } {
   const f = faceFocus(r, pg.faces) ?? focus;
   return f ? { x: r.x + f.x * r.w, y: r.y + f.y * r.h } : { x: r.x + r.w / 2, y: r.y + r.h * 0.45 };
 }

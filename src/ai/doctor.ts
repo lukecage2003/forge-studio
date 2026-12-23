@@ -11,7 +11,7 @@ import type { ProviderId } from './types';
  * do the next auto edit, in which order. Only catalogues are read: nothing of the project leaves, no paid call.
  * A service on pause is not called (the pause it asked for is respected). Idea: OpenJarvis' « doctor » command.
  */
-export interface Check { level: 'ok' | 'warn' | 'bad' | 'info'; what: string; say: string }
+interface Check { level: 'ok' | 'warn' | 'bad' | 'info'; what: string; say: string }
 export interface Checkup { relay: string; checks: Check[] }
 
 const used = (p: ProviderId) => { const c = getConfig(); return p !== 'local' && c.providers[p].enabled && !(INFO[p].needsKey && !hasKey(p)) && (INFO[p].direct || !!c.bridge.token); };

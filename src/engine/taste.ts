@@ -8,7 +8,6 @@ import type { Layout, Motion, Project, Shot } from '../types';
  * edit did. Otherwise nothing changes. Everything stays in this browser.
  */
 export interface Choice { p: string; x: number[]; layout: Layout; layout0: Layout; motion: Motion; motion0: Motion }
-export const LAYOUTS: Layout[] = ['full', 'split', 'pip', 'grid', 'page'];
 const KEY = 'forge.choices', MAX = 3000;
 
 /** what is known of a shot before choosing: shape and size of the panel, balloons, group, place in the video */
@@ -39,7 +38,7 @@ export function forgetChoices() { try { localStorage.removeItem(KEY); } catch { 
 
 type Forest = { predict(x: number[][]): number[]; predictionValues(x: number[][]): { to2DArray(): number[][] } };
 /** the forest and what it proved: right guesses on unseen videos, next to the auto edit's own */
-export interface Head { classes: string[]; right: number; auto: number; use: boolean; guess(x: number[]): { value: string; share: number } }
+interface Head { classes: string[]; right: number; auto: number; use: boolean; guess(x: number[]): { value: string; share: number } }
 export interface Taste { n: number; changed: number; layout: Head | null; motion: Head | null }
 
 const MIN = 40, MIN_CHANGED = 8, MARGIN = 0.05;
@@ -78,7 +77,7 @@ async function head(rows: Choice[], kind: 'layout' | 'motion'): Promise<Head | n
 }
 
 /** share of the trees that must agree */
-export const SURE = 0.6;
+const SURE = 0.6;
 
 export async function learnTaste(rows: Choice[]): Promise<Taste> {
   return { n: rows.length, changed: rows.filter((c) => c.layout !== c.layout0 || c.motion !== c.motion0).length, layout: await head(rows, 'layout'), motion: await head(rows, 'motion') };

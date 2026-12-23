@@ -50,7 +50,7 @@
     "playwright": "1.63.0",
     "typescript": "~7.0.2",
     "vite": "^8.3.6",
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2"
   },
   "description": "Forge — studio de montage comics pour TikTok, Shorts et YouTube"
 }

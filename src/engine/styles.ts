@@ -11,7 +11,7 @@ import type { Profile, ProfileId } from './direction';
  */
 
 export type StyleId = 'cinematic' | 'editorial' | 'comic' | 'cosmic' | 'tactical' | 'news' | 'historical' | 'minimal';
-export type TitleStyle = 'encre' | 'neon' | 'news' | 'minimal' | 'cinema' | 'cosmic' | 'tactical' | 'archive';
+type TitleStyle = 'encre' | 'neon' | 'news' | 'minimal' | 'cinema' | 'cosmic' | 'tactical' | 'archive';
 export type Component = 'typography' | 'palette' | 'animation' | 'transitions' | 'composition' | 'illustration' | 'subtitles' | 'titles' | 'sound';
 export const COMPONENT_FR: Record<Component, string> = {
   typography: 'Typographie', palette: 'Palette', animation: 'Animations', transitions: 'Transitions', composition: 'Composition',

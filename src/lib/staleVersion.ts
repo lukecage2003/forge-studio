@@ -57,7 +57,7 @@ export async function reloadNow(file = current?.file ?? '') {
 }
 
 /** the build this page runs (set at build time) and the one the server has now */
-export const BUILD = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_FORGE_BUILD ?? 'dev';
+const BUILD = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_FORGE_BUILD ?? 'dev';
 let newer: string | null = null;
 let lastCheck = 0;
 export const newerBuild = () => newer;

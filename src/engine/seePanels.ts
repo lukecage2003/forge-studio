@@ -13,7 +13,7 @@ import { getImage } from './media';
 export interface Seen { seen: string; names: string[] }
 
 /** names the model may choose from: the characters of the research, the script and the gallery */
-export const namesFor = (p: Project): string[] =>
+const namesFor = (p: Project): string[] =>
   [...new Set([...(p.cast ?? []).map((c) => c.name), ...comicNames(p).filter((n) => n.strong).map((n) => n.name)])].slice(0, 24);
 
 export const seenSchema = (names: string[]) => ({
@@ -22,7 +22,7 @@ export const seenSchema = (names: string[]) => ({
   required: ['description', ...(names.length ? ['characters'] : [])], additionalProperties: false,
 });
 // in English: the model is clearly better at it, and the similarity model compares both languages
-export const seenPrompt = (names: string[]) => [
+const seenPrompt = (names: string[]) => [
   'This is one panel of a superhero comic book. In "description", write one or two sentences: who is drawn (costume, colours), what they do, the place. Do not copy the speech balloons.',
   names.length ? `In "characters", list only the ones clearly drawn in this panel among: ${names.join(', ')}. Leave it empty if unsure.` : 'Do not guess names.',
 ].join(' ');

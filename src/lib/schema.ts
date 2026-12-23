@@ -30,7 +30,7 @@ export const MIGRATIONS: Step[] = [
   { to: 3, what: 'pistes de superposition', run: (p) => ({ ...p, overlays: p.overlays ?? [] }) },
 ];
 
-export const schemaOf = (p: Partial<Project> | null | undefined) => (p?.schemaVersion ?? 1);
+const schemaOf = (p: Partial<Project> | null | undefined) => (p?.schemaVersion ?? 1);
 
 /** pure: bring a project to the current schema; a newer project keeps its number and its unknown fields */
 export function upgrade(p: Project): { project: Project; from: number; steps: string[]; newer: boolean } {

@@ -98,7 +98,7 @@ async function decodeAudio(id: string, blob: Blob): Promise<AudioBuffer> {
  * was chosen) and read from there: no second copy of a big rush on the disk.
  * Media of older projects already in IndexedDB keep working (read first).
  */
-export const LARGE_MEDIA = 8 * 1024 * 1024;
+const LARGE_MEDIA = 8 * 1024 * 1024;
 type Sink = { put(id: string, b: Blob): Promise<void>; get(id: string): Promise<Blob | null> };
 let sink: Sink | null = null;
 /** the studio plugs the workspace in here */
@@ -182,7 +182,7 @@ export async function freeCacheCopies(keep: Set<string>): Promise<{ freed: numbe
 
 /* ------------------------------------------------------------ video */
 
-export interface VideoAsset { url: string; width: number; height: number; duration: number }
+interface VideoAsset { url: string; width: number; height: number; duration: number }
 const videos = new Map<string, VideoAsset>();
 export const getVideo = (id: string) => videos.get(id);
 
@@ -277,7 +277,7 @@ export interface VoiceProcessing { denoise: DenoiseMode; preset: VoicePreset; mi
 const vkey = (id: string, v: VoiceProcessing) => `${id}:${v.denoise}:${v.preset}:${v.mic ?? 'studio'}:${(v.eq ?? []).map((b) => `${b.f}${b.g}`).join(',')}${v.rich ? ':rich' : ''}`;
 const untouched = (v: VoiceProcessing) => v.denoise === 'off' && v.preset !== 'radio';
 /** level of the processed voice alone (the mix then lands on the project target, −14 by default) */
-export const VOICE_LUFS = -16;
+const VOICE_LUFS = -16;
 const cleaned = new Map<string, { buf: AudioBuffer; report: NoiseReport | null; voice: VoiceReport | null }>();
 const cleaning = new Map<string, Promise<NoiseReport | null>>();
 

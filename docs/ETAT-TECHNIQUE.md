@@ -66,7 +66,7 @@ Aucun trouvé. La recherche de « TODO », « bientôt », « simulé » et « m
 - **Projets futurs** : un projet enregistré par une version plus récente puis rouvert par une plus ancienne peut perdre des réglages inconnus sans prévenir. C'est corrigé dans cette campagne.
 - **Place disque** : les médias d'un projet supprimé restent dans le dossier sans que ce soit visible.
 
-## Licences (vérifiées le 27 novembre 2026)
+## Licences (vérifiées le 27 novembre 2026, ajouts du 23 décembre)
 | Élément | Licence | Remarque |
 |---|---|---|
 | React, fflate, three.js | MIT | |
@@ -74,6 +74,9 @@ Aucun trouvé. La recherche de « TODO », « bientôt », « simulé » et « m
 | pdf.js, WebLLM | Apache-2.0 | |
 | mediabunny | MPL-2.0 | copyleft par fichier, sans effet tant que ses fichiers ne sont pas modifiés |
 | Polices (Inter, Space Grotesk, Anton, Bangers, Comic Neue) | OFL-1.1 | |
+| d3-geo, topojson-client | ISC | cartes et globe |
+| world-atlas | ISC | contours Natural Earth, domaine public |
+| Polices Newsreader, IBM Plex Mono | OFL-1.1 | styles Cinéma, Archives, Science |
 | Whisper, CLIP | MIT | modèles chargés au premier usage |
 | MiniLM multilingue, depth-anything-v2-small, PaddleOCR, Tesseract | Apache-2.0 | |
 | BiRefNet lite | MIT | |
@@ -115,3 +118,11 @@ Machine de test : 4 cœurs, sans carte graphique.
 - **Montage auto** : modèle à 1,2 s par plan → 1,19 s ; modèle à 5 s → 4,43 s ; sans modèle 2,16 s.
 - **Ambiance (CLAP)** : juste sur les styles énergiques, moins sûre sur le classique et le jazz. Aucune musique étiquetée « ambiance » n'a servi à la noter.
 - **Limites** : aucune vraie vidéo YouTube ou TikTok n'a été analysée dans ces tests ; Forge ne télécharge pas de vidéo, l'utilisateur donne un fichier.
+
+## Schémas et effets cinéma — 23 décembre 2026
+Quatre styles (`src/engine/viz/tokens.ts`) et vingt-neuf compositions (`src/engine/viz/scenes.ts`), dessinés par le moteur de Forge : l'aperçu et l'export sont identiques. Un ancien projet garde l'ancien dessin tant qu'aucun style n'est choisi.
+
+**Écartés après audit** : MapLibre (tuiles en ligne), vis-timeline, X6 et Rough Notation (dessin HTML), Cytoscape et G6 (inutiles à 12 éléments), ECharts, Excalidraw et PixiJS (46 à 81 Mo installés), Motion Canvas et Remotion (second moteur ; licence spéciale pour Remotion), OpenFX (modules natifs), EffectCraft (alpha). Blender et Natron sont sous GPL : jamais embarqués.
+
+**Reste à faire** : fichiers LUT `.cube`, exposition et température ; export d'une scène sur fond transparent ; import CSV ; temps de lecture ; placement libre à la souris.
+**Non testé** : vraie carte graphique, application Windows.

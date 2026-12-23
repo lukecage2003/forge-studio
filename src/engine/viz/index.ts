@@ -14,7 +14,9 @@ export const drawsVisual = (d: Diagram) => !!d.visual && !DIAGRAM_3D.includes(d.
 
 let fonts: Promise<void> | null = null;
 let ready = false;
-export const vizReady = (d: Diagram) => ready && (d.kind !== 'world' || !!geoNow());
+/** scenes that draw the real coastlines */
+const needsGeo = (d: Diagram) => d.kind === 'world' || (d.kind === 'stars' && d.comp === 'collision');
+export const vizReady = (d: Diagram) => ready && (!needsGeo(d) || !!geoNow());
 /** fonts of the visual systems, and the geography when a scene needs it */
 export async function ensureViz(shots: Shot[]): Promise<boolean> {
   const ds = shots.map((s) => s.diagram).filter((d): d is Diagram => !!d && drawsVisual(d));
@@ -23,7 +25,7 @@ export async function ensureViz(shots: Shot[]): Promise<boolean> {
     await import('./fonts');
     await Promise.all(['400 40px "Newsreader Variable"', '600 40px "Newsreader Variable"', 'italic 400 40px "Newsreader Variable"', '500 40px "IBM Plex Mono"', '700 40px "IBM Plex Mono"', '700 40px "Comic Neue"', '500 40px "Inter Variable"', '40px Anton'].map((f) => document.fonts.load(f, 'aéœ0'))).catch(() => {});
   })();
-  const [, geo] = await Promise.all([fonts, ds.some((d) => d.kind === 'world') ? ensureGeo() : true]);
+  const [, geo] = await Promise.all([fonts, ds.some(needsGeo) ? ensureGeo() : true]);
   ready = true;
   return !!geo;
 }

@@ -29,7 +29,7 @@ async function installApp() {
 }
 
 /** the Windows app (desktop/), built and put online after each publication of the site */
-export const PC_APP = 'https://github.com/lukecage2003/forge-studio/releases/download/pc/Forge-Installation.exe';
+const PC_APP = 'https://github.com/lukecage2003/forge-studio/releases/download/pc/Forge-Installation.exe';
 /** true inside that app */
 export const inPcApp = () => typeof location !== 'undefined' && location.protocol === 'app:';
 export function downloadPcApp() { window.open(PC_APP, '_blank', 'noopener'); }

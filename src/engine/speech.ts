@@ -156,7 +156,7 @@ function islands(mask: Uint8Array): Island[] {
 }
 
 /** nudge a time to the quietest frame nearby so the cut sits between sounds */
-export function snapToQuiet(a: Analysis, t: number, radius = 0.04) {
+function snapToQuiet(a: Analysis, t: number, radius = 0.04) {
   const c = Math.round(t / HOP), r = Math.round(radius / HOP);
   let best = c, bv = Infinity;
   for (let i = Math.max(0, c - r); i <= Math.min(a.db.length - 1, c + r); i++) {

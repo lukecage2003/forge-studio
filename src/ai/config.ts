@@ -4,7 +4,7 @@
  */
 import type { Billing, Mode, ProviderId, TaskKind } from './types';
 
-export interface ProviderSettings {
+interface ProviderSettings {
   enabled: boolean;
   /** how this account is billed: the user says it, Forge cannot check it */
   billing: Billing;

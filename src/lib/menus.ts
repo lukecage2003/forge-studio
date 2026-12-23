@@ -150,7 +150,7 @@ export const panelMenu = (id: string): MenuItem[] => {
 };
 
 const importAudio = (k: AudioKind) => pick('audio/*,video/mp4', true, (f) => void importAudioFiles(k, f));
-export const addMenu = (): MenuItem[] => [
+const addMenu = (): MenuItem[] => [
   { label: 'Carton titre', run: () => addTitleCard() },
   { label: 'Mot choc', run: () => addFx('callout') },
   { label: 'Image ou vidéo par-dessus', run: () => pick('image/*,video/*', true, (f) => void import('../actions').then((m) => m.importOverlayFiles(f))) },

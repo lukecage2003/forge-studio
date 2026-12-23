@@ -288,7 +288,7 @@ function sourceAspect(src: OverlaySource): number {
   const a = getImage(src.mediaId); return a ? a.width / a.height : 0.8;
 }
 /** the corner where a picture-in-picture hides the least of the frame at t (drawn small, without overlays) */
-export function quietCorner(p: Project, t0: number, aspect = 0.8, dur = 1): Overlay['corner'] {
+function quietCorner(p: Project, t0: number, aspect = 0.8, dur = 1): Overlay['corner'] {
   if (typeof document === 'undefined') return 'tr';
   try {
     const { w, h } = FORMATS[p.format];
@@ -984,7 +984,7 @@ export async function alignMusicOnReveal(p: Project): Promise<{ project: Project
 const THEMES = 'forge.seriesThemes';
 type SeriesTheme = Pick<Project, 'art' | 'accent' | 'diagramStyle' | 'titleStyle'> & { subtitleStyle: Project['subtitleStyle']; look: Project['look']; profile?: string; savedAt: string };
 const readThemes = (): Record<string, SeriesTheme> => { try { return JSON.parse(localStorage.getItem(THEMES) || '{}'); } catch { return {}; } };
-export async function seriesName(p: Project): Promise<string> {
+async function seriesName(p: Project): Promise<string> {
   const { seriesOf } = await import('./engine/publish');
   return seriesOf(p)[0] ?? p.name.replace(/\s*[—-]\s*épisode\s*\d+\s*$/i, '').trim();
 }
@@ -1003,7 +1003,6 @@ export async function applySeriesTheme(): Promise<boolean> {
   toast(`Thème « ${name} » appliqué (annulable avec Ctrl+Z).`);
   return true;
 }
-export const hasSeriesTheme = async () => !!readThemes()[await seriesName(getState().project)];
 
 /** series mode: a new project for the next episode, with this one's settings and look, numbered */
 export async function nextEpisode(): Promise<void> {
@@ -1068,7 +1067,6 @@ export function withMyDA(p: Project): Project {
   };
 }
 export const myDAForNewProjects = () => { try { return localStorage.getItem('forge.myDA') !== 'off'; } catch { return true; } };
-export function setMyDAForNewProjects(on: boolean) { try { localStorage.setItem('forge.myDA', on ? 'on' : 'off'); } catch { /* storage blocked */ } }
 export function applyMyDA() { update((x) => withMyDA(x)); toast('DA noir et jaune appliquée (accent, sous-titres simples, fond papier, schémas, couleurs de la chaîne) — annulable avec Ctrl+Z.'); }
 
 /** pro finish on the current edit (engine/pro): one undo step, only untouched auto shots change */
@@ -1235,7 +1233,7 @@ export async function nextWeakMoment() {
 }
 
 /** 10. the edit's numbers, saved at each export, compared with the channel's previous videos */
-export function editStats(p: Project) {
+function editStats(p: Project) {
   const timed = layoutShots(p);
   const dur = timed.reduce((m, t) => Math.max(m, t.end), 0);
   const pics = timed.filter((t) => t.shot.pageId);

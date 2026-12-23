@@ -15,7 +15,7 @@ const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 const URL_ = hfUrl('deepghs/anime_face_detection', '784dc4c0bb692351ddcdbe6131a050b17d3025d5', 'face_detect_v1.4_n/model.onnx');
 const SIDE = 1216;
 /** below, the shapes of a costume or a tree start to look like faces */
-export const FACE_MIN = 0.35;
+const FACE_MIN = 0.35;
 
 /** size given to the network: the page at most SIDE wide or high, in steps of 32 */
 export function netSize(w: number, h: number, side = SIDE): { w: number; h: number } {

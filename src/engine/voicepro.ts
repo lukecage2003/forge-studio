@@ -55,7 +55,7 @@ const db = (v: number) => 20 * Math.log10(Math.max(v, 1e-9));
 const lin = (d: number) => Math.pow(10, d / 20);
 
 /** RMS level (dB) in windows of `win` seconds */
-export function levels(x: Float32Array, sr: number, win = 0.05): number[] {
+function levels(x: Float32Array, sr: number, win = 0.05): number[] {
   const n = Math.round(sr * win), out: number[] = [];
   for (let s = 0; s + n <= x.length; s += n) { let e = 0; for (let i = s; i < s + n; i++) e += x[i] * x[i]; out.push(db(Math.sqrt(e / n))); }
   return out;

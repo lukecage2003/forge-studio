@@ -9,7 +9,7 @@
  */
 export interface Lesson { text: string; /** points on `n` corrected sentences, before and with the guideline */ before: number; after: number; n: number; by: string; date: string }
 /** one corrected sentence: what the AI answered (indexes in the panel list) and the panel the user wants */
-export interface Case { sentence: number; panel: number }
+interface Case { sentence: number; panel: number }
 export interface Answer { sentence: number; panels: number[]; why?: string }
 export interface LessonWork {
   cases: Case[];

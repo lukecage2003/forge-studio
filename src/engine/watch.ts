@@ -36,7 +36,7 @@ export interface WatchedVideo {
 
 export const FW = 48, FH = 27;
 /** pictures read per second (the model was trained on 24 to 30) */
-export const WATCH_FPS = 30;
+const WATCH_FPS = 30;
 
 const mid = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 const at = (a: number[], q: number) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * q))] : 0; };

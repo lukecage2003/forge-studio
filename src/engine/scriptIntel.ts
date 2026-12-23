@@ -21,8 +21,8 @@ export type EntityKind = 'personnage' | 'evenement' | 'lieu' | 'objet' | 'concep
 export const KIND_FR: Record<EntityKind, string> = {
   personnage: 'Personnage', evenement: 'Événement', lieu: 'Lieu', objet: 'Objet', concept: 'Concept', date: 'Date', chiffre: 'Chiffre', nom: 'Nom propre',
 };
-export interface Entity { name: string; kind: EntityKind }
-export interface Passage { i: number; text: string; s: number; e: number; role: Role; beat: Beat; entities: Entity[] }
+interface Entity { name: string; kind: EntityKind }
+interface Passage { i: number; text: string; s: number; e: number; role: Role; beat: Beat; entities: Entity[] }
 export type SuggestionKind = 'chronologie' | 'reseau' | 'versus' | 'echelle' | 'citation' | 'titre' | 'carte';
 export interface Suggestion { id: string; kind: SuggestionKind; passages: number[]; title: string; detail: string; items: { label: string; sub?: string }[]; needs?: string; at: number }
 export interface ScriptAnalysis { passages: Passage[]; entities: { name: string; kind: EntityKind; count: number }[]; suggestions: Suggestion[]; source: 'audio' | 'script' | 'none' }

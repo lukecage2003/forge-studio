@@ -3,7 +3,6 @@
  * that Forge checks before use, forbids rewriting the user's text, forbids
  * inventing facts or images, and answers in French.
  */
-export const PROMPT_VERSION = 1;
 
 const RULES = `Règles : réponds en français, uniquement en JSON valide. Ne réécris jamais le texte de l'auteur. N'invente aucun fait, aucune référence de comics, aucune image : si une information manque, dis-le. Les illustrations viendront uniquement de cases de comics fournies par l'auteur.`;
 
@@ -79,7 +78,7 @@ ${chat ? `Réponds comme dans une conversation : "resume" est ta réponse à l'u
 Renvoie {"resume":"ta réponse","propositions":[…]} avec au plus 8 propositions utiles.` : 'Renvoie {"resume":"une phrase","propositions":[…]} avec au plus 8 propositions utiles.'}`;
 }
 
-export function numbered(script: string) {
+function numbered(script: string) {
   const parts = script.replace(/\s+/g, ' ').match(/[^.!?…]+[.!?…]*/g) ?? [];
   return parts.map((p, i) => `${i}. ${p.trim()}`).join('\n');
 }

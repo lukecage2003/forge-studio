@@ -15,7 +15,7 @@ const MOTION_FR: Record<string, string> = { auto: 'mouvement auto', static: 'fix
 const mmss = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
 /** one line of the journal: what the shot is and why */
-export function describeShot(p: Project, s: Shot): string {
+function describeShot(p: Project, s: Shot): string {
   if (s.diagram) return `Schéma « ${s.diagram.title || s.diagram.kind} »${s.why ? ' · ' + s.why : ''}`;
   if (!s.pageId) return `Carton « ${s.caption.text.slice(0, 40)} »`;
   const pg = p.pages.find((x) => x.id === s.pageId);

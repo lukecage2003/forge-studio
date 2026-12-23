@@ -1,5 +1,5 @@
 /** reads the uniforms of a gl-transitions shader and their `// = default` values */
-export type UType = 'float' | 'vec2' | 'vec4' | 'int' | 'bool';
+type UType = 'float' | 'vec2' | 'vec4' | 'int' | 'bool';
 export interface Uniform { name: string; type: UType; def: number[] }
 
 /** the uniforms a transition declares, with their `// = default` values */

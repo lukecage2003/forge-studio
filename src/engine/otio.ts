@@ -54,7 +54,7 @@ function lay(items: { at: number; dur: number; node: J; tr?: { kind: string; dur
 }
 
 /** the timeline as OTIO JSON; `urls` maps media ids to paths inside the bundle */
-export function buildOtio(p: Project, urls: Record<string, string>): J {
+function buildOtio(p: Project, urls: Record<string, string>): J {
   const rate = p.fps || 30;
   const timed = layoutShots(p);
   const overlay = overlayMode(p);

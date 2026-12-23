@@ -51,7 +51,7 @@ function duckKfs(p: Project, level = p.duckLevel): KF[] {
 }
 
 /** sound effects stay under the voice too (less than the music: they are short accents) */
-export const SFX_UNDER_VOICE = 0.6;
+const SFX_UNDER_VOICE = 0.6;
 
 /**
  * Voice priority: rumble cut under 80 Hz, a gentle compressor that evens out
@@ -192,7 +192,7 @@ export async function prepareVoices(p: Project, sampleRate = 48000) {
 }
 
 /** Mix the full soundtrack offline. */
-export async function renderMix(p: Project, duration: number, sampleRate = 48000) {
+async function renderMix(p: Project, duration: number, sampleRate = 48000) {
   await prepareVoices(p, sampleRate);
   const len = Math.max(1, Math.ceil(duration * sampleRate));
   const ctx = new OfflineAudioContext(2, len, sampleRate);

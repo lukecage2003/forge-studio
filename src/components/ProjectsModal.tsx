@@ -8,7 +8,7 @@ import * as S from '../lib/studio';
 import { uid } from '../lib/util';
 
 type Status = NonNullable<Project['production']>['status'];
-export const STATUS: { id: Status; label: string }[] = [
+const STATUS: { id: Status; label: string }[] = [
   { id: 'idee', label: 'Idée' }, { id: 'script', label: 'Script' }, { id: 'tournage', label: 'Tournage' },
   { id: 'montage', label: 'Montage' }, { id: 'finition', label: 'Finition' }, { id: 'publie', label: 'Publié' },
 ];

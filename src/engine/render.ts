@@ -44,7 +44,7 @@ type Ctx = CanvasRenderingContext2D;
 interface View { cx: number; cy: number; vw: number } // view rect in page px, aspect = box aspect
 interface Box { x: number; y: number; w: number; h: number }
 
-export const FONT_STACK = {
+const FONT_STACK = {
   anton: '"Anton", Impact, sans-serif',
   bangers: '"Bangers", "Comic Sans MS", cursive',
   inter: '"Inter Variable", Inter, system-ui, sans-serif',
@@ -64,7 +64,7 @@ export async function loadFonts() {
 }
 
 /** Provides the face-cam frame for a given source time. */
-export type FaceSource = (src: number) => CanvasImageSource | null;
+type FaceSource = (src: number) => CanvasImageSource | null;
 
 /* ---------------------------------------------------------------- camera */
 
@@ -431,7 +431,7 @@ function hexA(hex: string, a: number) {
 /** page shown blurred when nothing else fills the frame: never a black screen */
 let bgPageHint: string | null = null;
 
-export function pageBlur(ctx: Ctx, project: Project, box: Box, pageId?: string | null, region?: Rect | null) {
+function pageBlur(ctx: Ctx, project: Project, box: Box, pageId?: string | null, region?: Rect | null) {
   const page = project.pages.find((p) => p.id === (pageId ?? bgPageHint)) ?? project.pages.find((p) => !p.skip && getImage(p.mediaId)) ?? project.pages[0];
   const asset = page && getImage(page.mediaId);
   if (!asset) {
@@ -1727,7 +1727,7 @@ const PRESET = {
  * Draw a caption. `wordTimes` (seconds, relative to `local` origin) drives the
  * karaoke highlight precisely when the words come from a transcript.
  */
-export function drawCaption(ctx: Ctx, W: number, H: number, cap: Caption, local: number, dur: number, isTitle = false, wordTimes?: number[], accent = '#FF5A1F', keys?: Set<string>) {
+function drawCaption(ctx: Ctx, W: number, H: number, cap: Caption, local: number, dur: number, isTitle = false, wordTimes?: number[], accent = '#FF5A1F', keys?: Set<string>) {
   const raw = cap.text.trim();
   if (!raw) return;
   const P = PRESET[cap.preset] ?? PRESET.tiktok;
@@ -2082,7 +2082,7 @@ function speedLines(ctx: Ctx, W: number, H: number, local: number, strength: num
 
 type State = { kind: 'face' } | { kind: 'shot'; ts: TimedShot } | { kind: 'empty' };
 
-export function effectiveLayout(shot: Shot, hasFace: boolean): Layout {
+function effectiveLayout(shot: Shot, hasFace: boolean): Layout {
   if (!hasFace && (shot.layout === 'split' || shot.layout === 'pip')) return 'full';
   if (shot.layout === 'grid' && !shot.group?.length) return 'full';
   return shot.layout;
@@ -2090,7 +2090,7 @@ export function effectiveLayout(shot: Shot, hasFace: boolean): Layout {
 
 /** looping ending: over the last LOOP_S seconds the first frame fades in, so the video's end meets its start */
 let loopDepth = 0;
-export const LOOP_S = 0.45;
+const LOOP_S = 0.45;
 function withLoop(r: Renderer, W: number, H: number): Renderer {
   let sub: { r: Renderer; c: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
   const self: Renderer = { W: r.W, H: r.H, live: false, fast: (p, t) => r.fast(p, t), draw(ctx, project, t, face, overlayVideo) {
@@ -2840,5 +2840,3 @@ export function createRenderer(W: number, H: number): Renderer {
   };
   return withLoop(R, W, H);
 }
-
-export const frameSize = (p: Project) => FORMATS[p.format];

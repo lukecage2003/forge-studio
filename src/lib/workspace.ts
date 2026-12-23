@@ -33,9 +33,9 @@ export interface DirLike {
   keys(): AsyncIterable<string>;
 }
 
-export const SCHEMA = 2;
+const SCHEMA = 2;
 const LAYOUT = 1;
-export type ProdStatus = NonNullable<Project['production']>['status'];
+type ProdStatus = NonNullable<Project['production']>['status'];
 
 export interface ProjectMeta {
   id: string; name: string; format: Project['format']; status: ProdStatus;

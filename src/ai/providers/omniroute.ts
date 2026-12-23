@@ -15,7 +15,7 @@ import { describe, openaiCompat } from './openaiCompat';
  *  - it says a list costs 0 even with a paid model in it: the price is unknown for Forge, and « Zéro coût » refuses it
  *    until the user states that the account is free.
  */
-export const FORGE_LIST = 'forge';
+const FORGE_LIST = 'forge';
 const base = () => (getConfig().providers.omniroute.baseUrl ?? '').replace(/\/$/, '') + '/v1';
 const http = openaiCompat({ id: 'omniroute', label: 'OmniRoute', base, headers: () => ({ 'x-omniroute-disabled-guardrails': 'vision-bridge', 'x-omniroute-compression': 'off' }) });
 

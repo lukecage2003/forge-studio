@@ -27,7 +27,7 @@ export const setConsentAsker = (f: ConsentAsker) => { asker = f; };
 export const getConsentAsker = () => asker;
 
 /** why a provider is not used for a task, or null when it can be */
-export function refusal(p: ProviderId, task: AiTask, model: ModelInfo | null): string | null {
+function refusal(p: ProviderId, task: AiTask, model: ModelInfo | null): string | null {
   const c = getConfig();
   const s = c.providers[p];
   if (!s?.enabled) return 'désactivé';

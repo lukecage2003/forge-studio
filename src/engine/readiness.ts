@@ -13,7 +13,7 @@ import { LONG, splitPoint } from './parts';
 import { gridCheck } from './grid';
 import { LONG_HOLD, paceIssues, splitHeld } from './twin';
 
-export type CheckId = 'voice' | 'edit' | 'length' | 'lang' | 'subs' | 'first' | 'sound' | 'grid' | 'pace' | 'review';
+type CheckId = 'voice' | 'edit' | 'length' | 'lang' | 'subs' | 'first' | 'sound' | 'grid' | 'pace' | 'review';
 export interface Check { id: CheckId; level: 'ok' | 'warn' | 'error'; text: string; fix?: Issue['fix']; act?: Issue['act']; action?: 'record' | 'edit' | 'split' | 'measure' }
 
 export function readiness(p: Project): Check[] {
