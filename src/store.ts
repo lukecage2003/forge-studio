@@ -230,6 +230,17 @@ export function update(fn: (p: Project) => Project, key?: string) {
   scheduleSave();
 }
 
+/**
+ * a better picture of the same thing (a page drawn sharper in the background): given to the project and to every step
+ * of its history, so that it is no step of its own and undoing something else does not lose it
+ */
+export function updateSilently(fn: (p: Project) => Project) {
+  histDirty = true;
+  state = { ...state, project: fn(state.project), past: state.past.map(fn), future: state.future.map(fn), ui: { ...state.ui, saved: 'dirty' } };
+  emit();
+  scheduleSave();
+}
+
 /** several changes the user asked for in one go: one undo step for all of them */
 export function updateTogether(run: () => void) {
   const { past, project } = state;

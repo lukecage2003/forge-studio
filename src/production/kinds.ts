@@ -2,7 +2,7 @@ import type { TaskQueue, TaskCtx } from '../engine/queue';
 import type { ARoll, FaceKey, Project, Word } from '../types';
 import type { PageCut } from '../engine/detect';
 import type { PageText } from '../engine/classify';
-import { getState, update } from '../store';
+import { getState, update, updateSilently } from '../store';
 import { ensureMedia, getImage, getVideo, ensureVideo } from '../engine/media';
 import { cutPageSmart } from '../engine/panelAI';
 import { classifyError } from '../engine/queue';
@@ -440,7 +440,7 @@ export function registerKinds(q: TaskQueue) {
   });
 
   /* ---------------------------------------------------- small scans enlarged (the page itself is kept) */
-  q.register<{ pageIds: string[] }, { pageId: string; fine: string }[]>({
+  q.register<{ pageIds: string[]; /** asked for by the automatic edit: no undo step of its own */ quiet?: boolean }, { pageId: string; fine: string }[]>({
     kind: 'pages.enlarge', lane: 'heavy', family: 'upscale', keepResult: true, priority: 24, maxAttempts: 1,
     label: (p) => `Agrandir ${p.pageIds.length} page${p.pageIds.length > 1 ? 's' : ''} ×2 (waifu2x, local)`,
     key: (p) => `${pid()}|${p.pageIds.join(',')}`,
@@ -457,10 +457,10 @@ export function registerKinds(q: TaskQueue) {
       }
       return out;
     },
-    commit: (res) => {
+    commit: (res, t) => {
       if (!res.length) return;
-      update((pr) => ({ ...pr, pages: pr.pages.map((pg) => { const r = res.find((x) => x.pageId === pg.id); return r ? { ...pg, fine: r.fine } : pg; }) }));
-      toast(`${res.length} page${res.length > 1 ? 's' : ''} agrandie${res.length > 1 ? 's' : ''} : même cadrage, traits plus nets (Ctrl+Z pour annuler).`);
+      (t.quiet ? updateSilently : update)((pr) => ({ ...pr, pages: pr.pages.map((pg) => { const r = res.find((x) => x.pageId === pg.id); return r ? { ...pg, fine: r.fine } : pg; }) }));
+      toast(`${res.length} page${res.length > 1 ? 's' : ''} agrandie${res.length > 1 ? 's' : ''} : même cadrage, traits plus nets${t.quiet ? '' : ' (Ctrl+Z pour annuler)'}.`);
     },
   });
 
