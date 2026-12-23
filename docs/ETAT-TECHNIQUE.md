@@ -124,5 +124,9 @@ Quatre styles (`src/engine/viz/tokens.ts`) et vingt-neuf compositions (`src/engi
 
 **Écartés après audit** : MapLibre (tuiles en ligne), vis-timeline, X6 et Rough Notation (dessin HTML), Cytoscape et G6 (inutiles à 12 éléments), ECharts, Excalidraw et PixiJS (46 à 81 Mo installés), Motion Canvas et Remotion (second moteur ; licence spéciale pour Remotion), OpenFX (modules natifs), EffectCraft (alpha). Blender et Natron sont sous GPL : jamais embarqués.
 
-**Reste à faire** : fichiers LUT `.cube`, exposition et température ; export d'une scène sur fond transparent ; import CSV ; temps de lecture ; placement libre à la souris.
+**Couleur** (`src/engine/grading.ts`, panneau Image) : exposition, température, contraste, saturation et LUT `.cube` (3D de 2 à 129 points, ou 1D), réunies dans une seule table 33³ appliquée à l'image avant les titres et les sous-titres. Carte graphique, ou processeur sans elle : écart mesuré de 1/255. Une LUT est gardée dans le projet (au plus 33 points, 8 bits).
+
+**Temps de lecture** (`src/engine/readTime.ts`) : mots lus dans la case par le lecteur local, à 3,2 mots par seconde. L'inspecteur compare avec la durée du plan ; le contrôle avant export signale les cases trop rapides quand personne ne parle. Rien n'est affiché pour une page que le lecteur n'a pas lue.
+
+**Reste à faire** : export d'une scène sur fond transparent ; import CSV ; placement libre à la souris.
 **Non testé** : vraie carte graphique, application Windows.

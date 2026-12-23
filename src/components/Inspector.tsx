@@ -23,6 +23,7 @@ import { PanelPicker } from './FxDiagram';
 import { transcribeClip } from '../rush';
 import { seek } from '../engine/transport';
 import { layoutShots } from '../engine/timeline';
+import { ReadTimeRow } from './ReadTimeRow';
 import { useState } from 'react';
 import { getImage } from '../engine/media';
 import { useMediaVersion } from '../lib/hooks';
@@ -169,6 +170,7 @@ function ShotPanel({ shot }: { shot: Shot }) {
         )}
         <Slider label="Durée du plan" value={shot.duration} min={0.4} max={12} step={1 / 30}
           fmt={(v) => v.toFixed(1) + ' s'} onChange={(v) => patchShot(shot.id, { duration: v }, k('dur'))} />
+        {!isTitle && shot.pageId && <ReadTimeRow shot={shot} />}
       </Section>
 
       {!isTitle && (

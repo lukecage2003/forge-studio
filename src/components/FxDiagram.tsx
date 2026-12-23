@@ -10,6 +10,7 @@ import { addCine, addFx, deleteSelection, patchFx } from '../actions';
 import { CINE, CINE_BY } from '../engine/cine';
 import { findPlace } from '../engine/viz';
 import { VisualPanel } from './VisualPanel';
+import { GradingPanel } from './GradingPanel';
 import { getImage } from '../engine/media';
 import { useMediaVersion } from '../lib/hooks';
 import { uid } from '../lib/util';
@@ -146,6 +147,7 @@ export function LookSection() {
           {GRADES.map(([g, l]) => <button key={g} className={look.grade === g ? 'on' : ''} onClick={() => set({ grade: g })}>{l}</button>)}
         </div>
       )}
+      <GradingPanel />
       {(Object.keys(CATEGORIES) as Category[]).map((c) => {
         const items = LOOK_EFFECTS.filter((e) => e.category === c);
         if (!items.length) return null;

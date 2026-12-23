@@ -10,6 +10,7 @@ import { directSequences, motionClash, variety } from './director';
 import { holdFor, HOLD_KIND_FR } from './hold';
 import type { SeqType } from './director';
 import { narration } from './narration';
+import { tooFastToRead } from './readTime';
 import { buildSubtitles, timelineWords } from './auto';
 import { applyNameFixes, hookCandidate, nameFixes, openWith, repeatedPanels, scriptFixes } from './polish';
 import { firstSecondIssues } from './pro';
@@ -76,6 +77,13 @@ export function checkProject(p: Project): Issue[] {
   if (short.length) out.push({
     level: 'warn', text: `${short.length} plan(s) de moins de 0,7 s : trop court pour être lu.`, at: short[0].start,
     fix: { label: 'Passer à 1 s', apply: (x) => ({ ...x, shots: x.shots.map((s) => (short.some((t) => t.shot.id === s.id) ? { ...s, duration: 1 } : s)) }) },
+  });
+
+  // balloons that go by before anyone can read them, while nobody speaks
+  const fast = tooFastToRead(p);
+  if (fast.length) out.push({
+    level: 'warn', text: `${fast.length} case${fast.length > 1 ? 's passent' : ' passe'} trop vite pour lire ${fast.length > 1 ? 'leurs' : 'ses'} bulles, sans voix par-dessus.`, at: fast[0].start,
+    fix: { label: 'Donner le temps de lire', apply: (x) => ({ ...x, shots: x.shots.map((s) => { const f = fast.find((y) => y.id === s.id); return f ? { ...s, duration: Math.max(s.duration, Math.ceil(f.need * 10) / 10) } : s; }) }) },
   });
 
   // panels enlarged beyond their resolution: blurry on screen

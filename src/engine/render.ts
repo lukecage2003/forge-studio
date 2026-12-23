@@ -25,6 +25,7 @@ import { drawLetterBox, layoutPhrase, phraseAt, phrasesOf, pickSpot, spotRect, s
 import { arrowHead, balloon, benDay, boil, bowPath, brush, caption, feltCircle, inkBox, INK, LETTER, PAPER_CARD, CAPTION, paperBackground, PAPER, panelFrame, paperTexture, TITLE } from './ink';
 import { drawGlTransition, sharpenFrame } from './gl';
 import { draw3D, itemValues } from './scene3d';
+import { drawGrading } from './grading';
 import { drawCine } from './cine';
 import { drawsVisual, drawVisual, ensureViz, vizReady } from './viz';
 import type { Picture } from './viz/kit';
@@ -2468,6 +2469,7 @@ export function createRenderer(W: number, H: number): Renderer {
       ctx.restore();
     }
     for (const f of project.fx ?? []) if (f.kind === 'cine' && t >= f.start && t < f.start + f.duration) drawCine(ctx, W, H, f, t - f.start);
+    drawGrading(ctx, project.look?.color);
     drawLook(ctx, project, W, H, t);
     if (project.sourceTag && st.kind === 'shot' && st.ts.shot.pageId) {
       const pg = project.pages.find((x) => x.id === st.ts.shot.pageId);

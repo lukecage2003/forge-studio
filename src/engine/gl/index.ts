@@ -13,8 +13,9 @@ import GravityLens from './GravityLens.glsl?raw';
 import GlitchDisplace from './GlitchDisplace.glsl?raw';
 import DirectionalWipe from './DirectionalWipe.glsl?raw';
 import Sharpen from './Sharpen.glsl?raw';
+import Lut from './Lut.glsl?raw';
 
-const SOURCES: Record<string, string> = { CrossZoom, DirectionalWarp, DefocusBlur, Halftone, InkBleed, WarpSpeed, GravityLens, GlitchDisplace, DirectionalWipe, Sharpen };
+const SOURCES: Record<string, string> = { CrossZoom, DirectionalWarp, DefocusBlur, Halftone, InkBleed, WarpSpeed, GravityLens, GlitchDisplace, DirectionalWipe, Sharpen, Lut };
 
 import { parseUniforms, type Uniform } from './parse';
 
@@ -114,6 +115,18 @@ export function sharpenFrame(ctx: CanvasRenderingContext2D, amount: number, radi
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'copy';
   const ok = drawGlTransition(ctx, 'Sharpen', src, src, 0, { amount, texW: src.width, texH: src.height, radius });
+  ctx.restore();
+  return ok;
+}
+
+/** pass a finished frame through a colour table (n blue slices side by side); false without a real GPU */
+export function drawLutPass(ctx: CanvasRenderingContext2D, table: HTMLCanvasElement, n: number): boolean {
+  if (softwareGl()) return false;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'copy';
+  const ok = drawGlTransition(ctx, 'Lut', ctx.canvas as unknown as HTMLCanvasElement, table, 0, { n });
   ctx.restore();
   return ok;
 }

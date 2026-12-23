@@ -214,6 +214,7 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .stage-toolbar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .toolbar-spacer { flex: 1; }
 .hint { color: var(--muted); font-size: 11.5px; }
+.grade-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
 .stage-canvas { flex: 1; display: grid; place-items: center; min-height: 0; overflow: hidden; }
 .page-wrap { position: relative; box-shadow: var(--shadow); }
 .page-wrap img { width: 100%; height: 100%; display: block; user-select: none; }
