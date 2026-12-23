@@ -14,7 +14,11 @@ let loading: Promise<Engine> | null = null;
 const progressSubs = new Set<(text: string, p: number) => void>();
 export const onWebllmProgress = (f: (text: string, p: number) => void) => (progressSubs.add(f), () => { progressSubs.delete(f); });
 
-onRelease('llm', () => { void engine?.unload(); engine = null; loadedModel = ''; });
+/** the model given back; on a card that was reset (sleep, driver, memory full) there is nothing left to free, and that is no error */
+const drop = async () => { const e = engine; engine = null; loadedModel = ''; try { await e?.unload(); } catch { /* the card already took it back */ } };
+/** the graphics card was reset under the model: it answers nothing any more, only a new one will */
+export const cardLost = (e: unknown) => /external Instance reference|device (was |is )?lost|DeviceLost|GPUDevice|already been disposed|Instance dropped/i.test(`${(e as Error)?.name} ${(e as Error)?.message ?? e}`);
+onRelease('llm', () => { void drop(); });
 
 /** the prebuilt models of WebLLM that Forge offers (instruction models, 4-bit), with their real VRAM needs */
 async function webllmModels(): Promise<ModelInfo[]> {
@@ -29,7 +33,7 @@ async function load(model: string): Promise<Engine> {
   if (loading) return loading;
   if (!(navigator as Navigator & { gpu?: unknown }).gpu) throw new AiError('unsupported', 'IA locale : ce navigateur n’a pas accès à la carte graphique (WebGPU).');
   loading = (async () => {
-    if (engine) { await engine.unload(); engine = null; }
+    if (engine) await drop();
     const w = await import('@mlc-ai/web-llm');
     // graphics cards without 16-bit shaders take the 32-bit build of the same model
     const ad = await (navigator as Navigator & { gpu?: { requestAdapter: () => Promise<{ features: Set<string> } | null> } }).gpu?.requestAdapter();
@@ -47,15 +51,20 @@ export const webllm: ProviderAdapter = {
   async chat(_key, model, task): Promise<AiAnswer> {
     const { heavy } = await import('../../engine/jobs');
     return heavy('llm', async () => {
-      const e = await load(model);
-      const ask = (forced: boolean) => e.chat.completions.create({
+      const ask = async (forced: boolean) => (await load(model)).chat.completions.create({
         messages: [...(task.system ? [{ role: 'system', content: task.system }] : []), { role: 'user', content: task.prompt ?? '' }],
         temperature: 0.2, max_tokens: 2048,
         // XGrammar: the model can only write an answer of that shape (without a schema this mode fails, 0.2.87)
         ...(forced ? { response_format: { type: 'json_object', schema: JSON.stringify(task.schema) } } : {}),
       });
       // a grammar this model's vocabulary can't follow: asked again without it, the answer is checked anyway
-      const r = task.schema ? await ask(true).catch((err) => { console.warn('IA locale : réponse libre,', (err as Error).message); return ask(false); }) : await ask(false);
+      const answer = () => (task.schema ? ask(true).catch((err) => { if (cardLost(err)) throw err; console.warn('IA locale : réponse libre,', (err as Error).message); return ask(false); }) : ask(false));
+      // a card reset under the model: the dead one is thrown away and the question asked once more to a new one
+      const r = await answer().catch(async (err) => {
+        if (!cardLost(err)) throw err;
+        await drop();
+        return answer().catch(async (again) => { await drop(); throw cardLost(again) ? new AiError('server', 'IA locale : la carte graphique s’est réinitialisée deux fois. Ferme les autres programmes qui l’utilisent, ou choisis un modèle plus petit.') : again; });
+      });
       const text = r.choices?.[0]?.message?.content ?? '';
       if (!text) throw new AiError('invalid-answer', 'IA locale : réponse vide.');
       return { text, usage: { inputTokens: r.usage?.prompt_tokens, outputTokens: r.usage?.completion_tokens } };

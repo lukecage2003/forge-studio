@@ -18,6 +18,8 @@ export interface BenchResult {
   exportFactor: number | null;
   h264: boolean; h264_4k: boolean; aac: boolean;
   previewFps: number;
+  /** panels of a page found by the local model, once loaded: time and where it ran (absent in older measures) */
+  ai?: { ms: number; device: string } | null;
   verdict: string[];
 }
 
@@ -109,6 +111,14 @@ export async function runBench(onStep: (label: string, p: number) => void): Prom
       frame3d = await frameTime(p3, 1920, 1080, 16);
     }
   } catch { frame3d = null; }
+  onStep('IA locale…', 0.6);
+  let ai: BenchResult['ai'] = null;
+  try {
+    const { detectWithAI } = await import('./panelAI');
+    await detectWithAI('__bench0', page(1), 1200, 1800);
+    const t0 = performance.now(), d = await detectWithAI('__bench1', page(2), 1200, 1800);
+    if (d) ai = { ms: performance.now() - t0, device: d.device };
+  } catch { ai = null; }
   onStep('Encodeurs…', 0.65);
   const h264 = typeof VideoEncoder !== 'undefined' && await encoderOk('avc1.640028', 1920, 1080);
   const h264_4k = typeof VideoEncoder !== 'undefined' && await encoderOk('avc1.640033', 3840, 2160);
@@ -136,7 +146,7 @@ export async function runBench(onStep: (label: string, p: number) => void): Prom
   onStep('Terminé', 1);
   const r: BenchResult = {
     date: new Date().toISOString(), cores: navigator.hardwareConcurrency || 0, memoryGb: nav.deviceMemory ?? null, webgpu: !!nav.gpu, webgl,
-    frame1080, frame4k, frameGl, frame3d, exportFactor, h264, h264_4k, aac, previewFps, verdict,
+    frame1080, frame4k, frameGl, frame3d, exportFactor, h264, h264_4k, aac, previewFps, ai, verdict,
   };
   try { localStorage.setItem('forge.bench', JSON.stringify(r)); } catch { /* storage off */ }
   return r;

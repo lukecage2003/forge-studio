@@ -1,0 +1,31 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { installText, type Install } from '../src/lib/autoInstall';
+import { cacheOf, toolPacks } from '../src/lib/toolFiles';
+
+const PC = { gpu: true, f16: true, memoryGb: 16 }, OFFICE = { gpu: false, f16: false, memoryGb: 8 }, SMALL = { gpu: false, f16: false, memoryGb: 2 };
+const files = (m: typeof PC) => toolPacks(m, 'https://forge.test/').flatMap((p) => p.files), mb = (m: typeof PC) => toolPacks(m, '/').reduce((a, p) => a + p.mb, 0);
+
+describe('outils installés tout seuls', () => {
+  it('les adresses sont celles que les moteurs utilisent', () => {
+    const src = readdirSync('src/engine').filter((f) => f.endsWith('.ts')).map((f) => readFileSync(`src/engine/${f}`, 'utf8')).join('\n'), all = files(PC).join('\n');
+    // every model the engines pin to a revision is in the list, at that revision
+    for (const m of src.matchAll(/hfUrl\('([^']+)', '([0-9a-f]{40})', '([^']+)'\)/g)) if (!/base-960h/.test(m[1])) expect(all, m[1]).toContain(`${m[1]}/resolve/${m[2]}/${m[3]}`);
+    for (const m of src.matchAll(/repo: '([^']+)', rev: '([0-9a-f]{40})'/g)) expect(files(PC).concat(files(SMALL)).join('\n'), m[1]).toContain(`${m[1]}/resolve/${m[2]}/`);
+    // and the same versions of the libraries
+    for (const m of src.matchAll(/https:\/\/cdn\.jsdelivr\.net\/npm\/((?:@[\w.-]+\/)?[\w.-]+@\d+\.\d+\.\d+)/g)) expect(all, m[1]).toContain(m[1]);
+    for (const own of ['forge-panels-1024', 'comic-balloons-640', 'silero-vad-v5', 'ocr-det-v3', 'ocr-rec-en-v5', 'lama-512']) { expect(all).toContain(`models/${own}`); expect(readdirSync('public/models').join()).toContain(own); }
+  });
+  it('chaque machine reçoit la version faite pour elle', () => {
+    expect(files(PC).join()).toContain('onnx/encoder_model.onnx'); expect(files(PC).join()).toContain('vision_model_fp16.onnx');
+    expect(files(OFFICE).join()).toContain('onnx/encoder_model_quantized.onnx'); expect(files(OFFICE).join()).not.toContain('BiRefNet');
+    expect(files(SMALL).join()).toContain('whisper-base'); expect(files(SMALL).join()).not.toContain('wav2vec2'); expect(files(SMALL).join()).not.toContain('bge-m3');
+    expect(mb(PC)).toBeLessThan(3000); expect(mb(SMALL)).toBeLessThan(900);
+    expect(cacheOf('https://huggingface.co/x')).toBe('transformers-cache'); expect(cacheOf('https://forge.test/models/a')).toBe('forge-models-v1');
+  });
+  it('dit où il en est, et pourquoi il ne peut pas', () => {
+    const i: Install = { state: 'installing', label: 'Relief 2.5D', ready: 8, total: 16, mb: 1000, mbTotal: 2600, failed: [] };
+    expect(installText(i)).toBe('Installation des outils : Relief 2.5D · 8/16 prêts · encore 1,6 Go. Tu peux travailler.');
+    expect(installText({ ...i, state: 'private' })).toMatch('Navigation privée'); expect(installText({ ...i, state: 'full' })).toMatch('1,6 Go'); expect(installText({ ...i, state: 'failed', failed: ['Bruitages'] })).toMatch('Bruitages');
+  });
+});

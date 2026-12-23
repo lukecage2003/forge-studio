@@ -1,5 +1,5 @@
 import type { Page, Project, Rect } from '../types';
-import { CPU_THREADS, noteDevice } from './hardware';
+import { CPU_THREADS, noteDevice, STRONG_CARD } from './hardware';
 import { HF_FILE, hfKept, hfUrl } from './hfModel';
 import { heavy, onRelease } from './jobs';
 import { getImage, importImage } from './media';
@@ -44,12 +44,13 @@ const code = `
 import * as ort from '${ORT}ort.webgpu.min.mjs';
 ort.env.wasm.wasmPaths = '${ORT}';
 ort.env.wasm.numThreads = ${CPU_THREADS};
+${STRONG_CARD}
 ${HF_FILE}
 let sess = null, device = 'wasm';
 const load = async () => {
   const buf = await (await hfFile('${URL_}', () => self.postMessage({ alive: true }))).arrayBuffer();
   let gpu = null;
-  try { gpu = navigator.gpu && await navigator.gpu.requestAdapter(); } catch {}
+  try { gpu = navigator.gpu && await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); } catch {}
   // a graphics card made of software is slower than the processor
   if (gpu && !gpu.isFallbackAdapter && !(gpu.info && /swiftshader|llvmpipe/i.test(gpu.info.architecture + gpu.info.description))) { try { sess = await ort.InferenceSession.create(buf, { executionProviders: ['webgpu'] }); device = 'webgpu'; return; } catch {} }
   sess = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });

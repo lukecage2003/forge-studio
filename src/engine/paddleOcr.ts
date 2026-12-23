@@ -1,5 +1,5 @@
 import { heavy, onRelease } from './jobs';
-import { CPU_THREADS, GPU_PICK, noteDevice } from './hardware';
+import { CPU_THREADS, GPU_PICK, noteDevice, STRONG_CARD } from './hardware';
 import { LOAD_LIMIT_MS } from './modelWait';
 
 /**
@@ -20,6 +20,7 @@ const code = `
 import * as ort from '${ORT}ort.webgpu.min.mjs';
 ort.env.wasm.wasmPaths = '${ORT}';
 ort.env.wasm.numThreads = ${CPU_THREADS};
+${STRONG_CARD}
 let det = null, rec = null, chars = null;
 ${GPU_PICK}
 let detDevice = 'wasm';

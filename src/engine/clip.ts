@@ -11,12 +11,13 @@ import { heavy, onRelease } from './jobs';
 const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 const MODEL = 'Xenova/clip-vit-base-patch32';
 
-import { GPU_PICK, noteDevice } from './hardware';
+import { GPU_PICK, noteDevice, STRONG_CARD_TR } from './hardware';
 import { QUIET_MS, watchWorker } from './modelWait';
 
 const code = `
 import { AutoProcessor, CLIPVisionModelWithProjection, AutoTokenizer, CLIPTextModelWithProjection, RawImage, env } from '${LIB}';
 env.allowLocalModels = false;
+${STRONG_CARD_TR}
 let proc = null, vision = null, tok = null, text = null, dev = 'wasm';
 ${GPU_PICK}
 // on the graphics card when it can (fp16/fp32), else the compact model on the processor
