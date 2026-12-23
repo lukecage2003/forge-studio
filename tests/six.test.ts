@@ -4,6 +4,7 @@ import { castAverage, headBox, headMatch, headsIn } from '../src/engine/cast';
 import { netSize, readBoxes } from '../src/engine/drawnFaces';
 import { aside, cleanGuideline, learn, MIN_CASES, points, type LessonWork } from '../src/engine/lessons';
 import { lanes, pagesToEnlarge, tilesOf, zoomOf } from '../src/engine/upscale';
+import { heightIn } from '../src/lib/panes';
 import { mediaRefs } from '../src/lib/projectFile';
 import type { Page, Project, Shot } from '../src/types';
 import { saidNumber } from '../src/engine/numbers';
@@ -107,5 +108,11 @@ describe('a guideline from corrections', () => {
   it('half a point when the right panel is among the others; a guideline naming panels is refused', () => {
     expect(points({ sentence: 0, panels: [4, 7] }, 7, (a, b) => a === b)).toBe(0.5); expect(points(undefined, 7, (a, b) => a === b)).toBe(0);
     expect(cleanGuideline('Choisis toujours P12 pour le méchant de l’histoire.')).toBe(''); expect(cleanGuideline('Phrase utile. '.repeat(80)).length).toBeLessThanOrEqual(600);
+  });
+});
+
+describe('height of the timeline', () => {
+  it('never too thin, never leaving no room for the picture, even in a small window', () => {
+    expect(heightIn(300, 900)).toBe(300); expect(heightIn(20, 900)).toBe(130); expect(heightIn(2000, 900)).toBe(558); expect(heightIn(500, 150)).toBe(130);
   });
 });

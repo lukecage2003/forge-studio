@@ -80,6 +80,14 @@ export const InferenceSession = { create: async () => ({ inputNames: ['x'], outp
   await plan(); check(prompts[0]?.text.includes(RULE), 'le montage suivant suit la consigne');
   await box.getByRole('button', { name: 'Oublier' }).click(); prompts.length = 0; await plan();
   check(prompts.length > 0 && !prompts[0].text.includes(RULE), '« Oublier » la retire');
+  // the timeline is made taller by its top edge, stays so after a reload, and a double click gives the usual height back
+  await p.evaluate(async () => (await import('/src/store.ts')).setUI({ aiOpen: false }));
+  const tall = () => p.evaluate(() => document.querySelector('.timeline').offsetHeight), grip = p.locator('.tl-grip');
+  const usual = await tall(), g = await grip.boundingBox(), gx = g.x + g.width / 2, gy = g.y + g.height / 2;
+  await p.mouse.move(gx, gy); await p.mouse.down(); await p.mouse.move(gx, gy - 70, { steps: 4 }); await p.mouse.up();
+  const dragged = await tall(); await p.reload(); await grip.waitFor(); const kept = await tall();
+  await grip.dblclick(); const back = await tall();
+  check(Math.abs(dragged - usual - 70) <= 6 && kept === dragged && back === usual, `timeline réglable, hauteur gardée (${usual} → ${dragged}, rechargé ${kept}, remise ${back})`);
   check(!errs.length, `aucune erreur de page ${errs.join(' | ')}`);
   await b.close();
   if (fails.length) { console.error(`\n${fails.length} échec(s)`); process.exit(1); }
