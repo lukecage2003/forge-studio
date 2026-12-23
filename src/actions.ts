@@ -15,6 +15,7 @@ import { panelShape } from './engine/comicCamera';
 import { gutterAt, mergeShots, reframe, splitAxis, splitRect } from './engine/panelEdit';
 import type { PageCut } from './engine/detect';
 import { PAGE_KINDS, type PageKind } from './types';
+import { panelOf, withFix } from './engine/corrections';
 import { uid } from './lib/util';
 import { informative } from './lib/mediaLibrary';
 import { layoutShots } from './engine/timeline';
@@ -616,10 +617,11 @@ export async function describePanels() {
 
 /** pick another panel for a placed shot (keeps its timing) */
 export function swapPanel(shotId: string, pageId: string, rect: Rect) {
-  update((p) => ({ ...p, shots: p.shots.map((s) => (s.id === shotId ? { ...s, pageId, rect, focus: undefined, zone: undefined, match: s.match ? { ...s.match, conf: 1 } : undefined } : s)) }));
+  update((p) => ({ ...withFix(p, shotId, pageId, rect), shots: p.shots.map((s) => (s.id === shotId ? { ...s, pageId, rect, focus: undefined, zone: undefined, match: s.match ? { ...s.match, conf: 1 } : undefined } : s)) }));
 }
+const confirmed = (p: Project, id: string) => { const s = p.shots.find((x) => x.id === id); return s?.pageId ? withFix(p, id, s.pageId, panelOf(s)) : p; };
 export const confirmMatch = (shotId: string) =>
-  update((p) => ({ ...p, shots: p.shots.map((s) => (s.id === shotId && s.match ? { ...s, match: { ...s.match, conf: 1 } } : s)) }));
+  update((p) => ({ ...confirmed(p, shotId), shots: p.shots.map((s) => (s.id === shotId && s.match ? { ...s, match: { ...s.match, conf: 1 } } : s)) }));
 
 /** Google search in the background: identify the comics, cast, summary, key facts */
 export async function researchComics() {
@@ -1217,6 +1219,7 @@ export function editStats(p: Project) {
 export function saveStats(p: Project) {
   // what became of each automatic decision, once the video is finished (engine/taste)
   void import('./engine/taste').then((t) => t.noteChoices(p));
+  void import('./engine/trust').then((t) => t.noteTrust(p));
   try { const all = JSON.parse(localStorage.getItem('forge.stats') ?? '[]'); all.push(editStats(p)); localStorage.setItem('forge.stats', JSON.stringify(all.slice(-50))); } catch { /* storage blocked */ }
 }
 export function showStats() {

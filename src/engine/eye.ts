@@ -126,6 +126,8 @@ export interface EyeWork {
   services: ProviderId[];
   /** a service that sends nothing out of this computer: still asked after « ne rien envoyer » */
   stays?: (p: ProviderId) => boolean;
+  /** a sentence this service is not asked for (already settled, or better left to the local match) */
+  skip?: (sentence: number, by: ProviderId) => boolean;
   /** one request; throws when the service stops: `last` = 'blocked' (the user refused to send), 'invalid-answer' (cut or broken: asked again in two halves) */
   ask: (by: ProviderId, prompt: string, images: string[], schema: Schema) => Promise<unknown>;
   drawPage: (page: number) => Promise<string>;
@@ -140,8 +142,8 @@ export async function look(w: EyeWork): Promise<EyeResult> {
   let refused = false;
   for (const by of w.services) {
     if (refused && !w.stays?.(by)) continue;
-    const r = reachOf(by), todo = w.sentences.map((_, i) => i).filter((i) => !done.has(i));
-    if (!todo.length) break;
+    const r = reachOf(by), todo = w.sentences.map((_, i) => i).filter((i) => !done.has(i) && !w.skip?.(i, by));
+    if (!todo.length) continue;
     const mine: Choice[] = [];
     let alive = true, empty = 0;
     const queue = windowsOf(todo, w.guess, w.panels, r);

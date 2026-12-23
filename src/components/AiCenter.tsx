@@ -75,6 +75,29 @@ function Machine() {
   return <div className="machine"><b>Cet ordinateur</b><ul className="learned">{lines.map((l) => <li key={l}>{l}</li>)}</ul></div>;
 }
 
+/** one click: which AI answers, which one sees the pages, who makes the next auto edit (ai/doctor) */
+function Checkup() {
+  const [r, setR] = useState<import('../ai/doctor').Checkup | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const go = async () => {
+    setBusy(true); setErr('');
+    try { setR(await (await import('../ai/doctor')).checkup()); } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
+  const DOT = { ok: 'ok', warn: 'warn', bad: 'warn', info: 'off' } as const;
+  return (
+    <div className="machine checkup">
+      <b>Diagnostic</b>
+      <button className="btn sm" disabled={busy} onClick={() => void go()}>{busy ? <Loader2 size={13} className="spin" /> : <ShieldCheck size={13} />} {r ? 'Refaire' : 'Tout vérifier'}</button>
+      {!r && !err && <p className="muted">Vérifie tes clés, qui sait regarder les pages et l’IA locale. Rien de ton projet n’est envoyé.</p>}
+      {err && <p role="alert">{err}</p>}
+      {r && <><p>Prochain montage : <b>{r.relay}</b></p>
+        <ul className="learned" aria-live="polite">{r.checks.map((c) => <li key={c.what}><span className={`dot ${DOT[c.level]}`} /> <b>{c.what}</b> : {c.say}</li>)}</ul></>}
+    </div>
+  );
+}
+
 function WebllmTry() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -157,6 +180,7 @@ function Dashboard() {
           })}
         </tbody>
       </table>
+      <Checkup />
       <Machine />
       <p className="help">Quotas : Forge compte ses propres appels et respecte les limites renvoyées par chaque service (attente imposée après un « trop de requêtes »). Les quotas gratuits changent : vérifie-les dans la console de chaque fournisseur.</p>
     </div>

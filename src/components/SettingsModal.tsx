@@ -180,7 +180,9 @@ export function SettingsModal() {
 function TasteReport() {
   const [text, setText] = useState('Calcul…');
   const [n, setN] = useState(0);
+  const [who, setWho] = useState('');
   useEffect(() => {
+    void import('../engine/trust').then((t) => setWho(t.trustText()));
     void import('../engine/taste').then(async (t) => setText(t.tasteText(await t.tasteReady()))).catch(() => setText('Indisponible'));
     void import('../lib/verdicts').then((v) => setN(v.verdicts().length));
   }, []);
@@ -189,6 +191,9 @@ function TasteReport() {
       <div className="brain-scope-head"><b>Appris de tes vidéos finies</b>
         <button className="btn sm ghost" onClick={() => void import('../engine/taste').then((t) => { t.forgetChoices(); setText(t.tasteText({ n: 0, changed: 0, layout: null, motion: null })); })}>Effacer</button></div>
       <p className="muted">{text}</p>
+      <div className="brain-scope-head"><b>Quelle IA choisit le mieux tes cases</b>
+        <button className="btn sm ghost" onClick={() => void import('../engine/trust').then((t) => { t.forgetTrust(); setWho(t.trustText()); })}>Effacer</button></div>
+      <p className="muted">{who}</p>
       <div className="brain-scope-head"><b>Propositions de l’assistant</b><span className="muted">{n} acceptée{n > 1 ? 's' : ''} ou refusée{n > 1 ? 's' : ''}</span>
         <button className="btn sm" disabled={!n} title="Fichier à donner à l’outil d’entraînement (dossier outils/entrainement du dépôt)" onClick={() => void import('../lib/verdicts').then((v) => v.exportVerdicts())}>Exporter pour entraîner</button></div>
     </div>

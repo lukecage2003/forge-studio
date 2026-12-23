@@ -15,6 +15,8 @@ import { modelsOf, refreshModels } from '../ai/models';
 import { getConfig, routeFor } from '../ai/config';
 import { cooling } from '../ai/ledger';
 import { hasKey } from '../ai/vault';
+import { settled } from './corrections';
+import { byTrust, weakerThanLocal } from './trust';
 import type { AiTask, ProviderId } from '../ai/types';
 
 /**
@@ -23,7 +25,7 @@ import type { AiTask, ProviderId } from '../ai/types';
  * the meaning of the balloons, the drawings and the order of the story (engine/storyMatch),
  * or shared words when no model can be loaded.
  */
-export interface StoryPlan { assign: (Assignment & { more: string[]; seen?: { by: string; why?: string; move?: NonNullable<Shot['match']>['move'] } })[]; schemas: SchemaIdea[]; engine: 'local' | 'google'; /** who looked at the pages, in words */ by?: string; /** why Google was not used when it was asked for (refused by the cost mode, quota, network…) */ fallback?: string; /** the balloons could not be read (reader not downloaded): the match used the script, the names and the order only */ unread?: boolean }
+export interface StoryPlan { assign: (Assignment & { more: string[]; seen?: { by: string; why?: string; move?: NonNullable<Shot['match']>['move'] }; /** picked by the user */ fixed?: boolean })[]; /** sentences the user had settled */ fixed?: number; schemas: SchemaIdea[]; engine: 'local' | 'google'; /** who looked at the pages, in words */ by?: string; /** why Google was not used when it was asked for (refused by the cost mode, quota, network…) */ fallback?: string; /** the balloons could not be read (reader not downloaded): the match used the script, the names and the order only */ unread?: boolean }
 
 /** a picture reduced to the square the picture model looks at: the whole of it, nothing cut from a tall page */
 async function square(img: CanvasImageSource, r: Rect): Promise<Blob | null> {
@@ -98,19 +100,23 @@ const unknown = () => { const c = getConfig(); return routeFor('edit.choose').fi
 export async function openEyes(): Promise<ProviderId[]> {
   await Promise.all(unknown().map((x) => refreshModels(x, AbortSignal.timeout(8000)).catch(() => undefined)));
   // a service whose catalogue stays unknown is only kept when it is Gemini (every one of its models sees)
-  return eyes().filter((x) => (x === 'gemini' || modelsOf(x).length > 0) && !(saidNo && !STAYS.has(x)));
+  const ready = eyes().filter((x) => (x === 'gemini' || modelsOf(x).length > 0) && !(saidNo && !STAYS.has(x)));
+  // the order the user set is his; Forge's own order follows what the finished videos showed
+  return getConfig().routes['edit.choose'] ? ready : byTrust(ready, (x) => INFO[x].label);
 }
 const STAYS = new Set<ProviderId>(['ollama', 'lmstudio']);
 /** the user refused to send the pages: not asked again until Forge is opened again */
 let saidNo = false;
+export const refusedToSend = () => saidNo;
 
 /** an AI looks at the pages and chooses; whatever it leaves, or a service that stops, goes to the next one, then to the local match */
-async function byEye(services: ProviderId[], p: Project, panels: Shot[], sentences: Sentence[], guess: Assignment[], onProgress?: (l: string, p: number) => void) {
+async function byEye(services: ProviderId[], p: Project, panels: Shot[], sentences: Sentence[], guess: Assignment[], fixed: Map<number, number>, onProgress?: (l: string, p: number) => void) {
+  const weak = new Set(services.filter((x) => weakerThanLocal(INFO[x].label)));
   const pageIds = [...new Set(panels.map((s) => s.pageId ?? ''))], at = new Map(panels.map((s, i) => [s.id, i]));
   const list: EyePanel[] = panels.map((s) => ({ id: s.id, page: pageIds.indexOf(s.pageId ?? ''), text: s.text }));
   const pages = new Map<number, Promise<string>>();
   return lookAtPages({
-    sentences: sentences.map((s) => s.text), panels: list, services, onProgress, stays: (x) => STAYS.has(x), label: (x) => INFO[x].label,
+    sentences: sentences.map((s) => s.text), panels: list, services, onProgress, skip: (i, by) => fixed.has(i) || weak.has(by) && (guess[i]?.conf ?? 0) >= 0.6, stays: (x) => STAYS.has(x), label: (x) => INFO[x].label,
     guess: guess.map((g) => ({ panel: at.get(g.shotId ?? '') ?? 0, alts: g.alts.map((a) => at.get(a)).filter((x): x is number => x !== undefined), conf: g.conf })),
     context: p.research ? `CONTEXTE : ${p.research.title}. ${p.research.summary}\n\n` : '',
     drawPage: (n) => { let d = pages.get(n); if (!d) pages.set(n, d = drawnPage(p, pageIds[n], panels.flatMap((s, i) => (s.pageId === pageIds[n] ? [{ rect: s.rect, i }] : [])), pageIds.length)); return d; },
@@ -124,7 +130,17 @@ async function byEye(services: ProviderId[], p: Project, panels: Shot[], sentenc
 /** « Google Gemini (41 phrases), puis Groq (6) » */
 const credits = (c: Choice[]) => [...new Set(c.map((x) => x.by))].map((b, i) => { const n = c.filter((x) => x.by === b).length; return `${INFO[b].label} (${n}${i ? '' : ` phrase${n > 1 ? 's' : ''}`})`; }).join(', puis ');
 
+/** what the user already settled by hand holds; the rest is matched around it */
 export async function planStory(p: Project, panels: Shot[], sentences: Sentence[], engine: 'auto' | 'local' | 'google', onProgress?: (l: string, p: number) => void): Promise<StoryPlan> {
+  const fixed = settled(p.fixes, sentences.map((s) => s.text), panels);
+  const plan = await matchStory(p, panels, sentences, engine, fixed, onProgress);
+  if (!fixed.size) return plan;
+  const rest = plan.assign.filter((a) => !fixed.has(a.sentence)), old = new Map(plan.assign.map((a) => [a.sentence, a]));
+  const mine = [...fixed].map(([sentence, j]) => ({ sentence, shotId: panels[j].id, conf: 1, alts: [...new Set([old.get(sentence)?.shotId, ...(old.get(sentence)?.alts ?? [])])].filter((x): x is string => !!x && x !== panels[j].id).slice(0, 3), more: [], fixed: true }));
+  return { ...plan, assign: [...rest, ...mine].sort((a, b) => a.sentence - b.sentence), schemas: plan.schemas.filter((s) => !fixed.has(s.sentence)), fixed: fixed.size };
+}
+
+async function matchStory(p: Project, panels: Shot[], sentences: Sentence[], engine: 'auto' | 'local' | 'google', fixed: Map<number, number>, onProgress?: (l: string, p: number) => void): Promise<StoryPlan> {
   // matching needs to know what each panel SAYS: read the balloons now if nobody did (once; kept in the project)
   const unread = panels.filter((s) => !s.text?.trim() && !s.desc?.trim());
   let blind = false;
@@ -138,23 +154,23 @@ export async function planStory(p: Project, panels: Shot[], sentences: Sentence[
   const docs = panelDocs(p, panels);
   const meaning = await byMeaning(p, panels, sentences, docs, onProgress);
   const place = (known?: Map<number, number>) => meaning?.(known) ?? matchLocal(sentences, docs);
-  const local = place();
+  const local = place(fixed.size ? fixed : undefined);
   const online = engine === 'google' || engine === 'auto';
   let fallback: string | undefined;
-  const services = online ? await openEyes() : [];
+  const services = online && fixed.size < sentences.length ? await openEyes() : [];
   if (services.length) {
-    const { choices, stopped } = await byEye(services, p, panels, sentences, local, onProgress);
+    const { choices, stopped } = await byEye(services, p, panels, sentences, local, fixed, onProgress);
     fallback = stopped.join(' · ') || undefined;
     if (choices.length) {
       // the panels seen by an AI hold; the sentences left without one are placed around them by the local match
-      const around = place(new Map(choices.map((c) => [c.sentence, c.panels[0]]))), seen = new Map(choices.map((c) => [c.sentence, c]));
+      const around = place(new Map([...choices.map((c) => [c.sentence, c.panels[0]] as [number, number]), ...fixed])), seen = new Map(choices.map((c) => [c.sentence, c]));
       const assign = around.map((a) => {
         const c = seen.get(a.sentence);
         if (!c) return { ...a, more: [] };
         const ids = c.panels.map((k) => panels[k].id);
         return { sentence: a.sentence, shotId: ids[0], conf: c.conf, alts: [...new Set([local[a.sentence]?.shotId, ...a.alts])].filter((x): x is string => !!x && x !== ids[0]).slice(0, 3), more: ids.slice(1), seen: { by: INFO[c.by].label, why: c.why, move: c.move && TREAT[c.move] } };
       });
-      const left = sentences.length - choices.length;
+      const left = sentences.length - choices.length - fixed.size;
       return applySourceHints({ assign, schemas: [], engine: 'google', by: credits(choices) + (left > 0 ? `, puis l’IA locale (${left})` : ''), fallback, unread: blind }, p, panels, sentences);
     }
   }
