@@ -17,7 +17,7 @@ const BACKGROUNDS: Background[] = ['blur', 'color', 'page', 'halftone', 'paper']
  *     no network, no permission. Only messages from the Encyclopédie's own address are accepted.
  */
 export const ENCYCLO = 'http://127.0.0.1:8777';
-export const ENCYCLO_ORIGINS = ['http://localhost:8777', 'http://127.0.0.1:8777'];
+const ENCYCLO_ORIGINS = ['http://localhost:8777', 'http://127.0.0.1:8777'];
 
 export interface EncycloPage { comic_id: number; page: number; label: string; name: string; url: string }
 export interface EncycloSource { label: string; pages: number[]; writers?: string[]; artists?: string[] }
@@ -121,7 +121,7 @@ export async function importFromEncyclopedie(base = ENCYCLO): Promise<boolean> {
 }
 
 /** Asks the Studio window that opened Forge for its script; resolves null when no answer comes. */
-export function receiveFromOpener(timeoutMs = 20000): Promise<{ pkg: EncycloPackage; images: (Blob | null)[] } | null> {
+function receiveFromOpener(timeoutMs = 20000): Promise<{ pkg: EncycloPackage; images: (Blob | null)[] } | null> {
   const opener = window.opener as Window | null;
   if (!opener) return Promise.resolve(null);
   return new Promise((resolve) => {

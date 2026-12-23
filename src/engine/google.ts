@@ -104,7 +104,7 @@ export async function testGoogle() {
   return t.trim();
 }
 
-export function wav16(pcm: Float32Array): Blob {
+function wav16(pcm: Float32Array): Blob {
   const buf = new ArrayBuffer(44 + pcm.length * 2);
   const v = new DataView(buf);
   const w = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));

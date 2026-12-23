@@ -10,7 +10,7 @@ import { fullView } from './render';
 import { coverPicks } from './pro';
 
 /** when the cover picture is taken in the export (same rule as the publication kit) */
-export const coverTime = (dur: number) => Math.min(1.2, dur / 3);
+const coverTime = (dur: number) => Math.min(1.2, dur / 3);
 
 /** the part of a 9:16 picture the 3:4 grid shows, as fractions of the height */
 export function gridBand(aspect = 9 / 16): { top: number; bottom: number } {

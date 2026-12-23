@@ -1,14 +1,16 @@
-import type { Project } from '../types';
+import type { Diagram, Project, Shot } from '../types';
+import { checkScene, drawsVisual, drawVisual, vizReady, type SceneIssue } from './viz';
 import { FORMATS } from '../types';
 import { getAudio, getImage, getVideo } from './media';
 import { harmonize, measurePage } from './color';
 import { sourceAudio } from './audioCheck';
 import { layoutShots, videoDuration } from './timeline';
-import { fullView, resolveMotion } from './render';
+import { fullView, pictureFor, resolveMotion } from './render';
 import { directSequences, motionClash, variety } from './director';
 import { holdFor, HOLD_KIND_FR } from './hold';
 import type { SeqType } from './director';
 import { narration } from './narration';
+import { tooFastToRead } from './readTime';
 import { buildSubtitles, timelineWords } from './auto';
 import { applyNameFixes, hookCandidate, nameFixes, openWith, repeatedPanels, scriptFixes } from './polish';
 import { firstSecondIssues } from './pro';
@@ -22,6 +24,17 @@ import { sentencesOf } from './takes';
  */
 export interface Issue { level: 'error' | 'warn'; text: string; fix?: { label: string; apply: (p: Project) => Project }; /** what takes time: a task, not a change made at once */ act?: { label: string; run: () => void }; at?: number }
 
+
+// a scene is drawn again only when it, its length or the format changed
+const seenScenes = new WeakMap<Diagram, { key: string; issues: SceneIssue[] }>();
+function sceneIssues(p: Project, s: Shot): SceneIssue[] {
+  const d = s.diagram!, key = `${p.format}|${s.duration}|${p.subtitleStyle.on && p.subtitles.length > 0}`, had = seenScenes.get(d);
+  if (had?.key === key) return had.issues;
+  let issues: SceneIssue[] = [];
+  try { issues = checkScene(p, d, s.duration, drawVisual, pictureFor(p)).issues; } catch { /* no canvas (tests, headless) */ }
+  seenScenes.set(d, { key, issues });
+  return issues;
+}
 
 export function checkProject(p: Project): Issue[] {
   const out: Issue[] = [];
@@ -66,6 +79,13 @@ export function checkProject(p: Project): Issue[] {
     fix: { label: 'Passer à 1 s', apply: (x) => ({ ...x, shots: x.shots.map((s) => (short.some((t) => t.shot.id === s.id) ? { ...s, duration: 1 } : s)) }) },
   });
 
+  // balloons that go by before anyone can read them, while nobody speaks
+  const fast = tooFastToRead(p);
+  if (fast.length) out.push({
+    level: 'warn', text: `${fast.length} case${fast.length > 1 ? 's passent' : ' passe'} trop vite pour lire ${fast.length > 1 ? 'leurs' : 'ses'} bulles, sans voix par-dessus.`, at: fast[0].start,
+    fix: { label: 'Donner le temps de lire', apply: (x) => ({ ...x, shots: x.shots.map((s) => { const f = fast.find((y) => y.id === s.id); return f ? { ...s, duration: Math.max(s.duration, Math.ceil(f.need * 10) / 10) } : s; }) }) },
+  });
+
   // panels enlarged beyond their resolution: blurry on screen
   const blurry = timed.filter((t) => {
     const s = t.shot;
@@ -108,6 +128,16 @@ export function checkProject(p: Project): Issue[] {
     level: 'warn', text: `${loud.length} piste(s) au-dessus de 120 % : risque de saturation.`,
     fix: { label: 'Ramener à 100 %', apply: (x) => ({ ...x, audio: x.audio.map((c) => (c.volume > 1.2 ? { ...c, volume: 1 } : c)) }) },
   });
+
+  // diagrams drawn by the visual systems: what the viewer could not read, or data that says nothing
+  const scenes = timed.filter((t) => t.shot.diagram && drawsVisual(t.shot.diagram) && vizReady(t.shot.diagram));
+  for (const t of scenes) {
+    const bad = sceneIssues(p, t.shot).filter((i) => i.level === 'bad');
+    if (bad.length) out.push({ level: 'warn', text: `Schéma « ${t.shot.diagram!.title || 'sans titre'} » : ${bad[0].text}${bad.length > 1 ? ` (et ${bad.length - 1} autre${bad.length > 2 ? 's' : ''})` : ''}.`, at: t.start });
+  }
+  const systems = new Set(scenes.map((t) => t.shot.diagram!.visual));
+  if (systems.size > 1) out.push({ level: 'warn', text: `Tes schémas utilisent ${systems.size} styles différents : la vidéo perd son unité.`, at: scenes[0].start,
+    fix: { label: 'Un seul style', apply: (x) => ({ ...x, shots: x.shots.map((s) => (s.diagram?.visual ? { ...s, diagram: { ...s.diagram, visual: scenes[0].shot.diagram!.visual } } : s)) }) } });
 
   // editing grammar: the same visible transition twice in a row, or effects everywhere
   const quiet = (tr: string) => tr === 'cut' || tr === 'glide';

@@ -29,7 +29,7 @@ export const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\
 const STOP = new Set(('le la les l un une des du de d au aux a et ou en dans sur pour par avec sans ce cet cette ces mon ma mes ton ta tes son sa ses je j tu il elle on nous vous me m te t se s moi toi y est es suis ai as qui que qu quoi '
   + 'peux peut pourrais pourrait veux voudrais voudrait faire fais fait faut mets mettre met ajoute ajouter lance lancer ouvre ouvrir aide aider stp plait svp merci bonjour salut forge video ici ca cela tout toute tous bien plus comment aller va vas').split(' '));
 /** words that carry meaning, cut to a rough stem so « enregistre » meets « enregistrer » */
-export const stems = (s: string) => [...new Set(plain(s).split(/[^a-z0-9]+/).filter((w) => (w.length > 1 || /\d/.test(w)) && !STOP.has(w)).map((w) => (w.length > 5 ? w.slice(0, 5) : w.replace(/s$/, ''))))];
+const stems = (s: string) => [...new Set(plain(s).split(/[^a-z0-9]+/).filter((w) => (w.length > 1 || /\d/.test(w)) && !STOP.has(w)).map((w) => (w.length > 5 ? w.slice(0, 5) : w.replace(/s$/, ''))))];
 
 /** other ways people name a command (its own label is always searched) */
 const SAID: Record<string, string> = {
@@ -72,7 +72,7 @@ export function findPassages(what: string, p: Project): Found[] {
 const ACTION: Record<NonNullable<Check['action']>, string> = { record: 'record-voice', edit: 'auto', split: 'publish-ready', measure: 'publish-ready' };
 
 /** the state of the video in a few sentences, with the fixes Forge can make */
-export function diagnose(p: Project, onlyNext = false): BrainAnswer {
+function diagnose(p: Project, onlyNext = false): BrainAnswer {
   const all = readiness(p);
   const bad = [...all.filter((c) => c.level === 'error'), ...all.filter((c) => c.level === 'warn')];
   if (!p.pages.length && !p.shots.some((s) => s.pageId)) return { text: 'Il manque la matière : importe d’abord tes planches (PDF, CBZ, CBR ou images). Ensuite le script, ta voix, puis le montage automatique.', commands: ['pages', 'script-write'] };

@@ -1,7 +1,7 @@
 import type { CutoutPlan, Layout, Look, Motion, Project, Shot, Transition } from '../types';
 
 /** a plan sent by the Encyclopédie: a known kind and rows of [x, y, w, h] fractions inside the page */
-export function isPlan(p: unknown): p is CutoutPlan {
+function isPlan(p: unknown): p is CutoutPlan {
   const q = p as CutoutPlan;
   return !!q && (q.kind === 'seule' || q.kind === 'pile' || q.kind === 'page') && Array.isArray(q.rows) && q.rows.length > 0
     && q.rows.every((r) => Array.isArray(r) && r.length > 0 && r.every((c) => Array.isArray(c) && c.length === 4

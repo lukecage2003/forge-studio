@@ -12,7 +12,7 @@ import { QUIET_MS, watchWorker, withQuietLimit } from './modelWait';
  * Each is loaded alone, the first time it is needed.
  */
 const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
-export const MEDIA_MODELS = {
+const MEDIA_MODELS = {
   shots: [hfUrl('elya5/transnetv2', 'e1cfcb717af91e41ffb84b5fd851505682c576ee', 'transnetv2.onnx')],
   beats: [
     hfUrl('tuneperfect/beat-this-onnx', '93b53ffd41d7c69044b658a298b12278318c614d', 'logmel.onnx'),
@@ -148,7 +148,7 @@ export async function shotChances(frames: Uint8Array, on: MediaProgress = () => 
 }
 
 /** the mono sound at another rate, resampled by the browser */
-export async function monoAt(buf: AudioBuffer, sr: number, from = 0, to = buf.duration): Promise<Float32Array> {
+async function monoAt(buf: AudioBuffer, sr: number, from = 0, to = buf.duration): Promise<Float32Array> {
   const len = Math.max(1, Math.round((to - from) * sr)), ctx = new OfflineAudioContext(1, len, sr), src = ctx.createBufferSource();
   src.buffer = buf; src.connect(ctx.destination); src.start(0, from, to - from);
   return (await ctx.startRendering()).getChannelData(0);

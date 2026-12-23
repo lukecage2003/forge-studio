@@ -82,9 +82,6 @@ const cache = new Map<string, PanelDetection>();
 type Raw = PanelDetection & { found?: Found[] | null };
 const waiting = new Map<number, (v: Raw | null) => void>();
 
-/** the user can turn the AI cut off (Réglages); the classic cut is used then */
-export const setPanelAI = (on: boolean) => { enabled = on; };
-export const panelAIState = () => ({ enabled, broken });
 
 onRelease('panels', () => { worker?.terminate(); worker = null; });
 

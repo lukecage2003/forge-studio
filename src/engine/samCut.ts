@@ -13,7 +13,7 @@ const file = (n: string) => hfUrl('onnx-community/sam2.1-hiera-tiny-ONNX', 'b903
 const FILES = ['vision_encoder_uint8.onnx', 'vision_encoder_uint8.onnx_data', 'prompt_encoder_mask_decoder_uint8.onnx', 'prompt_encoder_mask_decoder_uint8.onnx_data'];
 /** side of the picture the network reads, and of the mask it gives */
 const N = 1024;
-export const MASK = 256;
+const MASK = 256;
 
 /** gestures, in fractions of the picture (0..1) */
 export interface Gestures { box: { x: number; y: number; w: number; h: number } | null; points: { x: number; y: number; keep: boolean }[] }

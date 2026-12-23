@@ -12,7 +12,6 @@ import { QUIET_MS, watchWorker, withQuietLimit } from './modelWait';
  * Runs on this computer. On any failure the classic reduction does the work.
  */
 const SR = 48000, FFT = 960, HOP = 480, BINS = 481, BANDS = 32, DF = 96, ORDER = 5, AHEAD = 2, ALPHA = 0.99;
-export const DEEPFILTER_MB = 9;
 const URL_ = hfUrl('soniqo/DeepFilterNet3-ONNX', '63d8ba442ba900143c468b798e94a04009b2f0c9', 'deepfilter.onnx');
 
 /* ------------------------------------------------ signal (pure) */

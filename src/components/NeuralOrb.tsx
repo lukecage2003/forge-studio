@@ -33,7 +33,7 @@ export function NeuralOrb({ beat, size = 44 }: { beat?: string; size?: number })
 }
 
 /** « 12/41 » in a message: how far the work is, 0..1 */
-export function doneIn(text: string): number | null {
+function doneIn(text: string): number | null {
   const m = /(\d+)\s*\/\s*(\d+)/.exec(text), pc = /(\d+)\s*%/.exec(text);
   const v = m ? +m[1] / +m[2] : pc ? +pc[1] / 100 : NaN;
   return Number.isFinite(v) && v >= 0 && v <= 1 ? v : null;

@@ -29,7 +29,7 @@ export const choosePages = () => pickFiles(PAGE_ACCEPT, true, (f) => void import
 function useDirect() { return useSyncExternalStore(onDirect, directState); }
 
 /** the steps of a direct edit (running, done or failed) */
-export function DirectSteps() {
+function DirectSteps() {
   const d = useDirect();
   if (!d.step && !d.error) return null;
   const at = STEPS.findIndex((s) => s.id === d.step);
@@ -103,7 +103,7 @@ export function Welcome({ mark }: { mark: React.ReactNode }) {
 const nrm = (w: string) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
 
 /** your text, optional: the subtitles then take its exact words on your voice's timing (engine/align) */
-export function ScriptBox({ compact }: { compact?: boolean }) {
+function ScriptBox({ compact }: { compact?: boolean }) {
   const script = useStore((s) => s.project.script ?? '');
   const [open, setOpen] = useState(false);
   const [txt, setTxt] = useState('');

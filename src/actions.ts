@@ -1,4 +1,6 @@
-import type { DiagramKind, FxItem, FxKind } from './types';
+import { DIAGRAM_3D, type DiagramItem, type DiagramKind, type FxItem, type FxKind } from './types';
+import { findPlace, visualFor } from './engine/viz';
+import { CINE_BY, type CineId } from './engine/cine';
 import { tr } from './engine/lang';
 import type { AudioClip, AudioKind, Overlay, OverlaySource, Page, Project, Rect, Shot } from './types';
 import { FORMATS } from './types';
@@ -286,7 +288,7 @@ function sourceAspect(src: OverlaySource): number {
   const a = getImage(src.mediaId); return a ? a.width / a.height : 0.8;
 }
 /** the corner where a picture-in-picture hides the least of the frame at t (drawn small, without overlays) */
-export function quietCorner(p: Project, t0: number, aspect = 0.8, dur = 1): Overlay['corner'] {
+function quietCorner(p: Project, t0: number, aspect = 0.8, dur = 1): Overlay['corner'] {
   if (typeof document === 'undefined') return 'tr';
   try {
     const { w, h } = FORMATS[p.format];
@@ -426,6 +428,7 @@ export function addFx(kind: FxKind, extra: Partial<FxItem> = {}) {
   const t = getState().ui.playhead;
   const fx: FxItem = {
     id: uid('fx_'), kind, start: t, duration: kind === 'callout' ? 1.2 : 2.5,
+    ...(kind === 'cine' ? { duration: CINE_BY[extra.effect ?? 'shock'].dur, x: 0.5, y: 0.45, size: 1 } : {}),
     text: kind === 'textBehind' ? 'BATMAN' : kind === 'callout' ? 'BOUM !' : undefined, ...extra,
   };
   if (kind === 'panelBehind' && !fx.pageId) {
@@ -436,19 +439,27 @@ export function addFx(kind: FxKind, extra: Partial<FxItem> = {}) {
   setUI({ selection: { kind: 'fx', id: fx.id } });
 }
 
+/** a cinema effect at the playhead */
+export const addCine = (effect: CineId) => addFx('cine', { effect });
+
 export const patchFx = (id: string, patch: Partial<FxItem>, key?: string) =>
   update((p) => ({ ...p, fx: p.fx.map((f) => (f.id === id ? { ...f, ...patch } : f)) }), key);
 
 export function addDiagram(kind: DiagramKind = 'timeline') {
   const p0 = getState().project;
   const panels = p0.shots.filter((s) => s.pageId).slice(0, kind === 'versus' ? 2 : kind === 'orbit' ? 6 : 4);
-  const items = kind === 'map' ? [1, 2, 3].map((i) => ({ id: uid('di_'), label: `Lieu ${i}`, sub: '' })) : panels.map((s, i) => ({ id: uid('di_'), label: kind === 'timeline' ? `Étape ${i + 1}` : `Personnage ${i + 1}`, sub: kind === 'scale' || kind === 'tiers' ? String((i + 1) * 10) : '', pageId: s.pageId!, rect: s.rect }));
-  const titles: Record<DiagramKind, string> = { timeline: 'La chronologie', network: 'Qui est lié à qui', versus: 'Le duel', ranking: 'Le top', scale: 'Échelle de puissance', orbit: 'Les personnages', cosmos: 'Au-delà', tiers: 'Du plus faible au plus fort', quote: 'Citation', map: 'La carte' };
+  const items: DiagramItem[] = kind === 'map' ? [1, 2, 3].map((i) => ({ id: uid('di_'), label: `Lieu ${i}`, sub: '' }))
+    // real places to start from; the other new kinds start with names to replace and no invented figure
+    : kind === 'world' ? ['New York', 'Paris', 'Tokyo'].map((label) => ({ id: uid('di_'), label, sub: '', ...findPlace(label)! }))
+    : kind === 'chart' ? [1, 2, 3, 4].map((i) => ({ id: uid('di_'), label: `Point ${i}`, sub: String(i) }))
+    : kind === 'stars' ? [1, 2, 3, 4, 5].map((i) => ({ id: uid('di_'), label: `Monde ${i}` }))
+    : panels.map((s, i) => ({ id: uid('di_'), label: kind === 'timeline' ? `Étape ${i + 1}` : `Personnage ${i + 1}`, sub: kind === 'scale' || kind === 'tiers' ? String((i + 1) * 10) : '', pageId: s.pageId!, rect: s.rect }));
+  const titles: Record<DiagramKind, string> = { world: 'Où ça se passe', tree: 'La famille', process: 'Comment ça marche', chart: 'L’évolution', stars: 'Les mondes', timeline: 'La chronologie', network: 'Qui est lié à qui', versus: 'Le duel', ranking: 'Le top', scale: 'Échelle de puissance', orbit: 'Les personnages', cosmos: 'Au-delà', tiers: 'Du plus faible au plus fort', quote: 'Citation', map: 'La carte' };
   const shot = newShot(p0, {
     pageId: null, duration: kind === 'map' ? 10 : kind === 'orbit' || kind === 'cosmos' || kind === 'tiers' ? 8 : 6, transition: 'fade', transitionDur: 0.4, layout: 'full',
     start: p0.aroll ? getState().ui.playhead : undefined,
     caption: { ...p0.defaultCaption, text: '' },
-    diagram: { kind, title: titles[kind], items, links: [] },
+    diagram: { kind, title: titles[kind], items, links: kind === 'tree' ? items.slice(1).map((_, i) => ({ a: 0, b: i + 1, kind: 'famille' as const })) : [], ...(DIAGRAM_3D.includes(kind) ? {} : { visual: visualFor(p0), reveal: 'cascade' as const }) },
   });
   const sel = getState().ui.selection;
   update((p) => {
@@ -973,7 +984,7 @@ export async function alignMusicOnReveal(p: Project): Promise<{ project: Project
 const THEMES = 'forge.seriesThemes';
 type SeriesTheme = Pick<Project, 'art' | 'accent' | 'diagramStyle' | 'titleStyle'> & { subtitleStyle: Project['subtitleStyle']; look: Project['look']; profile?: string; savedAt: string };
 const readThemes = (): Record<string, SeriesTheme> => { try { return JSON.parse(localStorage.getItem(THEMES) || '{}'); } catch { return {}; } };
-export async function seriesName(p: Project): Promise<string> {
+async function seriesName(p: Project): Promise<string> {
   const { seriesOf } = await import('./engine/publish');
   return seriesOf(p)[0] ?? p.name.replace(/\s*[—-]\s*épisode\s*\d+\s*$/i, '').trim();
 }
@@ -992,7 +1003,6 @@ export async function applySeriesTheme(): Promise<boolean> {
   toast(`Thème « ${name} » appliqué (annulable avec Ctrl+Z).`);
   return true;
 }
-export const hasSeriesTheme = async () => !!readThemes()[await seriesName(getState().project)];
 
 /** series mode: a new project for the next episode, with this one's settings and look, numbered */
 export async function nextEpisode(): Promise<void> {
@@ -1057,7 +1067,6 @@ export function withMyDA(p: Project): Project {
   };
 }
 export const myDAForNewProjects = () => { try { return localStorage.getItem('forge.myDA') !== 'off'; } catch { return true; } };
-export function setMyDAForNewProjects(on: boolean) { try { localStorage.setItem('forge.myDA', on ? 'on' : 'off'); } catch { /* storage blocked */ } }
 export function applyMyDA() { update((x) => withMyDA(x)); toast('DA noir et jaune appliquée (accent, sous-titres simples, fond papier, schémas, couleurs de la chaîne) — annulable avec Ctrl+Z.'); }
 
 /** pro finish on the current edit (engine/pro): one undo step, only untouched auto shots change */
@@ -1224,7 +1233,7 @@ export async function nextWeakMoment() {
 }
 
 /** 10. the edit's numbers, saved at each export, compared with the channel's previous videos */
-export function editStats(p: Project) {
+function editStats(p: Project) {
   const timed = layoutShots(p);
   const dur = timed.reduce((m, t) => Math.max(m, t.end), 0);
   const pics = timed.filter((t) => t.shot.pageId);

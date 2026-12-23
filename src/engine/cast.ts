@@ -38,7 +38,7 @@ async function crop(img: CanvasImageSource, r: Rect): Promise<Blob> {
 }
 
 /** square windows along the long side of a panel (the panel's shape no longer weighs, the figures do) */
-export function squaresOf(r: Rect, max = 4): Rect[] {
+function squaresOf(r: Rect, max = 4): Rect[] {
   const side = Math.min(r.w, r.h), long = Math.max(r.w, r.h);
   const n = Math.min(max, Math.max(1, Math.ceil((long / side) * 2 - 1)));
   return Array.from({ length: n }, (_, i) => {

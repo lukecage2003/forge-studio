@@ -30,7 +30,7 @@ export type TaskKind =
   | 'gemini.feature';
 
 /** what leaves the computer with a task */
-export type DataKind = 'texte' | 'audio' | 'images';
+type DataKind = 'texte' | 'audio' | 'images';
 
 export interface AiTask {
   kind: TaskKind;
@@ -58,7 +58,7 @@ export interface AiTask {
   local?: () => Promise<AiAnswer>;
 }
 
-export interface Usage { inputTokens?: number; outputTokens?: number; seconds?: number }
+interface Usage { inputTokens?: number; outputTokens?: number; seconds?: number }
 
 export interface AiAnswer {
   text: string;

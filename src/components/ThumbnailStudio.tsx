@@ -69,11 +69,11 @@ function holeShare(c: HTMLCanvasElement) {
   return solid ? holes / solid : 1;
 }
 /** a character, not a panel nor a vehicle: part of the picture, borders free, figure-shaped (not much wider than tall), no hole */
-export function characterScore(c: HTMLCanvasElement) {
+function characterScore(c: HTMLCanvasElement) {
   const t = trimAlpha(c);
   return { kept: keptShare(c), border: borderShare(c), aspect: t.height / Math.max(1, t.width), holes: holeShare(c) };
 }
-export const isCharacter = (c: HTMLCanvasElement | null) => {
+const isCharacter = (c: HTMLCanvasElement | null) => {
   if (!c) return false;
   const s = characterScore(c);
   return s.kept > 0.05 && s.kept < 0.65 && s.border < 0.4 && s.aspect >= 0.75 && s.holes < 0.03;
@@ -83,7 +83,7 @@ export const isCharacter = (c: HTMLCanvasElement | null) => {
  * a cut-out made clean: balloons and lettering (read on the page) erased, then only the
  * main figure kept (the biggest solid part)
  */
-export function cleanCut(c: HTMLCanvasElement, erase: Rect[] = []): HTMLCanvasElement {
+function cleanCut(c: HTMLCanvasElement, erase: Rect[] = []): HTMLCanvasElement {
   const W = c.width, H = c.height;
   const out = document.createElement('canvas'); out.width = W; out.height = H;
   const x = out.getContext('2d', { willReadFrequently: true })!;
@@ -122,7 +122,7 @@ export function cleanCut(c: HTMLCanvasElement, erase: Rect[] = []): HTMLCanvasEl
  * anything else is cut out (background model, Magic Touch, then depth); when no cut-out
  * isolates a character, the picture is refused rather than pasted as a rectangle
  */
-export async function toSticker(src: HTMLCanvasElement, focus = { x: 0.5, y: 0.45 }, erase: Rect[] = []): Promise<HTMLCanvasElement> {
+async function toSticker(src: HTMLCanvasElement, focus = { x: 0.5, y: 0.45 }, erase: Rect[] = []): Promise<HTMLCanvasElement> {
   let cut: HTMLCanvasElement | null = hasAlpha(src) ? src : null;
   const r = { x: 0, y: 0, w: src.width, h: src.height };
   const ok = (c: HTMLCanvasElement | null) => { if (!c) return null; const k = cleanCut(c, erase.map((e) => ({ x: e.x * c.width / src.width, y: e.y * c.height / src.height, w: e.w * c.width / src.width, h: e.h * c.height / src.height }))); return isCharacter(k) ? k : null; };

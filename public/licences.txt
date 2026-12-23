@@ -22,6 +22,14 @@ Modeles et idees integres a Forge, code reecrit (licence MIT sauf mention contra
 8. ctc-forced-aligner (https://github.com/MahmoudAshraf97/ctc-forced-aligner), Copyright (c) 2026, Mahmoud Ashraf,
    licence BSD 2 clauses : idee des nombres lus en lettres avant le calage, aucun code repris.
 
+Bibliotheques et donnees des cartes et des schemas, reprises telles quelles :
+9. d3-geo (https://github.com/d3/d3-geo), Copyright 2010-2026 Mike Bostock ; topojson-client
+   (https://github.com/topojson/topojson-client), Copyright 2012-2019 Michael Bostock ; world-atlas
+   (https://github.com/topojson/world-atlas), Copyright 2013-2019 Michael Bostock. Licence ISC (texte plus bas).
+   Contours des pays : Natural Earth (https://www.naturalearthdata.com), domaine public.
+10. Polices Newsreader (The Newsreader Project Authors) et IBM Plex Mono (Copyright 2017 IBM Corp., nom reserve "Plex"),
+   licence SIL Open Font License 1.1 (https://openfontlicense.org).
+
 Forge sait aussi parler a OmniRoute (https://github.com/cheaper-inference/OmniRoute, licence MIT),
 programme a installer a part : aucun de ses fichiers n'est copie ici.
 
@@ -234,3 +242,15 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+-------------------------------------------------------------------------------
+ISC License (d3-geo, topojson-client, world-atlas)
+
+Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
+granted, provided that the above copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.

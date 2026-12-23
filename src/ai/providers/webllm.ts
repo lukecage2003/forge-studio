@@ -13,12 +13,11 @@ let loadedModel = '';
 let loading: Promise<Engine> | null = null;
 const progressSubs = new Set<(text: string, p: number) => void>();
 export const onWebllmProgress = (f: (text: string, p: number) => void) => (progressSubs.add(f), () => { progressSubs.delete(f); });
-export const webllmLoaded = () => loadedModel;
 
 onRelease('llm', () => { void engine?.unload(); engine = null; loadedModel = ''; });
 
 /** the prebuilt models of WebLLM that Forge offers (instruction models, 4-bit), with their real VRAM needs */
-export async function webllmModels(): Promise<ModelInfo[]> {
+async function webllmModels(): Promise<ModelInfo[]> {
   const w = await import('@mlc-ai/web-llm');
   const list = (w.prebuiltAppConfig.model_list as { model_id: string; vram_required_MB?: number; low_resource_required?: boolean }[])
     .filter((m) => /^(Qwen2\.5-(0\.5|1\.5|3|7)B|Llama-3\.[12]-(3|8)B|SmolLM2-360M)-Instruct-q4f16_1-MLC$/.test(m.model_id));

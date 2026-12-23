@@ -17,9 +17,9 @@ import type { SeqType } from './director';
 
 export type HoldKind = 'simple' | 'panel' | 'page' | 'reveal';
 export const HOLD_KIND_FR: Record<HoldKind, string> = { simple: 'image simple', panel: 'case avec du texte', page: 'planche détaillée', reveal: 'révélation' };
-export type HoldRanges = Record<HoldKind, readonly [number, number]>;
+type HoldRanges = Record<HoldKind, readonly [number, number]>;
 /** the brief's starting points, seconds */
-export const HOLD_DEFAULT: HoldRanges = { simple: [2, 3], panel: [4, 6], page: [6, 9], reveal: [5, 8] };
+const HOLD_DEFAULT: HoldRanges = { simple: [2, 3], panel: [4, 6], page: [6, 9], reveal: [5, 8] };
 
 export interface Hold {
   kind: HoldKind;

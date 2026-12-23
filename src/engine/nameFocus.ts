@@ -23,7 +23,7 @@ export function windowsOf(r: Rect): Rect[] {
 }
 
 /** pure: the shots whose spoken sentence names a known character (auto shots, no manual camera) */
-export function namedShots(p: Project): { shot: Shot; name: string }[] {
+function namedShots(p: Project): { shot: Shot; name: string }[] {
   const names = comicNames(p).filter((n) => n.strong);
   if (!names.length) return [];
   const words = narrationWords(p);

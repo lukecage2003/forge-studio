@@ -7,7 +7,7 @@ import { overlap, panelOf } from './corrections';
  * the sentences where that match hesitates. No evidence, no change. Counts only, in this browser.
  * (Idea of OpenJarvis' learned router: routes follow traces, past a number of samples; no code taken.)
  */
-export const LOCAL = 'Forge';
+const LOCAL = 'Forge';
 /** p: project, by: name of the AI, n: panels it chose, kept: those still there at the export */
 export interface Mark { p: string; by: string; n: number; kept: number }
 export interface Rate { by: string; n: number; videos: number; rate: number }

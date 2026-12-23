@@ -51,7 +51,6 @@ let worker: Worker | null = null;
 let seq = 0;
 let broken = false;
 onRelease('lama', () => { worker?.terminate(); worker = null; });
-export const lamaState = () => ({ broken });
 
 export type FillMode = 'auto' | 'lama' | 'blur';
 /** may this PC redraw the scenery? automatic: only with a graphics card */

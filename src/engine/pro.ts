@@ -29,7 +29,7 @@ const said = (p: Project, s: Shot, a: number, b: number, words = narrationWords(
   `${s.match?.sentence ?? ''} ${words.filter((w) => w.s >= a && w.s < b).map((w) => w.w).join(' ')}`;
 
 /* ---------------------------------------------------------------- 1. onomatopoeias */
-export const ONOMATO = /\b(KA-?BOOM|BOOM|BLAM|BAM|POW|KRA+K|CRACK|CRASH|KRASH|SMASH|WHAM|ZAP|THWIP|SNIKT|BANG|THOOM|WHOOSH|SPLASH|THUD|CHOOM|BZZT|FWOOSH|KRUNCH|SKRE+|BLAST|SPLAT|THWACK|KLANG|CLANG|BRAKA|RATATA|BUDDA)\b/i;
+const ONOMATO = /\b(KA-?BOOM|BOOM|BLAM|BAM|POW|KRA+K|CRACK|CRASH|KRASH|SMASH|WHAM|ZAP|THWIP|SNIKT|BANG|THOOM|WHOOSH|SPLASH|THUD|CHOOM|BZZT|FWOOSH|KRUNCH|SKRE+|BLAST|SPLAT|THWACK|KLANG|CLANG|BRAKA|RATATA|BUDDA)\b/i;
 
 /** shots whose panel shows a sound effect, with where the word is (page px) when the lettering was read */
 export function onomatopoeias(p: Project): { shotId: string; word: string; at?: { x: number; y: number } }[] {
@@ -76,7 +76,7 @@ function withEmotionRhythm(p: Project): Project {
 }
 
 /* ---------------------------------------------------------------- 3. name banner */
-export function withNameBanners(p: Project): Project {
+function withNameBanners(p: Project): Project {
   // longest first: « The Comedian » is tried before « Comedian »
   const names = comicNames(p).filter((n) => n.strong).sort((a, b) => b.name.length - a.name.length);
   if (!names.length) return p;
@@ -179,7 +179,7 @@ export function withContinuity(p: Project): Project {
  * whole it would be blown up and soft. Middle way: about half its width, panned across
  * in reading order: twice bigger on screen, never enlarged past ~1.3× its own pixels.
  */
-export function withWidePans(p: Project): Project {
+function withWidePans(p: Project): Project {
   if (p.format !== '9:16' && p.format !== '4:5') return p;
   const W = p.format === '9:16' ? 1080 : 1080;
   const rtl = p.readingOrder === 'rtl';
@@ -260,7 +260,7 @@ export function firstSecondIssues(p: Project): Issue[] {
  * around it), the user's own background beyond the page; subtitles bigger and higher,
  * where the eye is (TikTok's buttons cover the bottom)
  */
-export function withImmersion(p: Project): Project {
+function withImmersion(p: Project): Project {
   const vertical = p.format === '9:16' || p.format === '4:5';
   return {
     // the background stays the user's own (never forced to black: the user's choice)
@@ -394,7 +394,7 @@ export const DARK = /\b(die|died|dies|death|dead|killed|murdered|truth|secret|be
  * the shock words of the voice (« killed », « never »…): a short punch of the picture with a
  * flash, at most one every 6 s, never in the first second; impact sound with it (engine/sfx)
  */
-export function punches(p: Project): FxItem[] {
+function punches(p: Project): FxItem[] {
   const out: FxItem[] = [];
   for (const w of spokenWords(p)) {
     const word = w.w.replace(/[^\p{L}']/gu, '');
@@ -465,7 +465,7 @@ export function withEyeTrace(p: Project): Project {
 }
 
 /** the opening title over the first picture (the hook written big, as on the covers of the best channels) */
-export function hookTitle(p: Project): FxItem | null {
+function hookTitle(p: Project): FxItem | null {
   const name = (p.name ?? '').trim();
   if (!name || /^(nouveau projet|sans titre)/i.test(name)) return null;
   return { id: 'hook_auto', kind: 'hook', start: 0, duration: 2.4, text: name.replace(/\s*\((?:EN|version courte|Short \d+)\)$/i, '').toUpperCase() };

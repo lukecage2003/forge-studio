@@ -20,7 +20,7 @@ export function setChannel(c: Partial<Channel>) {
   try { localStorage.setItem(KEY, JSON.stringify({ ...getChannel(), ...c })); } catch { /* storage blocked: this session only */ }
   subs.forEach((f) => f());
 }
-export const onChannel = (f: () => void) => (subs.add(f), () => { subs.delete(f); });
+const onChannel = (f: () => void) => (subs.add(f), () => { subs.delete(f); });
 
 /* React: the channel's habits, re-read when they change */
 import { useSyncExternalStore } from 'react';

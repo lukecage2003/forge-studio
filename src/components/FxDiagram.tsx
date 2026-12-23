@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { mapPoints } from '../engine/render';
 import { CATEGORIES, LOOK_EFFECTS, type Category } from '../engine/effects';
-import { ArrowDown, ArrowUp, Plus, Trash2, Type, Image as ImageIcon, Zap, Droplets, Grid3x3, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Trash2, Type, Image as ImageIcon, Zap, Droplets, Grid3x3, Sparkles, X } from 'lucide-react';
+import { DIAGRAM_VIZ } from '../types';
+import { visualFor } from '../engine/viz';
 import type { Diagram, DiagramKind, FxItem, FxKind, Grade, Look, Rect, Shot , Certainty, LinkKind } from '../types';
-import { patchShot, update, useStore } from '../store';
-import { addFx, deleteSelection, patchFx } from '../actions';
+import { getState, patchShot, update, useStore } from '../store';
+import { addCine, addFx, deleteSelection, patchFx } from '../actions';
+import { CINE, CINE_BY } from '../engine/cine';
+import { findPlace } from '../engine/viz';
+import { VisualPanel } from './VisualPanel';
+import { GradingPanel } from './GradingPanel';
 import { getImage } from '../engine/media';
 import { useMediaVersion } from '../lib/hooks';
 import { uid } from '../lib/util';
@@ -50,7 +56,7 @@ export function PanelPicker({ onPick, onClose }: { onPick: (pageId: string, rect
 /* ------------------------------------------------------------- effects */
 
 export const FX_LABEL: Record<FxKind, string> = {
-  textBehind: 'Texte derrière moi', panelBehind: 'Case derrière moi', callout: 'Mot choc', bgBlur: 'Fond flou', bgHalftone: 'Fond trame', chapter: 'Chapitre', hook: 'Titre d’accroche', punch: 'Coup sur un mot', duo: 'Rouge et noir', spot: 'Bulle citée',
+  textBehind: 'Texte derrière moi', panelBehind: 'Case derrière moi', callout: 'Mot choc', bgBlur: 'Fond flou', bgHalftone: 'Fond trame', chapter: 'Chapitre', hook: 'Titre d’accroche', punch: 'Coup sur un mot', cine: 'Effet cinéma', duo: 'Rouge et noir', spot: 'Bulle citée',
 };
 
 export function FxAdd() {
@@ -63,6 +69,7 @@ export function FxAdd() {
       {items.map(([k, i]) => (
         <button key={k} className="tile sm" onClick={() => addFx(k)} title={`Ajouter « ${FX_LABEL[k]} » à la tête de lecture`}>{i}<span>{FX_LABEL[k]}</span></button>
       ))}
+      {CINE.map((c) => <button key={c.id} className="tile sm" onClick={() => addCine(c.id)} title={c.desc}><Sparkles size={16} /><span>{c.label}</span></button>)}
     </div>
   );
 }
@@ -74,10 +81,20 @@ export function FxPanel({ fx }: { fx: FxItem }) {
   return (
     <>
       <div className="insp-title">
-        <div><span className="eyebrow">Effet face caméra</span><h2>{FX_LABEL[fx.kind]}</h2></div>
+        <div><span className="eyebrow">{fx.kind === 'cine' ? 'Effet cinéma' : 'Effet face caméra'}</span><h2>{fx.kind === 'cine' ? CINE_BY[fx.effect ?? 'shock'].label : FX_LABEL[fx.kind]}</h2></div>
         <button className="icon-btn ghost danger" title="Supprimer (Suppr)" onClick={deleteSelection}><Trash2 size={16} /></button>
       </div>
-      {fx.kind !== 'callout' && <p className="help">Ton visage est détouré automatiquement (Google MediaPipe, sur ton ordinateur) et posé devant l’effet. Visible quand ton visage est plein écran.</p>}
+      {fx.kind === 'cine' && (
+        <section className="insp-section">
+          <p className="help">{CINE_BY[fx.effect ?? 'shock'].desc}</p>
+          <div className="seg full wrap">{CINE.map((c) => <button key={c.id} title={c.desc} className={(fx.effect ?? 'shock') === c.id ? 'on' : ''} onClick={() => patchFx(fx.id, { effect: c.id, color: undefined })}>{c.label}</button>)}</div>
+          <Slider label="Force" value={fx.size ?? 1} min={0.2} max={2} step={0.05} fmt={(v) => Math.round(v * 100) + ' %'} onChange={(v) => patchFx(fx.id, { size: v }, k('s'))} />
+          <Slider label="Départ, de gauche à droite" value={fx.x ?? 0.5} min={0} max={1} step={0.01} fmt={(v) => Math.round(v * 100) + ' %'} onChange={(v) => patchFx(fx.id, { x: v }, k('x'))} />
+          <Slider label="Départ, de haut en bas" value={fx.y ?? 0.45} min={0} max={1} step={0.01} fmt={(v) => Math.round(v * 100) + ' %'} onChange={(v) => patchFx(fx.id, { y: v }, k('y'))} />
+          <label className="color-row"><input type="color" value={fx.color ?? CINE_BY[fx.effect ?? 'shock'].color} onChange={(e) => patchFx(fx.id, { color: e.target.value }, k('c'))} /><span>Couleur</span></label>
+        </section>
+      )}
+      {fx.kind !== 'callout' && fx.kind !== 'cine' && <p className="help">Ton visage est détouré automatiquement (Google MediaPipe, sur ton ordinateur) et posé devant l’effet. Visible quand ton visage est plein écran.</p>}
       {hasText && (
         <section className="insp-section">
           <div className="insp-head"><h3>Texte</h3></div>
@@ -130,6 +147,7 @@ export function LookSection() {
           {GRADES.map(([g, l]) => <button key={g} className={look.grade === g ? 'on' : ''} onClick={() => set({ grade: g })}>{l}</button>)}
         </div>
       )}
+      <GradingPanel />
       {(Object.keys(CATEGORIES) as Category[]).map((c) => {
         const items = LOOK_EFFECTS.filter((e) => e.category === c);
         if (!items.length) return null;
@@ -175,7 +193,7 @@ export function LookSection() {
 
 /* ------------------------------------------------------------- diagrams */
 
-const KINDS: [DiagramKind, string][] = [['timeline', 'Frise'], ['network', 'Réseau'], ['versus', 'Duel'], ['ranking', 'Classement'], ['scale', 'Échelle'], ['quote', 'Citation'], ['map', 'Carte']];
+const KINDS: [DiagramKind, string][] = [['timeline', 'Frise'], ['network', 'Réseau'], ['versus', 'Duel'], ['ranking', 'Classement'], ['scale', 'Échelle'], ['quote', 'Citation'], ['map', 'Carte'], ['world', 'Monde'], ['tree', 'Arbre'], ['process', 'Étapes'], ['chart', 'Courbe'], ['stars', 'Astres']];
 const KINDS_3D: [DiagramKind, string][] = [['orbit', 'Orbite 3D'], ['cosmos', 'Cosmos 3D'], ['tiers', 'Paliers 3D']];
 const HELP_KIND: Partial<Record<DiagramKind, string>> = {
   scale: 'Barres qui montent et chiffres qui défilent. Mets une valeur dans « Détail » (ex. 100, 1 000 000) ; sinon l’ordre de la liste fait le classement.',
@@ -183,6 +201,11 @@ const HELP_KIND: Partial<Record<DiagramKind, string>> = {
   cosmos: 'Tes cases flottent à différentes profondeurs, la caméra avance à travers les étoiles.',
   map: 'Carte animée : choisis l’image de la carte (importe-la comme une planche), puis clique un lieu de la liste et clique sur la carte pour placer son épingle. La caméra ira de lieu en lieu, dans l’ordre de la liste.',
   quote: 'La première ligne est la citation, « Détail » sa source (numéro, page). Les mots apparaissent au rythme de la lecture. Ajoute la case du personnage qui parle.',
+  world: 'Vraies frontières (Natural Earth), sur ton ordinateur. Écris une ville ou un pays connu, ou ses coordonnées dans « Détail » (48.85, 2.35).',
+  tree: 'Le premier est l’ancêtre. Chaque lien va du parent vers l’enfant.',
+  process: 'Une étape par ligne, dans l’ordre. « Cycle » relie la dernière à la première.',
+  chart: 'Un point par ligne : le nom (une année, un numéro) et sa valeur dans « Détail ».',
+  stars: 'Chaque monde est dessiné à partir de son nom : le même nom donne toujours la même planète.',
   tiers: 'Échelle de puissance : des piliers montent du plus faible au plus fort, la caméra grimpe. Mets une valeur dans « Détail ».',
 };
 
@@ -203,18 +226,19 @@ export function DiagramPanel({ shot }: { shot: Shot }) {
   return (
     <section className="insp-section">
       <div className="insp-head"><h3>Schéma</h3></div>
-      <div className="seg full wrap">{KINDS.map(([k, l]) => <button key={k} className={d.kind === k ? 'on' : ''} onClick={() => set({ kind: k })}>{l}</button>)}</div>
+      <div className="seg full wrap">{KINDS.map(([k, l]) => <button key={k} className={d.kind === k ? 'on' : ''} onClick={() => set({ kind: k, comp: undefined, ...(DIAGRAM_VIZ.includes(k) && !d.visual ? { visual: visualFor(getState().project) } : {}) })}>{l}</button>)}</div>
       <div className="seg full">{KINDS_3D.map(([k, l]) => <button key={k} className={d.kind === k ? 'on' : ''} onClick={() => set({ kind: k })}>{l}</button>)}</div>
       {HELP_KIND[d.kind] && <p className="help">{HELP_KIND[d.kind]}</p>}
       <input className="input" placeholder="Titre du schéma" value={d.title} onChange={(e) => set({ title: e.target.value }, shot.id + 'dt')} />
+      <VisualPanel shot={shot} />
       {d.kind === 'map' && <MapEditor shot={shot} />}
       <div className="dia-items">
         {d.items.map((it, i) => (
           <div key={it.id} className="dia-item">
             {it.pageId && it.rect ? <Crop pageId={it.pageId} rect={it.rect} h={44} /> : <div className="crop empty" style={{ width: 44, height: 44 }} />}
             <div className="dia-fields">
-              <input className="input sm" placeholder={d.kind === 'timeline' ? 'Événement' : 'Nom'} value={it.label} onChange={(e) => setItem(i, { label: e.target.value }, it.id + 'l')} />
-              <input className="input sm" placeholder={d.kind === 'timeline' ? 'Date, numéro…' : d.kind === 'scale' || d.kind === 'tiers' ? 'Valeur (ex. 100)' : 'Détail'} value={it.sub ?? ''} onChange={(e) => setItem(i, { sub: e.target.value }, it.id + 's')} />
+              <input className="input sm" placeholder={d.kind === 'timeline' ? 'Événement' : 'Nom'} value={it.label} onChange={(e) => setItem(i, { label: e.target.value, ...(d.kind === 'world' ? findPlace(e.target.value) ?? {} : {}) }, it.id + 'l')} />
+              <input className="input sm" placeholder={d.kind === 'timeline' ? 'Date, numéro…' : d.kind === 'scale' || d.kind === 'tiers' ? 'Valeur (ex. 100)' : 'Détail'} value={it.sub ?? ''} onChange={(e) => setItem(i, { sub: e.target.value, ...(d.kind === 'world' && /^\s*-?\d/.test(e.target.value) ? findPlace(e.target.value) ?? {} : {}) }, it.id + 's')} />
             </div>
             <div className="dia-btns">
               <button className="icon-btn sm ghost" onClick={() => move(i, -1)} disabled={!i} aria-label="Monter"><ArrowUp size={13} /></button>
@@ -227,9 +251,10 @@ export function DiagramPanel({ shot }: { shot: Shot }) {
       {pick ? (
         <PanelPicker onClose={() => setPick(false)} onPick={(pageId, rect) => set({ items: [...d.items, { id: uid('di_'), label: '', sub: '', pageId, rect }] })} />
       ) : (
-        <button className="btn sm ghost block" onClick={() => setPick(true)} disabled={d.items.length >= 8}><Plus size={14} /> Ajouter une case</button>
+        <button className="btn sm ghost block" onClick={() => setPick(true)} disabled={d.items.length >= 12}><Plus size={14} /> Ajouter une case</button>
       )}
-      {d.kind === 'network' && d.items.length > 1 && (
+      {!pick && d.visual && <button className="link-btn" disabled={d.items.length >= 12} onClick={() => set({ items: [...d.items, { id: uid('di_'), label: '', sub: '' }] })}>+ Ajouter une ligne sans image</button>}
+      {(d.kind === 'network' || d.kind === 'tree' || d.kind === 'stars') && d.items.length > 1 && (
         <div className="dia-links">
           <span className="muted">Liens {d.links.length ? '' : '(sans lien : tout relié au premier)'}</span>
           {d.links.map((l, li) => (

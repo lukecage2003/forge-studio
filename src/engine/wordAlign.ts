@@ -180,7 +180,7 @@ function letters(url: string, pcm: Float32Array, onLoad: (p: number) => void): P
 }
 
 /** this computer can hold the model (about 1 GB while it runs) */
-export const canAlign = () => typeof Worker !== 'undefined' && (((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) >= 4);
+const canAlign = () => typeof Worker !== 'undefined' && (((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) >= 4);
 
 /**
  * The same words, placed on the voice (16 kHz mono). `words` comes back untouched when the model can't run here:

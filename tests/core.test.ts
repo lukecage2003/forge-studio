@@ -124,7 +124,6 @@ describe('zooms d’accent', () => {
 });
 
 import { parseUniforms } from '../src/engine/gl/parse';
-import { rng, hashSeed } from '../src/engine/rng';
 import { cubicBezier, EASE } from '../src/engine/motion';
 import { TRANSITIONS, tp } from '../src/engine/effects';
 

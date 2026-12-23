@@ -11,7 +11,7 @@ import type { Suggestion } from './scriptIntel';
 import { layoutShots } from './timeline';
 
 /** a panel that shows `name`: tagged characters, name tag, the sentence it illustrates, then its balloon text */
-export function panelShowing(p: Project, name: string, passage?: string): { pageId?: string; rect?: Rect } {
+function panelShowing(p: Project, name: string, passage?: string): { pageId?: string; rect?: Rect } {
   const k = name.toLowerCase().trim();
   if (!k) return {};
   const shots = p.shots.filter((s) => s.pageId);

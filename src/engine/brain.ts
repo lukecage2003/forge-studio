@@ -153,17 +153,6 @@ export function observeShotEdit(shot: Shot, patch: Partial<Shot>) {
   if (changed) save();
 }
 
-export function observeShotDeleted(shot: Shot) {
-  if (!shot.auto) return;
-  for (const state of levels()) {
-    // deleting comic shots over the face = wants more face time
-    state.facePresence.mult = clamp(state.facePresence.mult * 1.04, 0.5, 2);
-    state.facePresence.n++;
-    state.edits++;
-  }
-  save();
-}
-
 export function observeCutToggle(cut: Cut, on: boolean) {
   if (cut.reason === 'manual') return;
   const dir = on ? 1 : -1; // +1 user wants this cut, -1 user restored the audio

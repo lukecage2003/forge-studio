@@ -1,6 +1,7 @@
+import { CINE } from '../engine/cine';
 import { getState, setUI, update } from '../store';
 import {
-  addDiagram, addFx, addTitleCard, analyzeComics, aiRecut, classifyWithGoogle, clearPage, confirmMatch, deleteSelection, describePanels, duplicateShot, importAudioFiles,
+  addCine, addDiagram, addFx, addTitleCard, analyzeComics, aiRecut, classifyWithGoogle, clearPage, confirmMatch, deleteSelection, describePanels, duplicateShot, importAudioFiles,
   mergeWithNext, movePanel, moveShot, overlaySelectedPanel, patchFx, patchOverlay, redetect, redetectClassic, removePage, researchComics, setCameraMode, setOverlaySound,
   setPageKind, splitAtPlayhead, splitPanel, swapAlternative, togglePageLock, enlargePages, originalPage, togglePageSkip, trimToPlayhead, wholePage,
 } from '../actions';
@@ -149,14 +150,17 @@ export const panelMenu = (id: string): MenuItem[] => {
 };
 
 const importAudio = (k: AudioKind) => pick('audio/*,video/mp4', true, (f) => void importAudioFiles(k, f));
-export const addMenu = (): MenuItem[] => [
+const addMenu = (): MenuItem[] => [
   { label: 'Carton titre', run: () => addTitleCard() },
   { label: 'Mot choc', run: () => addFx('callout') },
   { label: 'Image ou vidéo par-dessus', run: () => pick('image/*,video/*', true, (f) => void import('../actions').then((m) => m.importOverlayFiles(f))) },
   '-',
   { label: 'Schéma', items: [
     { label: 'Frise chronologique', run: () => addDiagram('timeline') }, { label: 'Réseau de personnages', run: () => addDiagram('network') }, { label: 'Duel (VS)', run: () => addDiagram('versus') },
-    { label: 'Classement', run: () => addDiagram('ranking') }, { label: 'Échelle de puissance', run: () => addDiagram('scale') }, { label: 'Carte animée', run: () => addDiagram('map') } ] },
+    { label: 'Classement', run: () => addDiagram('ranking') }, { label: 'Échelle de puissance', run: () => addDiagram('scale') }, { label: 'Carte animée', run: () => addDiagram('map') } ,
+    { label: 'Globe et planisphère', run: () => addDiagram('world') }, { label: 'Arbre familial', run: () => addDiagram('tree') }, { label: 'Étapes ou cycle', run: () => addDiagram('process') }, { label: 'Courbe', run: () => addDiagram('chart') },
+    { label: 'Système de mondes', run: () => addDiagram('stars') }, { label: 'Citation', run: () => addDiagram('quote') }] },
+  { label: 'Effet cinéma', items: CINE.map((c) => ({ label: c.label, title: c.desc, run: () => addCine(c.id) })) },
   { label: 'Scène 3D', items: [{ label: 'Orbite de cases', run: () => addDiagram('orbit') }, { label: 'Cosmos', run: () => addDiagram('cosmos') }, { label: 'Paliers de puissance', run: () => addDiagram('tiers') }] },
   '-',
   { label: 'Visuels proposés par le script', title: 'Rôles des passages, personnages, dates, lieux et visuels à préparer', run: () => setUI({ scriptOpen: true }) },

@@ -15,9 +15,9 @@ const ARCHIVE = /\.(cbz|zip|cbr|rar|cb7|7z|cbt|tar)$/i;
 /** what the file pickers offer for pages */
 export const PAGE_ACCEPT = 'image/*,.pdf,.cbz,.zip,.cbr,.rar,.cb7,.7z,.cbt,.tar,application/pdf';
 
-export const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
-export const isArchive = (f: File) => ARCHIVE.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-cbz' || f.type === 'application/vnd.comicbook-rar' || f.type === 'application/x-cbr';
-export const isImage = (f: File) => f.type.startsWith('image/') || IMG.test(f.name);
+const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+const isArchive = (f: File) => ARCHIVE.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-cbz' || f.type === 'application/vnd.comicbook-rar' || f.type === 'application/x-cbr';
+const isImage = (f: File) => f.type.startsWith('image/') || IMG.test(f.name);
 export const isComicFile = (f: File) => isPdf(f) || isArchive(f) || isImage(f);
 
 let pdfjs: typeof import('pdfjs-dist') | null = null;
@@ -81,7 +81,7 @@ function comicInfoTypes(xml: string): Record<number, string> {
 }
 
 /** the container, from its first bytes */
-export function archiveKind(b: Uint8Array): 'zip' | 'other' {
+function archiveKind(b: Uint8Array): 'zip' | 'other' {
   return b[0] === 0x50 && b[1] === 0x4b && (b[2] === 3 || b[2] === 5 || b[2] === 7) ? 'zip' : 'other';
 }
 const wanted = (path: string) => (IMG.test(path) || /comicinfo\.xml$/i.test(path)) && !/(^|\/)(__MACOSX|\.)/.test(path);

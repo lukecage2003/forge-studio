@@ -16,7 +16,7 @@ type Kind = 'whoosh' | 'impact' | 'swish' | 'punch' | 'boom';
 const cache = new Map<string, AudioBuffer>();
 
 /* the real sound pack: decoded once per sample rate; the synth stays the fallback */
-export const PACK: Record<Kind, string> = { whoosh: 'whoosh.mp3', impact: 'impact.mp3', swish: 'swish.mp3', punch: 'punch.mp3', boom: 'boom.mp3' };
+const PACK: Record<Kind, string> = { whoosh: 'whoosh.mp3', impact: 'impact.mp3', swish: 'swish.mp3', punch: 'punch.mp3', boom: 'boom.mp3' };
 const pack = new Map<string, AudioBuffer>();
 const packTry = new Map<number, Promise<void>>();
 export function loadSfxPack(sampleRate = 48000): Promise<void> {
@@ -33,7 +33,6 @@ export function loadSfxPack(sampleRate = 48000): Promise<void> {
   packTry.set(sampleRate, job);
   return job;
 }
-export const sfxPackReady = (sampleRate = 48000) => pack.size > 0 && [...pack.keys()].some((k) => k.endsWith(String(sampleRate)));
 
 function biquadBP(x: Float32Array, sr: number, f0At: (i: number) => number, q: number) {
   const y = new Float32Array(x.length);

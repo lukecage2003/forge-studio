@@ -16,7 +16,7 @@ export const CATEGORIES: Record<Category, string> = {
   info: 'Information',
 };
 
-export interface Param { key: string; label: string; min: number; max: number; step: number; def: number; fmt?: (v: number) => string }
+interface Param { key: string; label: string; min: number; max: number; step: number; def: number; fmt?: (v: number) => string }
 
 export interface TransitionDef {
   id: Transition;
