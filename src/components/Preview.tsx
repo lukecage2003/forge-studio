@@ -69,7 +69,7 @@ export function Preview() {
   const needs3D = project.shots.some((s) => s.diagram && DIAGRAM_3D.includes(s.diagram.kind));
   const [ready3D, setReady3D] = useState(has3D());
   useEffect(() => { if (needs3D && !ready3D) void ensure3D().then((m) => setReady3D(!!m)); }, [needs3D, ready3D]);
-  const needsCutout = !!project.aroll && project.look?.cutout !== false && project.fx?.some((f) => f.kind !== 'callout');
+  const needsCutout = !!project.aroll && project.look?.cutout !== false && project.fx?.some((f) => f.kind !== 'callout' && f.kind !== 'cine');
   useEffect(() => {
     if (needsCutout && !segmenterReady()) void loadSegmenter().then(() => notifyMedia());
   }, [needsCutout]);

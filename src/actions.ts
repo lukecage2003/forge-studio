@@ -1,4 +1,6 @@
-import type { DiagramKind, FxItem, FxKind } from './types';
+import { DIAGRAM_3D, type DiagramItem, type DiagramKind, type FxItem, type FxKind } from './types';
+import { findPlace, visualFor } from './engine/viz';
+import { CINE_BY, type CineId } from './engine/cine';
 import { tr } from './engine/lang';
 import type { AudioClip, AudioKind, Overlay, OverlaySource, Page, Project, Rect, Shot } from './types';
 import { FORMATS } from './types';
@@ -426,6 +428,7 @@ export function addFx(kind: FxKind, extra: Partial<FxItem> = {}) {
   const t = getState().ui.playhead;
   const fx: FxItem = {
     id: uid('fx_'), kind, start: t, duration: kind === 'callout' ? 1.2 : 2.5,
+    ...(kind === 'cine' ? { duration: CINE_BY[extra.effect ?? 'shock'].dur, x: 0.5, y: 0.45, size: 1 } : {}),
     text: kind === 'textBehind' ? 'BATMAN' : kind === 'callout' ? 'BOUM !' : undefined, ...extra,
   };
   if (kind === 'panelBehind' && !fx.pageId) {
@@ -436,19 +439,27 @@ export function addFx(kind: FxKind, extra: Partial<FxItem> = {}) {
   setUI({ selection: { kind: 'fx', id: fx.id } });
 }
 
+/** a cinema effect at the playhead */
+export const addCine = (effect: CineId) => addFx('cine', { effect });
+
 export const patchFx = (id: string, patch: Partial<FxItem>, key?: string) =>
   update((p) => ({ ...p, fx: p.fx.map((f) => (f.id === id ? { ...f, ...patch } : f)) }), key);
 
 export function addDiagram(kind: DiagramKind = 'timeline') {
   const p0 = getState().project;
   const panels = p0.shots.filter((s) => s.pageId).slice(0, kind === 'versus' ? 2 : kind === 'orbit' ? 6 : 4);
-  const items = kind === 'map' ? [1, 2, 3].map((i) => ({ id: uid('di_'), label: `Lieu ${i}`, sub: '' })) : panels.map((s, i) => ({ id: uid('di_'), label: kind === 'timeline' ? `Étape ${i + 1}` : `Personnage ${i + 1}`, sub: kind === 'scale' || kind === 'tiers' ? String((i + 1) * 10) : '', pageId: s.pageId!, rect: s.rect }));
-  const titles: Record<DiagramKind, string> = { timeline: 'La chronologie', network: 'Qui est lié à qui', versus: 'Le duel', ranking: 'Le top', scale: 'Échelle de puissance', orbit: 'Les personnages', cosmos: 'Au-delà', tiers: 'Du plus faible au plus fort', quote: 'Citation', map: 'La carte' };
+  const items: DiagramItem[] = kind === 'map' ? [1, 2, 3].map((i) => ({ id: uid('di_'), label: `Lieu ${i}`, sub: '' }))
+    // real places to start from; the other new kinds start with names to replace and no invented figure
+    : kind === 'world' ? ['New York', 'Paris', 'Tokyo'].map((label) => ({ id: uid('di_'), label, sub: '', ...findPlace(label)! }))
+    : kind === 'chart' ? [1, 2, 3, 4].map((i) => ({ id: uid('di_'), label: `Point ${i}`, sub: String(i) }))
+    : kind === 'stars' ? [1, 2, 3, 4, 5].map((i) => ({ id: uid('di_'), label: `Monde ${i}` }))
+    : panels.map((s, i) => ({ id: uid('di_'), label: kind === 'timeline' ? `Étape ${i + 1}` : `Personnage ${i + 1}`, sub: kind === 'scale' || kind === 'tiers' ? String((i + 1) * 10) : '', pageId: s.pageId!, rect: s.rect }));
+  const titles: Record<DiagramKind, string> = { world: 'Où ça se passe', tree: 'La famille', process: 'Comment ça marche', chart: 'L’évolution', stars: 'Les mondes', timeline: 'La chronologie', network: 'Qui est lié à qui', versus: 'Le duel', ranking: 'Le top', scale: 'Échelle de puissance', orbit: 'Les personnages', cosmos: 'Au-delà', tiers: 'Du plus faible au plus fort', quote: 'Citation', map: 'La carte' };
   const shot = newShot(p0, {
     pageId: null, duration: kind === 'map' ? 10 : kind === 'orbit' || kind === 'cosmos' || kind === 'tiers' ? 8 : 6, transition: 'fade', transitionDur: 0.4, layout: 'full',
     start: p0.aroll ? getState().ui.playhead : undefined,
     caption: { ...p0.defaultCaption, text: '' },
-    diagram: { kind, title: titles[kind], items, links: [] },
+    diagram: { kind, title: titles[kind], items, links: kind === 'tree' ? items.slice(1).map((_, i) => ({ a: 0, b: i + 1, kind: 'famille' as const })) : [], ...(DIAGRAM_3D.includes(kind) ? {} : { visual: visualFor(p0), reveal: 'cascade' as const }) },
   });
   const sel = getState().ui.selection;
   update((p) => {

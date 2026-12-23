@@ -190,20 +190,37 @@ export type DiagramKind = 'timeline' | 'network' | 'versus' | 'ranking'
   // a quotation from the comics, with its source
   | 'quote'
   // an animated map: the camera travels from place to place, pins drop, the route draws
-  | 'map';
+  | 'map'
+  // drawn by the visual systems (engine/viz): real world map and globe, family tree, steps, curve, star system
+  | 'world' | 'tree' | 'process' | 'chart' | 'stars';
+/** kinds that only exist in the visual systems (no « encre » or « néon » version) */
+export const DIAGRAM_VIZ: DiagramKind[] = ['world', 'tree', 'process', 'chart', 'stars'];
+/** the four visual systems of the design system (engine/viz/tokens) */
+export type VisualId = 'cinema' | 'documentaire' | 'science' | 'editorial';
+/** how the elements of a scene arrive: one after the other, all together, or on the words of the voice (item.at) */
+export type Reveal = 'cascade' | 'ensemble' | 'voix';
+/** a later state of a scene: from `at` seconds the values change and one element takes the light */
+export interface DiagramState { at: number; focus?: number; values?: number[] }
+export interface VisualStyle { accent?: string; bg?: string; /** text size, 1 = the system's */ size?: number; texture?: boolean }
 export const DIAGRAM_3D: DiagramKind[] = ['orbit', 'cosmos', 'tiers'];
-export interface DiagramItem { id: string; label: string; sub?: string; pageId?: string; rect?: Rect; /** position on the map (0..1 of the map image), for map diagrams */ x?: number; y?: number }
+export interface DiagramItem { id: string; label: string; sub?: string; pageId?: string; rect?: Rect; /** position on the map (0..1 of the map image), for map diagrams */ x?: number; y?: number; /** place on Earth, for world maps */ lat?: number; lon?: number; /** when it appears (s from the start of the scene), with the « voix » reveal */ at?: number }
 /** how sure a relation is: shown differently so viewers can tell facts from opinions */
 export type Certainty = 'source' | 'interpretation' | 'hypothese';
 export type LinkKind = 'allie' | 'ennemi' | 'famille' | 'autre';
 export interface DiagramLink { a: number; b: number; label?: string; status?: Certainty; kind?: LinkKind }
-export interface Diagram { kind: DiagramKind; title: string; items: DiagramItem[]; links: DiagramLink[]; /** the map image (a page or a part of one), for map diagrams */ map?: { pageId: string; rect: Rect } }
+export interface Diagram { kind: DiagramKind; title: string; items: DiagramItem[]; links: DiagramLink[]; /** the map image (a page or a part of one), for map diagrams */ map?: { pageId: string; rect: Rect };
+  /** drawn by this visual system; absent = the « encre » or « néon » drawing of before */
+  visual?: VisualId; /** composition of the kind (engine/viz/compositions); absent = chosen from the content */ comp?: string; reveal?: Reveal; states?: DiagramState[]; style?: VisualStyle; /** where the information comes from, printed under the scene */ source?: string; /** unit of the figures */ unit?: string }
 
 /** Effects on the face cam (need the person cut-out for the "behind me" ones). */
-export type FxKind = 'textBehind' | 'panelBehind' | 'callout' | 'bgBlur' | 'bgHalftone' | 'chapter' | 'hook' | 'punch' | 'duo' | 'spot';
+export type FxKind = 'textBehind' | 'panelBehind' | 'callout' | 'bgBlur' | 'bgHalftone' | 'chapter' | 'hook' | 'punch' | 'duo' | 'spot'
+  // light, matter and impact over the whole picture (engine/cine)
+  | 'cine';
 export interface FxItem {
   id: string; kind: FxKind; start: number; duration: number;
   text?: string; color?: string; y?: number; size?: number;
+  /** cinema effect and where it starts from (0..1 of the frame) */
+  effect?: import('./engine/cine').CineId; x?: number;
   pageId?: string; rect?: Rect;
   /** shot the item belongs to (chapter cards): it starts with that shot wherever the shot moves */
   anchor?: string;

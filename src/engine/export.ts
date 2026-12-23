@@ -86,7 +86,7 @@ export function exportSize(format: Project['format'], scale: 1 | 2 = 1) {
 export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
   const v = validateProject(input0).project;
   const project = o.burnSubtitles === false ? { ...v, subtitleStyle: { ...v.subtitleStyle, on: false } } : v;
-  if (project.aroll && project.look?.cutout !== false && project.fx?.some((f) => f.kind !== 'callout')) {
+  if (project.aroll && project.look?.cutout !== false && project.fx?.some((f) => f.kind !== 'callout' && f.kind !== 'cine')) {
     o.onProgress(0, 'Chargement du détourage…');
     await loadSegmenter();
   }
@@ -119,6 +119,10 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
     o.onProgress(0, 'Chargement des scènes 3D…');
     const { ensure3D } = await import('./scene3d');
     await ensure3D();
+  }
+  if (project.shots.some((s) => s.diagram?.visual)) {
+    const { ensureViz } = await import('./viz');
+    await ensureViz(project.shots);
   }
   // explicit bitrates (TikTok / YouTube re-encode anyway: give them a clean master)
   const mbps = videoBitrate(W, H, o.fps, o.quality);

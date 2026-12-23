@@ -1,3 +1,4 @@
+import { COMPOSITIONS, VISUAL_IDS } from './viz';
 import type { Project, Rect, Shot } from '../types';
 import { arollDuration } from './timeline';
 import { TRANSITION } from './effects';
@@ -49,6 +50,12 @@ export function validateProject(p: Project): { project: Project; fixes: string[]
     if (p.aroll && (!ok(shot.start) || shot.start! < 0)) { shot.start = 0; fixes.push('début corrigé'); }
     if (shot.diagram) {
       shot.diagram = { ...shot.diagram, items: shot.diagram.items.filter((it) => !it.pageId || pages.has(it.pageId)).map((it) => (it.pageId && it.rect ? { ...it, rect: clampRect(it.rect, it.pageId) ?? undefined } : it)) };
+      // what a newer or edited file may hold that this version cannot draw
+      const d = shot.diagram, num = (v: number | undefined, a: number, b: number) => (ok(v) ? Math.min(b, Math.max(a, v)) : undefined);
+      if (d.visual && !VISUAL_IDS.includes(d.visual)) { d.visual = 'editorial'; fixes.push('style de schéma inconnu remplacé'); }
+      if (d.comp && !COMPOSITIONS[d.kind]?.some((c) => c.id === d.comp)) { d.comp = undefined; fixes.push('composition inconnue remplacée par le choix automatique'); }
+      if (d.states) d.states = d.states.filter((s) => ok(s.at)).map((s) => ({ ...s, at: Math.max(0, s.at), focus: s.focus != null && d.items[s.focus] ? s.focus : undefined }));
+      d.items = d.items.map((it) => (it.lat != null || it.lon != null || it.at != null ? { ...it, lat: num(it.lat, -90, 90), lon: num(it.lon, -180, 180), at: num(it.at, 0, 600) } : it));
     }
     shots.push(shot);
   }

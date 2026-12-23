@@ -1,3 +1,4 @@
+import { visualFor } from './viz/tokens';
 import type { CaptionAnim, CaptionPreset, Layout, Motion, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
 import { FORMATS } from '../types';
 import { clamp, uid } from '../lib/util';
@@ -680,7 +681,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
       const items = sc.items.map((it) => { const pn = byId.get(it.panel); return pn ? { id: uid('di_'), label: it.label, sub: it.sub ?? '', pageId: pn.shot.pageId!, rect: pn.shot.rect } : null; }).filter((x): x is NonNullable<typeof x> => !!x);
       if (items.length < 2) continue;
       for (let k = out.length - 1; k >= 0; k--) if ((out[k].start ?? 0) >= ws - 0.01 && (out[k].start ?? 0) < we - 0.01) out.splice(k, 1);
-      out.push({ ...newShot(proj, { pageId: null }), start: ws, duration: Math.max(3, we - ws), transition: 'fade', transitionDur: 0.35, layout: 'full', diagram: { kind: sc.kind, title: sc.title, items, links: [] } });
+      out.push({ ...newShot(proj, { pageId: null }), start: ws, duration: Math.max(3, we - ws), transition: 'fade', transitionDur: 0.35, layout: 'full', diagram: { kind: sc.kind, title: sc.title, items, links: [], visual: visualFor(proj), reveal: 'cascade' } });
     }
     out.sort((x, y) => (x.start ?? 0) - (y.start ?? 0));
     if (hasFace) {

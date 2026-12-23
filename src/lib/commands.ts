@@ -1,6 +1,7 @@
 import { pickFiles } from './util';
 import { getState, redo, setUI, undo, update } from '../store';
-import { addDiagram, addFx, addTitleCard, classifyWithGoogle } from '../actions';
+import { CINE } from '../engine/cine';
+import { addCine, addDiagram, addFx, addTitleCard, classifyWithGoogle } from '../actions';
 import { detectFace, transcribe } from '../rush';
 import { toggle } from '../engine/transport';
 import { PAGE_ACCEPT } from '../engine/importers';
@@ -65,6 +66,8 @@ export function commands(): Cmd[] {
     { id: 'd-orbit', studios: ['motion'], label: 'Ajouter une scène 3D : orbite de cases', group: 'Ajouter', run: () => addDiagram('orbit') },
     { id: 'd-cosmos', studios: ['motion'], label: 'Ajouter une scène 3D : cosmos', group: 'Ajouter', run: () => addDiagram('cosmos') },
     { id: 'd-map', studios: ['motion'], label: 'Ajouter une carte animée (lieux, trajet)', group: 'Ajouter', run: () => addDiagram('map') },
+    ...([['world', 'un globe ou un planisphère'], ['tree', 'un arbre familial'], ['process', 'des étapes ou un cycle'], ['chart', 'une courbe'], ['stars', 'un système de mondes'], ['quote', 'une citation']] as const).map(([k, l]) => ({ id: 'd-' + k, studios: ['motion' as const], label: `Ajouter ${l}`, group: 'Ajouter', run: () => addDiagram(k) })),
+    ...CINE.map((c) => ({ id: 'cine-' + c.id, studios: ['motion' as const], label: `Effet cinéma : ${c.label.toLowerCase()}`, group: 'Ajouter', run: () => addCine(c.id) })),
     { id: 'd-tiers', studios: ['motion'], label: 'Ajouter une scène 3D : paliers de puissance', group: 'Ajouter', run: () => addDiagram('tiers') },
     { id: 'fx-tb', studios: ['motion'], label: 'Effet : texte derrière moi', group: 'Effets', run: () => addFx('textBehind'), when: hasFace },
     { id: 'fx-pb', studios: ['motion'], label: 'Effet : case derrière moi', group: 'Effets', run: () => addFx('panelBehind'), when: hasFace },

@@ -14,7 +14,7 @@ import { brandOf, drawChapter, drawEndScreen, drawIntro } from './brand';
 import { tr } from './lang';
 import { sourceLabel } from './channelPro';
 import { clamp, easeInOutCubic, easeInOutSine, easeOutBack, easeOutCubic, lerp } from '../lib/util';
-import { getImage } from './media';
+import { getImage, notifyMedia } from './media';
 import { sharpest } from './upscale';
 import { hashSeed, rng } from './rng';
 import { TRANSITION, tp } from './effects';
@@ -25,6 +25,9 @@ import { drawLetterBox, layoutPhrase, phraseAt, phrasesOf, pickSpot, spotRect, s
 import { arrowHead, balloon, benDay, boil, bowPath, brush, caption, feltCircle, inkBox, INK, LETTER, PAPER_CARD, CAPTION, paperBackground, PAPER, panelFrame, paperTexture, TITLE } from './ink';
 import { drawGlTransition, sharpenFrame } from './gl';
 import { draw3D, itemValues } from './scene3d';
+import { drawCine } from './cine';
+import { drawsVisual, drawVisual, ensureViz, vizReady } from './viz';
+import type { Picture } from './viz/kit';
 import { keyToken, keywordsOf } from './scriptIntel';
 
 const keyCache = new WeakMap<object, Set<string>>();
@@ -767,7 +770,7 @@ function bigText(ctx: Ctx, W: number, H: number, fx: FxItem, local: number, acce
 /** Full-frame face with background effects; the person is cut out and put back on top. */
 function drawFaceWithFx(ctx: Ctx, project: Project, W: number, H: number, face: FaceSource, segs: Seg[], t: number, active: FxItem[]) {
   const box: Box = { x: 0, y: 0, w: W, h: H };
-  const behind = active.filter((f) => f.kind !== 'callout' && f.kind !== 'chapter' && f.kind !== 'hook');
+  const behind = active.filter((f) => f.kind !== 'cine' && f.kind !== 'callout' && f.kind !== 'chapter' && f.kind !== 'hook');
   if (!behind.length) { drawFace(ctx, project, box, face, segs, t); return; }
   const pl = placeFace(project, box, face, segs, t);
   const mask = pl && project.look?.cutout !== false ? personMask(pl.img, pl.src) : null;
@@ -1094,7 +1097,7 @@ function drawMapInk(ctx: Ctx, W: number, H: number, d: Diagram, local: number, d
   }
 }
 
-const FALLBACK_2D: Partial<Record<Diagram['kind'], Diagram['kind']>> = { orbit: 'ranking', cosmos: 'ranking', tiers: 'scale' };
+const FALLBACK_2D: Partial<Record<Diagram['kind'], Diagram['kind']>> = { orbit: 'ranking', cosmos: 'ranking', tiers: 'scale', world: 'timeline', tree: 'network', process: 'timeline', chart: 'scale', stars: 'network' };
 
 /** a figure that counts up while its bar grows (manim's DecimalNumber) */
 function fmtValue(v: number) {
@@ -1105,7 +1108,23 @@ function fmtValue(v: number) {
   return a >= 100 ? String(Math.round(v)) : String(+v.toFixed(1));
 }
 
+/** a comic panel inside a scene of the visual systems, framed to fill its box */
+export const pictureFor = (project: Project): Picture => (ctx, it, box, zoom = 1) => {
+  if (!it.pageId || !it.rect || box.w < 1 || box.h < 1) return false;
+  const pg = project.pages.find((p) => p.id === it.pageId);
+  if (!pg || !getImage(pg.mediaId)) return false;
+  const view = baseView(it.rect, box.w / box.h, 'fill');
+  drawPanelIn(ctx, project, it.pageId, box, { ...view, vw: view.vw / Math.max(1, zoom) }, it.rect, { bg: false });
+  return true;
+};
+
 function drawDiagram(ctx: Ctx, project: Project, W: number, H: number, d: Diagram, local: number, dur: number) {
+  if (drawsVisual(d)) {
+    // fonts and geography arrive once; the views redraw when they are there (the export waits for them)
+    if (!vizReady(d)) void ensureViz(project.shots).then((ok) => { if (ok) notifyMedia(); });
+    drawVisual(ctx, W, H, d, local, dur, pictureFor(project), { subtitles: project.subtitleStyle.on && project.subtitles.length > 0 });
+    return;
+  }
   const accent = project.accent;
   const vertical = H > W;
   const U = Math.min(W, H) * 0.035;
@@ -2448,6 +2467,7 @@ export function createRenderer(W: number, H: number): Renderer {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.32 * Math.max(0, 1 - k * 3); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
+    for (const f of project.fx ?? []) if (f.kind === 'cine' && t >= f.start && t < f.start + f.duration) drawCine(ctx, W, H, f, t - f.start);
     drawLook(ctx, project, W, H, t);
     if (project.sourceTag && st.kind === 'shot' && st.ts.shot.pageId) {
       const pg = project.pages.find((x) => x.id === st.ts.shot.pageId);
@@ -2541,7 +2561,7 @@ export function createRenderer(W: number, H: number): Renderer {
         let sub = splitBufs.get(key);
         if (!sub) { const c = makeBuf(bw, bh); sub = { r: createRenderer(bw, bh), c, ctx: c.getContext('2d')! }; splitBufs.set(key, sub); }
         // drawn once on the whole frame afterwards: overlays, subtitles, look, callouts, progress bar
-        const inner: Project = { ...project, sourceTag: false, overlays: [], fx: (project.fx ?? []).filter((f) => f.kind !== 'callout' && f.kind !== 'chapter' && f.kind !== 'hook'), subtitleStyle: { ...project.subtitleStyle, on: false }, progressBar: false, watermark: '', look: { ...project.look, vignette: 0, grain: 0 } };
+        const inner: Project = { ...project, sourceTag: false, overlays: [], fx: (project.fx ?? []).filter((f) => f.kind !== 'cine' && f.kind !== 'callout' && f.kind !== 'chapter' && f.kind !== 'hook'), subtitleStyle: { ...project.subtitleStyle, on: false }, progressBar: false, watermark: '', look: { ...project.look, vignette: 0, grain: 0 } };
         splitDepth++;
         try { sub.r.draw(sub.ctx, inner, t, face, overlayVideo); } finally { splitDepth--; }
         ctx.fillStyle = '#0B0B0D'; ctx.fillRect(0, 0, W, H);

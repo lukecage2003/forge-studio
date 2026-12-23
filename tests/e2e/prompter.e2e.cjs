@@ -28,6 +28,8 @@ const NARRATION = 'Galactus has eaten worlds for billions of years. Nobody ever 
   check(txt.includes('Nobody ever stopped him.') && txt.includes('Galactus has eaten worlds'), 'le script reçu est dans le prompteur');
   check(await forge.evaluate(() => window.__forge.getState().project.lang) === 'en', 'script en anglais sans langue indiquée : la vidéo passe en anglais');
   check(/≈ \d+ s à voix haute/.test(txt), 'durée estimée affichée dans le prompteur');
+  // the browser answers the list of microphones a moment after the window opens
+  await forge.waitForFunction(() => document.querySelectorAll('.mic-pick option').length >= 2, null, { timeout: 15000 }).catch(() => {});
   const opts = await forge.locator('.mic-pick option').allTextContents();
   check(opts.length >= 2, `les micros du PC sont proposés (${opts.length - 1})`);
   await forge.locator('.mic-pick select').selectOption({ index: 1 });
