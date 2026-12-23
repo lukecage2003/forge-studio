@@ -368,6 +368,20 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 @keyframes fade { from { opacity: 0; } }
 .modal { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: 20px; display: flex; flex-direction: column; gap: 16px; animation: rise 0.18s ease-out; }
 .modal.auto-modal { width: min(640px, 100%); }
+.modal.takes-modal { width: min(820px, 100%); }
+.takes-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; justify-items: center; }
+.take { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border: 2px solid transparent; border-radius: 12px; background: none; color: inherit; cursor: pointer; min-width: 0; }
+.take canvas { display: block; max-width: 100%; max-height: 52vh; border-radius: 8px; background: #000; }
+.take small { opacity: .7; }
+.take:hover { border-color: var(--border-2); }
+.take.on { border-color: var(--ember); }
+.take:focus-visible, .takes-parts button:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+.takes-say { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+.takes-say p { margin: 0; max-height: 4.2em; overflow: auto; }
+.takes-parts { display: flex; gap: 4px; margin-bottom: 12px; }
+.takes-parts button { flex: 1 1 0; min-width: 0; height: 30px; padding: 0 4px; border: 0; border-radius: 6px; color: #fff; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; opacity: .72; }
+.takes-parts button.on { opacity: 1; box-shadow: 0 0 0 2px var(--ember); }
+.tk-calme { background: #2f5d7c; } .tk-nerveuse { background: #8a4a16; } .tk-spectaculaire { background: #6a3a8c; }
 @keyframes rise { from { transform: translateY(8px) scale(0.98); opacity: 0; } }
 .modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .modal-title { display: flex; gap: 12px; }

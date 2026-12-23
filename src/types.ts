@@ -429,6 +429,12 @@ export interface Project {
   autoAccent?: string;
   /** what the staging leans towards for the whole video (engine/angle); absent: the staging alone */
   angle?: 'voyage' | 'intime' | 'revelation' | 'duel' | 'chronique' | 'tempete';
+  /** the kind of video, set by hand; absent: read in the voice (engine/subject) */
+  subject?: 'recit' | 'explication' | 'theorie' | 'portrait';
+  /** « Trois versions » (engine/cuts): which version each part of the story comes from */
+  takes?: { pick: ('calme' | 'nerveuse' | 'spectaculaire')[] };
+  /** place sounds under the voice (engine/ambience); absent (older edits): none */
+  ambience?: { on: boolean; volume?: number };
   /** automatic sound design: whooshes on transitions, impacts on splashes */
   autoSfx?: { on: boolean; volume: number; /** whooshes allowed per minute (creative profile) */ perMin?: number; /** 'real' recorded CC0 sounds (default) or the synthesised ones */ pack?: 'real' | 'synth' };
   /** sound engine: voice clean-up and loudness target of the export (LUFS, null = untouched) */

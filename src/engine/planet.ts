@@ -149,7 +149,8 @@ const baked = new Map<string, { a: WebGLTexture; b: WebGLTexture }>();
 const skies = new Map<string, HTMLCanvasElement>();
 let landTex: WebGLTexture | null = null;
 
-function context(): WebGL2RenderingContext | null {
+/** the one graphics context of the drawings made by code (worlds, smoke) */
+export function context(): WebGL2RenderingContext | null {
   if (broken || typeof document === 'undefined') return null;
   if (gl && !gl.isContextLost()) return gl;
   for (const k of Object.keys(progs)) delete progs[k];
@@ -162,7 +163,7 @@ function context(): WebGL2RenderingContext | null {
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   return gl;
 }
-function program(g: WebGL2RenderingContext, name: string, src: string): Prog {
+export function program(g: WebGL2RenderingContext, name: string, src: string): Prog {
   if (progs[name]) return progs[name];
   const p = g.createProgram()!;
   for (const [type, code] of [[g.VERTEX_SHADER, VERT], [g.FRAGMENT_SHADER, src]] as const) {

@@ -34,6 +34,8 @@ Le rush coupé sert de colonne vertébrale. Les cases se posent dessus en blocs 
 
 **Zooms** : à chaque coupe, alternance de cadrages (100 % / +16 % / +7 %) centrés sur ton visage (clique sur ton visage une fois pour le régler), plus une poussée lente sur les prises longues.
 
+**Trois versions** : *Montage auto → Trois versions* montre le même récit calme, nerveux et spectaculaire. Tu gardes le meilleur passage de chacune ; Forge retient tes goûts. Le montage s'adapte aussi au sujet (récit, explication, théorie, portrait), à changer dans *Style*.
+
 **Habillage** : sous-titres « Vivant » (le mot fort en grand, une arrivée qui suit le ton de la phrase, une place choisie pour ne cacher ni bulle ni visage repéré) ou mot à mot synchronisés sur ta voix (6 styles), nom à l’écran (« Bruce Wayne »), accroche d’ouverture posée sur ton visage, fond trame comics, barre de progression, couleur d’accent, signature @compte.
 
 ## 3. Forge apprend de toi

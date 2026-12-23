@@ -28,6 +28,7 @@ export interface UIState {
   /** analysis of a video the user likes (engine/watch) */
   watchOpen?: boolean;
   sceneOpen?: boolean;
+  takesOpen?: boolean;
   liveOpen?: boolean;
   /** express review of doubtful sentence → panel placements */
   reviewOpen?: boolean;

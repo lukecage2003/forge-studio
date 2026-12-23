@@ -65,6 +65,8 @@ export interface AutoOptions {
   profile?: ProfileId;
   /** production model: what the video is made of (see MODELS) */
   model?: ProductionModel;
+  /** the diagrams taken from the script when no model is chosen (engine/subject) */
+  visuals?: string[];
   /** creative director: which decisions it may take (all on by default) */
   director?: Partial<DirectorOptions>;
   onProgress?: (label: string, p: number) => void;
@@ -1018,11 +1020,11 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
   }
 
   /* production model: visuals the script calls for, built from the user's panels */
-  if (o.model && MODELS[o.model].uses.length) {
+  const wanted = o.model ? MODELS[o.model].uses : o.visuals ?? [];
+  if (wanted.length) {
     const { analyseScript } = await import('./scriptIntel');
     const { suggestionElement } = await import('./suggest');
-    const uses = MODELS[o.model].uses;
-    const sgs = analyseScript(proj).suggestions.filter((g) => uses.includes(g.kind));
+    const sgs = analyseScript(proj).suggestions.filter((g) => wanted.includes(g.kind));
     let last = -1e9, added = 0;
     let shotsNow = proj.shots;
     const fx: FxItem[] = [...(proj.fx ?? [])];
@@ -1049,7 +1051,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     proj = { ...proj, shots: shotsNow, fx };
     const { fixRepeats } = await import('./suggest');
     proj = { ...proj, shots: fixRepeats(proj) };
-    if (added) notes.push(`Modèle « ${MODELS[o.model].label} » : ${added} visuel(s) tiré(s) du script (frise, relations, échelle, citation…), à vérifier.`);
+    if (added) notes.push(`${o.model ? `Modèle « ${MODELS[o.model].label} »` : 'Sujet expliqué'} : ${added} visuel(s) tiré(s) du script (frise, relations, échelle, citation…), à vérifier.`);
   }
 
   o.onProgress?.('Musique et mixage…', 0.9);

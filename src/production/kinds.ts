@@ -423,7 +423,7 @@ export function registerKinds(q: TaskQueue) {
         const a = getImage(pg.mediaId);
         // no model here (offline, blocked): the camera simply keeps its usual aim
         try {
-          if (a) { const { cachedAnalysis, pageSignature } = await import('../lib/analysisCache'); out.push({ pageId: id, faces: await cachedAnalysis('faces', pageSignature(a.img, a.width, a.height), '', () => detectPageFaces(a.img as HTMLImageElement)) }); }
+          if (a) { const { cachedAnalysis, pageSignature } = await import('../lib/analysisCache'); out.push({ pageId: id, faces: await cachedAnalysis('faces', pageSignature(a.img, a.width, a.height), 'near1:' + (pg.panels ?? []).map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join()).join(';'), () => detectPageFaces(a.img as HTMLImageElement, pg.panels)) }); }
         } catch { return out; }
         ctx.progress((i + 1) / p.pageIds.length, `Page ${i + 1} / ${p.pageIds.length}`);
         await ctx.checkpoint();

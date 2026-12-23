@@ -1957,13 +1957,8 @@ function drawTierCaption(ctx: Ctx, W: number, H: number, sub: Subtitle, t: numbe
 }
 
 /** the opening title: big, in the channel's ink with a hard black outline and offset shadow, words popping in */
-function drawHookTitle(ctx: Ctx, W: number, H: number, f: FxItem, local: number, project: Project) {
-  const text = (f.text ?? '').trim();
-  if (!text) return;
-  const ink = project.brand?.ink ?? project.autoAccent ?? '#FFD400';
-  const out = 1 - clamp((local - (f.duration - 0.25)) / 0.25, 0, 1);
-  ctx.save();
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+/** the lines of the opening title, their size and the height of the first one */
+function hookLines(ctx: Ctx, W: number, H: number, text: string) {
   // two or three lines, then each line as big as the frame's width allows (the title fills the screen)
   let size = Math.min(W, H) * (H > W ? 0.13 : 0.09);
   ctx.font = `900 ${size}px ${FONT_STACK.grotesk}`;
@@ -1973,8 +1968,17 @@ function drawHookTitle(ctx: Ctx, W: number, H: number, f: FxItem, local: number,
   if (cur) lines.push(cur);
   const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
   size = Math.min(size * 1.6, size * ((W * 0.88) / Math.max(1, widest)));
+  return { lines, size, y0: (H > W ? H * 0.3 : H * 0.42) - ((lines.length - 1) * size * 1.05) / 2 };
+}
+function drawHookTitle(ctx: Ctx, W: number, H: number, f: FxItem, local: number, project: Project) {
+  const text = (f.text ?? '').trim();
+  if (!text) return;
+  const ink = project.brand?.ink ?? project.autoAccent ?? '#FFD400';
+  const out = 1 - clamp((local - (f.duration - 0.25)) / 0.25, 0, 1);
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  const { lines, size, y0 } = hookLines(ctx, W, H, text);
   ctx.font = `900 ${size}px ${FONT_STACK.grotesk}`;
-  const y0 = (H > W ? H * 0.3 : H * 0.42) - ((lines.length - 1) * size * 1.05) / 2;
   let shown = 0;
   lines.forEach((l, i) => {
     const pop = easeOutBack(clamp((local - i * 0.12) / 0.3, 0, 1));
@@ -2203,6 +2207,7 @@ export function captionPlaces(project: Project): CapPlaces {
     const cut = timed.find((x) => x.start > u.s + 0.3 && x.start < u.e - 0.3 && x.shot.start == null);
     return cut ? [{ ...u, e: cut.start - 0.001 }, { ...u, s: cut.start + 0.05 }] : [u];
   });
+  const titles = (project.fx ?? []).filter((f) => f.kind === 'hook' && f.text?.trim());
   const items: CapItem[] = units.map((u) => {
     const seen: Hazard[][] = [], busy: ((b: Rect) => number)[] = [];
     let run = '-', y0 = st.y, still = !!st.fixed;
@@ -2227,6 +2232,13 @@ export function captionPlaces(project: Project): CapPlaces {
       const d = st.mode === 'vivant' && n === 1 ? detailFor(pg.mediaId, pg.width, pg.height) : null;
       if (d) busy.push((b) => busyIn(d, { x: v.cx + (b.x - W / 2) / k, y: v.cy + (b.y - H / 2) / k, w: b.w / k, h: b.h / k }));
     });
+    // the opening title fills the width: the words go above or below it, whatever is filmed
+    for (const f of titles) if (f.start < u.e && u.s < f.start + f.duration) {
+      const { lines, size: big, y0: top } = hookLines(ctx, W, H, f.text!.trim());
+      const box: Hazard = { kind: 'text', x: W * 0.04, y: top - big * 0.6, w: W * 0.92, h: big * (1.05 * (lines.length - 1) + 1.2) };
+      if (seen.length) for (const l of seen) l.push(box); else seen.push([box]);
+      if (!st.fixed) still = false;
+    }
     return { run, w: u.w, h: u.h, y0, still, seen, busy: busy[0] };
   });
   const spots = placeCaptions(items, W, H, { sides: st.mode === 'vivant' }).map((x, i) => ({ ...x, s: units[i].s, e: units[i].e }));
@@ -2245,6 +2257,8 @@ export function createRenderer(W: number, H: number): Renderer {
   const splitBufs = new Map<string, { r: Renderer; c: HTMLCanvasElement; ctx: CanvasRenderingContext2D }>();
   // the view of the full-screen shot last drawn (the quoted-balloon spotlight maps page px to the screen with it)
   let lastFull: { id: string; view: View } | null = null;
+  /** the figure of the shot on screen, drawn again where it is: what comes in volume passes behind it */
+  let lastFigure: { id: string; draw: (c: Ctx) => void } | null = null;
 
   const blockMemo = new WeakMap<Group, { key: string; ready: boolean; b: Block }>();
   /* « Lettreur »: the voice lettered phrase by phrase in a comic caption box (engine/lettering) */
@@ -2371,6 +2385,10 @@ export function createRenderer(W: number, H: number): Renderer {
           layers = { L, dx: dir[0] * A, dy: dir[1] * A, s: 1 + (m === 'zoom-out' ? 0.006 : L.redrawn ? 0.024 : 0.014) * env };
         }
         const lifted = L && shot.relief && shot.path?.length && !alone0 ? { L, rect: shot.relief.rect, ...reliefAt(shot, shot.relief, p, pinsOf(project.shots).get(shot.id) ?? 0) } : undefined;
+        if (!override) {
+          const r0 = shot.relief?.rect ?? shot.rect, l = lifted, s = l?.s ?? 1, kk = W / view.vw;
+          lastFigure = L && !(layers && L) ? { id: shot.id, draw: (c) => { c.save(); c.setTransform(kk, 0, 0, kk, W / 2 - view.cx * kk, H / 2 - view.cy * kk); c.beginPath(); c.rect(r0.x, r0.y, r0.w, r0.h); c.clip(); c.drawImage(L.fg, r0.x + (l?.dx ?? 0) - L.at.x * r0.w * (s - 1), r0.y + (l?.dy ?? 0) - L.at.y * r0.h * (s - 1), r0.w * s, r0.h * s); c.restore(); } } : null;
+        }
         // balloons pop on the words the voice says over the shot (engine/polish), else at a fixed rhythm
         // right after a page reveal the balloons were just read on the page: they stay, no pop-in again
         const balloons = !override && project.look?.balloonPop && !shot.stage && shot.balloons?.length && !ts.shot.why?.includes('planche entière') && !prevWasPage(project, ts) ? { rects: shot.balloons, local, dur: shot.duration, follow: resolveMotion(shot, W / H, rtl).motion === 'read', times: balloonTimes(project, shot.id, ts.start, shot.duration, shot.balloons.length), mode: project.look?.balloonMode ?? 'accent' } : undefined;
@@ -2562,7 +2580,11 @@ export function createRenderer(W: number, H: number): Renderer {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.32 * Math.max(0, 1 - k * 3); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
-    for (const f of project.fx ?? []) if (f.kind === 'cine' && t >= f.start && t < f.start + f.duration) drawCine(ctx, W, H, f, t - f.start);
+    for (const f of project.fx ?? []) if (f.kind === 'cine' && t >= f.start && t < f.start + f.duration) {
+      // in a transition or under another layout the figure is not where it was filmed: the cloud then stays in front
+      const own = st.kind === 'shot' && lastFigure?.id === st.ts.shot.id && !(project.overlays ?? []).some((o) => t >= o.start && t < o.start + o.duration) && !(project.fx ?? []).some((q) => q.kind === 'duo' && t >= q.start && t < q.start + q.duration) ? lastFigure : null;
+      drawCine(ctx, W, H, f, t - f.start, own ? () => own.draw(ctx) : undefined);
+    }
     drawGrading(ctx, project.look?.color);
     drawLook(ctx, project, W, H, t);
     if (project.sourceTag && st.kind === 'shot' && st.ts.shot.pageId) {

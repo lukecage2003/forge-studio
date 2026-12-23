@@ -1,6 +1,7 @@
 import { withProFinish } from '../engine/pro';
 import { isAngleId, rankAngles, type AngleId } from '../engine/angle';
 import { isStagingId, themesOf, withoutStaging, withStagedFinish, type StagingId } from '../engine/staging';
+import { SUBJECTS, subjectOf, type SubjectId } from '../engine/subject';
 import type { Project } from '../types';
 
 /** the staging the user chose last, kept for the next edits on this computer */
@@ -28,9 +29,14 @@ export function noteAngle(p: Project) {
   try { localStorage.setItem(ANGLES_KEY, JSON.stringify([{ p: p.id, a: p.angle }, ...usedAngles().filter((u) => u.p !== p.id)].slice(0, 12))); } catch { /* storage off */ }
 }
 /** the angle that suits this story, away from those of the other recent videos; the one it already has stays */
-export const angleFor = (p: Project): AngleId => p.angle ?? rankAngles(themesOf(p), usedAngles().filter((u) => u.p !== p.id).map((u) => u.a))[0];
+export const angleFor = (p: Project): AngleId => p.angle ?? rankAngles(themesOf(p), usedAngles().filter((u) => u.p !== p.id).map((u) => u.a), SUBJECTS[subjectOf(p)].angles)[0];
 /** the same edit seen from another angle, one undo step */
 export function withAngle(p: Project, a: AngleId | undefined): Project {
   const x = { ...p, angle: a };
   return p.staging ? withStagedFinish(x, p.staging) : x;
+}
+/** the kind of video set by hand (undefined: read in the voice again), one undo step */
+export function withSubject(p: Project, s: SubjectId | undefined): Project {
+  const x: Project = { ...p, subject: s, angle: undefined }, y = { ...x, angle: p.angle && angleFor(x) };
+  return p.staging ? withStagedFinish(y, p.staging) : y;
 }

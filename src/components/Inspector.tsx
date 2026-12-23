@@ -335,6 +335,15 @@ function ProjectPanel() {
             fmt={(v) => Math.round(v * 100) + ' %'} onChange={(v) => set({ autoSfx: { on: true, volume: v } }, 'sfxv')} />
         )}
         <label className="toggle">
+          <input type="checkbox" checked={!!p.ambience?.on} onChange={(e) => set({ ambience: { ...p.ambience, on: e.target.checked } })} />
+          <span className="switch" />
+          <span>Ambiances de lieu<small>Vent, foule, pluie… très bas sous la voix, quand elle parle de ce lieu</small></span>
+        </label>
+        {p.ambience?.on && (
+          <Slider label="Volume des ambiances" value={p.ambience.volume ?? 1} min={0} max={2} step={0.05}
+            fmt={(v) => Math.round(v * 100) + ' %'} onChange={(v) => set({ ambience: { on: true, volume: v } }, 'ambv')} />
+        )}
+        <label className="toggle">
           <input type="checkbox" checked={p.ducking} onChange={(e) => set({ ducking: e.target.checked })} />
           <span className="switch" />
           <span>Baisser la musique sous la voix<small>Ducking automatique</small></span>

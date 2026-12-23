@@ -1,6 +1,7 @@
 import { pickFiles } from './util';
 import { getState, redo, setUI, undo, update } from '../store';
 import { CINE } from '../engine/cine';
+import { canTake } from '../engine/cuts';
 import { addCine, addDiagram, addFx, addTitleCard, classifyWithGoogle } from '../actions';
 import { detectFace, transcribe } from '../rush';
 import { toggle } from '../engine/transport';
@@ -100,6 +101,7 @@ export function commands(): Cmd[] {
     { id: 'voice-faster', studios: ['audio'], label: 'Voix 10 % plus rapide (même timbre)', group: 'Son', run: () => void import('./voiceSpeed').then((m) => m.setVoiceSpeed(voiceSpeedOf(getState().project) * 1.1)), when: hasVoiceOff },
     { id: 'voice-slower', studios: ['audio'], label: 'Voix 10 % plus lente (même timbre)', group: 'Son', run: () => void import('./voiceSpeed').then((m) => m.setVoiceSpeed(voiceSpeedOf(getState().project) * 0.9)), when: hasVoiceOff },
     { id: 'voice-normal', studios: ['audio'], label: 'Voix à sa vitesse d’origine', group: 'Son', run: () => void import('./voiceSpeed').then((m) => m.setVoiceSpeed(1)), when: () => hasVoiceOff() && voiceSpeedOf(getState().project) !== 1 },
+    { id: 'takes', studios: ['editing', 'motion'], label: 'Trois versions : comparer le montage calme, nerveux et spectaculaire', group: 'Montage', run: () => setUI({ takesOpen: true }), when: () => canTake(getState().project) },
     { id: 'scene', studios: ['editing', 'motion'], label: 'Mise en scène écrite : dire en français ce que tu veux voir et entendre', group: 'Montage', run: () => setUI({ sceneOpen: true }) },
     { id: 'watch', studios: ['editing', 'production'], label: 'Analyser une vidéo modèle : coupes, rythme, caméra, musique', group: 'Montage', run: () => setUI({ watchOpen: true }) },
     { id: 'music', studios: ['audio'], label: 'Bibliothèque musicale', group: 'Son', run: () => setUI({ libraryOpen: true }) },
