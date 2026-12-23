@@ -39,7 +39,8 @@ async function startReader(alive: () => void, fail: (e: Error) => void): Promise
     errorHandler: (e: unknown) => fail(e instanceof Error ? e : new Error(String(e))),
     workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
     corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
-    langPath: 'https://tessdata.projectnaptha.com/4.0.0',
+    // language files: tesseract.js's own default (jsDelivr, @tesseract.js-data), like the rest of the reader. The
+    // former single server could stay silent, and every page then waited for the limit before going on
   })) as TWorker;
 }
 
