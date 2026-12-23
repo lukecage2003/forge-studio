@@ -598,7 +598,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
       // the same picture asked again right away: the idea goes on, the picture stays (3 s at most: beyond, another panel of the page keeps it alive)
       const now = out[out.length - 1];
       const goesOn = now?.id === firstId && Math.abs((now.start ?? 0) + now.duration - ws) < 0.05 && now.duration + len <= 3;
-      if (used.has(firstId) && !goesOn) {
+      if (used.has(firstId) && !goesOn && !('fixed' in a && a.fixed)) { // the panel the user picked is shown again if that is what he picked
         const k0 = order.indexOf(firstId), free = (id: string | undefined) => !!id && !used.has(id) && samePage(id) && onCue(id);
         let alt: string | null = null;
         for (let d = 1; !alt && d < order.length; d++) alt = free(order[k0 + d]) ? order[k0 + d] : free(order[k0 - d]) ? order[k0 - d] : null;
@@ -654,6 +654,8 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
           ...(screen ? { caption: { ...shot.caption, text: screen, preset: 'impact' as CaptionPreset, anim: 'pop' as CaptionAnim, y: 0.2 } } : {}),
           match: {
             sentence: se.text, conf, alts: k === 0 ? a.alts : [], source: 'seen' in a && a.seen ? 'google' : 'by' in plan && plan.by ? 'local' : plan.engine,
+            // judged at the export: a panel put there by the repeat rule or by the user is nobody's choice
+            ...(k === 0 && id === a.shotId && !('fixed' in a && a.fixed) && !fromBoard && !fromTwin ? { first: { pageId: shot.pageId!, rect: shot.rect } } : {}),
             // what the AI saw goes with the panel it chose, not with the one that replaced it
             ...('seen' in a && a.seen && id === a.shotId ? { by: a.seen.by, why: a.seen.why, move: a.seen.move } : {}),
             // what the user may want instead: the matcher's runners-up, then the panels just before / after in the story
@@ -667,6 +669,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         prevPage = pn.shot.pageId;
       });
     });
+    if (plan.fixed) notes.push(`${plan.fixed} phrase${plan.fixed > 1 ? 's' : ''} : la case que tu avais choisie est gardée`);
     if (swapped) notes.push(`${swapped} phrase${swapped > 1 ? 's' : ''} : case déjà montrée remplacée par une autre case de la même page`);
     if (repeated) notes.push(`${repeated} case${repeated > 1 ? 's' : ''} montrée${repeated > 1 ? 's' : ''} à nouveau : c’est elle qui montre ce que tu dis à ce moment-là.`);
     // schemas proposed by Google replace the panels of their sentence

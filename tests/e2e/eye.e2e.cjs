@@ -22,6 +22,7 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}`); if (
   const head = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
   await ctx.route('https://generativelanguage.googleapis.com/**', (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: head });
+    if (r.request().method() === 'GET') return r.fulfill({ status: 200, headers: head, json: { models: [{ name: 'models/gemini-flash-latest', supportedGenerationMethods: ['generateContent'] }] } });
     if (gemini === 'quota') { calls.push({ by: 'gemini', quota: true }); return r.fulfill({ status: 429, headers: { ...head, 'retry-after': '600' }, json: { error: { message: 'quota' } } }); }
     const parts = r.request().postDataJSON().contents[0].parts, a = answer(parts[0].text);
     calls.push({ by: 'gemini', ask: a.ask, images: parts.filter((x) => x.inline_data).map((x) => x.inline_data.data) });
@@ -85,6 +86,25 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}`); if (
   await p.evaluate(async () => { const C = await import('/src/ai/config.ts'); C.setConfig((c) => ({ ...c, providers: { ...c.providers, ollama: { ...c.providers.ollama, enabled: true } } })); });
   r = await edit();
   check(local === 1 && calls.length === 0 && /^Ollama/.test(r.by), `Ollama sur l’ordinateur : trouvé tout seul, son modèle qui voit est pris (${r.by})`);
+  // corrected by hand: kept by the next edit, and that sentence is asked to nobody
+  const asked = [];
+  await ctx.route('http://localhost:11434/v1/chat/**', (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: head }); const a = answer(r.request().postDataJSON().messages[0].content[0].text); asked.push(...a.ask); return r.fulfill({ status: 200, headers: head, json: { choices: [{ message: { content: a.json } }] } }); });
+  await p.evaluate(async () => {
+    const St = await import('/src/store.ts'), A = await import('/src/actions.ts'), list = St.getState().project.shots.filter((x) => x.pageId);
+    St.update((x) => ({ ...x, shots: x.shots.map((s) => (s.id === list[0].id ? { ...s, match: { sentence: 'Il voit la ville.', conf: 0.4, alts: [], source: 'local' } } : s)) }));
+    globalThis.__was = list[0]; A.swapPanel(list[0].id, list[5].pageId, list[5].rect);
+    // the panel shot itself goes back to its own frame: only the memory of the choice must act
+    St.update((x) => ({ ...x, shots: x.shots.map((s) => (s.id === list[0].id ? globalThis.__was : s)) }));
+  });
+  r = await edit();
+  check(r.at[1] === 5 && r.at[0] === 1 && !asked.includes(1) && asked.length === 3, `case corrigée à la main : gardée au montage suivant, plus demandée (cases ${r.at}, phrases demandées ${asked})`);
+  // the check-up says who will work, without calling a service on pause
+  await p.evaluate(async () => { const L = await import('/src/ai/ledger.ts'); L.coolDown('groq', 'quota', 600, 'trop de requêtes'); (await import('/src/store.ts')).setUI({ aiOpen: true }); });
+  calls.length = 0; let pinged = 0; p.on('request', (q) => { if (/api\.groq\.com/.test(q.url())) pinged++; });
+  await p.getByRole('button', { name: 'Tout vérifier' }).click(); await p.locator('.checkup li').first().waitFor({ timeout: 30000 });
+  const said = await p.locator('.checkup').innerText();
+  check(/Prochain montage :\s+Ollama → IA locale de Forge/.test(said) && /Envoi des pages : tu l’as refusé/.test(said) && /Groq.*en pause encore 10 min/.test(said) && !pinged && !calls.length, `diagnostic : l’ordre du prochain montage, Groq en pause pas sollicité (${said.replace(/\s+/g, ' ').slice(0, 420)})`);
+  if (process.argv[4]) await p.locator('.ai-center').screenshot({ path: process.argv[4] });
   check(!errs.length, `aucune erreur de page ${errs.join(' | ')}`);
   await b.close();
   if (fails.length) { console.error(`\n${fails.length} échec(s)`); process.exit(1); }

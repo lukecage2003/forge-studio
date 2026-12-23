@@ -25,6 +25,9 @@ const MODELS: Record<Meaning, Model> = {
 /** the meaning model this computer can hold */
 export const meaningFor = (memoryGb: number | null | undefined): 'large' | 'small' => ((memoryGb ?? 8) >= 8 ? 'large' : 'small');
 
+/** what the match by meaning loads on this computer (for the check-up) */
+export const MODELS_ON_DISK = (memoryGb?: number) => [MODELS[meaningFor(memoryGb)], MODELS.picture];
+
 const code = `
 import { pipeline, env } from '${LIB}';
 env.allowLocalModels = false;

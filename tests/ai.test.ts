@@ -310,3 +310,40 @@ describe('IA du lettrage (optionnelle)', () => {
     expect(r.spots).toEqual({ [p.shots[0].id]: 'br' });
   });
 });
+
+describe('OmniRoute', () => {
+  const price = (v: string) => ({ prompt: v, completion: v });
+  const see = { kind: 'edit.choose' as const, needs: ['text' as const, 'json' as const, 'vision' as const], data: ['images'] };
+  const on = async (list: unknown[], over = {}) => {
+    await setKey('omniroute', 'cle-de-test-omniroute');
+    setConfig((c) => ({ ...c, ...over, providers: { ...c.providers, omniroute: { ...c.providers.omniroute, enabled: true } }, routes: { 'edit.choose': ['omniroute'] } }));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: list }))));
+    const { refreshModels } = await import('../src/ai/models');
+    try { return await refreshModels('omniroute'); } finally { vi.unstubAllGlobals(); }
+  };
+  const free = () => setConfig((c) => ({ ...c, providers: { ...c.providers, omniroute: { ...c.providers.omniroute, billing: 'free-tier' } } }));
+  const auto = { id: 'auto/vision:free', owned_by: 'combo', pricing: price('0') };
+  it('n’utilise que la liste « forge », jamais ses routes automatiques', async () => {
+    await on([auto, { id: 'x/vl', owned_by: 'x', pricing: price('0') }, { id: 'forge', owned_by: 'combo', pricing: price('0') }]);
+    free();
+    expect(plan(see)[0]).toMatchObject({ provider: 'omniroute', model: { id: 'forge' }, skip: null });
+    await expect(on([auto])).rejects.toThrow(/liste nommée « forge »/);
+  });
+  it('en mode Zéro coût, n’est pas crue sur son prix de 0 : il faut que l’utilisateur déclare l’offre gratuite', async () => {
+    await on([{ id: 'forge', owned_by: 'combo', pricing: price('0') }]);
+    expect(plan(see)[0].skip).toMatch(/prix inconnu/);
+    free();
+    expect(plan(see)[0].skip).toBeNull();
+  });
+  it('n’est pas une IA locale : rien ne lui est envoyé en « local uniquement »', async () => {
+    await on([{ id: 'forge', owned_by: 'combo', pricing: price('0') }], { localOnly: true });
+    expect(plan(see)[0].skip).toMatch(/local uniquement/);
+  });
+  it('interdit le détour des images vers d’autres services', async () => {
+    const f = vi.fn(async (_u: string, _i: RequestInit) => new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] })));
+    vi.stubGlobal('fetch', f);
+    const { omniroute } = await import('../src/ai/providers/omniroute');
+    try { await omniroute.chat!('k', 'forge', { ...see, prompt: 'vois' }); } finally { vi.unstubAllGlobals(); }
+    expect((f.mock.calls[0][1].headers as Record<string, string>)['x-omniroute-disabled-guardrails']).toBe('vision-bridge');
+  });
+});

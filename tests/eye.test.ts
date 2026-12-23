@@ -138,3 +138,15 @@ describe('orchestrateur', () => {
     expect(pickModel('groq', ['text', 'vision'])?.id).toBe('voit');
   });
 });
+
+describe('modèles gratuits qui voient', () => {
+  it('ceux connus pour bien lire les images passent devant, s’ils sont au catalogue et vraiment gratuits', () => {
+    const m = (id: string, input = 0, contextK = 1000) => ({ id, provider: 'openrouter' as const, caps: ['text' as const, 'json' as const, 'vision' as const], price: { input, output: input }, contextK });
+    resetCatalogue();
+    setCatalogue('openrouter', [m('inconnu/vl:free', 0, 9000), m('google/gemma-4-31b-it:free')]);
+    expect(pickModel('openrouter', ['text', 'json', 'vision'])?.id).toBe('google/gemma-4-31b-it:free');
+    setCatalogue('openrouter', [m('inconnu/vl:free'), m('google/gemma-4-31b-it:free', 2)]);
+    expect(pickModel('openrouter', ['text', 'json', 'vision'])?.id).toBe('inconnu/vl:free');
+    resetCatalogue();
+  });
+});

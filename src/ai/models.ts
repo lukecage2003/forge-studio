@@ -20,6 +20,13 @@ export const catalogueDate = (id: ProviderId) => cat[id]?.at ?? null;
 export function setCatalogue(id: ProviderId, models: ModelInfo[]) { cat[id] = { at: new Date().toISOString(), models }; }
 export function resetCatalogue() { cat = {}; }
 
+/** free models known to read pictures well, best first. List taken from Open Ultron (frontend/src/lib/brain.ts, checked
+ *  there on 2026-12-21), Copyright 2026 Nitish, Apache-2.0: see public/licences.txt. Used only when the catalogue still has them. */
+const SEES: Partial<Record<ProviderId, string[]>> = {
+  openrouter: ['google/gemma-4-26b-a4b-it:free', 'google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-super-vl:free'],
+  nvidia: ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', 'nvidia/nemotron-3.5-super-vl-120b-a12b'],
+};
+
 /** the model to use on a provider for these needs: the user's choice, else the catalogue, else the provider's hint */
 export function pickModel(id: ProviderId, needs: Capability[]): ModelInfo | null {
   const s = getConfig().providers[id];
@@ -32,6 +39,8 @@ export function pickModel(id: ProviderId, needs: Capability[]): ModelInfo | null
   if (chosen && !(needs.includes('vision') && own && !own.caps.includes('vision') && list.some(fits))) return own ?? { id: chosen, provider: id, caps: [...needs], price: id === 'openrouter' ? undefined : null };
   const ok = list.filter(fits);
   if (ok.length) {
+    const known = needs.includes('vision') ? (SEES[id] ?? []).map((x) => ok.find((m) => m.id === x)).find((m) => m && (id !== 'openrouter' || isZero(m))) : undefined;
+    if (known) return known;
     // prefer verified-free models, then larger context
     return ok.sort((a, b) => Number(isZero(b)) - Number(isZero(a)) || (b.contextK ?? 0) - (a.contextK ?? 0))[0];
   }

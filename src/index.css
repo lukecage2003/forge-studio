@@ -813,6 +813,8 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .live-log li { padding: 4px 6px; border-radius: var(--r-sm); color: var(--text-2); cursor: pointer; }
 .live-log li.on { background: var(--ember-soft); color: var(--text); }
 @media (max-width: 900px) { .live-log { left: 8px; right: 8px; width: auto; bottom: 8px; } }
+.checkup { margin-bottom: 12px; }
+.checkup p { margin: 8px 0 0; }
 .machine { border: 1px solid var(--border); border-radius: var(--r); padding: 10px 12px; background: var(--bg-2); font-size: 12.5px; }
 
 /* creative favorites */
@@ -1253,3 +1255,22 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .watch-graph rect { fill: var(--ember); }
 .watch .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .watch .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--ember-soft); color: var(--ember); }
+
+/* the interface gives its room to what is being done */
+.timeline.nothing { height: auto; }
+.timeline.nothing > :not(.tl-toolbar) { display: none; }
+.tl-meta { white-space: nowrap; }
+.sidebar > .side-section.last { order: 9; border-bottom: 0; }
+.sidebar > .side-section.grow { min-height: 350px; }
+/* messages: over the drawing, never over the buttons at the top */
+.toasts { top: auto; bottom: calc(clamp(160px, 30vh, 326px) + 12px); }
+.app:has(.timeline.nothing) .toasts { bottom: 64px; }
+/* the AI at work (components/NeuralOrb) */
+.neural-orb { display: block; flex-shrink: 0; }
+.busy-pill { padding: 4px 18px 4px 6px; border-radius: 28px; max-width: min(460px, calc(100vw - 32px)); }
+.busy-pill > span { min-width: 0; }
+.busy-bar { display: block; height: 3px; margin-top: 5px; border-radius: 2px; background: var(--border-2); overflow: hidden; }
+.busy-bar > i { display: block; height: 100%; background: var(--grad); transition: width 0.3s; }
+.direct-work { display: flex; align-items: center; gap: 14px; width: 100%; }
+.direct-work > .direct-steps { flex: 1; min-width: 0; margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .busy-bar > i { transition: none; } }
