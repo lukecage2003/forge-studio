@@ -415,6 +415,8 @@ export interface Project {
   twin?: { from: string; fromName: string; picks: ({ pageId: string; rect: Rect } | null)[]; sentences: number };
   /** how the ideas are put on screen (engine/staging); absent: the classic finish */
   staging?: 'cinema' | 'percutant' | 'pose';
+  /** what the staging leans towards for the whole video (engine/angle); absent: the staging alone */
+  angle?: 'voyage' | 'intime' | 'revelation' | 'duel' | 'chronique' | 'tempete';
   /** automatic sound design: whooshes on transitions, impacts on splashes */
   autoSfx?: { on: boolean; volume: number; /** whooshes allowed per minute (creative profile) */ perMin?: number; /** 'real' recorded CC0 sounds (default) or the synthesised ones */ pack?: 'real' | 'synth' };
   /** sound engine: voice clean-up and loudness target of the export (LUFS, null = untouched) */

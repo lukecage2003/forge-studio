@@ -14,6 +14,7 @@
  */
 import { FORMATS } from '../types';
 import type { FxItem, Motion, Overlay, Page, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
+import { leaning, type Theme } from './angle';
 import { keepInside, type CamKey } from './camerapath';
 import { narration } from './narration';
 import { faceFocus } from './pageFaces';
@@ -68,6 +69,11 @@ const SAYS = {
   look: / (regarde\w*|yeux|visage|retiens|retenez|garde[sz]?|imagine[zs]?|dit|repond|murmur\w*|supplie|priere|look\w*|eyes|face|remember|imagine|says?|whisper\w*|prays?) /,
 };
 type Say = keyof typeof SAYS;
+/** the share of the sentences that speak of each theme (0 to 1), to choose the angle of the video */
+export function themesOf(p: Project): Record<Theme, number> {
+  const { sentences } = narration(p), n = Math.max(1, sentences.length);
+  return Object.fromEntries((Object.keys(SAYS) as Say[]).map((s) => [s, sentences.filter((q) => SAYS[s].test(plain(q.words.map((w) => w.w).join(' ')))).length / n])) as Record<Theme, number>;
+}
 const LIST = /,[^,]+(,| et | and )/;
 
 /* ------------------------------------------------------------------ ideas */
@@ -199,7 +205,7 @@ interface Beat { at: number; end: number; text: string; words: Word[]; base: Sho
 
 /** the edit put on stage; unchanged when there is no voice to follow or nothing of it to stage */
 export function withStaging(p: Project, id: StagingId): Project {
-  const V = STAGINGS[id], { sentences } = narration(p);
+  const V = leaning(STAGINGS[id], p.angle), { sentences } = narration(p);
   if (!canStage(p) || !sentences.length) return p;
   const f = FORMATS[p.format], g: Geo = { W: f.w, H: f.h, A: f.w / f.h }, rtl = p.readingOrder === 'rtl';
   const timed = layoutShots(p), pages = new Map(p.pages.map((x) => [x.id, x]));

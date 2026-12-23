@@ -10,8 +10,9 @@ import { onRawVoice, rawVoicePreview } from '../engine/audio';
 import { play, seek, voiceAB } from '../engine/transport';
 import { tightPoints, withTightening } from '../engine/tighten';
 import { voiceCuts, voicesMeasured } from '../engine/voiceClean';
+import { ANGLE_IDS, ANGLES, type AngleId } from '../engine/angle';
 import { STAGING_IDS, STAGINGS } from '../engine/staging';
-import { rememberStaging, withStagingChoice, type StagingChoice } from '../lib/stagingChoice';
+import { noteAngle, rememberStaging, withAngle, withStagingChoice, type StagingChoice } from '../lib/stagingChoice';
 import type { Project } from '../types';
 
 const heardOf = (p: Project) => (voicesMeasured(p) ? voiceCuts(p) : undefined);
@@ -180,6 +181,15 @@ function Finishing() {
         }}>
           {STAGING_IDS.map((v) => <option key={v} value={v} title={STAGINGS[v].hint}>{STAGINGS[v].label}</option>)}
           <option value="classique">Classique</option>
+        </select></label>}
+        {style && project.staging && <label className="alone" title="Ce qui distingue cette vidéo des autres. Choisi selon l’histoire, jamais le même que la vidéo d’avant.">Parti pris <select value={project.angle ?? ''} onChange={(e) => {
+          const a = (e.target.value || undefined) as AngleId | undefined;
+          update((p) => withAngle(p, a));
+          const now = getState().project; noteAngle(now);
+          toast(a ? `Parti pris « ${ANGLES[a].label} » : ${ANGLES[a].hint} (Ctrl+Z pour revenir).` : 'Sans parti pris (Ctrl+Z pour revenir).');
+        }}>
+          {ANGLE_IDS.map((a) => <option key={a} value={a} title={ANGLES[a].hint}>{ANGLES[a].label}</option>)}
+          <option value="">Aucun</option>
         </select></label>}
         {style && !project.staging && <label className="alone" title="Selon l’histoire : la case seule, et la caméra qui voyage dans la page quand le récit s’y prête">Cadrage <select value={framingMode(project)} onChange={(e) => { const m = e.target.value as FramingMode; update((p) => withFramingMode(p, m)); }}>
           <option value="story">Selon l’histoire</option><option value="alone">Case seule</option><option value="page">Dans la page</option>

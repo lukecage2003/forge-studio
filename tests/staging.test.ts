@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { canStage, ideas, rowsOf, stagedSubtitles, stagingSummary, STAGING_IDS, STAGINGS, withoutStaging, withStagedFinish, withStaging } from '../src/engine/staging';
+import { canStage, ideas, rowsOf, stagedSubtitles, stagingSummary, STAGING_IDS, themesOf, STAGINGS, withoutStaging, withStagedFinish, withStaging } from '../src/engine/staging';
+import { ANGLE_IDS, ANGLES, leaning, rankAngles } from '../src/engine/angle';
+import { angleFor, noteAngle, withAngle } from '../src/lib/stagingChoice';
 import { fullView, STAGE_UPSCALE } from '../src/engine/render';
 import { layoutShots } from '../src/engine/timeline';
 import { phraseStarts, sfxEvents } from '../src/engine/sfx';
@@ -164,5 +166,48 @@ describe('glisser plutôt que clignoter', () => {
     let joined = 0;
     x.shots.forEach((s, i) => { const a = x.shots[i - 1]?.path?.at(-1), b = s.path?.[0]; if (a && b && a.cx === b.cx && a.cy === b.cy && a.vw === b.vw) joined++; });
     expect(joined).toBeGreaterThan(x.shots.length / 3);
+  });
+});
+
+describe('parti pris de la vidéo', () => {
+  /** share of the video where two edits do the same thing at the same moment */
+  const alike = (a: Project, b: Project) => {
+    const T = end(a), n = Math.floor(T / 0.1), at = (p: Project) => { const l = layoutShots(p); return Array.from({ length: n }, (_, i) => { const t = l.find((q) => i * 0.1 + 0.05 < q.end); return `${t?.shot.stage?.treat}${t && Math.abs(t.start * 10 - i) < 1 ? t.shot.transition : ''}`; }); };
+    const x = at(a), y = at(b); return x.filter((v, i) => v === y[i]).length / n;
+  };
+  it('le même récit, six partis pris : aucun ne ressemble à un autre, tous gardent la voix et la netteté', () => {
+    const all = ANGLE_IDS.map((angle) => withStagedFinish({ ...edit(), angle }, 'cinema')), T = end(withStagedFinish(edit(), 'cinema'));
+    const pairs = all.flatMap((a, i) => all.slice(i + 1).map((b, k) => [ANGLE_IDS[i] + '/' + ANGLE_IDS[i + 1 + k], alike(a, b)] as const));
+    console.log(pairs.map(([n, v]) => `${n} ${Math.round(v * 100)}%`).join(', '));
+    for (const [n, v] of pairs) expect(v, n).toBeLessThan(0.8);
+    for (const x of all) {
+      expect(end(x)).toBeCloseTo(T, 1);
+      for (const s of x.shots) for (const k of s.path ?? []) expect(k.vw).toBeGreaterThanOrEqual(1080 / STAGE_UPSCALE - 1);
+      expect(x.shots.filter((s) => s.transition !== 'cut').every((s) => [...ANGLES[x.angle!].enter, ...STAGINGS.cinema.hit].includes(s.transition))).toBe(true);
+    }
+  });
+  it('sans parti pris, le montage est celui d’avant ; avec, il est toujours le même', () => {
+    const sig = (p: Project) => JSON.stringify(p.shots.map((s) => [s.stage, s.path, s.duration, s.transition]));
+    expect(leaning(STAGINGS.cinema, undefined)).toBe(STAGINGS.cinema); expect(leaning(STAGINGS.cinema, 'inconnu')).toBe(STAGINGS.cinema);
+    expect(sig(withAngle(withStagedFinish(edit(), 'cinema'), 'intime'))).not.toBe(sig(withStagedFinish(edit(), 'cinema')));
+    expect(sig(withStagedFinish({ ...edit(), angle: 'duel' }, 'cinema'))).toBe(sig(withStagedFinish({ ...edit(), angle: 'duel' }, 'cinema')));
+  });
+  it('choisi selon l’histoire, jamais celui de la vidéo d’avant', () => {
+    const none = { shock: 0, reveal: 0, oppose: 0, move: 0, place: 0, look: 0 };
+    expect(rankAngles({ ...none, look: 0.6 })[0]).toBe('intime');
+    expect(rankAngles({ ...none, oppose: 0.6 })[0]).toBe('duel');
+    expect(rankAngles({ ...none, shock: 0.4, move: 0.4 })[0]).toBe('tempete');
+    expect(rankAngles({ ...none, look: 0.6 }, ['intime'])[0]).not.toBe('intime');
+    const t = themesOf(edit()); expect(t.place).toBeGreaterThan(0); expect(Math.max(...Object.values(t))).toBeLessThanOrEqual(1);
+  });
+  it('dix vidéos sur la même histoire : jamais le parti pris d’une des deux dernières', () => {
+    const box = new Map<string, string>(), before = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v), removeItem: (k: string) => box.delete(k) } });
+    try {
+      const got = Array.from({ length: 10 }, (_, i) => { const p = { ...edit(), id: 'v' + i }; const angle = angleFor(p); noteAngle({ ...p, angle }); expect(angleFor({ ...p, angle })).toBe(angle); return angle; });
+      got.forEach((a, i) => expect(got.slice(Math.max(0, i - 2), i)).not.toContain(a));
+      console.log(got.join(' '));
+      expect(new Set(got).size).toBeGreaterThanOrEqual(3);
+    } finally { Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: before }); }
   });
 });
