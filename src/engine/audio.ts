@@ -4,7 +4,7 @@ import { audioCtx, ensureClean, getAudio, voiceBuffer, voiceReady, type VoicePro
 /** how the voice of this project is processed (radio by default; « voiceClean: false » of old projects = untouched) */
 export function voiceOf(p: Project): VoiceProcessing {
   const preset = p.mix?.voice ?? (p.mix?.voiceClean === false ? 'off' : 'radio');
-  return { denoise: p.mix?.denoise ?? 'auto', preset, mic: p.mix?.mic ?? 'studio', eq: p.mix?.voiceEq, rich: !!p.mix?.rich };
+  return { denoise: p.mix?.denoise ?? 'auto', preset, mic: p.mix?.mic ?? 'studio', eq: p.mix?.voiceEq, rich: !!p.mix?.rich, disguise: p.mix?.disguise };
 }
 import { segmentsOf } from './timeline';
 import { loadSfxPack, scheduleSfx } from './sfx';
@@ -197,6 +197,9 @@ export async function prepareVoices(p: Project, sampleRate = 48000) {
 /** Mix the full soundtrack offline. */
 async function renderMix(p: Project, duration: number, sampleRate = 48000) {
   await prepareVoices(p, sampleRate);
+  // anonymity asked for: never the real voice in a file, even by accident
+  const v = voiceOf(p);
+  if (v.disguise && [...(p.aroll ? [p.aroll.mediaId] : []), ...p.audio.filter((c) => c.kind === 'voice').map((c) => c.mediaId)].some((id) => !voiceReady(id, v))) throw new Error('Ta voix n’a pas pu être masquée : l’export est arrêté pour ne pas publier ta vraie voix.');
   const len = Math.max(1, Math.ceil(duration * sampleRate));
   const ctx = new OfflineAudioContext(2, len, sampleRate);
   schedule(ctx, ctx.destination, p, 0, 0, duration);

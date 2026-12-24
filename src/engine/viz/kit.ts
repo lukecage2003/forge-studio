@@ -126,7 +126,7 @@ function screenBox(ctx: Ctx, b: Box): Box {
 /* ---------------------------------------------------------- background */
 
 const tiles = new Map<string, HTMLCanvasElement>();
-function tile(key: string, w: number, h: number, draw: (x: Ctx, w: number, h: number) => void): HTMLCanvasElement {
+export function tile(key: string, w: number, h: number, draw: (x: Ctx, w: number, h: number) => void): HTMLCanvasElement {
   const k = `${key}:${w}x${h}`;
   let c = tiles.get(k);
   if (!c) {

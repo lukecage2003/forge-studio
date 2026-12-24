@@ -102,6 +102,8 @@ Ton visage est détouré en local (Google MediaPipe). À placer à la tête de l
 
 Bouton **Schéma** : frise chronologique, réseau de personnages (liens nommés), duel « VS », classement (compte à rebours). Les cartes utilisent tes cases (aucune image générée) et s’animent une à une.
 
+**Tableau d’enquête** (clic droit → Ajouter → Schéma, ou composition « Tableau » d’un réseau) : tes cases sont épinglées sur un grand mur, la caméra suit le fil rouge de l’une à l’autre, puis recule et montre tous les liens. Chaque case peut recevoir un **tampon** (MORT, TRAÎTRE…) qui claque et s’entend. « Sur la voix » cale chaque case et chaque tampon sur le mot que tu dis. Fait pour expliquer (qui est lié à qui, une chronologie, un dossier) ; pour raconter un numéro, le glissement de case en case reste le montage par défaut, et Forge ne pose jamais ce tableau tout seul. Idée de mise en scène : [cinematic-skill](https://github.com/Moh4696/cinematic-skill) (MIT), code écrit pour Forge.
+
 ## 8. Contrôle anti-erreurs
 
 Après chaque montage auto et avant chaque export, Forge vérifie et répare le projet : pages manquantes, durées invalides, cases hors page, chevauchements, audio au-delà de sa source, sous-titres vides.
@@ -287,6 +289,8 @@ Forge s'adapte au temps de calcul, pas à la qualité : un PC modeste attend plu
 - **Bulles** : un détecteur entraîné sur les comics repère bulles et récitatifs avant la lecture.
 
 **Vitesse de la voix** : clic droit sur la voix → *Vitesse de la voix* (de 0,8 à 1,3), ou « accélère la voix de 10 % » à l'assistant. Le timbre ne change pas ; plans, sous-titres, effets et musique suivent. La prise d'origine est gardée.
+
+**Masquer sa voix** (`src/engine/disguise.ts`) : clic droit sur la voix → *Masquer ma voix* (Proche, Éloignée, Grave), ou Exporter → *Masquer ma voix*. La hauteur et le timbre changent période par période (TD-PSOLA, écrit dans Forge, sans dépendance) ; mots, durée et sous-titres ne bougent pas. La voix masquée a sa propre finition (graves réguliers, mots en avant, compression légère) à la place de la voix radio, et les consonnes sourdes restent celles de la prise. La prise d'origine reste intacte dans le projet : ne partage pas ce fichier. Si la voix ne peut pas être masquée, l'export s'arrête. Le choix est gardé pour les projets suivants. Ce n'est pas un anonymat total : la façon de parler reste.
 
 ## Parler à l'assistant
 

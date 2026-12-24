@@ -1,3 +1,4 @@
+import type { Disguise } from './disguise';
 import { idb } from '../lib/db';
 import { uid } from '../lib/util';
 
@@ -278,9 +279,9 @@ export const registerTempImage = (id: string, blob: Blob) => decodeImage(id, blo
 import type { DenoiseMode, NoiseReport } from './denoise';
 import type { MicKind, VoicePreset, VoiceReport } from './voicepro';
 import { heavy } from './jobs';
-export interface VoiceProcessing { denoise: DenoiseMode; preset: VoicePreset; mic?: MicKind; eq?: { f: number; g: number }[]; /** the radio voice taken further (engine/radio) */ rich?: boolean }
-const vkey = (id: string, v: VoiceProcessing) => `${id}:${v.denoise}:${v.preset}:${v.mic ?? 'studio'}:${(v.eq ?? []).map((b) => `${b.f}${b.g}`).join(',')}${v.rich ? ':rich' : ''}`;
-const untouched = (v: VoiceProcessing) => v.denoise === 'off' && v.preset !== 'radio';
+export interface VoiceProcessing { denoise: DenoiseMode; preset: VoicePreset; mic?: MicKind; eq?: { f: number; g: number }[]; /** the radio voice taken further (engine/radio) */ rich?: boolean; /** another voice, to stay anonymous (engine/disguise) */ disguise?: Disguise }
+const vkey = (id: string, v: VoiceProcessing) => `${id}:${v.denoise}:${v.preset}:${v.mic ?? 'studio'}:${(v.eq ?? []).map((b) => `${b.f}${b.g}`).join(',')}${v.rich ? ':rich' : ''}${v.disguise ? `:${v.disguise}` : ''}`;
+const untouched = (v: VoiceProcessing) => v.denoise === 'off' && v.preset !== 'radio' && !v.disguise;
 /** level of the processed voice alone (the mix then lands on the project target, −14 by default) */
 const VOICE_LUFS = -16;
 const cleaned = new Map<string, { buf: AudioBuffer; report: NoiseReport | null; voice: VoiceReport | null }>();
@@ -313,8 +314,15 @@ export function ensureClean(id: string, v: VoiceProcessing): Promise<NoiseReport
     // mains hum first (a steady tone would fool the noise estimate), then noise, then the radio polish
     if (v.denoise !== 'off') ch = ch.map((c) => removeHum(c, src.sampleRate).x);
     if (v.denoise !== 'off') { const { cleanTake } = await import('./deepfilter'); const r = await cleanTake(ch, src.sampleRate, v.denoise); ch = r.channels; report = r.report; }
+    // cleaned first (a noise would be shifted with the voice), then disguised, with a finish of its own
     let voice: VoiceReport | null = null;
-    if (v.preset === 'radio') {
+    if (v.disguise) {
+      const D = await import('./disguise');
+      ch = D.disguise(ch, src.sampleRate, v.disguise);
+      if (v.rich) ch = (await import('./radio')).closeGaps(ch, src.sampleRate).channels;
+      // its own finish: the radio chain would bring this voice back to an average one
+      ch = D.finish(ch, src.sampleRate, v.disguise);
+    } else if (v.preset === 'radio') {
       const R = v.rich ? await import('./radio') : null;
       // clicks and breaths out before anything is made louder
       if (R) ch = R.closeGaps(ch, src.sampleRate).channels;

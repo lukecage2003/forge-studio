@@ -55,7 +55,7 @@ export function validateProject(p: Project): { project: Project; fixes: string[]
       if (d.visual && !VISUAL_IDS.includes(d.visual)) { d.visual = 'editorial'; fixes.push('style de schéma inconnu remplacé'); }
       if (d.comp && !COMPOSITIONS[d.kind]?.some((c) => c.id === d.comp)) { d.comp = undefined; fixes.push('composition inconnue remplacée par le choix automatique'); }
       if (d.states) d.states = d.states.filter((s) => ok(s.at)).map((s) => ({ ...s, at: Math.max(0, s.at), focus: s.focus != null && d.items[s.focus] ? s.focus : undefined }));
-      d.items = d.items.map((it) => (it.lat != null || it.lon != null || it.at != null ? { ...it, lat: num(it.lat, -90, 90), lon: num(it.lon, -180, 180), at: num(it.at, 0, 600) } : it));
+      d.items = d.items.map((it) => (it.lat != null || it.lon != null || it.at != null || it.stampAt != null ? { ...it, lat: num(it.lat, -90, 90), lon: num(it.lon, -180, 180), at: num(it.at, 0, 600), ...(it.stampAt != null ? { stampAt: num(it.stampAt, 0, 600) } : {}) } : it));
     }
     shots.push(shot);
   }

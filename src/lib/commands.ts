@@ -1,3 +1,4 @@
+import { WALL } from '../engine/viz/wall';
 import { pickFiles } from './util';
 import { getState, redo, setUI, undo, update } from '../store';
 import { CINE } from '../engine/cine';
@@ -39,6 +40,7 @@ export const pick = pickFiles;
 
 export function commands(): Cmd[] {
   const hasVoiceOff = () => !getState().project.aroll && getState().project.audio.some((a) => a.kind === 'voice');
+  const hasVoice = () => !!getState().project.aroll || getState().project.audio.some((a) => a.kind === 'voice');
   const hasFace = () => !!getState().project.aroll;
   const fmt = (f: Format) => () => update((p) => ({ ...p, format: f }));
   return [
@@ -60,6 +62,7 @@ export function commands(): Cmd[] {
     { id: 'title', studios: ['motion'], label: 'Ajouter un carton titre', group: 'Ajouter', run: () => addTitleCard() },
     { id: 'd-time', studios: ['motion'], label: 'Ajouter une frise chronologique', group: 'Ajouter', run: () => addDiagram('timeline') },
     { id: 'd-net', studios: ['motion'], label: 'Ajouter un réseau de personnages', group: 'Ajouter', run: () => addDiagram('network') },
+    { id: 'd-wall', studios: ['motion'], label: 'Ajouter un tableau d’enquête (cases épinglées, fil rouge)', group: 'Ajouter', run: () => addDiagram('network', WALL) },
     { id: 'd-vs', studios: ['motion'], label: 'Ajouter un duel (VS)', group: 'Ajouter', run: () => addDiagram('versus') },
     { id: 'd-rank', studios: ['motion'], label: 'Ajouter un classement', group: 'Ajouter', run: () => addDiagram('ranking') },
     { id: 'script', studios: ['script'], label: 'Analyser le script (rôles, personnages, visuels proposés)', group: 'Ajouter', run: () => setUI({ scriptOpen: true }) },
@@ -101,6 +104,8 @@ export function commands(): Cmd[] {
     { id: 'voice-faster', studios: ['audio'], label: 'Voix 10 % plus rapide (même timbre)', group: 'Son', run: () => void import('./voiceSpeed').then((m) => m.setVoiceSpeed(voiceSpeedOf(getState().project) * 1.1)), when: hasVoiceOff },
     { id: 'voice-slower', studios: ['audio'], label: 'Voix 10 % plus lente (même timbre)', group: 'Son', run: () => void import('./voiceSpeed').then((m) => m.setVoiceSpeed(voiceSpeedOf(getState().project) * 0.9)), when: hasVoiceOff },
     { id: 'voice-normal', studios: ['audio'], label: 'Voix à sa vitesse d’origine', group: 'Son', run: () => void import('./voiceSpeed').then((m) => m.setVoiceSpeed(1)), when: () => hasVoiceOff() && voiceSpeedOf(getState().project) !== 1 },
+    ...([['naturelle', 'naturelle'], ['masquee', 'la plus éloignée de la tienne'], ['grave', 'grave']] as const).map(([k, l]) => ({ id: `voice-hide-${k}`, studios: ['audio' as const], label: `Masquer ma voix (anonymat) : ${l}`, group: 'Son', run: () => void import('./disguise').then((m) => m.setDisguise(k)), when: () => hasVoice() && getState().project.mix?.disguise !== k })),
+    { id: 'voice-hide-off', studios: ['audio'], label: 'Reprendre ma vraie voix', group: 'Son', run: () => void import('./disguise').then((m) => m.setDisguise(undefined)), when: () => !!getState().project.mix?.disguise },
     { id: 'takes', studios: ['editing', 'motion'], label: 'Trois versions : comparer le montage calme, nerveux et spectaculaire', group: 'Montage', run: () => setUI({ takesOpen: true }), when: () => canTake(getState().project) },
     { id: 'scene', studios: ['editing', 'motion'], label: 'Mise en scène écrite : dire en français ce que tu veux voir et entendre', group: 'Montage', run: () => setUI({ sceneOpen: true }) },
     { id: 'watch', studios: ['editing', 'production'], label: 'Analyser une vidéo modèle : coupes, rythme, caméra, musique', group: 'Montage', run: () => setUI({ watchOpen: true }) },
