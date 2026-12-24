@@ -5,6 +5,8 @@ import { getState, setUI, useStore } from '../store';
 import { download, encoderSupport, exportSrt, youtubeChapters, type CodecPref } from '../engine/export';
 import { toast } from './Toast';
 import { checkProject } from '../engine/qc';
+import { DISGUISES } from '../engine/disguise';
+import { setDisguise } from '../lib/disguise';
 import { TRAIT_FR } from '../engine/identity';
 import { makeDifferent, tooClose } from '../lib/identity';
 import { update } from '../store';
@@ -171,6 +173,15 @@ export function ExportModal() {
                 </label>
               )}
               <p className="help">Radio : graves parasites coupés, voix plus présente, « s » adoucis, phrases fortes et faibles égalisées, compression. Musique et bruitages baissent quand tu parles, dans tous les cas.</p>
+            </div>
+            <div className="field">
+              <label>Masquer ma voix (anonymat)</label>
+              <div className="seg full" role="radiogroup" aria-label="Anonymat de la voix">
+                {([undefined, 'naturelle', 'masquee', 'grave'] as const).map((v) => (
+                  <button key={v ?? 'non'} role="radio" aria-checked={mix.disguise === v} className={mix.disguise === v ? 'on' : ''} title={v ? DISGUISES[v].desc : 'Ta voix telle que tu l’as enregistrée'} onClick={() => setDisguise(v)} disabled={busy}>{v ? DISGUISES[v].label : 'Ma voix'}</button>
+                ))}
+              </div>
+              {mix.disguise && <p className="help">Ta prise d’origine reste intacte. Un proche peut encore reconnaître ta façon de parler, et le fichier du projet contient toujours ta vraie voix : ne le partage pas.</p>}
             </div>
             {project.subtitles.length > 0 && (
               <label className="toggle">

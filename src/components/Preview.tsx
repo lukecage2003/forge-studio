@@ -63,7 +63,7 @@ export function Preview() {
   // the cleaned voice is prepared in the background so the preview sounds like the export
   const denoise = project.mix?.denoise ?? 'auto';
   const voiceIds = [project.aroll?.mediaId, ...project.audio.filter((a) => a.kind === 'voice').map((a) => a.mediaId)].filter(Boolean).join(',');
-  const voiceMode = `${denoise}:${project.mix?.voice ?? ''}:${project.mix?.voiceClean}`;
+  const voiceMode = `${denoise}:${project.mix?.voice ?? ''}:${project.mix?.voiceClean}:${project.mix?.disguise ?? ''}`;
   useEffect(() => { if (voiceIds) void import('../engine/audio').then((m) => m.prepareVoices(project)); }, [voiceIds, voiceMode]); // eslint-disable-line react-hooks/exhaustive-deps
   // three.js is loaded only when the project has a 3D scene
   const needs3D = project.shots.some((s) => s.diagram && DIAGRAM_3D.includes(s.diagram.kind));
