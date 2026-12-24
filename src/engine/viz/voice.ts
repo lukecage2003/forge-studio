@@ -21,3 +21,14 @@ export function timesFromVoice(d: Diagram, words: { w: string; s: number }[], st
   });
   return { at, heard };
 }
+
+/** the stamp of each element lands on its own word (« mort », « trahison ») when the voice says it after the name; undefined = just after the element */
+export function stampsFromVoice(d: Diagram, at: number[], words: { w: string; s: number }[], start: number, dur: number): (number | undefined)[] {
+  const near = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+  return d.items.map((it, i) => {
+    const want = tokens(it.stamp ?? ''); if (!want.length) return undefined;
+    const until = Math.min(start + dur, start + (at.filter((t) => t > at[i]).sort((a, b) => a - b)[0] ?? dur));
+    const w = words.find((x) => x.s >= start + at[i] && x.s < until && tokens(x.w).some((q) => want.some((k) => near(q, k))));
+    return w ? +(w.s - start).toFixed(2) : undefined;
+  });
+}

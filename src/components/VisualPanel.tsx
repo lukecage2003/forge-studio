@@ -49,11 +49,11 @@ export function VisualPanel({ shot }: { shot: Shot }) {
   };
   const everywhere = () => update((p) => ({ ...p, shots: p.shots.map((s) => (s.diagram && COMPOSITIONS[s.diagram.kind] ? { ...s, diagram: { ...s.diagram, visual: d.visual, style: d.style } } : s)) }));
   const onVoice = async () => {
-    const { timesFromVoice } = await import('../engine/viz/voice'), p = getState().project, at0 = layoutShots(p).find((x) => x.shot.id === shot.id)?.start ?? 0;
+    const { stampsFromVoice, timesFromVoice } = await import('../engine/viz/voice'), p = getState().project, at0 = layoutShots(p).find((x) => x.shot.id === shot.id)?.start ?? 0;
     const words = p.subtitles.flatMap((s) => s.words);
     if (!words.length) { toast('Il faut d’abord les mots de ta voix : lance l’écoute de la voix ou ajoute les sous-titres.', 'error'); return; }
-    const r = timesFromVoice(d, words, at0, shot.duration);
-    set({ reveal: 'voix', items: d.items.map((it, i) => ({ ...it, at: +r.at[i].toFixed(2) })) });
+    const r = timesFromVoice(d, words, at0, shot.duration), marks = stampsFromVoice(d, r.at, words, at0, shot.duration);
+    set({ reveal: 'voix', items: d.items.map((it, i) => ({ ...it, at: +r.at[i].toFixed(2), ...(it.stamp || it.stampAt != null ? { stampAt: marks[i] } : {}) })) });
     toast(r.heard ? `${r.heard} élément${r.heard > 1 ? 's' : ''} sur ${d.items.length} calé${r.heard > 1 ? 's' : ''} sur ta voix.` : 'La voix ne nomme aucun de ces éléments pendant ce plan : ils arrivent l’un après l’autre.');
   };
   const states = d.states ?? [], bad = res?.issues.filter((i) => i.level === 'bad').length ?? 0;

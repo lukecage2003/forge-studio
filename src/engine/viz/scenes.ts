@@ -3,6 +3,8 @@ import { hashSeed, rng } from '../rng';
 import { clamp, lerp } from '../../lib/util';
 import { alpha, fmtFigure, mix, rankAt } from './tokens';
 import { geoNow } from './geo';
+import { board as wallBoard } from './board';
+import { WALL } from './wall';
 import { filmCollision, filmGlobe, filmSystem } from './space';
 import { card, CERTAINTY_FR, enter, fontOf, frame, gridBoxes, label, labelHeight, legend, link, linkColor, linkLabel, LINK_FR, measure, node, text, type Box, type Scene } from './kit';
 
@@ -670,7 +672,7 @@ const collision: Draw = (S) => {
 const C = (id: string, label2: string, desc: string, draw: Draw, full = false): Composition => ({ id, label: label2, desc, draw, full });
 export const COMPOSITIONS: Partial<Record<DiagramKind, Composition[]>> = {
   timeline: [C('fil', 'Le fil', 'Tous les événements le long d’un fil.', thread), C('defile', 'Défilé', 'Un événement à la fois, en grand.', parade), C('dates', 'Dates', 'Les dates en grand, une ligne par événement.', dates)],
-  network: [C('centre', 'Au centre', 'Le premier au milieu, les autres autour.', hub), C('cercle', 'En cercle', 'Tous à égalité, sur un cercle.', ring), C('camps', 'Deux camps', 'Alliés à gauche, ennemis à droite.', camps)],
+  network: [C('centre', 'Au centre', 'Le premier au milieu, les autres autour.', hub), C('cercle', 'En cercle', 'Tous à égalité, sur un cercle.', ring), C('camps', 'Deux camps', 'Alliés à gauche, ennemis à droite.', camps), C(WALL, 'Tableau', 'Un mur d’enquête : la caméra suit le fil rouge de case en case, puis recule et montre tout.', (S) => wallBoard(S), true)],
   versus: [C('face', 'Face à face', 'Deux images plein cadre, coupées en biais.', face, true), C('tableau', 'Comparatif', 'Une barre par critère (« Force 90 ; Vitesse 70 »).', board)],
   ranking: [C('liste', 'Liste', 'Le rang, l’image, le nom.', list), C('podium', 'Podium', 'Les trois premiers.', podium), C('compte', 'Compte à rebours', 'Du dernier au premier, un par un.', countdown)],
   scale: [C('barres', 'Barres', 'Une barre par valeur, la même échelle pour toutes.', bars), C('colonnes', 'Colonnes', 'Des colonnes remplies par les cases.', columns), C('disques', 'Disques', 'La surface de chaque disque suit la valeur.', discs)],

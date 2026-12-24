@@ -2,6 +2,7 @@ import type { Diagram, Project } from '../../types';
 import { FORMATS } from '../../types';
 import type { Box, Picture, TextLog } from './kit';
 import { contrast, parseValue, resolveVisual } from './tokens';
+import { WALL } from './wall';
 import { levels, criteria, chooseComposition, COMPOSITIONS } from './scenes';
 
 /**
@@ -49,6 +50,7 @@ export function dataIssues(d: Diagram): SceneIssue[] {
   if (d.kind === 'map' && !d.map) add('warn', 'aucune image de carte choisie');
   if (d.kind === 'map' && d.items.some((x) => x.x == null)) add('warn', 'des lieux ne sont pas encore placés sur la carte');
   if (d.kind === 'network' && !d.links.length && n > 1) add('warn', 'aucun lien décrit : tout est relié au premier par défaut');
+  if (d.comp === WALL && n > 9) add('warn', 'plus de neuf cases : elles seront petites quand la caméra recule');
   if (d.kind === 'tree' && n > 1 && !d.links.length) add('warn', 'aucune parenté décrite : tous sont enfants du premier');
   if (d.kind === 'tree' && Math.max(0, ...levels(d).depth) > 4) add('warn', 'plus de cinq générations : essaie « Branches »');
   if (d.kind === 'versus' && d.comp === 'tableau' && !criteria(d).length) add('warn', 'aucun critère commun : écris « Force 90 ; Vitesse 70 » pour les deux');
@@ -70,7 +72,7 @@ export function checkScene(p: Project, d: Diagram, dur: number, draw: (ctx: Canv
   }
   const v = resolveVisual(d.visual!, d.style);
   if (contrast(v.color.accent, v.color.bg) < 1.6 && v.id !== 'editorial') issues.push({ level: 'warn', topic: 'lisibilité', text: 'la couleur d’accent se confond avec le fond' });
-  const reading = readingTime(d), comp = d.comp ?? chooseComposition(d, H > W).id, single = comp === 'defile' || comp === 'compte' || comp === 'voyage' || (comp === 'globe' && d.items.length > 1);
+  const reading = readingTime(d), comp = d.comp ?? chooseComposition(d, H > W).id, single = comp === 'defile' || comp === 'compte' || comp === 'voyage' || comp === WALL || (comp === 'globe' && d.items.length > 1);
   if (dur < reading) issues.push({ level: dur < reading * 0.65 ? 'bad' : 'warn', topic: 'rythme', text: `${dur.toFixed(1)} s à l’écran, il en faut environ ${reading.toFixed(1)} pour tout lire` });
   if (single && dur / Math.max(1, d.items.length) < 1.3) issues.push({ level: 'warn', topic: 'rythme', text: `chaque élément ne reste que ${(dur / d.items.length).toFixed(1)} s` });
   if (ms > 140) issues.push({ level: 'warn', topic: 'fluidité', text: `une image prend ${Math.round(ms)} ms à dessiner ici : l’aperçu peut saccader, pas l’export` });

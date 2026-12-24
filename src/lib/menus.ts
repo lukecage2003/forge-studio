@@ -1,3 +1,4 @@
+import { WALL } from '../engine/viz/wall';
 import { CINE } from '../engine/cine';
 import { getState, setUI, update } from '../store';
 import {
@@ -159,7 +160,7 @@ const addMenu = (): MenuItem[] => [
   { label: 'Image ou vidéo par-dessus', run: () => pick('image/*,video/*', true, (f) => void import('../actions').then((m) => m.importOverlayFiles(f))) },
   '-',
   { label: 'Schéma', items: [
-    { label: 'Frise chronologique', run: () => addDiagram('timeline') }, { label: 'Réseau de personnages', run: () => addDiagram('network') }, { label: 'Duel (VS)', run: () => addDiagram('versus') },
+    { label: 'Frise chronologique', run: () => addDiagram('timeline') }, { label: 'Réseau de personnages', run: () => addDiagram('network') }, { label: 'Tableau d’enquête', title: 'Tes cases épinglées, reliées par un fil rouge : pour expliquer qui est lié à qui', run: () => addDiagram('network', WALL) }, { label: 'Duel (VS)', run: () => addDiagram('versus') },
     { label: 'Classement', run: () => addDiagram('ranking') }, { label: 'Échelle de puissance', run: () => addDiagram('scale') }, { label: 'Carte animée', run: () => addDiagram('map') } ,
     { label: 'Globe et planisphère', run: () => addDiagram('world') }, { label: 'Arbre familial', run: () => addDiagram('tree') }, { label: 'Étapes ou cycle', run: () => addDiagram('process') }, { label: 'Courbe', run: () => addDiagram('chart') },
     { label: 'Système de mondes', run: () => addDiagram('stars') }, { label: 'Citation', run: () => addDiagram('quote') }] },

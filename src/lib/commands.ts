@@ -1,3 +1,4 @@
+import { WALL } from '../engine/viz/wall';
 import { pickFiles } from './util';
 import { getState, redo, setUI, undo, update } from '../store';
 import { CINE } from '../engine/cine';
@@ -61,6 +62,7 @@ export function commands(): Cmd[] {
     { id: 'title', studios: ['motion'], label: 'Ajouter un carton titre', group: 'Ajouter', run: () => addTitleCard() },
     { id: 'd-time', studios: ['motion'], label: 'Ajouter une frise chronologique', group: 'Ajouter', run: () => addDiagram('timeline') },
     { id: 'd-net', studios: ['motion'], label: 'Ajouter un réseau de personnages', group: 'Ajouter', run: () => addDiagram('network') },
+    { id: 'd-wall', studios: ['motion'], label: 'Ajouter un tableau d’enquête (cases épinglées, fil rouge)', group: 'Ajouter', run: () => addDiagram('network', WALL) },
     { id: 'd-vs', studios: ['motion'], label: 'Ajouter un duel (VS)', group: 'Ajouter', run: () => addDiagram('versus') },
     { id: 'd-rank', studios: ['motion'], label: 'Ajouter un classement', group: 'Ajouter', run: () => addDiagram('ranking') },
     { id: 'script', studios: ['script'], label: 'Analyser le script (rôles, personnages, visuels proposés)', group: 'Ajouter', run: () => setUI({ scriptOpen: true }) },

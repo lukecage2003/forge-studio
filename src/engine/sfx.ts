@@ -1,3 +1,4 @@
+import { timeWall, WALL } from './viz/wall';
 import { isAlone } from './alone';
 import type { Project } from '../types';
 import { layoutShots } from './timeline';
@@ -121,6 +122,8 @@ export function sfxEvents(p: Project): SfxEvent[] {
     const whoosh = TRANSITION[s.transition]?.sfx ?? 0;
     if (whoosh > 0) ev.push({ t: ts.start - 0.18, kind: 'whoosh', gain: whoosh });
     else if (s.transition === 'glide' && !isAlone(p, s)) ev.push({ t: ts.start - 0.05, kind: 'swish', gain: 0.25 });
+    // a stamp slammed on the investigation wall is heard when it lands
+    if (s.diagram?.visual && s.diagram.comp === WALL && s.diagram.kind === 'network') for (const at of timeWall(s.diagram, s.duration).stamp) if (at != null && at < s.duration) ev.push({ t: ts.start + at + 0.1, kind: 'impact', gain: 0.55 });
     if (s.shake > 0.3 || s.transition === 'flash') ev.push({ t: ts.start, kind: 'impact', gain: 0.5 + 0.5 * Math.min(1, s.shake) });
   }
   for (const f of p.fx ?? []) if (f.kind === 'callout') ev.push({ t: f.start, kind: 'impact', gain: 0.6 });

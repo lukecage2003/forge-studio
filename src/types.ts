@@ -207,7 +207,7 @@ export type Reveal = 'cascade' | 'ensemble' | 'voix';
 export interface DiagramState { at: number; focus?: number; values?: number[] }
 export interface VisualStyle { accent?: string; bg?: string; /** text size, 1 = the system's */ size?: number; texture?: boolean }
 export const DIAGRAM_3D: DiagramKind[] = ['orbit', 'cosmos', 'tiers'];
-export interface DiagramItem { id: string; label: string; sub?: string; pageId?: string; rect?: Rect; /** position on the map (0..1 of the map image), for map diagrams */ x?: number; y?: number; /** place on Earth, for world maps */ lat?: number; lon?: number; /** when it appears (s from the start of the scene), with the « voix » reveal */ at?: number }
+export interface DiagramItem { id: string; label: string; sub?: string; pageId?: string; rect?: Rect; /** position on the map (0..1 of the map image), for map diagrams */ x?: number; y?: number; /** place on Earth, for world maps */ lat?: number; lon?: number; /** when it appears (s from the start of the scene), with the « voix » reveal */ at?: number; /** word stamped on the picture (investigation wall) and when it lands, with the « voix » reveal */ stamp?: string; stampAt?: number }
 /** how sure a relation is: shown differently so viewers can tell facts from opinions */
 export type Certainty = 'source' | 'interpretation' | 'hypothese';
 export type LinkKind = 'allie' | 'ennemi' | 'famille' | 'autre';

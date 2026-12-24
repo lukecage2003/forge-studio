@@ -3,6 +3,7 @@
  * project that exercises every transition, camera move and look option.
  * Loaded in the browser by run.cjs through the Vite dev server.
  */
+import { WALL } from '../../src/engine/viz/wall';
 import { importImage } from '../../src/engine/media';
 import { createRenderer, loadFonts } from '../../src/engine/render';
 import { newProject, newShot } from '../../src/store';
@@ -199,6 +200,7 @@ export async function renderViz(): Promise<Record<string, string>> {
   const labels = ['Paris', 'Le Caire', 'New York', 'Tokyo'], subs = ['1963', '1984', '2001', '2013'];
   let n = 0;
   for (const [kind, comps] of Object.entries(COMPOSITIONS)) for (const comp of comps!) {
+    if (comp.id === WALL) continue; // drawn below in its four styles
     const visual = styles[n++ % styles.length]; // the four systems in turn: every composition once, every system seven times or more
     const diagram = { kind, title: 'Essai', visual, comp: comp.id, reveal: 'cascade', pageId: kind === 'map' ? 'pg1' : undefined, links: kind === 'network' ? [{ a: 0, b: 1, kind: 'allie' }, { a: 0, b: 2, kind: 'ennemi' }] : [],
       items: labels.slice(0, kind === 'versus' || comp.id === 'collision' ? 2 : 4).map((label, i) => ({ id: 'i' + i, label, sub: subs[i], value: 20 + i * 25, pageId: kind === 'versus' || kind === 'network' ? 'pg1' : undefined, rect: { x: 30, y: 30, w: 740, h: 360 }, x: 0.2 + i * 0.2, y: 0.3 + i * 0.15 })) };
@@ -206,6 +208,15 @@ export async function renderViz(): Promise<Record<string, string>> {
     await ensureViz(proj.shots);
     createRenderer(W, H).draw(x, proj, 3.5);
     out[`viz-${kind}-${comp.id}`] = c.toDataURL('image/png');
+  }
+  // the investigation wall: on a card with its stamp, and the whole of it
+  for (const visual of styles) for (const at of [3.1, 9.6]) {
+    const diagram = { kind: 'network', title: 'Essai', visual, comp: WALL, reveal: 'cascade', links: [{ a: 0, b: 1, label: 'allié' }, { a: 1, b: 2 }, { a: 1, b: 3, kind: 'ennemi' }],
+      items: labels.map((label, i) => ({ id: 'i' + i, label, stamp: i === 1 ? 'Perdu' : undefined, pageId: i === 3 ? undefined : 'pg1', rect: i % 2 ? { x: 30, y: 30, w: 360, h: 420 } : { x: 30, y: 30, w: 740, h: 360 } })) };
+    const proj = { ...p, fx: [], shots: [{ ...p.shots[0], pageId: null, duration: 10, diagram }] } as unknown as typeof p;
+    await ensureViz(proj.shots);
+    createRenderer(W, H).draw(x, proj, at);
+    out[`viz-mur-${visual}-${at > 5 ? 'tout' : 'case'}`] = c.toDataURL('image/png');
   }
   // the filmed worlds (engine/planet), which the rotation above gives to other styles
   for (const [comp, kind] of [['globe', 'world'], ['systeme', 'stars'], ['collision', 'collision']] as const) {

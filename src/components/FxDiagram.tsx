@@ -1,3 +1,4 @@
+import { WALL } from '../engine/viz/wall';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { mapPoints } from '../engine/render';
 import { CATEGORIES, LOOK_EFFECTS, type Category } from '../engine/effects';
@@ -228,6 +229,7 @@ export function DiagramPanel({ shot }: { shot: Shot }) {
       <div className="insp-head"><h3>Schéma</h3></div>
       <div className="seg full wrap">{KINDS.map(([k, l]) => <button key={k} className={d.kind === k ? 'on' : ''} onClick={() => set({ kind: k, comp: undefined, ...(DIAGRAM_VIZ.includes(k) && !d.visual ? { visual: visualFor(getState().project) } : {}) })}>{l}</button>)}</div>
       <div className="seg full">{KINDS_3D.map(([k, l]) => <button key={k} className={d.kind === k ? 'on' : ''} onClick={() => set({ kind: k })}>{l}</button>)}</div>
+      {d.kind === 'network' && d.comp === WALL && <p className="help">Tableau d’enquête : la caméra va de case en case, dans l’ordre de la liste, puis recule. Les liens sont les fils ; un tampon claque sur la case. « Sur la voix » cale chaque case et chaque tampon sur le mot que tu dis.</p>}
       {HELP_KIND[d.kind] && <p className="help">{HELP_KIND[d.kind]}</p>}
       <input className="input" placeholder="Titre du schéma" value={d.title} onChange={(e) => set({ title: e.target.value }, shot.id + 'dt')} />
       <VisualPanel shot={shot} />
@@ -239,6 +241,7 @@ export function DiagramPanel({ shot }: { shot: Shot }) {
             <div className="dia-fields">
               <input className="input sm" placeholder={d.kind === 'timeline' ? 'Événement' : 'Nom'} value={it.label} onChange={(e) => setItem(i, { label: e.target.value, ...(d.kind === 'world' ? findPlace(e.target.value) ?? {} : {}) }, it.id + 'l')} />
               <input className="input sm" placeholder={d.kind === 'timeline' ? 'Date, numéro…' : d.kind === 'scale' || d.kind === 'tiers' ? 'Valeur (ex. 100)' : 'Détail'} value={it.sub ?? ''} onChange={(e) => setItem(i, { sub: e.target.value, ...(d.kind === 'world' && /^\s*-?\d/.test(e.target.value) ? findPlace(e.target.value) ?? {} : {}) }, it.id + 's')} />
+              {d.kind === 'network' && d.comp === WALL && <input className="input sm" placeholder="Tampon (ex. MORT)" maxLength={16} value={it.stamp ?? ''} onChange={(e) => setItem(i, { stamp: e.target.value || undefined, stampAt: undefined }, it.id + 't')} />}
             </div>
             <div className="dia-btns">
               <button className="icon-btn sm ghost" onClick={() => move(i, -1)} disabled={!i} aria-label="Monter"><ArrowUp size={13} /></button>
