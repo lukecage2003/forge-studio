@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { disguise, DISGUISES, pitchTrack, type Disguise } from '../src/engine/disguise';
+import { disguise, DISGUISES, finish, pitchTrack, type Disguise } from '../src/engine/disguise';
 
 const SR = 48000;
 /** a synthetic vowel: pulses at `f0` through three resonances, said from 0.3 to 1.3 s, then a hiss */
@@ -31,6 +31,13 @@ describe('voix masquée', () => {
     const f = (k: Disguise) => centre(disguise([x], SR, k)[0], 125 * 2 ** (DISGUISES[k].pitch / 12), 350, 850), was = centre(x, 125, 350, 850);
     expect(f('grave')).toBeLessThan(was - 30); expect(f('masquee')).toBeGreaterThan(was + 20);
     expect(disguise([x], SR, 'grave')[0]).toEqual(disguise([x], SR, 'grave')[0]);
+  });
+  it('la finition donne du poids aux graves et de la présence, sans saturer ni dépendre du volume de la prise', () => {
+    const y = disguise([x], SR, 'grave')[0], z = finish([y], SR, 'grave')[0], f = 125 * 2 ** (DISGUISES.grave.pitch / 12), h = Math.round(300 / f) * f, p = Math.round(2500 / f) * f;
+    expect(tone(z, f) / tone(z, h)).toBeGreaterThan((tone(y, f) / tone(y, h)) * 1.3); expect(tone(z, p) / tone(z, h)).toBeGreaterThan((tone(y, p) / tone(y, h)) * 2);
+    expect(z.length).toBe(y.length); expect(z.every((v) => Number.isFinite(v) && Math.abs(v) < 1)).toBe(true);
+    const soft = finish([y.map((v) => v / 4)], SR, 'grave')[0]; expect(power(soft, 0.4, 1.2) * 4 / power(z, 0.4, 1.2)).toBeCloseTo(1, 1);
+    expect(finish([new Float32Array(SR)], SR, 'grave')[0].every((v) => v === 0)).toBe(true);
   });
   it('un silence, une prise trop courte et la stéréo passent sans dégât', () => {
     expect(disguise([new Float32Array(SR)], SR, 'grave')[0].every((v) => v === 0)).toBe(true);

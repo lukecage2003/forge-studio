@@ -288,7 +288,7 @@ Forge s'adapte au temps de calcul, pas à la qualité : un PC modeste attend plu
 
 **Vitesse de la voix** : clic droit sur la voix → *Vitesse de la voix* (de 0,8 à 1,3), ou « accélère la voix de 10 % » à l'assistant. Le timbre ne change pas ; plans, sous-titres, effets et musique suivent. La prise d'origine est gardée.
 
-**Masquer sa voix** (`src/engine/disguise.ts`) : clic droit sur la voix → *Masquer ma voix* (Proche, Éloignée, Grave), ou Exporter → *Masquer ma voix*. La hauteur et le timbre changent période par période (TD-PSOLA, écrit dans Forge, sans dépendance) ; mots, durée et sous-titres ne bougent pas. La prise d'origine reste intacte dans le projet : ne partage pas ce fichier. Si la voix ne peut pas être masquée, l'export s'arrête. Le choix est gardé pour les projets suivants. Ce n'est pas un anonymat total : la façon de parler reste.
+**Masquer sa voix** (`src/engine/disguise.ts`) : clic droit sur la voix → *Masquer ma voix* (Proche, Éloignée, Grave), ou Exporter → *Masquer ma voix*. La hauteur et le timbre changent période par période (TD-PSOLA, écrit dans Forge, sans dépendance) ; mots, durée et sous-titres ne bougent pas. La voix masquée a sa propre finition (graves réguliers, mots en avant, compression légère) à la place de la voix radio, et les consonnes sourdes restent celles de la prise. La prise d'origine reste intacte dans le projet : ne partage pas ce fichier. Si la voix ne peut pas être masquée, l'export s'arrête. Le choix est gardé pour les projets suivants. Ce n'est pas un anonymat total : la façon de parler reste.
 
 ## Parler à l'assistant
 

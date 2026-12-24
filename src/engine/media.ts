@@ -314,10 +314,15 @@ export function ensureClean(id: string, v: VoiceProcessing): Promise<NoiseReport
     // mains hum first (a steady tone would fool the noise estimate), then noise, then the radio polish
     if (v.denoise !== 'off') ch = ch.map((c) => removeHum(c, src.sampleRate).x);
     if (v.denoise !== 'off') { const { cleanTake } = await import('./deepfilter'); const r = await cleanTake(ch, src.sampleRate, v.denoise); ch = r.channels; report = r.report; }
-    // cleaned first (a noise would be shifted with the voice), then disguised, then polished as any voice
-    if (v.disguise) ch = (await import('./disguise')).disguise(ch, src.sampleRate, v.disguise);
+    // cleaned first (a noise would be shifted with the voice), then disguised, with a finish of its own
     let voice: VoiceReport | null = null;
-    if (v.preset === 'radio') {
+    if (v.disguise) {
+      const D = await import('./disguise');
+      ch = D.disguise(ch, src.sampleRate, v.disguise);
+      if (v.rich) ch = (await import('./radio')).closeGaps(ch, src.sampleRate).channels;
+      // its own finish: the radio chain would bring this voice back to an average one
+      ch = D.finish(ch, src.sampleRate, v.disguise);
+    } else if (v.preset === 'radio') {
       const R = v.rich ? await import('./radio') : null;
       // clicks and breaths out before anything is made louder
       if (R) ch = R.closeGaps(ch, src.sampleRate).channels;
@@ -328,7 +333,6 @@ export function ensureClean(id: string, v: VoiceProcessing): Promise<NoiseReport
     }
     // the compression raised the room between words: brought back down, gently
     if (v.preset === 'radio' && v.denoise !== 'off') { const { analyseNoise } = await import('./denoise'); const n = analyseNoise(ch[0], src.sampleRate); ch = ch.map((c) => expandPauses(c, src.sampleRate, n.noiseDb)); }
-    if (v.disguise) ch = (await import('./disguise')).disguiseTone(ch, src.sampleRate, v.disguise);
     // the finished voice at its broadcast level (−16 LUFS: −14 once mixed with music), so the preview is as
     // loud and clear as the export; peaks held under −1.5 dBFS
     if (v.preset === 'radio') { const { normalize } = await import('./loudness'); ch = normalize(ch, src.sampleRate, VOICE_LUFS, -1.5).channels; }

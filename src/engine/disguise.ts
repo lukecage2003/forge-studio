@@ -3,16 +3,18 @@
  * place. Pitch-synchronous overlap-add (TD-PSOLA, a published method written here, no dependency): the
  * voice is cut period by period, and each period is laid back wider or narrower (the timbre: the size of
  * the throat) and farther apart (the pitch). Working on single periods keeps the attacks sharp, where a
- * spectral stretch smears them. Hissed sounds (« s », « ch », « t ») are shifted far less: they carry the
+ * spectral stretch smears them. Hissed sounds (« s », « ch », « t ») stay the take's own: they carry the
  * clarity of speech, not the speaker. Same length as the take, same result on every machine.
  */
+import { filter, rbj } from './voicepro';
+
 export type Disguise = 'naturelle' | 'masquee' | 'grave';
 
-/** `pitch` in semitones, `timbre` = ratio of the formants (< 1 = larger throat), `low` = warmth added under 160 Hz, `clear` = presence given back over 2.5 kHz, in dB */
+/** `pitch` in semitones, `timbre` = ratio of the formants (< 1 = larger throat), `low` = weight of the lows (under 190 Hz), `clear` = presence around 3 kHz, in dB */
 export const DISGUISES: Record<Disguise, { label: string; desc: string; pitch: number; timbre: number; low: number; clear: number }> = {
-  naturelle: { label: 'Proche', desc: 'à peine plus basse, un autre timbre', pitch: -1.5, timbre: 1.1, low: 0, clear: 1 },
-  masquee: { label: 'Éloignée', desc: 'le timbre le plus éloigné du tien', pitch: -1, timbre: 1.14, low: 0, clear: 1 },
-  grave: { label: 'Grave', desc: 'plus basse et plus chaude, consonnes nettes', pitch: -2.6, timbre: 0.85, low: 2, clear: 3 },
+  naturelle: { label: 'Proche', desc: 'à peine plus basse, un autre timbre', pitch: -1.5, timbre: 1.1, low: 2, clear: 5 },
+  masquee: { label: 'Éloignée', desc: 'le timbre le plus éloigné du tien', pitch: -1, timbre: 1.14, low: 2, clear: 5 },
+  grave: { label: 'Grave', desc: 'graves marqués, mots bien nets', pitch: -3.2, timbre: 0.88, low: 8, clear: 12 },
 };
 
 const FMIN = 65, FMAX = 340, HOP = 0.01;
@@ -140,9 +142,12 @@ export function disguise(ch: Float32Array[], sr: number, kind: Disguise): Float3
     }
     t += hop;
   }
+  // a voiceless sound (s, f, t, k, breath) says nothing of who speaks: the take's own, sharp as it was said
+  const own = new Float32Array(n), f0 = pitchTrack(mono, sr); for (let i = 0; i < n; i++) own[i] = f0[Math.min(f0.length - 1, Math.round(i / sr / HOP))] ? 0 : 1;
+  const win = Math.round(sr * 0.008), fade = new Float32Array(n); { let s = 0; for (let i = -win; i < n; i++) { if (i + win < n) s += own[i + win]; if (i - win - 1 >= 0) s -= own[i - win - 1]; if (i >= 0) fade[i] = 0.5 - 0.5 * Math.cos((Math.PI * Math.min(1, Math.max(0, s / (2 * win + 1))))); } }
   out.forEach((o, q) => {
     let e0 = 0, e1 = 0;
-    for (let i = 0; i < n; i++) { o[i] /= Math.max(0.5, sum[i]); e0 += ch[q][i] ** 2; e1 += o[i] ** 2; }
+    for (let i = 0; i < n; i++) { o[i] = (o[i] / Math.max(0.5, sum[i])) * (1 - fade[i]) + ch[q][i] * fade[i]; e0 += ch[q][i] ** 2; e1 += o[i] ** 2; }
     // the same loudness as the take
     const v = e1 > 0 ? Math.sqrt(e0 / e1) : 1; let peak = 0;
     for (let i = 0; i < n; i++) { o[i] *= v; peak = Math.max(peak, Math.abs(o[i])); }
@@ -151,12 +156,39 @@ export function disguise(ch: Float32Array[], sr: number, kind: Disguise): Float3
   return out;
 }
 
-/** warmth and presence of the chosen voice, after the radio chain (which brings every tone back to its own average) */
-export function disguiseTone(ch: Float32Array[], sr: number, kind: Disguise): Float32Array[] {
+/** gain that holds a band even: over `thr` dB it goes up `ratio` times slower */
+function steady(x: Float32Array, sr: number, thr: number, ratio: number, up: number, down: number): Float32Array {
+  const a = Math.exp(-1 / (sr * up)), r = Math.exp(-1 / (sr * down)), y = new Float32Array(x.length); let env = 0;
+  for (let i = 0; i < x.length; i++) {
+    const v = x[i] * x[i]; env = v > env ? a * env + (1 - a) * v : r * env + (1 - r) * v;
+    const over = 10 * Math.log10(env + 1e-12) - thr; y[i] = over > 0 ? x[i] * 10 ** ((-over * (1 - 1 / ratio)) / 20) : x[i];
+  }
+  return y;
+}
+
+/**
+ * The finish of a disguised voice, in place of the radio chain: that one corrects a voice towards a broadcast average,
+ * so it takes back the lows just given and pushes the highs until the voice sounds made up. Here: deep and even lows,
+ * less mud, words that stand out, light compression.
+ */
+export function finish(ch: Float32Array[], sr: number, kind: Disguise): Float32Array[] {
   const { low, clear } = DISGUISES[kind];
-  const a = Math.exp((-2 * Math.PI * 160) / sr), g = 10 ** (low / 20) - 1, h = Math.exp((-2 * Math.PI * 2500) / sr), top = 10 ** (clear / 20) - 1;
-  return ch.map((x) => {
-    let y = 0, z = 0;
-    return x.map((d) => { y = (1 - a) * d + a * y; z = (1 - h) * d + h * z; return d + g * y + top * (d - z); });
+  // the same starting level for every take: the thresholds below mean something
+  let e = 0, m = 0, top = 0; for (const v of ch[0]) top = Math.max(top, Math.abs(v));
+  for (const v of ch[0]) if (Math.abs(v) > top * 0.03) { e += v * v; m++; }
+  if (!m || top < 1e-5) return ch.map((c) => c.slice());
+  const pre = Math.min(30, 0.1 / Math.sqrt(e / m));
+  return ch.map((c) => {
+    let x: Float32Array = c.map((v) => v * pre);
+    for (const q of [rbj('hp', 55, sr), rbj('hp', 55, sr), rbj('peak', 330, sr, 0.9, -4), rbj('peak', 3000, sr, 0.7, clear), rbj('hshelf', 7500, sr, 0.7, clear * 0.6)]) x = filter(x, q);
+    // an « s » that jumps out is held, the rest of the edge stays
+    const s = filter(filter(x, rbj('hp', 5500, sr)), rbj('lp', 9500, sr)), held = steady(s, sr, -32, 4, 0.001, 0.05);
+    // the lows on their own: always there under the words, instead of booming on some syllables
+    const deep = under(x, sr, 190), even = steady(deep, sr, -26, 3, 0.012, 0.15), g = 10 ** (low / 20);
+    // their harmonics, for a phone that cannot play 100 Hz
+    const warm = new Float32Array(x.length); for (let i = 0; i < x.length; i++) { const v = even[i] * 5; warm[i] = Math.tanh(v + 0.3 * v * v) - v; }
+    const body = filter(filter(warm, rbj('hp', 170, sr)), rbj('lp', 900, sr));
+    for (let i = 0; i < x.length; i++) x[i] += held[i] - s[i] - deep[i] + even[i] * g + body[i] * 0.12;
+    return steady(x, sr, -20, 2.2, 0.008, 0.14).map((v) => v / pre);
   });
 }
