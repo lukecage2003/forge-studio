@@ -5,7 +5,7 @@ import { CINE_BY, type CineId } from './engine/cine';
 import { tr } from './engine/lang';
 import type { AudioClip, AudioKind, Overlay, OverlaySource, Page, Project, Rect, Shot } from './types';
 import { FORMATS } from './types';
-import { amend, getState, newShot, setUI, update } from './store';
+import { amend, getState, newShot, setUI, update, updateSilently } from './store';
 import { getAudio, getImage, importAudio, importImage, importVideo } from './engine/media';
 import { bestPlace, chooseCorner, detailOf } from './engine/overlays';
 import { createRenderer, fullView } from './engine/render';
@@ -410,6 +410,15 @@ export async function importAudioFiles(kind: AudioKind, files: File[] | Blob[], 
     setUI({ selection: { kind: 'audio', id: clip.id } });
     at += buffer.duration;
   }
+}
+
+/** lay a sound of the pack on the « Bruitages » track, its strongest moment on the cursor */
+export async function addSound(name: string, sound: { id: string; at: number }) {
+  const r = await fetch(`${import.meta.env.BASE_URL}sfx/${sound.id}.mp3`).catch(() => null);
+  if (!r?.ok) { toast('Ce bruitage n’a pas pu se charger (connexion ?).', 'error'); return; }
+  const at = Math.max(0, getState().ui.playhead - sound.at), before = new Set(getState().project.audio.map((a) => a.id));
+  await importAudioFiles('sfx', [new File([await r.blob()], `${sound.id}.mp3`, { type: 'audio/mpeg' })], [name]);
+  updateSilently((p) => ({ ...p, audio: p.audio.map((a) => (before.has(a.id) ? a : { ...a, start: at, volume: 0.35 })) }));
 }
 
 /** Fit the music to the video length: trims to the video and adds a fade. */

@@ -116,6 +116,7 @@ Après chaque montage auto et avant chaque export, Forge vérifie et répare le 
 - **Secousse en ressort** (position + rotation, sans bords visibles), **lignes de vitesse** manga sur les impacts, **caméra à l’épaule** réglable.
 - **Flou de mouvement** à l’export (4 sous-images, obturateur 180°) sur les mouvements rapides.
 - **Bruitages automatiques synthétisés** : souffle sur les transitions, impact sur les pleines pages et les mots chocs, volume réglable, toujours sous la voix.
+- **Des sons propres à chaque vidéo** : 35 bruitages enregistrés, dont trois au plus par type dans une même vidéo, jamais le même deux fois de suite. Si la voix dit « tonnerre », « armée » ou « s’effondre » au moment d’un choc, le son suit le mot. Aucun bruitage n’est ajouté, et rien ne s’entend juste avant une phrase. *Bruitage* propose aussi onze sons à poser au curseur (page qui tourne, tambour, montée de tension…). Sons : [SFX Kit](https://github.com/wyzowl/sfx-kit) de Wyzowl et OpenGameArt, tous CC0.
 - **Durée respectée** : si trop de cases pour la durée demandée, Forge en choisit une sélection (couvertures et pleines pages gardées).
 
 ## 10. Précision

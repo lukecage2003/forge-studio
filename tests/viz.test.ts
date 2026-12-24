@@ -120,7 +120,7 @@ describe('tableau d’enquête', () => {
   it('un tampon s’entend quand il claque, et il se tait si le plan est muet', () => {
     const d = { ...wall(3), items: wall(3).items.map((it, i) => ({ ...it, stamp: i === 1 ? 'MORT' : undefined })) }, p0 = newProject();
     const shot = { id: 's', pageId: null, rect: { x: 0, y: 0, w: 1, h: 1 }, layout: 'full', duration: 9, transition: 'cut', transitionDur: 0, shake: 0, caption: p0.defaultCaption, diagram: d } as unknown as Project['shots'][number];
-    const p = { ...p0, shots: [shot], autoSfx: { ...p0.autoSfx, on: true } } as Project, hit = sfxEvents(p).filter((e) => e.kind === 'impact');
+    const p = { ...p0, shots: [shot], autoSfx: { ...p0.autoSfx, on: true } } as Project, hit = sfxEvents(p).filter((e) => e.kind === 'stamp');
     expect(hit).toHaveLength(1); expect(hit[0].t).toBeCloseTo(timeWall(d, 9).stamp[1]! + 0.1, 3);
     expect(sfxEvents({ ...p, shots: [{ ...shot, sfx: 'none' }] })).toHaveLength(0);
   });

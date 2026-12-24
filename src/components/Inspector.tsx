@@ -328,7 +328,7 @@ function ProjectPanel() {
         <label className="toggle">
           <input type="checkbox" checked={p.autoSfx?.on ?? true} onChange={(e) => set({ autoSfx: { volume: p.autoSfx?.volume ?? 0.6, on: e.target.checked } })} />
           <span className="switch" />
-          <span>Bruitages automatiques<small>Souffle sur les transitions, impact sur les pleines pages</small></span>
+          <span>Bruitages automatiques<small>Souffles et impacts, avec des sons propres à chaque vidéo</small></span>
         </label>
         {(p.autoSfx?.on ?? true) && (
           <Slider label="Volume des bruitages" value={p.autoSfx?.volume ?? 0.6} min={0} max={1.5} step={0.05}
