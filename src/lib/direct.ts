@@ -5,7 +5,7 @@
  * the pro finish, subtitles on the user's words, the voice through the radio chain. Each step is shown;
  * the result is one undoable change (Ctrl+Z) and the state before stays in the project's versions.
  */
-import { getState, setUI, update } from '../store';
+import { amend, getState, setUI, update } from '../store';
 import { toast } from '../components/Toast';
 
 export type DirectStep = 'transcription' | 'planches' | 'montage' | 'voix' | 'fini';
@@ -255,10 +255,12 @@ export async function directEdit(): Promise<boolean> {
     set({ detail: 'Volume, netteté, bruit…' });
     const { prepareVoices } = await import('../engine/audio');
     await prepareVoices(getState().project);
+    const { soundFinish } = await import('./soundFinish'), heard = await soundFinish(getState().project);
+    amend((x) => (x.id === heard.project.id ? { ...x, audio: heard.project.audio, musicCurve: heard.project.musicCurve, autoSfx: heard.project.autoSfx } : x));
     const fin = getState().project, n = fin.shots.length, many = (k: number, one: string, more: string) => (k ? [`${k} ${k > 1 ? more : one}`] : []);
     // small pages the camera comes close to, drawn twice as large: a task in the background, the edit can be watched meanwhile
     const small = enlargeable ? U.pagesToEnlarge(fin, (navigator as Navigator & { deviceMemory?: number }).deviceMemory).slice(0, 12) : [];
-    const helped = [...many(seen.placed.length, 'schéma posé sur ta voix', 'schémas posés sur ta voix'), ...many(read.longer, 'case tenue plus longtemps pour être lue', 'cases tenues plus longtemps pour être lues'), ...better.done, ...many(small.length, 'petite page en cours d’agrandissement', 'petites pages en cours d’agrandissement')];
+    const helped = [...many(seen.placed.length, 'schéma posé sur ta voix', 'schémas posés sur ta voix'), ...many(read.longer, 'case tenue plus longtemps pour être lue', 'cases tenues plus longtemps pour être lues'), ...better.done, ...heard.notes, ...many(small.length, 'petite page en cours d’agrandissement', 'petites pages en cours d’agrandissement')];
     if (helped.length) toast(`Forge a aussi fait : ${helped.join(', ')}.`);
     if (small.length) void import('../production/kinds').then((K) => K.runTask('pages.enlarge', { pageIds: small.map((x) => x.id), quiet: true }, true)).then((t) => { if (t.state === 'failed') toast('Les petites pages n’ont pas pu être agrandies : elles restent un peu floues. Clic droit sur une page → Agrandir pour réessayer.', 'error'); }).catch(() => undefined);
     noteVideo(fin);

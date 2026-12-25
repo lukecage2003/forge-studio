@@ -436,7 +436,7 @@ export interface Project {
   /** place sounds under the voice (engine/ambience); absent (older edits): none */
   ambience?: { on: boolean; volume?: number };
   /** automatic sound design: whooshes on transitions, impacts on splashes */
-  autoSfx?: { on: boolean; volume: number; /** whooshes allowed per minute (creative profile) */ perMin?: number; /** 'real' recorded CC0 sounds (default) or the synthesised ones */ pack?: 'real' | 'synth' };
+  autoSfx?: { on: boolean; volume: number; /** whooshes allowed per minute (creative profile) */ perMin?: number; /** 'real' recorded CC0 sounds (default) or the synthesised ones */ pack?: 'real' | 'synth'; /** tonic of the music (0 = C): the heavy hits are played in tune with it */ key?: number };
   /** sound engine: voice clean-up and loudness target of the export (LUFS, null = untouched) */
   mix?: { voiceClean: boolean; target: number | null; /** adaptive noise reduction of the voice (engine/denoise) */ denoise?: 'off' | 'auto' | 'light' | 'strong'; /** radio = broadcast chain computed on the take; natural = light live chain */ voice?: 'radio' | 'natural' | 'off'; /** lav = lavalier on the chest (DJI Mic…): the radio chain's EQ puts back presence and body (engine/voicepro toneEq) */ mic?: 'studio' | 'lav'; /** the radio voice taken further (engine/radio): tone tuned on this voice, silence between phrases, warmth and density */ rich?: boolean; /** another voice, to stay anonymous (engine/disguise); the take itself is never changed */ disguise?: 'naturelle' | 'masquee' | 'grave'; /** the speaker's own correction (engine/voiceMatch), measured on a take: gain per band, dB */ voiceEq?: { f: number; g: number }[] };
   /** creative direction profile used by the last auto edit */

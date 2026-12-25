@@ -1,5 +1,6 @@
 import type { Project } from '../types';
 import { measureLoudness } from './loudness';
+import { onPhone } from './mixCheck';
 import { differ, frozenRuns, sharpness } from './pictureCheck';
 
 /**
@@ -38,6 +39,8 @@ export interface FileReport {
   picture?: import('./export').PictureCheck;
   /** audio */
   lufs: number | null; truePeakDb: number | null; clipped: number; silentStart: number;
+  /** loudness lost on a phone: without its lows, and with both sides played as one (dB) */
+  phone?: { low: number; mono: number };
 }
 export interface DeliveryIssue { level: 'error' | 'warn' | 'ok'; text: string }
 
@@ -110,6 +113,8 @@ export function checkDelivery(r: FileReport, pf: Platform, p?: Project): Deliver
   if (r.picture?.flashes.length) warn(`Flashs trop rapides à ${r.picture.flashes.slice(0, 3).map((t) => `${t.toFixed(1)} s`).join(', ')} (plus de 3 par seconde) : gênant pour certaines personnes, TikTok peut masquer la vidéo.`);
   if (r.lufs != null && Math.abs(r.lufs - pf.loudness) > 2) warn(`Volume moyen ${r.lufs.toFixed(1)} LUFS : ${pf.label} normalise autour de ${pf.loudness} LUFS.`);
   if (r.truePeakDb != null && r.truePeakDb > -1) warn(`Crête à ${r.truePeakDb.toFixed(1)} dBTP : au-dessus de −1 dBTP, la conversion de la plateforme peut saturer.`);
+  if (r.phone && r.phone.low > 5) warn(`Sur un téléphone, le son perd ${r.phone.low.toFixed(0)} dB : trop de graves, pas assez de voix claire. Choisis la voix « Naturelle » ou baisse la musique.`);
+  if (r.phone && r.phone.mono > 3) warn(`La musique s’efface sur un téléphone (${r.phone.mono.toFixed(0)} dB perdus quand la gauche et la droite se mélangent) : change de morceau.`);
   if (r.clipped > 0) err(`${r.clipped} échantillon${r.clipped > 1 ? 's' : ''} saturé${r.clipped > 1 ? 's' : ''} dans le son.`);
   if (r.silentStart > 1.5) warn(`${r.silentStart.toFixed(1)} s de silence au début : l’accroche arrive tard.`);
   if (p) {
@@ -175,6 +180,8 @@ export async function analyzeFile(blob: Blob, onProgress?: (p: number) => void):
       }
       report.truePeakDb = tp;
       report.clipped = clippedSamples(ch);
+      await yieldToUI();
+      report.phone = onPhone(ch, sr);
       const thr = 10 ** (-50 / 20);
       let k = 0; while (k < n && Math.abs(ch[0][k]) < thr) k++;
       report.silentStart = k / sr;

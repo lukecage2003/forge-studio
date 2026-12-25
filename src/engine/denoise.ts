@@ -12,7 +12,7 @@ export interface NoiseReport { noiseDb: number; speechDb: number; snr: number; r
 const N = 1024, HOP = 256;
 
 /** in-place radix-2 FFT (re, im of length N) */
-function fft(re: Float64Array, im: Float64Array, inv = false) {
+export function fft(re: Float64Array, im: Float64Array, inv = false) {
   const n = re.length;
   for (let i = 1, j = 0; i < n; i++) {
     let bit = n >> 1;
