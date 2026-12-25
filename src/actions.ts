@@ -35,15 +35,18 @@ export async function importPages(files: File[], opts: { autoCut?: boolean } = {
   if (!files.length) return;
   setUI({ busy: 'Lecture des fichiers…' });
   try {
-    const { pages: imgs, errors } = await filesToPages(files, (label) => setUI({ busy: label }));
+    const read = await filesToPages(files, (label) => setUI({ busy: label })), { errors } = read, { joinStrips } = await import('./engine/strip');
+    // a webtoon comes in slices cut anywhere: put back end to end, then cut where nothing is drawn
+    const imgs = opts.autoCut === false ? read.pages : await joinStrips(read.pages, (label) => setUI({ busy: label }));
     errors.forEach((e) => toast(e, 'error'));
     if (!imgs.length) return;
+    if (imgs.some((x) => x.strip)) toast('Webtoon reconnu : la bande est recoupée entre les dessins, et défilera avec ta voix.');
     const pages: Page[] = [];
     for (let i = 0; i < imgs.length; i++) {
       setUI({ busy: `Préparation des pages ${i + 1}/${imgs.length}…` });
       try {
         const { id, asset } = await importImage(imgs[i].blob);
-        pages.push({ id: uid('pg_'), name: imgs[i].name, mediaId: id, width: asset.width, height: asset.height, source: imgs[i].source, srcIndex: imgs[i].srcIndex, srcCount: imgs[i].srcCount, kindWhy: imgs[i].hint });
+        pages.push({ id: uid('pg_'), name: imgs[i].name, mediaId: id, width: asset.width, height: asset.height, source: imgs[i].source, srcIndex: imgs[i].srcIndex, srcCount: imgs[i].srcCount, kindWhy: imgs[i].hint, ...(imgs[i].strip ? { strip: true as const } : {}) });
       } catch {
         toast(`${imgs[i].name} : image illisible, ignorée.`, 'error');
       }
@@ -100,7 +103,7 @@ export function applyPageAnalysis(pageIds: string[], cuts: Map<string, PageCut &
       if (cut.by === 'ia') byAI++;
       const cls = classifyPage(a.img, a.width, a.height, cut, {
         srcIndex: pg.srcIndex ?? 0, srcCount: pg.srcCount ?? 1, medianAspect: aspects.get(pg.source ?? '') ?? 0.65,
-        hint: pg.kindWhy, prevKind: prev.source === pg.source ? prev.kind : undefined, bubbles: cut.bubbles,
+        hint: pg.kindWhy, strip: pg.strip, prevKind: prev.source === pg.source ? prev.kind : undefined, bubbles: cut.bubbles,
       });
       const pt = texts.get(pg.id);
       const byText = pt && !(pg.kindWhy && cls.why === 'ComicInfo.xml') ? kindFromText(pt, cut.bubbles, cut.diag?.biggest ?? (cut.kind === 'splash' ? 1 : 0), cut.kind === 'panels' ? cut.rects.length : 0) : null;
@@ -169,7 +172,7 @@ export async function redetect(pageId: string) {
   if (!pg || !a) return;
   if (pg.locked) { toast('Page verrouillée : déverrouille-la pour relancer la détection.', 'error'); return; }
   setUI({ busy: 'Lecture des cases…' });
-  const cut = await cutPageSmart(pg.mediaId, a.img, a.width, a.height, project.readingOrder === 'rtl').finally(() => setUI({ busy: null }));
+  const cut = await cutPageSmart(pg.mediaId, a.img, a.width, a.height, project.readingOrder === 'rtl', pg.strip).finally(() => setUI({ busy: null }));
   update((p) => ({ ...p, pages: p.pages.map((x) => (x.id === pageId ? { ...x, cut: cut.kind, cutBy: cut.by, bubbles: cut.bubbles } : x)) }));
   replacePageShots(pageId, cut.rects, cut.kind === 'panels' ? undefined : cut.kind);
   const who = cut.by === 'ia' ? ' (IA locale)' : '';
@@ -1343,7 +1346,7 @@ export async function measureMyVoice(): Promise<string | null> {
 export async function skipNonComics(onProgress?: (i: number, n: number) => void): Promise<string[]> {
   const { readLines } = await import('./engine/paddleOcr');
   const { notComics, pageStats } = await import('./engine/classify');
-  const pages = getState().project.pages.filter((g) => !g.skip && g.kind !== 'cover' && g.kindWhy !== 'choisi à la main' && g.kindWhy !== 'ComicInfo.xml');
+  const pages = getState().project.pages.filter((g) => !g.skip && !(g.strip && (g.srcIndex ?? 0) < (g.srcCount ?? 1) - 2) && g.kind !== 'cover' && g.kindWhy !== 'choisi à la main' && g.kindWhy !== 'ComicInfo.xml');
   const found = new Map<string, { kind: PageKind; why: string }>();
   for (const [i, g] of pages.entries()) {
     onProgress?.(i, pages.length);

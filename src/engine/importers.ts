@@ -6,7 +6,7 @@ import { unzipSync } from 'fflate';
  * Everything happens locally. An archive is recognised by its first bytes, not
  * its extension: many .cbr files are renamed ZIPs, and the other way round.
  */
-export interface PageImage { name: string; blob: Blob; source: string; srcIndex: number; srcCount: number; hint?: string; card?: ComicCard }
+export interface PageImage { name: string; blob: Blob; source: string; srcIndex: number; srcCount: number; hint?: string; card?: ComicCard; /** cut from a long vertical strip (engine/strip) */ strip?: true }
 
 import { comicCard, type ComicCard } from './comicInfo';
 

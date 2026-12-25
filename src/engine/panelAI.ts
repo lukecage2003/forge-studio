@@ -232,7 +232,8 @@ export function cutFromDetection(det: PanelDetection, width: number, height: num
  * Best available page cut: the AI detector when it runs and its result is
  * sound, the classic gutter detectors otherwise. Never throws.
  */
-export async function cutPageSmart(key: string, img: CanvasImageSource, width: number, height: number, rtl = false): Promise<PageCut & { by: 'ia' | 'algo'; bubbles: number }> {
+export async function cutPageSmart(key: string, img: CanvasImageSource, width: number, height: number, rtl = false, strip = false): Promise<PageCut & { by: 'ia' | 'algo'; bubbles: number }> {
+  if (strip) return (await import('./strip')).cutStrip(key, img, width, height);
   // a double page squeezed into the network's square input makes its panels tiny:
   // read each half on its own, then left half before right half (manga: the reverse)
   if (width / height > 1.2) {

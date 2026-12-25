@@ -21,6 +21,8 @@ export interface Page {
   skip?: boolean;
   /** left out once by the auto edit because it is too small to be sharp (engine/alone): never left out again if the user puts it back */
   blurSkip?: boolean;
+  /** a stretch of a webtoon, cut from its long strip (engine/strip): the next page goes on right below */
+  strip?: true;
   /** what the page is: story page, cover, ad… (auto-classified, editable) */
   kind?: PageKind;
   kindWhy?: string;

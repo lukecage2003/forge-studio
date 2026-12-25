@@ -72,6 +72,7 @@ Glisse un ou plusieurs **PDF**, **CBZ/ZIP**, **CBR/RAR**, CB7, CBT ou images (lu
 - **Si la détection n’est pas fiable** (art sans gouttières, peinture, couverture, page texte), la page est animée **par zones** dans l’ordre de lecture avec un projecteur. Une page est donc toujours animée, jamais sautée ni mal découpée.
 - **Pleine page** (splash) : recul et secousse d’impact.
 - Un clic sur l’œil d’une page l’**exclut** du montage (pub, crédits…).
+- **Webtoons et manhwas** : rien à régler. Les tranches (coupées n’importe où, souvent en plein dessin) sont remises bout à bout, puis la bande est recoupée là où rien n’est dessiné. Chaque dessin devient une case, avec les bulles qui flottent à côté. Au montage, la bande défile avec ta voix : la case suivante monte d’en dessous, une case haute se parcourt de haut en bas.
 
 ### Comment la découpe fonctionne
 

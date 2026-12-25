@@ -36,10 +36,10 @@ export const toWatch = new Map<string, Blob>();
 
 export function registerKinds(q: TaskQueue) {
   /* ---------------------------------------------------- comics pages */
-  q.register<{ pageId: string; mediaId: string; name: string; rtl: boolean }, { pageId: string; cut: Cut }>({
+  q.register<{ pageId: string; mediaId: string; name: string; rtl: boolean; strip?: true }, { pageId: string; cut: Cut }>({
     kind: 'pages.detect', lane: 'heavy', family: 'panels', keepResult: true, priority: 60,
     label: (p) => `Lecture des cases · ${p.name}`,
-    key: (p) => `${p.mediaId}|${p.rtl}`,
+    key: (p) => `${p.mediaId}|${p.rtl}${p.strip ? '|bande' : ''}`,
     guard: (p) => `${pid()}|${p.pageId}`,
     run: async (ctx, p) => {
       await ensureMedia(p.mediaId, 'image');
@@ -48,17 +48,19 @@ export function registerKinds(q: TaskQueue) {
       ctx.progress(0.2);
       // the same page seen before (another project, a re-import): its panels come back at once
       const { cachedAnalysis, pageSignature } = await import('../lib/analysisCache');
-      return { pageId: p.pageId, cut: await cachedAnalysis('detect', pageSignature(a.img, a.width, a.height), p.rtl ? 'rtl' : '', () => cutPageSmart(p.mediaId, a.img, a.width, a.height, p.rtl)) };
+      return { pageId: p.pageId, cut: await cachedAnalysis('detect', pageSignature(a.img, a.width, a.height), p.strip ? 'bande' : p.rtl ? 'rtl' : '', () => cutPageSmart(p.mediaId, a.img, a.width, a.height, p.rtl, p.strip)) };
     },
   });
 
   // pages that may not be story pages (few balloons, first or last pages of a file): their text says what they are
-  q.register<{ pageId: string; mediaId: string; srcIndex: number; srcCount: number }, { pageId: string; text: PageText | null; not?: NotComics; note?: string }>({
+  q.register<{ pageId: string; mediaId: string; srcIndex: number; srcCount: number; strip?: true }, { pageId: string; text: PageText | null; not?: NotComics; note?: string }>({
     kind: 'pages.text', lane: 'heavy', family: 'tesseract', keepResult: true, priority: 55, maxAttempts: 2,
     label: () => 'Lecture du texte de la page',
     key: (p) => p.mediaId,
     guard: (p) => `${pid()}|${p.pageId}`,
     run: async (ctx, p) => {
+      // a stretch of a webtoon is always story: a few words on an empty stretch are its narration
+      if (p.strip) return { pageId: p.pageId, text: null, note: 'bande verticale' };
       const det = ctx.input<{ cut: Cut }>('pages.detect')[0];
       const suspect = (det?.cut.bubbles ?? -1) <= 2 || p.srcIndex < 6 || p.srcIndex >= p.srcCount - 4;
       await ensureMedia(p.mediaId, 'image');
@@ -591,8 +593,8 @@ export async function analysePages(pageIds: string[]) {
   for (const id of pageIds) {
     const pg = p.pages.find((x) => x.id === id);
     if (!pg) continue;
-    const d = enqueue('pages.detect', { pageId: pg.id, mediaId: pg.mediaId, name: pg.name, rtl }, { group: 'import' });
-    const t = enqueue('pages.text', { pageId: pg.id, mediaId: pg.mediaId, srcIndex: pg.srcIndex ?? 0, srcCount: pg.srcCount ?? 1 }, { after: [d.id], group: 'import' });
+    const d = enqueue('pages.detect', { pageId: pg.id, mediaId: pg.mediaId, name: pg.name, rtl, ...(pg.strip ? { strip: true as const } : {}) }, { group: 'import' });
+    const t = enqueue('pages.text', { pageId: pg.id, mediaId: pg.mediaId, srcIndex: pg.srcIndex ?? 0, srcCount: pg.srcCount ?? 1, ...(pg.strip ? { strip: true as const } : {}) }, { after: [d.id], group: 'import' });
     ids.push(d.id, t.id);
   }
   // drawn faces after the panels, in the background (local, free): the camera will aim at them

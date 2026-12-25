@@ -142,6 +142,15 @@ describe('d’une case à la suivante', () => {
     // one move a second at most, plain cuts and glides around them
     expect(t.length / x.shots.length).toBeLessThan(0.6);
   });
+  it('un webtoon défile : la case suivante monte d’en dessous, jamais de côté, et une case haute se lit de haut en bas', () => {
+    const e = edit(), x = withStaging({ ...e, pages: e.pages.map((g) => ({ ...g, strip: true as const })) }, 'cases'), order = (id: string | null) => x.pages.findIndex((g) => g.id === id), l = x.shots;
+    let n = 0;
+    l.forEach((s, i) => {
+      const a = l[i - 1]; if (!a || !s.pageId || !a.pageId || s.stage?.mix || a.stage?.mix || s.sfx === 'impact' || s.duration < 0.7 || (a.pageId === s.pageId && Math.abs(a.rect.y - s.rect.y) + Math.abs(a.rect.x - s.rect.x) < 2)) return;
+      n++; expect(s.transition).toBe('slide'); expect(s.stage!.way).toEqual([0, order(s.pageId) < order(a.pageId) || (s.pageId === a.pageId && s.rect.y < a.rect.y) ? -1 : 1]); expect(s.transitionDur).toBeLessThanOrEqual(0.6);
+    });
+    expect(n).toBeGreaterThan(2);
+  });
 });
 
 describe('le même montage en vertical et en 16:9', () => {

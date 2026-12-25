@@ -41,6 +41,16 @@ const tarOf = (files) => Buffer.concat([...files.flatMap((f) => {
   const said = await p.waitForFunction(() => /casse\.cbr : archive illisible/.test(document.body.innerText), null, { timeout: 70000 }).then(() => true, () => false);
   check(said, 'fichier abîmé : le message le dit');
   check((await pages()).length === 7, 'fichier abîmé : aucune page ajoutée');
+  // a webtoon: one long strip, handed out in slices cut every 700 px, right through its five drawings
+  const slices = await p.evaluate(() => {
+    const W = 600, at = [[80, 520], [700, 460], [1500, 700], [2320, 420], [3100, 640]], H = 3860, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+    at.forEach(([y, h], i) => { const g = x.createLinearGradient(0, y, W, y + h); g.addColorStop(0, ['#b33', '#36a', '#383', '#a63', '#639'][i]); g.addColorStop(1, '#fd6'); x.fillStyle = g; x.fillRect(0, y, W, h); x.fillStyle = '#222'; x.beginPath(); x.ellipse(300, y + h * 0.55, 90, h * 0.3, 0, 0, 7); x.fill(); });
+    const o = []; for (let y = 0; y < H; y += 700) { const h = Math.min(700, H - y), k = document.createElement('canvas'); k.width = W; k.height = h; k.getContext('2d').drawImage(c, 0, -y); o.push(k.toDataURL('image/png').split(',')[1]); } return { o, at };
+  });
+  await put('Chapitre 1.cbz', Buffer.from(zipSync(Object.fromEntries(slices.o.map((s, i) => [`${i + 1}.png`, Buffer.from(s, 'base64')])))), 8);
+  await p.waitForFunction(() => window.__forge.getState().project.pages.every((x) => !x.analysing), null, { timeout: 90000 }).catch(() => {});
+  const band = await p.evaluate(() => { const { pages, shots } = window.__forge.getState().project, mine = pages.filter((x) => x.source === 'Chapitre 1'); return { n: mine.length, strip: mine.every((x) => x.strip && x.kind === 'story' && !x.skip), h: mine.map((x) => x.height), cases: shots.filter((s) => mine.some((g) => g.id === s.pageId)).map((s) => Math.round(s.rect.h)) }; });
+  check(band.n > 1 && band.strip && band.cases.length === 5 && band.cases.every((h, i) => Math.abs(h - slices.at[i][1]) < 24), `webtoon : la bande est recollée et recoupée entre les dessins, 5 cases entières (${JSON.stringify(band)})`);
   check(!errs.length, `aucune erreur (${errs.join(' | ')})`);
   await b.close();
   console.log(fails.length ? `\nÉCHEC : ${fails.join(', ')}` : '\nArchives : tout est bon'); process.exit(fails.length ? 1 : 0);

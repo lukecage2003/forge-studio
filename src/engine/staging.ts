@@ -589,30 +589,33 @@ export function withFormat(p: Project, format: Format): Project {
 }
 function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: string }) => number }, enterEvery: number, lean: Partial<Record<CaseMove, number>>): Shot[] {
   const out: Shot[] = [], moves: CaseMove[] = [], count = new Map<string, number>();
-  let prev: { page: string; rect: Rect; to: { x: number; y: number } } | null = null, entered = 0, pushed = -9, heard = -9;
+  let prev: { page: string; strip?: true; rect: Rect; to: { x: number; y: number } } | null = null, entered = 0, pushed = -9, heard = -9;
   for (const b of beats) {
     if (!('says' in b)) { out.push(b.shot); prev = null; continue; }
     const { pg, base } = b, d = b.end - b.at, own = near(b.aim, aimOf(base)), box = own ? heardBox(base) : null, when = box && heardAt(base.match!.heard!, b.words), cited = when ? box : null, quote = !!cited || (b.first && !!base.match?.quote);
     const r = quote ? speakerIn(g, pg, b.aim, cited) : b.aim, tight = Math.min(g.W / (STAGE_UPSCALE * (pg.fine ? FINE_CLOSER : 1)), pg.width);
     const part = (x: number, y: number) => ({ x: Math.min(1, Math.max(0, (x - r.x) / r.w)), y: Math.min(1, Math.max(0, (y - r.y) / r.h)) });
-    const shown = quote || !own ? null : markOf(b, r), e = shown ? mid(shown.m.rect) : aimAt(pg, r, own ? base.focus : undefined), eye = part(e.x, e.y), shape = shapeOf(r, g.A, tight), same = !!prev && prev.page === pg.id && near(prev.rect, r);
+    const shown = quote || !own ? null : markOf(b, r), e = shown ? mid(shown.m.rect) : aimAt(pg, r, own ? base.focus : undefined), eye = part(e.x, e.y), shape = shapeOf(r, g.A, tight), same: boolean = !!prev && prev.page === pg.id && near(prev.rect, r);
     const heads = (pg.faces ?? []).filter((f) => covers(f, r) > 0.6).map((f) => part(f.x + f.w / 2, f.y + f.h / 2));
     // a masked hero, a figure from behind: no face, but someone to go to all the same
     for (const q of pg.bodies ?? []) if (covers(q, r) > 0.6 && !pg.faces?.some((f) => covers(f, q) > 0.6)) heads.push(part(q.x + q.w / 2, q.y + Math.min(q.h * 0.4, q.w * 0.3)));
     /* the way in: glide to the next panel of the page while the sentence goes on, slide to another part of the story, else a plain cut */
     // (or, now and then, the next panel of the page pushes this one, from the side where it is drawn)
+    // a webtoon is read by scrolling: its panels follow each other from below, as the voice goes on
+    const scroll = !!pg.strip && !!prev?.strip && !same && !b.hit && d >= 0.7;
     let transition: Transition = 'cut', way: [number, number] | undefined;
-    if (prev && !b.hit) {
+    if (scroll) { transition = 'slide'; way = [0, prev!.page === pg.id ? (r.y < prev!.rect.y ? -1 : 1) : g.order(pg) < g.order({ id: prev!.page }) ? -1 : 1]; pushed = b.at; }
+    else if (prev && !b.hit) {
       if (prev.page === pg.id && (!b.opens || same)) transition = 'glide';
       else if (prev.page !== pg.id && b.opens && b.at - entered > (ELSEWHERE.test(plain(b.text)) ? 6 : enterEvery)) { transition = 'slide'; way = [0, g.order(pg) < g.order({ id: prev.page }) ? -1 : 1]; entered = pushed = b.at; }
       else if (prev.page === pg.id && d >= 0.9 && b.at - pushed >= PUSH_EVERY) { transition = 'slide'; way = wayTo(prev.rect, r); pushed = b.at; }
     }
     const asked = b.opens && base.match?.move ? ASKED[base.match.move] : undefined, n = moves.length, worn = moves[n - 1] === asked && moves[n - 2] === asked;
-    const move = asked && !worn && (asked !== 'glisse' || shape.wide || shape.tall) ? asked : caseMove({ says: b.says as Set<CaseSay>, words: b.words.length, d, ...shape, first: b.first, last: b.last, lean }, moves);
+    const move: CaseMove = pg.strip && shape.tall && d >= 1 && !same ? 'glisse' : asked && !worn && (asked !== 'glisse' || shape.wide || shape.tall) ? asked : caseMove({ says: b.says as Set<CaseSay>, words: b.words.length, d, ...shape, first: b.first, last: b.last, lean }, moves);
     moves.push(move);
     // from the other end of the panel, or from another face, to where the eye goes; the same panel again: from where the camera is
     const other = heads.filter((h) => Math.hypot((h.x - eye.x) * r.w, (h.y - eye.y) * r.h) > tight * 0.4).sort((a, c) => Math.abs(c.x - eye.x) - Math.abs(a.x - eye.x))[0];
-    let { from, to } = wayAcross(move, eye, shape.wide, other);
+    let { from, to }: Record<'from' | 'to', { x: number; y: number }> = pg.strip && shape.tall && move === 'glisse' ? { from: { x: eye.x, y: 0.1 }, to: { x: eye.x, y: Math.max(eye.y, 0.88) } } : wayAcross(move, eye, shape.wide, other);
     if (same && prev) { from = prev.to; if (Math.hypot(to.x - from.x, to.y - from.y) < 0.15) to = other ?? { x: from.x > 0.5 ? 0.15 : 0.85, y: from.y }; }
     const path = quote ? sayingIt(g, r, tight, e, ...[cited ? [cited] : pg.letters ?? [], pg.faces ?? []].map((l) => l.filter((o) => covers(o, r) > 0.6)) as [Rect[], Rect[]], cited && when ? { line: Math.max(...base.match!.heard!.words.map((w) => w.h)), at: (when.s - b.at) / d, d } : undefined) : shown ? toDetail(g, r, tight, shown.m, (shown.s - b.at) / d, d) : caseCamera(r, move, from, to, { aspect: g.A, tight, d, letters: pg.letters, faces: pg.faces, bodies: pg.bodies });
     // what the drawing itself makes heard, once in a while
@@ -623,12 +626,12 @@ function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: str
     out.push({
       ...base, id: k ? `${key}_s${k}` : key, pageId: pg.id, layout: 'full', framing: 'fit', group: undefined, zone: undefined, shape: whole ? base.shape : undefined, focus: undefined, balloons: undefined, relief: undefined, cutout: undefined,
       inPage: undefined, shared: undefined, linear: undefined, keepFrame: undefined, tp: undefined, rect: r, motion, intensity: 0.2, duration, path, shake: 0,
-      transition, transitionDur: transition === 'cut' ? 0 : r3(Math.min(0.42, d * 0.3)), sfx: b.hit ? 'impact' : transition === 'slide' && prev?.page !== pg.id ? 'auto' : 'none', sound: drawn ? { id: drawn.sound.id, at: drawn.sound.at, t: r3(Math.min(0.35, d * 0.3)), gain: 0.6 } : undefined,
+      transition, transitionDur: transition === 'cut' ? 0 : r3(scroll ? Math.min(0.6, d * 0.35) : Math.min(0.42, d * 0.3)), sfx: b.hit ? 'impact' : transition === 'slide' && !scroll && prev?.page !== pg.id ? 'auto' : 'none', sound: drawn ? { id: drawn.sound.id, at: drawn.sound.at, t: r3(Math.min(0.35, d * 0.3)), gain: 0.6 } : undefined,
       ...(k ? { caption: { ...base.caption, text: '' }, nameTag: undefined } : {}),
       stage: { treat: AS[move], aim: { ...b.aim }, plain: true, ...(way ? { way } : {}), ...(b.hit && !b.first ? { full: true as const } : {}) }, why: `Mise en scène : ${quote ? 'la case où c’est dit, puis son visage' : `la case seule, ${CASE_FR[move]}`}${say ? ` (${SAY_FR[say]})` : ''}${b.hit ? ' · temps fort' : ''}${drawn ? ` · « ${drawn.word} » s’entend` : ''}${b.opens && !k && base.match?.why ? ` · ${base.match.by ?? 'IA'} : ${base.match.why}` : ''}`,
       auto: { duration, layout: 'full', motion, style: base.auto?.style ?? 'dynamic' },
     });
-    prev = { page: pg.id, rect: r, to };
+    prev = { page: pg.id, strip: pg.strip, rect: r, to };
   }
   return out;
 }
