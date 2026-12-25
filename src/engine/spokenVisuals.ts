@@ -51,7 +51,8 @@ function worlds(p: Project, s: Sentence, k: string[]): SpokenVisual | null {
   }
   // « les deux planètes se heurtent », « nos mondes entrent en collision » : two of them, and the shock
   const hit = k.findIndex((w) => HIT.test(w)), two = at.some((i) => /^(deux|two|nos|les|both)$/.test(k[i - 1] ?? '') && /s$/.test(k[i])) || (at.length > 1 && k.some((w) => /^(contre|against)$/.test(w)));
-  if (hit >= 0 && two) return { at: runUp(s, Math.max(0, Math.min(at[0], hit) - 1)), end: Math.max(s.e, s.words[hit].s + 1.6), why: `« ${clean(s.words[at[0]].w)} … ${clean(s.words[hit].w)} » : deux mondes qui se percutent`, weight: 3, diagram: scene(p, { kind: 'stars', comp: 'collision', items: [item(word), item(word)] }) };
+  const start = hit >= 0 && two ? runUp(s, Math.max(0, Math.min(at[0], hit) - 1)) : 0;
+  if (hit >= 0 && two) return { at: start, end: Math.max(s.e, Math.min(s.words[hit].s + 1.6, start + 2.6)), why: `« ${clean(s.words[at[0]].w)} … ${clean(s.words[hit].w)} » : deux mondes qui se percutent`, weight: 3, diagram: scene(p, { kind: 'stars', comp: 'collision', items: [item(word), item(word)] }) };
   // « sept planètes »
   const n = at.find((i) => /^(planetes|mondes|planets|worlds)$/.test(k[i]) && ((NUM[k[i - 1]] ?? +k[i - 1]) >= 3) && ((NUM[k[i - 1]] ?? +k[i - 1]) <= 12));
   if (n !== undefined) {

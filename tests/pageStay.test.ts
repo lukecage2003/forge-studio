@@ -13,6 +13,9 @@ describe('une page ne dure pas trop', () => {
   it('plus la page dure, plus la phrase doit être sûre pour y rester', () => {
     expect([outstayed(5, 0.3), outstayed(8, 0.35), outstayed(8, 0.7), outstayed(11, 0.7), outstayed(11, 0.9)]).toEqual([false, true, false, true, false]);
   });
+  it('case par case, la page n’est jamais à l’écran : on ne la quitte que bien plus tard', () => {
+    expect([outstayed(8, 0.35, true), outstayed(19, 0.35, true), outstayed(21, 0.35, true), outstayed(21, 0.9, true)]).toEqual([false, false, true, false]);
+  });
   it('l’histoire avance sur une page pas encore vue, sans prendre la case d’une phrase à venir', () => {
     expect(nextPage(1, 'a2', [], [as(0, 'a1', 0.9), as(1, 'a2', 0.3), as(2, 'd1', 0.8)], order, pageOf, new Set(['a1', 'a2']))).toBe('b1');
     expect(nextPage(1, 'a2', [], [as(1, 'a2', 0.3), as(2, 'b1', 0.4), as(3, 'd1', 0.8)], order, pageOf, new Set(['a1']))).toBe('c1');

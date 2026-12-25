@@ -287,7 +287,8 @@ export function withStaging(p: Project, id: StagingId): Project {
       const base = (run.shots.find((t) => (at + end) / 2 < t.end) ?? run.shots[run.shots.length - 1]).shot, pg = pages.get(base.pageId!)!;
       let aim = aimOf(base);
       // the same panel for several ideas: the eye goes on reading the page, unless the next sentence is about that panel
-      if (prev && prev.page === pg.id && near(prev.aim, aim)) {
+      // (« Case par case »: the camera moves inside the panel instead, the next one was never checked against what is said)
+      if (id !== 'cases' && prev && prev.page === pg.id && near(prev.aim, aim)) {
         const order = rowsOf(pg.panels ?? [], rtl).flat(), i = order.findIndex((r) => near(r, aim) || covers(r, aim) > 0.8);
         const nx = i >= 0 ? order[i + 1] : undefined;
         if (nx && k % 2 === 1 && !(nextAim?.pageId === pg.id && near(aimOf(nextAim), nx)) && nx.w * nx.h > pg.width * pg.height * 0.03) aim = nx;
@@ -496,7 +497,7 @@ function filmCases(beats: (Beat | TimedShot)[], g: Geo, enterEvery: number, lean
     else if (move === 'recule') to = { x: 0.5, y: 0.5 };
     else if (move === 'avance') from = { x: (eye.x + 0.5) / 2, y: (eye.y + 0.5) / 2 };
     if (same && prev) { from = prev.to; if (Math.hypot(to.x - from.x, to.y - from.y) < 0.15) to = other ?? { x: from.x > 0.5 ? 0.15 : 0.85, y: from.y }; }
-    const path = quote ? sayingIt(g, r, tight, e) : caseCamera(r, move, from, to, { aspect: g.A, tight, d, letters: pg.letters, faces: pg.faces });
+    const path = quote ? sayingIt(g, r, tight, e, ...[pg.letters ?? [], pg.faces ?? []].map((l) => l.filter((o) => covers(o, r) > 0.6)) as [Rect[], Rect[]]) : caseCamera(r, move, from, to, { aspect: g.A, tight, d, letters: pg.letters, faces: pg.faces });
     // what the drawing itself makes heard, once in a while
     const drawn = quote || b.at - heard < 5 || b.at < 1 ? null : soundOf(pg, r, own ? base.text : undefined);
     if (drawn) heard = b.at;
@@ -514,10 +515,15 @@ function filmCases(beats: (Beat | TimedShot)[], g: Geo, enterEvery: number, lean
   }
   return out;
 }
-/** the panel where the first words are said: the balloon and the one who says it, then closer to the face */
-function sayingIt(g: Geo, r: Rect, tight: number, eye: { x: number; y: number }): CamKey[] {
-  const vw = Math.max(r.w, tight), z = Math.max(tight, Math.min(vw, Math.max(vw * 0.74, (r.h * g.A) / 0.6)));
-  const cx = z >= r.w ? mid(r).x : Math.min(r.x + r.w - z / 2, Math.max(r.x + z / 2, eye.x));
+/** the panel where the first words are said: the balloon and the one who says it, then closer to the face, the balloon still whole */
+function sayingIt(g: Geo, r: Rect, tight: number, eye: { x: number; y: number }, said: Rect[], faces: Rect[]): CamKey[] {
+  // the words nearest to the face: the ones being said; both stay in the picture
+  const words = [...said].sort((a, b) => Math.hypot(mid(a).x - eye.x, mid(a).y - eye.y) - Math.hypot(mid(b).x - eye.x, mid(b).y - eye.y))[0], air = r.w * 0.03;
+  const keep = [words, faces.find((f) => eye.x >= f.x && eye.x <= f.x + f.w && eye.y >= f.y && eye.y <= f.y + f.h)].filter((k): k is Rect => !!k);
+  const left = Math.max(r.x, Math.min(eye.x, ...keep.map((k) => k.x - air))), right = Math.min(r.x + r.w, Math.max(eye.x, ...keep.map((k) => k.x + k.w + air)));
+  const vw = Math.max(r.w, tight), z = Math.max(tight, Math.min(vw, Math.max(vw * 0.74, (r.h * g.A) / 0.6, right - left)));
+  // the face in the middle, moved just enough for the words
+  const want = Math.min(left + z / 2, Math.max(right - z / 2, eye.x)), cx = z >= r.w ? mid(r).x : Math.min(r.x + r.w - z / 2, Math.max(r.x + z / 2, want));
   return [{ t: 0, cx: r3(mid(r).x), cy: r3(mid(r).y), vw: r3(vw), ease: 'smooth' }, { t: 1, cx: r3(cx), cy: r3(mid(r).y), vw: r3(z), ease: 'smooth' }];
 }
 /** a sound effect lettered in this panel: a word alone on its line, never one said in a balloon among others */
@@ -553,7 +559,7 @@ export function withStagedFinish(p0: Project, id: StagingId): Project {
     const curve = caseMusic(hits);
     x = { ...x, fx: (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap|epic)_/.test(f.id)), autoSfx: { on: true, ...(x.autoSfx ?? {}), volume: 0.45, perMin: 3 }, ambience: x.ambience ?? { on: true }, musicCurve: curve.length ? curve : undefined, loopEnd: undefined };
     if (x.subtitles.length) x = withWords(x, !!p0.staging);
-    return p0.opening && p0.opening !== 'direct' ? withOpening(x, p0.opening) : x;
+    return p0.opening ? withOpening(x, p0.opening) : x;
   }
   const V = suited(STAGINGS[id], subjectOf(p));
   const fx = (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap|epic)_/.test(f.id));

@@ -13,7 +13,12 @@ type PageOf = (id: string) => string | null | undefined;
 
 /** seconds the picture may stay on one page before an unsure sentence turns it */
 export const PAGE_STAY = 7;
-export const outstayed = (stay: number, conf: number) => (stay > PAGE_STAY && conf < 0.6) || (stay > PAGE_STAY * 1.5 && conf < 0.8);
+/**
+ * `cutOut`: each panel shown alone, the page itself is never on screen (« Case par case »): long only much later.
+ * Measured on five narrations: 187 right of 239 when a page is left as usual, 193 with this, none of the five worse.
+ */
+export const CUT_OUT_STAY = 20;
+export const outstayed = (stay: number, conf: number, cutOut = false) => (!cutOut || stay > CUT_OUT_STAY) && ((stay > PAGE_STAY && conf < 0.6) || (stay > PAGE_STAY * 1.5 && conf < 0.8));
 /** nothing new left on this page: every other panel of it was already on screen */
 export const allSeen = (now: string, order: string[], pageOf: PageOf, used: Set<string>) => !order.some((id) => id !== now && !used.has(id) && pageOf(id) === pageOf(now));
 

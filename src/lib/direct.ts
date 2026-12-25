@@ -212,7 +212,9 @@ export async function directEdit(): Promise<boolean> {
     const { withoutBlurryPages } = await import('../engine/alone');
     const U = await import('../engine/upscale'), enlargeable = await U.canEnlarge().catch(() => false);
     const { project: ready, out: blurry, kept: allBlurry } = withoutBlurryPages({ ...getState().project, audio: spoken, alone: getState().project.alone ?? true }, enlargeable);
-    const { project, report } = await autoMontage(ready, { style: 'dynamic', profile, length: 'voice', hook: '', redetect: false, beatSync: true, captionStyle: true, subtitles: true, story: 'auto', visuals: SUBJECTS[subjectOf(ready)].visuals, onProgress: (l, x) => set({ detail: `${l} ${Math.round(x * 100)} %` }) });
+    // how the ideas are put on screen: the variant the user chose last (« Case par case » at first), else the classic finish
+    const { angleFor, noteAngle, stagingChoice } = await import('./stagingChoice'), choice = stagingChoice();
+    const { project, report } = await autoMontage(ready, { style: 'dynamic', cutOut: choice === 'cases', profile, length: 'voice', hook: '', redetect: false, beatSync: true, captionStyle: true, subtitles: true, story: 'auto', visuals: SUBJECTS[subjectOf(ready)].visuals, onProgress: (l, x) => set({ detail: `${l} ${Math.round(x * 100)} %` }) });
     try { const { takeVersion } = await import('./studio'); await takeVersion('Avant le montage direct', true); } catch { /* no workspace: undo still works */ }
     // what the voice describes and no panel shows (two worlds, a journey, a duel): the scene laid on the very words
     // In a story told over its own pages the drawings show it: only two worlds that collide get their scene there
@@ -223,9 +225,7 @@ export async function directEdit(): Promise<boolean> {
     const reading = (i: number, n: number) => set({ detail: `Bulles et textes des pages ${i + 1} / ${n}…` });
     const dressed = await withAutoOverlays(await withLetters(seen.project, reading).catch(() => seen.project));
     const { withStagedFinish } = await import('../engine/staging');
-    const { angleFor, noteAngle, stagingChoice } = await import('./stagingChoice');
-    // how the ideas are put on screen: the variant the user chose last (« Cinéma » at first), else the classic finish
-    const choice = stagingChoice(), staged = choice === 'classique' || dressed.alone === 'always' ? dressed : withStagedFinish({ ...dressed, angle: angleFor(dressed) }, choice);
+    const staged = choice === 'classique' || dressed.alone === 'always' ? dressed : withStagedFinish({ ...dressed, angle: angleFor(dressed) }, choice);
     const dressedUp = staged.staging ? staged : withProFinish(dressed), cut = { ...dressedUp, ambience: dressedUp.ambience ?? { on: true } };
     // the radio voice goes further on a take given as it is (engine/radio); a choice already made stays
     const finished = (cut.mix?.voice ?? 'radio') === 'radio' ? { ...cut, mix: { voiceClean: true, target: -14, ...(cut.mix ?? {}), rich: cut.mix?.rich ?? true } } : cut;

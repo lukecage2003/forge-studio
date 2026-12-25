@@ -94,11 +94,25 @@ describe('case par case : le montage entier', () => {
     hits.slice(1).forEach((t, i) => expect(t - hits[i]).toBeGreaterThan(HITS.apart - 0.2));
     for (const t of hits) expect(x.musicCurve!.some(([k, g]) => g < 0.1 && k < t && k > t - 1)).toBe(true);
   });
+  it('la bulle dite au début reste entière jusqu’au bout, même loin du visage', () => {
+    const p = edit(), r = p.shots[0].rect, said = { x: 200, y: 90, w: 170, h: 80 };
+    p.pages[0] = { ...p.pages[0], letters: [said], faces: [{ x: 960, y: 60, w: 150, h: 200, n: 1, s: 0.8 }] };
+    p.shots[0] = { ...p.shots[0], match: { ...p.shots[0].match!, quote: true } };
+    const s = withStaging(p, 'cases').shots[0], end = s.path!.at(-1)!;
+    expect(s.rect.x).toBeLessThanOrEqual(said.x); expect(end.vw).toBeLessThan(r.w);
+    expect(end.cx - end.vw / 2).toBeLessThanOrEqual(said.x); expect(end.cx + end.vw / 2).toBeGreaterThanOrEqual(1110);
+  });
+  it('une phrase longue reste dans sa case : jamais la case d’à côté, que personne n’a demandée', () => {
+    const p = edit(), asked = p.shots.map((s) => [s.pageId, s.rect.x, s.rect.y].join());
+    for (const s of withStaging(p, 'cases').shots) expect(asked).toContain([s.pageId, s.rect.x, s.rect.y].join());
+  });
   it('un plan changé à la main ne bouge pas ; refaire ne change rien ; revenir au classique enlève tout', () => {
     const p = edit(); p.shots[2] = { ...p.shots[2], motion: 'pan-left' };
     expect(withStaging(p, 'cases').shots.find((s) => s.id === 's2')).toBe(p.shots[2]);
     const sig = (q: typeof x) => q.shots.map((s) => [s.pageId, s.stage?.treat, s.duration, s.transition, s.path?.[1].vw].join()).join('|');
     expect(sig(withStagedFinish(x, 'cases'))).toBe(sig(x)); expect(sig(withStagedFinish(withStagedFinish(x, 'cinema'), 'cases'))).toBe(sig(x));
+    // the plain opening is remembered too
+    expect(withStagedFinish({ ...x, opening: 'direct' }, 'cases').opening).toBe('direct');
     const back = withoutStaging(x); expect(back.shots.some((s) => s.stage || s.path || s.sound)).toBe(false);
   });
   it('c’est la mise en scène proposée d’office ; un projet qui l’utilise se rouvre tel quel', () => {

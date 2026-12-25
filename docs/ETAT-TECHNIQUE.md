@@ -168,3 +168,10 @@ Quatre styles (`src/engine/viz/tokens.ts`) et vingt-neuf compositions (`src/engi
 
 **Reste à faire** : export d'une scène sur fond transparent ; import CSV ; placement libre à la souris.
 **Non testé** : vraie carte graphique, application Windows.
+
+## Case par case — 25 décembre 2026
+Mise en scène proposée d'office (`src/engine/cases.ts`, `filmCases` dans `src/engine/staging.ts`) : une phrase, une case découpée sur fond sombre, les mots dessous. La caméra avance, recule, parcourt la case ou la tient. Rien d'autre n'est ajouté.
+
+- **Sons** : seulement si le dessin en montre un (`drawnSound`), plus cinq temps forts au plus ; la musique se tait juste avant.
+- **Pages** : la page n'étant jamais à l'écran, on n'en change plus parce qu'elle dure (`CUT_OUT_STAY`). Mesuré sur cinq récits dont les réponses ont été écrites à la main : 193 phrases sur la bonne page contre 187, sur 239 ; aucun des cinq récits n'y perd.
+- **Limite** : le choix des cases reste le point faible. Sur un récit réel de 164 s, l'IA locale seule est encore loin des cases choisies en regardant les pages ; un service qui voit les pages (`src/engine/eye.ts`) est fait pour cela, mais n'a pas été mesuré sur ce récit.

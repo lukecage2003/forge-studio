@@ -67,6 +67,8 @@ export interface AutoOptions {
   profile?: ProfileId;
   /** production model: what the video is made of (see MODELS) */
   model?: ProductionModel;
+  /** the panels will be shown one by one, cut out of their page: a page is not left because it lasts (engine/pageStay) */
+  cutOut?: boolean;
   /** the diagrams taken from the script when no model is chosen (engine/subject) */
   visuals?: string[];
   /** creative director: which decisions it may take (all on by default) */
@@ -611,7 +613,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         let since = ws;
         for (let k = out.length - 1; k >= 0 && out[k].pageId === pageNow; k--) since = out[k].start ?? since;
         const stay = we - since;
-        const other = stay > len + 0.1 && outstayed(stay, a.conf) && allSeen(firstId, order, pageOf, used)
+        const other = stay > len + 0.1 && outstayed(stay, a.conf, o.cutOut) && allSeen(firstId, order, pageOf, used)
           ? nextPage(i, firstId, a.alts, plan.assign, order, pageOf, used, plan.fit) : null;
         if (other) { firstId = other; a.conf = Math.min(a.conf, 0.45); turned++; }
       }
