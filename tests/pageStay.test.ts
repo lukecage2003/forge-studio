@@ -21,6 +21,9 @@ describe('une page ne dure pas trop', () => {
     expect(nextPage(4, 'd1', ['d1', 'a1', 'b1'], [as(4, 'd1', 0.35)], order, pageOf, new Set(['a1', 'd1']))).toBe('b1');
     expect(nextPage(4, 'd1', ['d1'], [as(4, 'd1', 0.35)], order, pageOf, new Set())).toBeNull();
   });
+  it('une page de la suite de l’histoire n’est jamais montrée d’avance', () => {
+    expect(nextPage(1, 'a2', ['d1'], [as(1, 'a2', 0.3), as(2, 'b1', 0.8)], order, pageOf, new Set(['a1', 'a2']))).toBeNull();
+  });
 });
 
 describe('ce que Forge entend', () => {

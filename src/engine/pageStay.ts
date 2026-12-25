@@ -18,5 +18,7 @@ export function nextPage(i: number, now: string, alts: string[], assign: Assignm
   const fresh = (id: string) => elsewhere(id) && !used.has(id) && !planned.has(id);
   const sure = assign.filter((x) => x.sentence > i && x.shotId && x.conf >= 0.6 && elsewhere(x.shotId)).sort((a, b) => a.sentence - b.sentence)[0];
   const here = order.indexOf(now), to = sure ? order.indexOf(sure.shotId!) : -1;
-  return (to > here ? order.slice(here + 1, to).find(fresh) : undefined) ?? alts.find(fresh) ?? alts.find(elsewhere) ?? null;
+  // never a page from further on in the story: it would tell what comes next
+  const told = alts.filter((id) => to < 0 || order.indexOf(id) < to);
+  return (to > here ? order.slice(here + 1, to).find(fresh) : undefined) ?? told.find(fresh) ?? told.find(elsewhere) ?? null;
 }
