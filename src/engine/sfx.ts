@@ -1,3 +1,4 @@
+import { lowNote, tuneRate } from './tune';
 import { timeWall, WALL } from './viz/wall';
 import { isAlone } from './alone';
 import type { Project } from '../types';
@@ -48,6 +49,11 @@ function biquadBP(x: Float32Array, sr: number, f0At: (i: number) => number, q: n
   }
   return y;
 }
+
+/** the hits whose low note is heard as a note */
+const TUNED = new Set<Kind>(['impact', 'boom', 'punch']);
+const notes = new WeakMap<AudioBuffer, number | null>();
+const noteOf = (b: AudioBuffer) => { let n = notes.get(b); if (n === undefined) notes.set(b, (n = lowNote(b.getChannelData(0), b.sampleRate))); return n; };
 
 /** the sound of an event and where its strongest moment is in it */
 function make(ctx: BaseAudioContext, kind: Kind, sound: Sound | null): { buf: AudioBuffer; at: number } {
@@ -167,10 +173,11 @@ export function scheduleSfx(ctx: BaseAudioContext, dest: AudioNode, p: Project, 
   for (const e of sfxEvents(p)) {
     const { buf, at } = make(ctx, e.kind, p.autoSfx?.pack !== 'synth' ? e.sound ?? null : null);
     // the strongest moment of every sound falls where the event wants it, whatever its length
-    const t = Math.max(0, e.t + LEAD[e.kind] - at);
+    const speed = TUNED.has(e.kind) ? tuneRate(noteOf(buf), p.autoSfx?.key) : 1, t = Math.max(0, e.t + LEAD[e.kind] - at / speed);
     if (t < t0 - 0.05 || t >= until) continue;
     const src = ctx.createBufferSource();
     src.buffer = buf;
+    if (speed !== 1) src.playbackRate.value = speed;
     const g = ctx.createGain();
     g.gain.value = vol * e.gain * 0.5;
     src.connect(g);

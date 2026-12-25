@@ -22,3 +22,20 @@ export function nextPage(i: number, now: string, alts: string[], assign: Assignm
   const told = alts.filter((id) => to < 0 || order.indexOf(id) < to);
   return (to > here ? order.slice(here + 1, to).find(fresh) : undefined) ?? told.find(fresh) ?? told.find(elsewhere) ?? null;
 }
+
+/**
+ * THE PAGE JUMPED OVER — the story goes from one page to a later one and settles there, but a page between the two was
+ * never shown: the first idea, when its match is not sure, belongs to it (what it draws happens between what was told and
+ * what comes). `stays`: seconds the next sentences spend on the new page. Measured on two narrations of one issue: it
+ * changes one sentence in each, « the planet explodes », and gives it the page of the explosion.
+ * Returns the biggest panel of the last such page.
+ */
+export function jumpedPage(i: number, now: string, before: string | null, stays: number, conf: number, assign: Assignment[], order: string[], pageOf: (id: string) => string | null | undefined, size: (id: string) => number, used: Set<string>): string | null {
+  if (!before || conf >= 0.6 || stays <= PAGE_STAY) return null;
+  const from = order.indexOf(before), to = order.indexOf(now), a = pageOf(before), b = pageOf(now);
+  if (from < 0 || to <= from || a == null || a === b) return null;
+  const planned = new Set(assign.filter((x) => x.sentence > i && x.shotId).map((x) => pageOf(x.shotId!))), shown = new Set([...used].map(pageOf));
+  const between = order.slice(from + 1, to).filter((id) => { const p = pageOf(id); return p != null && p !== a && p !== b && !planned.has(p) && !shown.has(p); });
+  const last = between.length ? pageOf(between[between.length - 1]) : null;
+  return between.filter((id) => pageOf(id) === last).sort((x, y) => size(y) - size(x))[0] ?? null;
+}

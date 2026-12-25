@@ -1,4 +1,5 @@
 import type { Rect } from '../types';
+import { zoomBetween } from '../vendor/d3-interpolate/zoom';
 
 /**
  * CAMERA PATH ENGINE
@@ -13,7 +14,7 @@ import type { Rect } from '../types';
  */
 
 type Ease = 'smooth' | 'linear' | 'in' | 'out';
-export interface CamKey { t: number; cx: number; cy: number; vw: number; /** stillness on this key (fraction of the shot) */ hold?: number; /** how the move that LEAVES this key accelerates */ ease?: Ease }
+export interface CamKey { t: number; cx: number; cy: number; vw: number; /** stillness on this key (fraction of the shot) */ hold?: number; /** how the move that LEAVES this key accelerates */ ease?: Ease; /** the way out of this key steps back before it closes in, this much (0..√2); absent: straight on */ arc?: number }
 const EASES: Record<Ease, (x: number) => number> = { smooth: (x) => x * x * (3 - 2 * x), linear: (x) => x, in: (x) => x * x, out: (x) => 1 - (1 - x) * (1 - x) };
 export interface View { cx: number; cy: number; vw: number }
 
@@ -39,6 +40,8 @@ export function evalPath(keys: CamKey[], p: number): View {
   const start = Math.min(b.t, a.t + (a.hold ?? 0));
   if (q <= start) return { cx: a.cx, cy: a.cy, vw: a.vw };
   const u = (EASES[a.ease ?? 'smooth'] ?? smooth)(clamp((q - start) / Math.max(1e-6, b.t - start), 0, 1));
+  // the way a map flies from a town to another: it feels even, however far the next view is
+  if (a.arc) return zoomBetween(a, b, a.arc).at(u);
   const k0 = keys[Math.max(0, i - 1)], k3 = keys[Math.min(keys.length - 1, i + 2)];
   // zoom interpolated in log space: a zoom of ×2 feels the same speed as ×0.5
   const lw = (k: CamKey) => Math.log(k.vw);
@@ -47,6 +50,28 @@ export function evalPath(keys: CamKey[], p: number): View {
     cy: cr(k0.cy, a.cy, b.cy, k3.cy, u),
     vw: Math.exp(cr(lw(k0), lw(a), lw(b), lw(k3), u)),
   };
+}
+
+/** views a second the eye follows without effort (the « speed » of flyTo in MapLibre), and the fastest that still reads */
+const EASY = 1.2, FASTEST = 1.9;
+/** how long the camera needs to go from a view to another at an even pace, in seconds; `least`: under it, a cut is better */
+export function glideTime(a: View, b: View): { good: number; least: number } {
+  const S = zoomBetween(a, b).S;
+  return { good: S / EASY, least: S / FASTEST };
+}
+/** the moves of a path made even, as far as the page allows: never a view that shows out of the page */
+export function withArcs(keys: CamKey[], page: Rect, aspect: number): CamKey[] {
+  const out = (v: View) => Math.max(0, v.vw - page.w, v.vw / aspect - page.h, page.x - (v.cx - v.vw / 2), v.cx + v.vw / 2 - page.x - page.w, page.y - (v.cy - v.vw / aspect / 2), v.cy + v.vw / aspect / 2 - page.y - page.h);
+  return keys.map((k, i) => {
+    const n = keys[i + 1];
+    if (!n || Math.hypot(n.cx - k.cx, n.cy - k.cy) < Math.min(k.vw, n.vw) * 0.3) return k;
+    const slack = Math.max(out(k), out(n)) + 0.5;
+    for (const arc of [1.42, 1.2, 1, 0.8, 0.6]) {
+      const z = zoomBetween(k, n, arc);
+      if (Array.from({ length: 24 }, (_, q) => out(z.at((q + 1) / 25))).every((x) => x <= slack)) return { ...k, arc };
+    }
+    return k;
+  });
 }
 
 /** the view that frames a region with some context around it */

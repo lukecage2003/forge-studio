@@ -6,7 +6,9 @@ import { unzipSync } from 'fflate';
  * Everything happens locally. An archive is recognised by its first bytes, not
  * its extension: many .cbr files are renamed ZIPs, and the other way round.
  */
-export interface PageImage { name: string; blob: Blob; source: string; srcIndex: number; srcCount: number; hint?: string }
+export interface PageImage { name: string; blob: Blob; source: string; srcIndex: number; srcCount: number; hint?: string; card?: ComicCard }
+
+import { comicCard, type ComicCard } from './comicInfo';
 
 const natural = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' });
 const IMG = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
@@ -133,14 +135,14 @@ async function archiveFiles(f: File): Promise<Record<string, Uint8Array>> {
 function archivePages(files: Record<string, Uint8Array>, name: string): PageImage[] {
   const base = name.replace(ARCHIVE, '');
   const infoKey = Object.keys(files).find((k) => /comicinfo\.xml$/i.test(k));
-  const types = infoKey ? comicInfoTypes(new TextDecoder().decode(files[infoKey])) : {};
+  const info = infoKey ? new TextDecoder().decode(files[infoKey]) : '', types = comicInfoTypes(info), card = comicCard(info) ?? undefined;
   const keys = Object.keys(files).filter((k) => IMG.test(k)).sort(natural.compare);
   return keys.map((k, i) => {
     const ext = k.split('.').pop()!.toLowerCase();
     const type = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
     return {
       name: `${base} p${String(i + 1).padStart(2, '0')}`, blob: new Blob([files[k] as BlobPart], { type }),
-      source: base, srcIndex: i, srcCount: keys.length, hint: types[i],
+      source: base, srcIndex: i, srcCount: keys.length, hint: types[i], card,
     };
   });
 }

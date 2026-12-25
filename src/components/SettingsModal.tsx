@@ -1,3 +1,4 @@
+import { livenessText } from '../lib/liveness';
 import { useEffect, useState } from 'react';
 import { Brain, KeyRound, Loader2, Settings2, X, CheckCircle2, Eye, EyeOff, Languages } from 'lucide-react';
 import { DEFAULT_MODEL, getGoogle, setGoogle, testGoogle } from '../engine/google';
@@ -224,7 +225,8 @@ async function pcReport(r: BenchResult): Promise<string> {
     `Export : ${r.exportFactor == null ? 'impossible' : `${r.exportFactor.toFixed(2)} × la durée de la vidéo`}`,
     `Encodeurs : H.264 ${r.h264 ? 'oui' : 'non'} · H.264 4K ${r.h264_4k ? 'oui' : 'non'} · AAC ${r.aac ? 'oui' : 'non'}`,
     `IA locale : ${r.ai ? `${ms(r.ai.ms)} sur ${r.ai.device}` : 'non mesurée'}`,
-    `Aperçu : ${r.previewFps} images/s`, '',
+    `Aperçu : ${r.previewFps} images/s`,
+    `Réponse aux clics (la plus lente, une sur cinquante mise à part) : ${livenessText()}`, '',
     'Carte graphique utilisée par (moteurs déjà lancés pendant cette session) :',
     ...(devicesInUse().length ? devicesInUse().map(([e, d]) => `- ${e} : ${d === 'webgpu' ? 'carte graphique' : 'processeur'}`) : ['- aucun moteur d’IA locale lancé pour l’instant : importe des planches ou lance une transcription, puis refais le rapport']),
     `- Export vidéo : encodeur ${r.h264 ? 'H.264 disponible' : 'H.264 absent'} (l’encodeur de la carte graphique est demandé en priorité)`, '', 'Conseils :', ...r.verdict.map((v) => `- ${v}`), '',

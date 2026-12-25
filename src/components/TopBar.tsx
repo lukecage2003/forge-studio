@@ -63,17 +63,7 @@ export function TopBar() {
     download(blob, `${p.name || 'projet'}.forge`);
     toast(`Projet enregistré sur ton ordinateur${versions ? ` avec ${versions} version${versions > 1 ? 's' : ''}` : ''}`);
   };
-  const openFile = async (f?: File) => {
-    if (!f) return;
-    try {
-      const { importForge } = await import('../lib/studio');
-      const r = await importForge(f);
-      toast(`Projet « ${r.name} » ouvert${r.versionsAdded ? ` avec ${r.versionsAdded} version${r.versionsAdded > 1 ? 's' : ''}` : ''}${r.keptBefore ? ' — l’état précédent est gardé dans les versions' : ''}`);
-      if (r.manifest?.missing.length) toast(`${r.manifest.missing.length} média manquait déjà dans ce fichier`, 'error');
-    } catch (e) {
-      toast((e as Error).message, 'error');
-    }
-  };
+  const openFile = async (f?: File) => { if (f) await (await import('../lib/incoming')).openProjectFile(f); };
   const where = useStore((s) => s.ui.where);
   const whereName = useStore((s) => s.ui.whereName);
   const fresh = async () => {

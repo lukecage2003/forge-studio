@@ -20,6 +20,8 @@ export interface UIState {
   autoOpen: boolean;
   settingsOpen: boolean;
   paletteOpen: boolean;
+  /** the card of the keyboard shortcuts */
+  keysOpen?: boolean;
   channelOpen: boolean;
   scriptOpen?: boolean;
   aiOpen?: boolean;
@@ -163,12 +165,22 @@ const savedHooks = new Set<(p: Project, savedAt: string) => void>();
 /** the studio listens here: every journaled state is then written to the project workspace */
 export const onSaved = (fn: (p: Project, savedAt: string) => void) => { savedHooks.add(fn); return () => { savedHooks.delete(fn); }; };
 
+/** another tab goes on with the work: this one writes nothing any more (lib/oneTab) */
+let mute = false;
+export const stopSaving = (on: boolean) => { mute = on; if (on) window.clearTimeout(saveTimer); };
+export const savingStopped = () => mute;
+/** when the user last changed something here (0: never) */
+let editedAt = 0;
+export const lastEditAt = () => editedAt;
+
 function scheduleSave() {
+  if (mute) return;
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => void journal(), 600);
 }
 /** crash-safe copy in IndexedDB (the journal), then the workspace hooks */
 async function journal() {
+  if (mute) return;
   window.clearTimeout(saveTimer);
   const p = state.project, savedAt = new Date().toISOString();
   setUI({ saved: 'saving' });
@@ -187,7 +199,7 @@ const HIST = 30;
 let histDirty = false;
 export const historyOf = () => ({ past: state.past.slice(-HIST), future: state.future.slice(0, HIST) });
 export async function saveHistory() {
-  if (!histDirty) return;
+  if (!histDirty || mute) return;
   histDirty = false;
   const { past, future } = historyOf();
   await idb.put('projects', '__history:' + state.project.id, { id: state.project.id, past, future }).catch(() => { histDirty = true; });
@@ -219,6 +231,7 @@ export function update(fn: (p: Project) => Project, key?: string) {
   lastAt = now;
   const next = fn(state.project);
   if (next === state.project) return;
+  editedAt = Date.now();
   state = {
     ...state,
     project: next,

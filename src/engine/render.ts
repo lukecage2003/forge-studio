@@ -1,8 +1,10 @@
 import { aloneRect, aloneView, isAlone } from './alone';
 import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
-import { drawLiving, groupAt, groupsOf, layGroup, type Block, type Group } from './livingSubs';
+import { holdTable, lookOf } from './attention';
+import { loadLetters } from './glyphs';
+import { drawLiving, heroFont, groupAt, groupsOf, layGroup, type Block, type Group } from './livingSubs';
 import { busyIn, detailOf, placeCaptions, type CapItem, type Detail, type Hazard, type Spot as CapSpot } from './capPlace';
-import { DIAGRAM_3D, FORMATS, type Caption, type Diagram, type FxItem, type Grade, type Layout, type Project, type Rect, type Shot, type Subtitle, type CutoutPlan } from '../types';
+import { DIAGRAM_3D, FORMATS, type Caption, type Diagram, type FxItem, type Grade, type Layout, type Page, type Project, type Rect, type Shot, type Subtitle, type CutoutPlan } from '../types';
 import { toneFilter } from './color';
 import { drawOverlays, otherHalf, splitAt, type OverlayVideoSource } from './overlays';
 import { balloonTimes } from './polish';
@@ -54,6 +56,14 @@ const FONT_STACK = {
   inter: '"Inter Variable", Inter, system-ui, sans-serif',
   grotesk: '"Space Grotesk Variable", "Space Grotesk", system-ui, sans-serif',
 };
+
+/** the type of the subtitles, first name only (the strong words, in the « vivant » mode) */
+export function subtitleFont(p: Project): string {
+  const st = p.subtitleStyle, f = st.mode === 'vivant' ? heroFont(st.type ?? 'affiche', 80).replace(/^.*?px /, '') : st.mode === 'simple' ? FONT_STACK.inter : st.mode === 'lettreur' ? '"Comic Neue"' : (PRESET[st.preset] ?? PRESET.tiktok).font;
+  return f.split(',')[0].trim();
+}
+/** the parts of the fonts that hold the rare letters of this project (« Ō », « Š », Cyrillic): without it a name changes type for a few frames */
+export const loadRare = (p: Project) => loadLetters(p, [...Object.values(FONT_STACK), '"Comic Neue"', '"Newsreader Variable"'].map((f) => `700 80px ${f}`));
 
 export async function loadFonts() {
   await Promise.all([
@@ -2139,6 +2149,24 @@ export function lettersOf(p: Project, shot: Shot): Rect[] {
 /** the panel carries words: its scenery is never softened behind the figure, the balloons are part of it */
 const hasLetters = (p: Project, shot: Shot, r: Rect) => lettersOf(p, shot).some((b) => { const x = b.x + b.w / 2, y = b.y + b.h / 2; return x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h; });
 const detailMemo = new Map<string, Detail>();
+const holdMemo = new Map<string, Detail | null>();
+/** where the eye goes in a panel (engine/attention), as a summed table in page pixels; null while the page is not decoded */
+function holdFor(pg: Page, r: Rect): Detail | null {
+  const key = `${pg.mediaId}:${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.w)},${Math.round(r.h)}`, had = holdMemo.get(key);
+  if (had !== undefined) return had;
+  const a = getImage(pg.mediaId);
+  if (!a || typeof document === 'undefined' || r.w < 8 || r.h < 8) return null;
+  const q = 96 / Math.max(r.w, r.h), c = document.createElement('canvas');
+  c.width = Math.max(8, Math.round(r.w * q)); c.height = Math.max(8, Math.round(r.h * q));
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(a.img, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
+  const v = holdTable(lookOf(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height), r.w);
+  holdMemo.set(key, v);
+  if (holdMemo.size > 600) holdMemo.delete(holdMemo.keys().next().value!);
+  return v;
+}
+
 function detailFor(mediaId: string, pageW: number, pageH: number): Detail | null {
   const had = detailMemo.get(mediaId);
   if (had) return had;
@@ -2171,7 +2199,7 @@ function sceneWords(p: Project, shot: Shot, local: number): Rect[] {
 }
 
 export interface CapPlaces { spots: (CapSpot & { s: number; e: number })[]; at: (t: number) => CapSpot | null }
-const placeMemo = new WeakMap<Project, { ready: boolean; v: CapPlaces }>();
+const placeMemo = new WeakMap<Project, { ready: boolean; /** pages decoded when it was worked out: a page that arrives later has a subject to keep clear */ seen: number; v: CapPlaces }>();
 let measureCtx: Ctx | null = null;
 const typeReady = () => { try { return document.fonts.check('400 80px Anton') && document.fonts.check('800 80px "Inter Variable"'); } catch { return true; } };
 /** the groups of the « Vivant » subtitles of a project */
@@ -2188,7 +2216,8 @@ const livingOf = (p: Project) => {
 export function captionPlaces(project: Project): CapPlaces {
   const had = placeMemo.get(project);
   const full = () => typeReady() && project.shots.every((s) => !s.diagram || !drawsVisual(s.diagram) || vizReady(s.diagram));
-  if (had && (had.ready || !full())) return had.v;
+  const decoded = project.pages.reduce((n, g) => n + (getImage(g.mediaId) ? 1 : 0), 0);
+  if (had && had.seen === decoded && (had.ready || !full())) return had.v;
   const { w: W, h: H } = FORMATS[project.format], st = project.subtitleStyle, U = Math.min(W, H), tall = H > W;
   // without a page (tests, a worker), widths are estimated from the size of the type
   measureCtx ??= typeof document === 'undefined' ? ({ font: '', measureText(this: { font: string }, x: string) { return { width: x.length * 0.52 * (parseFloat(/([\d.]+)px/.exec(this.font)?.[1] ?? '0')) }; } } as unknown as Ctx) : document.createElement('canvas').getContext('2d')!;
@@ -2217,6 +2246,7 @@ export function captionPlaces(project: Project): CapPlaces {
   const titles = (project.fx ?? []).filter((f) => f.kind === 'hook' && f.text?.trim());
   const items: CapItem[] = units.map((u) => {
     const seen: Hazard[][] = [], busy: ((b: Rect) => number)[] = [];
+    let holds: ((b: Rect) => number) | undefined;
     let run = '-', y0 = st.y, still = !!st.fixed;
     // three instants while the words are read; a group that rides over a cut sees both pictures
     [0.08, 0.5, 0.95].forEach((q, n) => {
@@ -2235,7 +2265,11 @@ export function captionPlaces(project: Project): CapPlaces {
       if (!pg) return;
       const v = fullView(project, shot, clamp((t - ts.start) / Math.max(0.01, shot.duration), 0, 1), W / H), k = W / v.vw, pad = U * 0.012;
       const map = (r: Rect, kind: Hazard['kind']): Hazard => ({ kind, x: W / 2 + (r.x - v.cx) * k - pad, y: H / 2 + (r.y - v.cy) * k - pad, w: r.w * k + 2 * pad, h: r.h * k + 2 * pad });
-      seen.push([...lettersOf(project, shot).map((r) => map(r, 'text')), ...(pg.faces ?? []).map((r) => map(r, 'face'))].filter((r) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H));
+      const on = [...lettersOf(project, shot).map((r) => map(r, 'text')), ...(pg.faces ?? []).map((r) => map(r, 'face'))].filter((r) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H);
+      // no face to keep clear: the words stay off what holds the eye in the panel
+      const h = n === 1 && !on.some((r) => r.kind === 'face') ? holdFor(pg, shot.rect) : null;
+      if (h) holds = (b) => busyIn(h, { x: v.cx + (b.x - W / 2) / k - shot.rect.x, y: v.cy + (b.y - H / 2) / k - shot.rect.y, w: b.w / k, h: b.h / k });
+      seen.push(on);
       const d = st.mode === 'vivant' && n === 1 ? detailFor(pg.mediaId, pg.width, pg.height) : null;
       if (d) busy.push((b) => busyIn(d, { x: v.cx + (b.x - W / 2) / k, y: v.cy + (b.y - H / 2) / k, w: b.w / k, h: b.h / k }));
     });
@@ -2246,11 +2280,11 @@ export function captionPlaces(project: Project): CapPlaces {
       if (seen.length) for (const l of seen) l.push(box); else seen.push([box]);
       if (!st.fixed) still = false;
     }
-    return { run, w: u.w, h: u.h, y0, still, seen, busy: busy[0] };
+    return { run, w: u.w, h: u.h, y0, still, seen, busy: busy[0], holds };
   });
   const spots = placeCaptions(items, W, H, { sides: st.mode === 'vivant' }).map((x, i) => ({ ...x, s: units[i].s, e: units[i].e }));
   const v: CapPlaces = { spots, at: (t) => { let lo = 0, hi = spots.length - 1, i = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (spots[m].s <= t + 0.0501) { i = m; lo = m + 1; } else hi = m - 1; } return spots[Math.max(0, i)] ?? null; } };
-  placeMemo.set(project, { ready: full(), v });
+  placeMemo.set(project, { ready: full(), seen: decoded, v });
   return v;
 }
 

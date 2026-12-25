@@ -477,8 +477,9 @@ export function registerKinds(q: TaskQueue) {
       // relaunched after a closed tab while another project is open: never that one under this name
       if (snapshot.id !== ctx.task.projectId) throw Object.assign(new Error('Cet export est celui d’un autre projet : ouvre ce projet, puis relance l’export.'), { kind: 'input' });
       if (ctx.task.interrupted) toast(`Export « ${p.name} » relancé : il reprend là où il s’était arrêté.`);
+      let picture: import('../engine/export').PictureCheck | undefined;
       const blob = await exportMp4({ ...snapshot, format: p.format }, {
-        quality: p.quality, fps: p.fps, scale: p.scale, burnSubtitles: p.burn, codec: p.codec, resume: true, signal: ctx.signal, ...renderHooks.get(ctx.task.id),
+        quality: p.quality, fps: p.fps, scale: p.scale, burnSubtitles: p.burn, codec: p.codec, resume: true, signal: ctx.signal, ...renderHooks.get(ctx.task.id), onPicture: (c) => { picture = c; },
         onProgress: (x, label) => ctx.progress(x, label),
         // between frames: pause point, then a turn for the interface
         step: async () => { await ctx.checkpoint(); await yieldToUI(); },
@@ -490,7 +491,7 @@ export function registerKinds(q: TaskQueue) {
       // the file itself is checked, not the project: format, cadence, black frames, loudness, true peak, clipping
       ctx.progress(0.99, 'Vérification technique du fichier…');
       let report: import('../engine/delivery').FileReport | null = null;
-      try { const { analyzeFile } = await import('../engine/delivery'); report = await analyzeFile(blob); } catch { /* reported as not checked */ }
+      try { const { analyzeFile } = await import('../engine/delivery'); report = await analyzeFile(blob); if (picture) report.picture = picture; } catch { /* reported as not checked */ }
       let saved = false;
       try { const { workspace } = await import('../lib/studio'); const ws = workspace(); if (ws) { await ws.putExport(p.name, blob); saved = true; } } catch { /* download stays possible */ }
       if (report) ctx.progress(1, `${report.width}×${report.height} · ${report.fps.toFixed(0)} i/s · ${report.lufs != null ? report.lufs.toFixed(1) + ' LUFS' : 'pas de son'}${report.black.length ? ` · ${report.black.length} passage(s) noir(s)` : ''}`);
@@ -512,7 +513,7 @@ export function registerKinds(q: TaskQueue) {
       if (!video) throw Object.assign(new Error('Vidéo rendue introuvable : relance le rendu'), { kind: 'input' });
       const D = await import('../engine/delivery');
       const P = await import('../engine/publish');
-      const { exportSrt } = await import('../engine/export');
+      const { exportSrt, exportVtt } = await import('../engine/export');
       const { zipSync, strToU8 } = await import('fflate');
       const project = getState().project;
       const report = r?.report ?? await D.analyzeFile(video);
@@ -520,6 +521,7 @@ export function registerKinds(q: TaskQueue) {
       // the cover: the strongest panel of the video whose face stays inside the Instagram grid (engine/grid)
       const { coverAt } = await import('../engine/grid');
       const cAt = coverAt(project);
+      cAt.t = await D.sharpNear(video, Math.max(0, Math.min(report.duration - 0.05, cAt.t))).catch(() => cAt.t);
       const cover = await D.frameAt(video, Math.max(0, Math.min(report.duration - 0.05, cAt.t)));
       const files: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = {};
       const base = p.name.replace(/\.mp4$/i, '');
@@ -534,7 +536,7 @@ export function registerKinds(q: TaskQueue) {
           files['couverture-grille-3x4.png'] = [new Uint8Array(await (await oc.convertToBlob({ type: 'image/png' })).arrayBuffer()), { level: 0 }];
         } catch { /* the full cover is enough */ }
       }
-      if (project.subtitles.length) files[`${base}.srt`] = strToU8(exportSrt(project));
+      if (project.subtitles.length) { files[`${base}.srt`] = strToU8(exportSrt(project)); files[`${base}.vtt`] = strToU8(exportVtt(project)); }
       const checks: Record<string, import('../engine/delivery').DeliveryIssue[]> = {};
       const qcLines: string[] = [`Fichier : ${report.width}×${report.height}, ${report.fps.toFixed(2)} i/s, ${report.duration.toFixed(1)} s, ${report.sizeMB.toFixed(1)} Mo, ${report.mbps.toFixed(1)} Mb/s`, `Vidéo : ${report.videoCodec} · Son : ${report.audioCodec ?? 'aucun'}${report.sampleRate ? ` ${report.sampleRate} Hz` : ''}`, `Volume : ${report.lufs?.toFixed(1) ?? '—'} LUFS · crête ${report.truePeakDb?.toFixed(1) ?? '—'} dBTP · ${report.clipped} échantillon(s) saturé(s)`, ''];
       for (const id of p.platforms) {

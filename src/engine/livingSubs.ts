@@ -7,7 +7,7 @@
  */
 import type { Subtitle } from '../types';
 import { clamp, lerp } from '../lib/util';
-import { chunksOf, type Chunk } from './simpleSubs';
+import { chunksOf, leaves, type Chunk } from './simpleSubs';
 import { stressWords } from './lettering';
 import { keyToken } from './scriptIntel';
 import type { Side } from './capPlace';
@@ -127,12 +127,12 @@ export function layGroup(g: Group, measure: (font: string, text: string) => numb
   return { lines, w: Math.max(1, ...lines.map((l) => l.w)), h: Math.max(1, y), fs };
 }
 
-/** the group on screen: it comes with its first word and holds until the next (at most 0.45 s after its last word) */
+/** the group on screen: it comes with its first word and holds until the next one, or until it is read */
 export function groupAt(gs: Group[], t: number): { g: Group; i: number; t0: number; t1: number } | null {
   let lo = 0, hi = gs.length - 1, i = -1;
   while (lo <= hi) { const m = (lo + hi) >> 1; if (gs[m].s - 0.05 <= t) { i = m; lo = m + 1; } else hi = m - 1; }
   if (i < 0) return null;
-  const next = gs[i + 1], t1 = Math.min(gs[i].e + 0.45, next ? next.s - 0.05 : Infinity);
+  const t1 = leaves(gs[i], gs[i + 1], 0.45);
   return t < t1 ? { g: gs[i], i, t0: gs[i].s - 0.05, t1 } : null;
 }
 

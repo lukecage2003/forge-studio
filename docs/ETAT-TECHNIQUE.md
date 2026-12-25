@@ -56,6 +56,17 @@ Audit fait dans le code (commit `523d313`) et par l'exécution des contrôles du
 - **Galerie de personnages sur les têtes** (`engine/cast`), 85 têtes étiquetées à la main : 53 % de bonnes réponses avec une case nommée, 65 % avec deux, 69 % avec trois, 72 % avec quatre.
 - **Diagnostic IA** en un clic (`eye.e2e`, services simulés).
 - **Orchestrateur IA** : Zéro coût, quotas, cache, coffre de clés chiffré (`ai.test`).
+- **Sous-titres coupés sur la phrase entière** (`engine/french`, `french.test`) : jamais un mot-outil seul en fin de ligne, temps de lecture, pas de clignotement, accents et pluriels rendus. `.vtt` en plus du `.srt`.
+- **Sous-titres hors du sujet** (`engine/attention`, `engine/capPlace`, `attention.test`) : sans visage trouvé, les mots évitent ce qui retient l'œil dans la case. Sur un vrai montage de 97 blocs, 16 changent de place, aucun ne va sur une bulle ou un visage.
+- **Glissement selon van Wijk et Nuij** (`vendor/d3-interpolate`, `engine/camerapath`, `glide.test`) : recul en route sur les longs trajets, durée selon la distance.
+- **Page sautée par le récit** (`engine/pageStay`, `pageStay.test`) : montrée quand la voix s'attarde sur la page suivante. Mesuré sur deux récits : une phrase change dans chacun, la bonne.
+- **Son fini** (`lib/soundFinish`, `engine/tune`, `engine/mixCheck`, `tune.test`) : musique baissée sous les seules phrases qu'elle couvre, boucles reprises sur les mêmes notes, impacts dans la tonalité, écoute de contrôle « téléphone » du fichier.
+- **Image du fichier relue** (`engine/pictureCheck`, `pictureCheck.test`, `atelier.e2e`) : flashs dangereux, image figée, ressemblance avec le montage (SSIM), couverture prise sur l'image la plus nette.
+- **Export suivi** (`production/onDuty`, `engine/eta`) : temps restant, veille empêchée, titre d'onglet, notification, place disque.
+- **Atelier** (`lib/find`, `lib/incoming`, `lib/oneTab`, `lib/contactSheet`, `atelier.e2e`) : palette qui pardonne les fautes, fiche « ? », collage d'images, deux onglets gérés, planche contact en PDF.
+- **Ouverture** (`lib/opening`, `components/Opening`, `opening.e2e`) : chaque étape a un nom et une limite de temps, sauf la lecture du projet, toujours attendue ; après 6 s l’écran dit ce qu'il attend et propose de recharger.
+- **Fiche du comics** (`engine/comicInfo`, `comicInfo.test`) : série, numéro et auteurs lus dans l'archive, cités dans la publication.
+- **Lettres rares** (`engine/glyphs`) et **réactivité** (`lib/liveness`) : une lettre absente de la police est signalée avant l'export ; la réponse la plus lente à un clic est dite dans la mesure du PC.
 - **Publication web** : anciens fichiers gardés, vérification des références, contrôle du site en ligne (`update.e2e`, `verify-live`).
 
 ## B. Partiellement opérationnel

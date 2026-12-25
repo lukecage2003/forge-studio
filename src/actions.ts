@@ -48,7 +48,8 @@ export async function importPages(files: File[], opts: { autoCut?: boolean } = {
     }
     // the pages are in the project at once: an interruption never loses an import
     for (const pg of pages) if (opts.autoCut) pg.analysing = true;
-    update((p) => ({ ...p, pages: [...p.pages, ...pages] }));
+    const cards = Object.fromEntries(imgs.filter((x) => x.card).map((x) => [x.source, x.card!]));
+    update((p) => ({ ...p, pages: [...p.pages, ...pages], ...(Object.keys(cards).length ? { comics: { ...p.comics, ...cards } } : {}) }));
     setUI({ activePageId: pages[0]?.id ?? null, selection: pages[0] ? { kind: 'page', id: pages[0].id } : null });
     if (!opts.autoCut) { toast(`${pages.length} page${pages.length > 1 ? 's' : ''} importée${pages.length > 1 ? 's' : ''}`); return; }
     // reading and classifying run as resumable tasks (production orchestrator): one per page, then the issue
@@ -432,6 +433,19 @@ export function fitMusicToVideo(id: string, videoLen: number) {
 export function applyDefaultCaptionToAll() {
   update((p) => ({ ...p, shots: p.shots.map((s) => (s.pageId == null ? s : { ...s, caption: { ...s.caption, ...p.defaultCaption } })) }));
   toast('Style appliqué à tous les sous-titres');
+}
+
+/** accents and plurals the transcription missed, in the voice and in the subtitles already made from it (engine/french) */
+export async function spellSubtitles() {
+  const [{ frenchWords, spellVoice }, { spellFrench }] = await Promise.all([import('./lib/frenchWords'), import('./engine/french')]);
+  const p = getState().project, names = [...new Set(p.shots.flatMap((s) => s.chars ?? []))], fr = await frenchWords();
+  if (!fr) { toast('Liste de mots introuvable : vérifie ta connexion, puis réessaie.', 'error'); return; }
+  const inSubs: string[] = [], flat = spellFrench(p.subtitles.flatMap((s) => s.words), fr, names);
+  inSubs.push(...flat.fixed);
+  const inVoice = await spellVoice(names);
+  if (inSubs.length) { let i = 0; update((x) => ({ ...x, subtitles: x.subtitles.map((s) => { const words = s.words.map(() => flat.words[i++]); return words.some((w, k) => w !== s.words[k]) ? { ...s, words, text: words.map((w) => w.w).join(' ') } : s; }) })); }
+  const all = [...new Set([...inSubs, ...inVoice])];
+  toast(all.length ? `Corrigé : ${all.slice(0, 6).join(', ')}${all.length > 6 ? '…' : ''}` : 'Rien à corriger dans les sous-titres.');
 }
 
 /* ------------------------------------------------------- effects & schemas */

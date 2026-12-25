@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Music2, X, Play, Square, Trash2, Plus, Loader2, Wand2, Package } from 'lucide-react';
-import { getState, setUI, update, useStore } from '../store';
+import { amend, getState, setUI, update, useStore } from '../store';
 import { deleteTrack, listTracks, MOOD_FR, pickTrack, saveTrack, storyMood, storyText, withMusic, type Mood, type Track } from '../engine/library';
 import { recentMusic } from '../lib/identity';
 import { addTrack, isPack, packMusic, unpackMusic } from '../lib/musicPack';
 import { download } from '../lib/util';
-import { mediaBlob } from '../engine/media';
+import { ensureMedia, mediaBlob } from '../engine/media';
 import { videoDuration } from '../engine/timeline';
 import { toast } from './Toast';
 
@@ -51,6 +51,8 @@ export function LibraryModal() {
     const len = videoDuration(getState().project);
     if (len <= 0) return toast('Monte d’abord la vidéo : la musique se cale sur sa durée.', 'error');
     update((p) => withMusic(p, t, len), 'music');
+    // joined on the right notes, hits in tune, lowered where it covers a sentence
+    void ensureMedia(t.mediaId, 'audio').then(async () => { const { soundFinish } = await import('../lib/soundFinish'), was = getState().project, r = (await soundFinish(was)).project; amend((x) => (x.id === was.id && x.audio === was.audio ? { ...x, audio: r.audio, musicCurve: r.musicCurve, autoSfx: r.autoSfx } : x)); }).catch(() => {});
     toast(`« ${t.name} » mixée : niveau calé sur sa mesure (${t.lufs.toFixed(1)} LUFS), baissée sous la voix, ${t.duration < len ? 'bouclée sur les mesures, ' : ''}fondu final.`);
   };
   const rename = (t: Track, name: string) => { if (name.trim() && name.trim() !== t.name) void saveTrack({ ...t, name: name.trim() }).then(reload); };

@@ -1,5 +1,5 @@
 import type { Project } from '../types';
-import { flushSave, getState, historyOf, loadProject, newProject, onSaved, restoreHistory, saveHistory, setHistory, setUI } from '../store';
+import { flushSave, lastEditAt, savingStopped, getState, historyOf, loadProject, newProject, onSaved, restoreHistory, saveHistory, setHistory, setUI } from '../store';
 import { idb } from './db';
 import { cacheUsage, dropProxies, setProxyStore, evictCached, freeCacheCopies, mediaBlob, notifyMedia, putMediaBlob, setMediaSink } from '../engine/media';
 import { loadMediaOf, mediaRefs, openProjectFile, saveProjectFile, type CarriedVersion } from './projectFile';
@@ -41,7 +41,7 @@ function writeSoon(p: Project) {
 }
 async function writeNow(p: Project) {
   window.clearTimeout(writeTimer);
-  if (!ws) return;
+  if (!ws || savingStopped()) return;
   try {
     await ws.saveProject(p, (id) => mediaBlob(id));
     // a large media now safe in the workspace: its cache copy is a duplicate, free it
@@ -80,6 +80,8 @@ async function reconcile(): Promise<{ recovered: boolean; loadedFromDisk: boolea
   // the workspace has a newer state of this project (edited from this folder elsewhere): open it
   if (disk && j && j.id === p.id && disk.savedAt > j.savedAt) {
     await bringMedia(disk.project);
+    // the folder answered late and the user is already at work: its copy is kept as a version, the work goes on
+    if (lastEditAt()) { await ws.snapshot(disk.project, 'Copie du dossier', false).catch(() => null); return { recovered: false, loadedFromDisk: false }; }
     loadProject(disk.project);
     return { recovered: false, loadedFromDisk: true };
   }

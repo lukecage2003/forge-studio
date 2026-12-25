@@ -5,7 +5,8 @@ import { getAudio, getImage, getVideo } from './media';
 import { harmonize, measurePage } from './color';
 import { sourceAudio } from './audioCheck';
 import { layoutShots, videoDuration } from './timeline';
-import { captionPlaces, pictureFor, resolveMotion } from './render';
+import { captionPlaces, pictureFor, resolveMotion, subtitleFont } from './render';
+import { lostLetters, plainLetter, relettered } from './glyphs';
 import { directSequences, motionClash, variety } from './director';
 import { holdFor, HOLD_KIND_FR } from './hold';
 import type { SeqType } from './director';
@@ -18,6 +19,7 @@ import { firstSecondIssues } from './pro';
 import { dullMoments, fairUseIssues, scanIssues } from './channelPro';
 import { hookAdvice, loopAdvice } from './voiceCoach';
 import { sentencesOf } from './takes';
+import { wordingAdvice } from './wording';
 
 /**
  * Pre-export check: everything that would look or sound wrong once on
@@ -68,6 +70,12 @@ export function checkProject(p: Project): Issue[] {
   if (typeof document !== 'undefined' && document.fonts) {
     const ko = [...new Set([...document.fonts].filter((f) => f.status === 'error').map((f) => f.family.replace(/"/g, '').replace(' Variable', '')))];
     if (ko.length) out.push({ level: 'error', text: `Police${ko.length > 1 ? 's' : ''} non chargée${ko.length > 1 ? 's' : ''} : ${ko.join(', ')}. Les textes sortiraient dans une police ordinaire : recharge Forge avant d’exporter.` });
+  }
+  // a letter the subtitle type does not have is drawn in another one, in the middle of a word
+  if (p.subtitleStyle.on) {
+    const lost = lostLetters(p, subtitleFont(p)), easy = new Map(lost.flatMap((c) => { const x = plainLetter(c); return x ? [[c, x] as const] : []; }));
+    if (lost.length) out.push({ level: 'warn', text: `La police des sous-titres n’a pas ${lost.length > 1 ? 'ces lettres' : 'cette lettre'} : ${lost.slice(0, 8).join(' ')}. Elle${lost.length > 1 ? 's sortiraient' : ' sortirait'} dans une autre police, au milieu du mot.`,
+      fix: easy.size ? { label: 'Écrire sans l’accent', apply: (x) => ({ ...x, subtitles: relettered(x.subtitles, easy) }) } : undefined });
   }
   // sound at the source: a saturated or noisy recording can't be repaired by the mix
   for (const src of [...(p.aroll ? [{ id: p.aroll.mediaId, name: 'le rush' }] : []), ...p.audio.filter((a) => a.kind === 'voice').map((a) => ({ id: a.mediaId, name: `la voix « ${a.name} »` }))]) {
@@ -283,6 +291,7 @@ export function checkProject(p: Project): Issue[] {
   out.push(...dullMoments(p), ...fairUseIssues(p), ...scanIssues(p));
   // the opening line of the script (said in the first seconds): short, strong information first
   if (p.script?.trim()) { const h = hookAdvice(sentencesOf(p.script)); if (h.tips.length) out.push({ level: 'warn', at: 0, text: `Accroche du script : ${h.tips.join(' ')}` }); for (const t of loopAdvice(sentencesOf(p.script))) out.push({ level: 'warn', text: `Script : ${t}` }); }
+  if (p.script?.trim() && p.lang !== 'en') for (const t of wordingAdvice(sentencesOf(p.script))) out.push({ level: 'warn', text: `Script : ${t}` });
   // a loop reads as one only when the last picture is the first one again (else the melt mixes two images)
   {
     const sh = p.shots.filter((s) => !s.diagram);

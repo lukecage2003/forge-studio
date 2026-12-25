@@ -5,29 +5,58 @@
  */
 import type { Subtitle } from '../types';
 import type { PhraseWord } from './lettering';
+import { doubled, holdsTo } from './french';
 
 export interface Chunk { s: number; e: number; words: PhraseWord[] }
 
 // short enough to read at a glance; a chunk may stretch to the hard limit rather than end on « de », « the », « ne »…
 const MAX_WORDS = 5, MAX_CHARS = 28, HARD_WORDS = 7, HARD_CHARS = 36;
+// what an eye needs: at least this long on screen, at most this many characters a second
+const READ_MIN = 0.8, READ_CPS = 20;
 
-/** a phrase cut into chunks short enough to read at a glance, cut at a comma or a pause, never leaving one word alone */
+/** the cost of one chunk on screen: too long to read at a glance, too short, or gone before it is read */
+function burden(ws: PhraseWord[], a: number, b: number): number {
+  let len = -1;
+  for (let i = a; i < b; i++) len += ws[i].w.length + 1;
+  const n = b - a;
+  if (n > 1 && (n > HARD_WORDS || len > HARD_CHARS)) return Infinity;
+  const d = Math.max(0.05, (ws[b]?.s ?? ws[b - 1].e + 0.4) - ws[a].s);
+  return 0.3 + Math.max(0, len - MAX_CHARS) * 0.14 + Math.max(0, n - MAX_WORDS) * 0.4
+    + (n === 1 && ws.length > 1 ? 0.9 : len < 9 ? 0.3 : 0)
+    + Math.max(0, READ_MIN - d) * 1.6 + Math.max(0, len / d - READ_CPS) * 0.045;
+}
+/**
+ * a sentence cut into chunks short enough to read at a glance. All the ways to cut it are weighed at once, as TeX
+ * does for the lines of a paragraph: never on a word that calls for the next one, at a comma or a breath when there is one.
+ */
 function cut(ws: PhraseWord[]): PhraseWord[][] {
-  const len = (a: PhraseWord[]) => a.reduce((n, w) => n + w.w.length + 1, -1);
-  if (ws.length <= MAX_WORDS && len(ws) <= MAX_CHARS) return [ws];
-  let best = -1, bc = Infinity;
-  for (let k = 2; k <= ws.length - 2; k++) {
-    const mid = Math.abs(k - ws.length / 2) / ws.length;
-    const comma = /[,;:—–]["”’)]?$/.test(ws[k - 1].w) ? -0.4 : 0;
-    const pause = -Math.min(0.3, Math.max(0, ws[k].s - ws[k - 1].e));
-    // never split a name (« Captain | Marvel ») nor a short function word from what follows
-    const name = /^[A-ZÀ-Ý]/.test(ws[k].w) && /^[A-ZÀ-Ý]/.test(ws[k - 1].w) && !/[,;:.]$/.test(ws[k - 1].w) ? 1 : 0;
-    const glue = /^(the|a|an|of|to|in|on|at|for|and|but|or|his|her|its|their|my|your|not|le|la|les|un|une|des|de|du|et|à|au|aux|ne|n’|n'|que|qu’|qu'|qui|se|ce|cette|sa|son|ses|leur|leurs|mon|ma|mes|ont|est|sont|était|avait|pour|par|dans|sur|en|y|quelque|très|plus|so|very|more|most)$/i.test(ws[k - 1].w) || /[’']$/.test(ws[k - 1].w) ? 0.9 : 0;
-    const c = mid + comma + pause + name + glue;
-    if (c < bc) { bc = c; best = k; }
+  const n = ws.length, best = [0], from = [0];
+  for (let b = 1; b <= n; b++) {
+    best[b] = Infinity; from[b] = b - 1;
+    for (let a = b - 1; a >= 0; a--) {
+      const own = burden(ws, a, b);
+      if (own === Infinity) break;
+      const join = a ? holdsTo(ws[a - 1].w, ws[a].w) * 1.3 - (/[,;:—–]["”’)»\s]*$/.test(ws[a - 1].w) ? 0.45 : 0) - Math.min(0.4, Math.max(0, ws[a].s - ws[a - 1].e)) : 0;
+      const c = best[a] + own + join;
+      if (c < best[b] - 1e-9) { best[b] = c; from[b] = a; }
+    }
   }
-  if (best < 0 || (bc >= 0.8 && ws.length <= HARD_WORDS && len(ws) <= HARD_CHARS)) return [ws];
-  return [...cut(ws.slice(0, best)), ...cut(ws.slice(best))];
+  const out: PhraseWord[][] = [];
+  for (let b = n; b > 0; b = from[b]) out.unshift(ws.slice(from[b], b));
+  return out;
+}
+
+/** signs alone go with their word (« faire. » + « » »), a tool word heard twice is read once */
+function tidy(words: PhraseWord[]): PhraseWord[] {
+  const out: PhraseWord[] = [];
+  let open = '';
+  for (const w of words) {
+    const last = out[out.length - 1];
+    if (!/[\p{L}\p{N}]/u.test(w.w)) { if (/^[«“(]/.test(w.w)) open += w.w + ' '; else if (last) out[out.length - 1] = { ...last, w: `${last.w} ${w.w}` }; continue; }
+    if (last && !open && doubled(last.w, w.w)) { out[out.length - 1] = { ...last, w: w.w, e: w.e }; continue; }
+    out.push(open ? { ...w, w: open + w.w } : w); open = '';
+  }
+  return out;
 }
 
 const memo = new WeakMap<Subtitle[], Chunk[]>();
@@ -43,11 +72,11 @@ export function chunksOf(subs: Subtitle[]): Chunk[] {
   // sentences (or a long pause) first: a chunk never runs across them
   const sentences: PhraseWord[][] = [];
   let cur: PhraseWord[] = [];
-  for (const w of words) {
+  for (const w of tidy(words)) {
     const prev = cur[cur.length - 1];
     if (prev && w.s - prev.e > 0.7) { sentences.push(cur); cur = []; }
     cur.push(w);
-    if (/[.!?…]["”’)»]?$/.test(w.w)) { sentences.push(cur); cur = []; }
+    if (/[.!?…]["”’)»\s]*$/.test(w.w)) { sentences.push(cur); cur = []; }
   }
   if (cur.length) sentences.push(cur);
   const out: Chunk[] = [];
@@ -56,11 +85,19 @@ export function chunksOf(subs: Subtitle[]): Chunk[] {
   return out;
 }
 
-/** the chunk on screen at t: it comes with its first word and stays until the next one (at most 0.4 s after its last word) */
+/**
+ * when a chunk leaves: with the next one if it comes soon (words that blink between two close phrases tire the eye),
+ * else a little after its last word, and never before it could be read
+ */
+export function leaves(c: Chunk, next: Chunk | undefined, after = 0.4): number {
+  if (next && next.s - c.e < 0.75) return next.s - 0.05;
+  const len = c.words.reduce((n, w) => n + w.w.length + 1, -1);
+  return Math.min(Math.max(c.e + after, c.s + Math.min(2.5, Math.max(READ_MIN, len / READ_CPS))), next ? next.s - 0.05 : Infinity);
+}
+/** the chunk on screen at t: it comes with its first word */
 export function chunkAt(ch: Chunk[], t: number): { c: Chunk; t0: number; t1: number } | null {
   for (let i = 0; i < ch.length; i++) {
-    const next = ch[i + 1];
-    const t0 = ch[i].s - 0.05, t1 = Math.min(ch[i].e + 0.4, next ? next.s - 0.05 : Infinity);
+    const t0 = ch[i].s - 0.05, t1 = leaves(ch[i], ch[i + 1]);
     if (t >= t0 && t < t1) return { c: ch[i], t0, t1 };
   }
   return null;

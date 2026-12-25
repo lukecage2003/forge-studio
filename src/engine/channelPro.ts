@@ -1,3 +1,4 @@
+import { cardLabel } from './comicInfo';
 import type { Page, Project, Shot } from '../types';
 import { shareOf } from './filmed';
 import { layoutShots } from './timeline';
@@ -50,6 +51,8 @@ export function dullMoments(p: Project): Issue[] {
 /* ---------------------------------------------------------------- 6. source on screen */
 /** « Watchmen #3 » from the file the page came from (or its name), the project's comic when known; no page number (the user's choice) */
 export function sourceLabel(p: Project, pg: Page): string {
+  const card = p.comics?.[pg.source ?? ''];
+  if (card?.series) return cardLabel(card);
   const file = pg.source && pg.source !== 'images' ? pg.source.replace(/\.[a-z0-9]{2,4}$/i, '') : '';
   const from = file || pg.name;
   const issue = from.match(/(?:#|\bissue\s*|\bn[°o]\.?\s*|\bvol\.?\s*)(\d{1,4})/i)?.[1] ?? file.match(/\b(\d{1,3})\b(?!.*\b\d{1,3}\b)/)?.[1];

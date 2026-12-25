@@ -6,14 +6,17 @@ import {
 import type { Project } from '../types';
 import { FORMATS } from '../types';
 import { masterMix, type MixInfo } from './audio';
-import { createRenderer, loadFonts } from './render';
+import { createRenderer, loadFonts, loadRare } from './render';
 import { layoutShots, segmentsOf, videoDuration } from './timeline';
 import { ensureMedia, ensureVideo, mediaBlob } from './media';
 import { toSource } from './speech';
 import { overlaySourceTime } from './overlays';
 import { validateProject } from './validate';
 import { sfxEvents } from './sfx';
+import { detectLang } from './lang';
+import { setFrench } from './french';
 import { loadSegmenter } from './segment';
+import { flashes, restless, ssim } from './pictureCheck';
 import { closeParts, exportKey, foundOn, openParts, partsOf, savedFound, withFound, type PartOpts, type PartStore } from './exportParts';
 
 /** the video codec asked for: H.264 (plays everywhere, the default), H.265 or AV1 (same picture in a smaller file, by the graphics card when it can) */
@@ -32,6 +35,8 @@ export interface ExportOpts {
   onCheck?: (c: SyncCheck) => void;
   /** what the encoder really uses (codec, bitrate, graphics card or not, audio codec) */
   onEncoder?: (e: { codec: string; mbps: number; hardware: boolean; audio: string | null }) => void;
+  /** the encoded picture against the one that was drawn, and flashes too fast for some viewers */
+  onPicture?: (c: PictureCheck) => void;
   /** loudness of the exported mix, once measured */
   onMix?: (info: MixInfo) => void;
   /** keep the finished parts on this computer: the same export, stopped, starts again where it was (engine/exportParts) */
@@ -40,6 +45,19 @@ export interface ExportOpts {
   step?: () => Promise<void>;
 }
 
+export interface PictureCheck { /** likeness with what was drawn, 0..1: mean, and the worst moment looked at */ like: number; worst: number; worstAt: number; looked: number; /** moments with more than three flashes a second */ flashes: number[] }
+/** moments where the light can jump: cuts, and the effects that flash */
+export function lightEvents(p: Project): number[] {
+  const out: number[] = [];
+  for (const { shot, start } of layoutShots(p)) {
+    out.push(start);
+    const c = shot.cutout;
+    if (c?.slam) for (const b of c.beats?.length ? c.beats : [0]) out.push(start + b * shot.duration);
+    if (shot.transition === 'flash' || shot.transition === 'glitch') out.push(start + 0.05, start + 0.1);
+  }
+  for (const f of p.fx ?? []) out.push(f.start, ...(f.kind === 'punch' ? [f.start + 0.05] : []));
+  return out;
+}
 export interface SyncCheck { video: number; audio: number | null; expected: number; startGap: number; ok: boolean }
 
 /** read the exported MP4 back and compare its tracks (the check a delivery department does) */
@@ -128,6 +146,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
 
   o.onProgress(0, 'Préparation des médias…');
   await loadFonts();
+  await loadRare(project);
   await Promise.all([
     ...project.pages.map((p) => ensureMedia(p.mediaId, 'image')),
     ...project.pages.flatMap((p) => (p.fine ? [ensureMedia(p.fine, 'image').catch(() => null)] : [])),
@@ -190,6 +209,10 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
   await output.start();
 
   let store: PartStore | null = null, mine = false;
+  // small copies of what is drawn: compared with the finished file, and searched for flashes
+  const sw = Math.round(W / (o.scale === 2 ? 12 : 6)), sh = Math.round(H / (o.scale === 2 ? 12 : 6)), seen: { t: number; px: Uint8ClampedArray }[] = [], light: { t: number; px: Uint8ClampedArray }[] = [];
+  const small = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true })!; return (from: CanvasImageSource) => { x.drawImage(from, 0, 0, w, h); return x.getImageData(0, 0, w, h).data; }; };
+  const witness = small(sw, sh), glimpse = small(32, 56);
   try {
     if (audio) {
       o.onProgress(0.01, 'Mixage et volume…');
@@ -210,6 +233,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
       if (h && (!head || h.id === head.id)) { head ??= h; blobs[i] = got; }
     }
 
+    const jumpy = o.onPicture ? restless(lightEvents(project), duration) : () => false;
     const draw = async (only: number[]) => {
       const todo = only.flatMap((i) => Array.from({ length: parts[i][1] - parts[i][0] }, (_, k) => parts[i][0] + k)), skipped = frames - todo.length;
       // face cam frames, decoded in order with WebCodecs (frame-exact)
@@ -277,6 +301,8 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
               }
               ctx.globalAlpha = 1;
             } else renderer.draw(ctx, project, t, () => faceFrame, ovSource);
+            if (o.onPicture && f === (first + parts[i][1]) >> 1) seen.push({ t, px: witness(canvas) });
+            if (jumpy(t)) light.push({ t, px: glimpse(canvas) });
             await enc.add((f - first) * dt, dt);
             await o.step?.();
             if (f % 6 === 0) o.onProgress(0.03 + 0.95 * ((skipped + n0) / frames), `Rendu image ${skipped + n0 + 1} / ${frames}${skipped ? ' · reprise' : ''}`);
@@ -324,26 +350,40 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
   }
   const buf = (output.target as BufferTarget).buffer!;
   if (o.onCheck) { o.onProgress(0.995, 'Vérification son / image…'); try { o.onCheck(await checkSync(buf, duration)); } catch { /* unreadable: reported as no check */ } }
+  if (o.onPicture && seen.length) {
+    o.onProgress(0.997, 'Vérification de l’image…');
+    try {
+      const inp = open(new Blob([buf], { type: 'video/mp4' })), sink = new CanvasSink((await inp.getPrimaryVideoTrack())!, { width: sw * 2, height: sh * 2, fit: 'fill', poolSize: 2 }), got: number[] = [];
+      seen.sort((a, b) => a.t - b.t); light.sort((a, b) => a.t - b.t);
+      let i = 0;
+      for await (const w of sink.canvasesAtTimestamps(seen.map((x) => x.t + 0.25 / o.fps))) { if (w) got.push(ssim(seen[i].px, witness(w.canvas as CanvasImageSource), sw, sh)); i++; }
+      shut(inp);
+      const worst = Math.min(...got);
+      o.onPicture({ like: got.reduce((s, v) => s + v, 0) / got.length, worst, worstAt: seen[got.indexOf(worst)].t, looked: got.length, flashes: flashes(light).at });
+    } catch { /* unreadable: reported as no check */ }
+  }
   if (mine) await closeParts(key, true);
   o.onProgress(1, 'Terminé');
   return new Blob([buf], { type: 'video/mp4' });
 }
 
+/** what is said, with its times, set as printed French when the voice is French */
+function captionLines(project: Project): { s: number; e: number; text: string }[] {
+  const all = project.subtitles.length ? project.subtitles.map((x) => ({ s: x.s, e: x.e, text: x.text }))
+    : layoutShots(project).filter((t) => t.shot.caption.text.trim()).map((t) => ({ s: t.start, e: t.end, text: t.shot.caption.text.trim() }));
+  const fr = project.lang ? project.lang === 'fr' : detectLang(all.map((x) => x.text).join(' ')) === 'fr';
+  return fr ? all.map((x) => ({ ...x, text: setFrench(x.text) })) : all;
+}
+const clockOf = (t: number, sep: string) => {
+  const ms = Math.round(t * 1000), z = (v: number, n = 2) => String(Math.floor(v)).padStart(n, '0');
+  return `${z(ms / 3600000)}:${z((ms % 3600000) / 60000)}:${z((ms % 60000) / 1000)}${sep}${z(ms % 1000, 3)}`;
+};
 /** Captions as an .srt file (for YouTube subtitles / accessibility). */
-export function exportSrt(project: Project) {
-  const ts = (s: number) => {
-    const ms = Math.round(s * 1000);
-    const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000), sec = Math.floor((ms % 60000) / 1000);
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`;
-  };
-  let n = 0;
-  if (project.subtitles.length) {
-    return project.subtitles.map((s) => `${++n}\n${ts(s.s)} --> ${ts(s.e)}\n${s.text}\n`).join('\n');
-  }
-  return layoutShots(project)
-    .filter((t) => t.shot.caption.text.trim())
-    .map((t) => `${++n}\n${ts(t.start)} --> ${ts(t.end)}\n${t.shot.caption.text.trim()}\n`)
-    .join('\n');
+export const exportSrt = (project: Project) => captionLines(project).map((x, i) => `${i + 1}\n${clockOf(x.s, ',')} --> ${clockOf(x.e, ',')}\n${x.text}\n`).join('\n');
+/** the same as WebVTT, the format of web players: placed where they are in the video, never over its lower third (syntax: mozilla/vtt.js) */
+export function exportVtt(project: Project) {
+  const line = Math.round(Math.min(0.78, project.subtitleStyle.y) * 100), safe = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/-->/g, '→');
+  return `WEBVTT\n\n${captionLines(project).map((x, i) => `${i + 1}\n${clockOf(x.s, '.')} --> ${clockOf(x.e, '.')} line:${line}% align:center\n${safe(x.text)}\n`).join('\n')}`;
 }
 
 /** kept here for the modules that import it from the export engine */

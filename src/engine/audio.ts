@@ -51,6 +51,12 @@ function duckKfs(p: Project, level = p.duckLevel): KF[] {
   return k;
 }
 
+/** the level a clip is really played at: its volume, its fades and, for the music, its curve and the lowering under the voice */
+export function musicGainAt(p: Project, c: AudioClip, t: number): number {
+  const g = valueAt(fadeKfs(c), t);
+  return c.kind === 'music' ? g * (p.musicCurve?.length ? valueAt(p.musicCurve, t) : 1) * (p.ducking ? valueAt(duckKfs(p), t) : 1) : g;
+}
+
 /** sound effects stay under the voice too (less than the music: they are short accents) */
 const SFX_UNDER_VOICE = 0.6;
 

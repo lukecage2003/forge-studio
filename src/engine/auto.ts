@@ -1,5 +1,6 @@
 import { visualFor } from './viz/tokens';
 import type { CaptionAnim, CaptionPreset, Layout, Motion, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
+import { bestFrame, lookOf } from './attention';
 import { FORMATS } from '../types';
 import { clamp, uid } from '../lib/util';
 import { cachedDetection, comicOrder, cutPageSmart } from './panelAI';
@@ -15,7 +16,7 @@ import { alignScript } from './align';
 import { isFiller, keptShare, toTimeline, segsDuration, type Seg } from './speech';
 import { validateProject } from './validate';
 import { ideasOf, narration } from './narration';
-import { nextPage, outstayed } from './pageStay';
+import { jumpedPage, nextPage, outstayed } from './pageStay';
 import { planStory, type StoryPlan } from './story';
 import { applyCueMontage, cueLook, cueOf } from './sourceHints';
 import { applyBoardChoices, boardToPlan, type Board } from './storyboard';
@@ -150,34 +151,21 @@ function rng(seed: number) {
 }
 
 /**
- * Point of interest in a panel: centroid of the strongest detail, ignoring
- * flat balloons and the frame edges (where the eye goes: faces, hands, action).
+ * Point of interest in a panel: the middle of the frame that holds the most of it (engine/attention).
+ * `words`: the lettering of the page, better left whole.
  */
-export function panelFocus(img: CanvasImageSource, r: Rect): { x: number; y: number } {
-  const S = 64;
-  const k = S / Math.max(r.w, r.h);
-  const w = Math.max(8, Math.round(r.w * k)), h = Math.max(8, Math.round(r.h * k));
+export function panelFocus(img: CanvasImageSource, r: Rect, aspect = 9 / 16, words: Rect[] = []): { x: number; y: number } {
+  const S = 96, k = S / Math.max(r.w, r.h), w = Math.max(12, Math.round(r.w * k)), h = Math.max(12, Math.round(r.h * k));
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const x = c.getContext('2d', { willReadFrequently: true })!;
+  x.imageSmoothingQuality = 'high';
   x.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, w, h);
-  const d = x.getImageData(0, 0, w, h).data;
-  const L = (i: number) => 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
-  const sat = (i: number) => { const a = Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]), b = Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); return a ? (a - b) / a : 0; };
-  const vals: { x: number; y: number; v: number }[] = [];
-  for (let y = 2; y < h - 2; y++) for (let xx = 2; xx < w - 2; xx++) {
-    const i = y * w + xx;
-    if (L(i) > 235) continue; // balloons
-    const g = Math.abs(L(i + 1) - L(i - 1)) + Math.abs(L(i + w) - L(i - w));
-    vals.push({ x: xx / w, y: y / h, v: g * (0.6 + sat(i)) });
-  }
-  if (vals.length < 20) return { x: 0.5, y: 0.45 };
-  vals.sort((a, b) => b.v - a.v);
-  const top = vals.slice(0, Math.max(10, Math.floor(vals.length * 0.15)));
-  const sw = top.reduce((a, p) => a + p.v, 0) || 1;
-  const fx = top.reduce((a, p) => a + p.x * p.v, 0) / sw, fy = top.reduce((a, p) => a + p.y * p.v, 0) / sw;
-  // stay reasonable: never push the camera into a corner
-  return { x: clamp(0.5 + (fx - 0.5) * 0.85, 0.25, 0.75), y: clamp(0.5 + (fy - 0.5) * 0.85, 0.22, 0.75) };
+  const inside = words.filter((q) => q.x < r.x + r.w && q.x + q.w > r.x && q.y < r.y + r.h && q.y + q.h > r.y).map((q) => ({ x: (q.x - r.x) / r.w, y: (q.y - r.y) / r.h, w: q.w / r.w, h: q.h / r.h }));
+  // a frame a little tighter than the panel: there is a choice in both directions
+  const f = bestFrame(lookOf(x.getImageData(0, 0, w, h).data, w, h), aspect, inside);
+  if (!f) return { x: 0.5, y: 0.45 };
+  return { x: +clamp(f.x + f.w / 2, 0.08, 0.92).toFixed(3), y: +clamp(f.h > 0.98 ? 0.45 : f.y + f.h / 2, 0.08, 0.92).toFixed(3) };
 }
 
 /** How much there is to look at / read in a panel: edges + balloon-white area. */
@@ -505,7 +493,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     motion = preferredMotion(motion);
     const pg = proj.pages.find((x) => x.id === s.pageId);
     const a = pg && getImage(pg.mediaId);
-    const focus = s.focus ?? (a ? panelFocus(a.img, s.rect) : undefined);
+    const focus = s.focus ?? (a ? panelFocus(a.img, s.rect, aspect, proj.pages.find((g) => g.id === s.pageId)?.letters) : undefined);
     return {
       ...s,
       focus,
@@ -569,7 +557,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     let flip = false, prevPage: string | null = null, lastLayout: Layout | null = null;
     const order = panels.map((x) => x.shot.id);
     const T = hasFace ? segsDuration(segmentsOf(proj.aroll!)) : Math.max(sents[sents.length - 1].e + 0.8, 1);
-    let reviewN = 0, swapped = 0, repeated = 0, turned = 0;
+    let reviewN = 0, swapped = 0, repeated = 0, turned = 0, found = 0;
     // on-screen words sent by the Encyclopédie with a passage: shown once, on the first shot of that passage
     const screenShown = new Set<string>();
     sents.forEach((se, i) => {
@@ -612,12 +600,19 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
       }
       // a page held for long gives way to another one (engine/pageStay); a picture chosen by the user never moves
       if (!cuePage && !fromBoard && !fromTwin && !hasFace && !('fixed' in a && a.fixed)) {
+        const pageOf = (id: string) => (byId.get(id)?.cover === undefined ? byId.get(id)?.shot.pageId : null);
+        // how long the next sentences stay on this page; a page never seen just before it takes the first idea
+        let till = i + 1;
+        while (till < sents.length && pageOf(plan.assign.find((x) => x.sentence === till)?.shotId ?? '') === pageOf(firstId)) till++;
+        const stays = (till < sents.length ? sents[till].s : Math.min(T, sents[sents.length - 1].e + 0.8)) - ws;
+        const jumped = jumpedPage(i, firstId, order.findLast((id) => pageOf(id) === out[out.length - 1]?.pageId) ?? null, stays, a.conf, plan.assign, order, pageOf, (id) => { const r = byId.get(id)!.shot.rect; return r.w * r.h; }, used);
+        if (jumped) { firstId = jumped; a.conf = Math.min(a.conf, 0.45); found++; }
         const pageNow = byId.get(firstId)?.shot.pageId;
         let since = ws;
         for (let k = out.length - 1; k >= 0 && out[k].pageId === pageNow; k--) since = out[k].start ?? since;
         const stay = we - since;
         const other = stay > len + 0.1 && outstayed(stay, a.conf)
-          ? nextPage(i, firstId, a.alts, plan.assign, order, (id) => (byId.get(id)?.cover === undefined ? byId.get(id)?.shot.pageId : null), used) : null;
+          ? nextPage(i, firstId, a.alts, plan.assign, order, pageOf, used) : null;
         if (other) { firstId = other; a.conf = Math.min(a.conf, 0.45); turned++; }
       }
       let ids = [firstId, ...a.more].filter((id) => byId.has(id) && (id === firstId || (!used.has(id) && onCue(id))));
@@ -687,6 +682,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     });
     if (plan.fixed) notes.push(`${plan.fixed} phrase${plan.fixed > 1 ? 's' : ''} : la case que tu avais choisie est gardée`);
     if (swapped) notes.push(`${swapped} phrase${swapped > 1 ? 's' : ''} : case déjà montrée remplacée par une autre case de la même page`);
+    if (found) notes.push(`${found} page${found > 1 ? 's' : ''} que le récit sautait, montrée${found > 1 ? 's' : ''} au moment où elle${found > 1 ? 's' : ''} se passe${found > 1 ? 'nt' : ''}.`);
     if (turned) notes.push(`${turned} page${turned > 1 ? 's' : ''} qui durai${turned > 1 ? 'en' : ''}t trop : l’histoire avance sur une autre case.`);
     if (repeated) notes.push(`${repeated} case${repeated > 1 ? 's' : ''} montrée${repeated > 1 ? 's' : ''} à nouveau : c’est elle qui montre ce que tu dis à ce moment-là.`);
     // schemas proposed by Google replace the panels of their sentence
