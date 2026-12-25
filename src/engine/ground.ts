@@ -37,6 +37,8 @@ const BASE = '#0b0b0d', FONT = '"Anton", Impact, sans-serif';
 /** seconds → px for a 1080 px wide frame: slow enough not to be followed by the eye */
 const SPEED = 16;
 const rgba = (hex: string, a: number) => { const n = parseInt(hex.replace('#', '').padEnd(6, '0').slice(0, 6), 16) || 0; return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+/** `v` brought back between 0 and `n` */
+const turnOf = (v: number, n: number) => ((v % n) + n) % n;
 const white = (a: number) => `rgba(255,255,255,${a})`;
 
 const cache = new Map<string, HTMLCanvasElement>();
@@ -59,7 +61,7 @@ function fit(x: Ctx, text: string, w: number, most: number): number {
   return Math.min(most, (w / Math.max(1, x.measureText(text).width)) * 100);
 }
 
-function wall(ctx: Ctx, W: number, H: number, U: number, k: string, g: GroundLook, name: string, t: number) {
+function wall(ctx: Ctx, W: number, H: number, U: number, k: string, g: GroundLook, name: string, t: number, by: Pt) {
   const fs = (H > W ? 104 : 84) * U, row = fs * 1.16, tilt = H > W ? -0.03 : -0.012, D = Math.hypot(W, H);
   const m = once('m' + k, 4, 4, () => {}).getContext('2d')!;
   m.font = `${fs}px ${FONT}`;
@@ -73,18 +75,17 @@ function wall(ctx: Ctx, W: number, H: number, U: number, k: string, g: GroundLoo
   });
   ctx.save();
   ctx.translate(W / 2, H / 2); ctx.rotate(tilt);
-  const rows = Math.ceil(D / row / 2) + 1;
-  for (let r = -rows; r <= rows; r++) {
+  for (let r = Math.floor((by.y - D / 2) / row); r <= Math.ceil((by.y + D / 2) / row); r++) {
     const kind = r % 4 === 0 ? 2 : r % 2 ? 1 : 0, dir = r % 2 ? 1 : -1;
-    const off = (((dir * t * SPEED * U + r * unit * 0.37) % unit) + unit) % unit;
-    ctx.drawImage(strip(kind), -D / 2 - unit + off, r * row - row / 2);
+    const off = turnOf(dir * t * SPEED * U + r * unit * 0.37 - by.x, unit);
+    ctx.drawImage(strip(kind), -D / 2 - unit + off, r * row - row / 2 - by.y);
   }
   ctx.restore();
 }
 
 /** the rows of the empty page: height, then the width of each panel (shares) */
 const ROWS: [number, number[]][] = [[0.24, [0.62, 0.38]], [0.17, [0.3, 0.34, 0.36]], [0.26, [1]], [0.17, [0.42, 0.58]], [0.16, [0.34, 0.24, 0.42]]];
-function emptyPage(ctx: Ctx, W: number, H: number, U: number, k: string, g: GroundLook, name: string, t: number) {
+function emptyPage(ctx: Ctx, W: number, H: number, U: number, k: string, g: GroundLook, name: string, t: number, by: Pt) {
   const w = W * 1.25, h = Math.max(H, W * 1.2) * 1.05, gut = 20 * U, lean = 34 * U;
   const tile = once('p' + k, w, h, (x) => {
     let y = 0, cell = 0;
@@ -92,10 +93,12 @@ function emptyPage(ctx: Ctx, W: number, H: number, U: number, k: string, g: Grou
       const rh = hh * h;
       let px = 0;
       ws.forEach((s, i) => {
-        const x0 = px * w + (i ? gut / 2 : -lean), x1 = (px + s) * w - (i < ws.length - 1 ? gut / 2 : -lean), y0 = y + gut / 2, y1 = y + rh - gut / 2;
-        const l0 = i ? lean / 2 : 0, l1 = i < ws.length - 1 ? lean / 2 : 0, tinted = cell % 5 === 1, named = cell % 5 === 0 || s === 1;
+        const y0 = y + gut / 2, y1 = y + rh - gut / 2, l = lean / 2, tinted = cell % 5 === 1, named = cell % 5 === 0 || s === 1;
+        // the page goes on past its edges: what leans out on one side comes back on the other
+        for (const turn of i === 0 || i === ws.length - 1 ? [-w, 0, w] : [0]) {
+        const x0 = turn + px * w + gut / 2, x1 = turn + (px + s) * w - gut / 2;
         x.save();
-        x.beginPath(); x.moveTo(x0 + l0, y0); x.lineTo(x1 + l1, y0); x.lineTo(x1 - l1, y1); x.lineTo(x0 - l0, y1); x.closePath();
+        x.beginPath(); x.moveTo(x0 + l, y0); x.lineTo(x1 + l, y0); x.lineTo(x1 - l, y1); x.lineTo(x0 - l, y1); x.closePath();
         x.fillStyle = tinted ? rgba(g.tint, 0.2) : white(0.055 + 0.015 * (cell % 3)); x.fill();
         x.strokeStyle = tinted ? rgba(g.tint, 0.55) : white(0.2); x.lineWidth = 2.4 * U; x.stroke();
         x.clip();
@@ -112,23 +115,24 @@ function emptyPage(ctx: Ctx, W: number, H: number, U: number, k: string, g: Grou
           const fs = fit(x, name, (x1 - x0) * 0.8, (y1 - y0) * 0.5);
           x.font = `${fs}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle';
           x.fillStyle = s === 1 ? rgba(g.tint, 0.3) : white(0.13);
-          x.fillText(name, (Math.max(0, x0) + Math.min(w, x1)) / 2, (y0 + y1) / 2 + fs * 0.03);
+          x.fillText(name, (x0 + x1) / 2, (y0 + y1) / 2 + fs * 0.03);
         }
         x.restore();
+        }
         px += s; cell++;
       });
       y += rh;
     }
   });
-  const off = (t * SPEED * 1.1 * U) % h;
+  const oy = turnOf(t * SPEED * 1.1 * U + by.y, h), ox = turnOf(by.x, w), D = Math.hypot(W, H) / 2;
   ctx.save();
   ctx.translate(W / 2, H / 2); ctx.rotate(-0.09);
-  for (let y = -h * 1.5 - off; y < H; y += h) if (y + h > -H) ctx.drawImage(tile, -w / 2, y);
+  for (let y = -h * 1.5 - oy; y < D; y += h) for (let x = -w * 1.5 - ox; x < D; x += w) if (y + h > -D && x + w > -D) ctx.drawImage(tile, x, y);
   ctx.restore();
 }
 
-function rays(ctx: Ctx, W: number, H: number, U: number, k: string, g: GroundLook, name: string, t: number) {
-  const cx = W / 2, cy = H * 0.43, D = Math.hypot(W, H), n = 18, turn = t * 0.022;
+function rays(ctx: Ctx, W: number, H: number, U: number, k: string, g: GroundLook, name: string, t: number, by: Pt) {
+  const cx = W / 2, cy = H * 0.43, D = Math.hypot(W, H), n = 18, turn = t * 0.022 + ((by.x + by.y) / W) * 0.7;
   ctx.fillStyle = rgba(g.tint, 0.13);
   ctx.beginPath();
   for (let i = 0; i < n; i++) { const a = turn + (i / n) * Math.PI * 2, b = a + Math.PI / n; ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * D, cy + Math.sin(a) * D); ctx.lineTo(cx + Math.cos(b) * D, cy + Math.sin(b) * D); }
@@ -145,8 +149,8 @@ function rays(ctx: Ctx, W: number, H: number, U: number, k: string, g: GroundLoo
   }), 0, 0);
 }
 
-/** the whole frame, opaque. `t` = seconds of the video */
-export function drawGround(ctx: Ctx, W: number, H: number, g: GroundLook, t: number) {
+/** the whole frame, opaque. `t` = seconds of the video; `by`: how far the panels have pushed it (shares of the width) */
+export function drawGround(ctx: Ctx, W: number, H: number, g: GroundLook, t: number, by: Pt = { x: 0, y: 0 }) {
   const U = Math.min(W, H) / 1080, name = (g.name.trim() || 'Ma chaîne').toLocaleUpperCase('fr'), k = `:${W}x${H}:${g.tint}:${name}`;
   ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
@@ -154,7 +158,7 @@ export function drawGround(ctx: Ctx, W: number, H: number, g: GroundLook, t: num
   const glow = ctx.createRadialGradient(W / 2, H * 0.43, 0, W / 2, H * 0.43, Math.max(W, H) * 0.62);
   glow.addColorStop(0, rgba(g.tint, 0.1)); glow.addColorStop(1, rgba(g.tint, 0));
   ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
-  (g.id === 'planche' ? emptyPage : g.id === 'rayons' ? rays : wall)(ctx, W, H, U, k, g, name, t);
+  (g.id === 'planche' ? emptyPage : g.id === 'rayons' ? rays : wall)(ctx, W, H, U, k, g, name, t, { x: by.x * W, y: by.y * W });
   // calmer where the words are read
   const calm = ctx.createLinearGradient(0, H * 0.58, 0, H);
   calm.addColorStop(0, 'rgba(11,11,13,0)'); calm.addColorStop(0.3, 'rgba(11,11,13,0.5)'); calm.addColorStop(0.7, 'rgba(11,11,13,0.5)'); calm.addColorStop(1, 'rgba(11,11,13,0.1)');

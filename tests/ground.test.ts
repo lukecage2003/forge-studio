@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { brandOf, groundOf } from '../src/engine/brand';
 import { CARD, cutToCard, GROUNDS } from '../src/engine/ground';
+import { HITS } from '../src/engine/cases';
 import { fullView } from '../src/engine/render';
 import { applyArt } from '../src/engine/styles';
 import { withMyGround } from '../src/lib/myGround';
@@ -40,9 +41,18 @@ describe('décor de la chaîne : les cases posées dessus', () => {
   const plain = layoutShots(p).filter((t) => t.shot.stage?.plain);
   it('même cadrage, un peu plus petit, au même endroit : rien du dessin n’est perdu', () => {
     expect(plain.length).toBeGreaterThan(4);
-    for (const { shot } of plain) for (const at of [0, 0.5, 1]) {
+    for (const { shot } of plain.filter((t) => !t.shot.stage!.full)) for (const at of [0, 0.5, 1]) {
       const a = fullView(p, shot, at, A), b = fullView(q, shot, at, A);
       expect(b.cx).toBe(a.cx); expect(b.cy).toBe(a.cy); expect(b.vw).toBeCloseTo(a.vw / CARD, 6);
+    }
+  });
+  it('un temps fort prend toute la largeur en un quart de seconde, et lui seul', () => {
+    const strong = plain.filter((t) => t.shot.stage!.full);
+    expect(strong.length).toBeGreaterThan(0); expect(strong.length).toBeLessThanOrEqual(HITS.max);
+    for (const { shot } of strong) {
+      expect(shot.sfx).toBe('impact'); expect(shot.transition).toBe('cut');
+      const wide = (s: number) => fullView(p, shot, s / shot.duration, A).vw / fullView(q, shot, s / shot.duration, A).vw;
+      expect(wide(0)).toBeCloseTo(CARD, 6); expect(wide(0.3)).toBeCloseTo(1, 6); expect(wide(0.1)).toBeGreaterThan(wide(0.03));
     }
   });
   it('coupe une case penchée au bord de la carte sans la déformer', () => {

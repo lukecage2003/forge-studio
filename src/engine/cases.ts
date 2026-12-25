@@ -17,10 +17,14 @@ interface Point { x: number; y: number }
 
 /** the share of a vertical frame a wide panel should fill: under half of it, the video looks empty; over it, no room for the words */
 export const FILL = 0.55, FULL = 0.6;
+/** a frame wider than this is a wide video; the share of a tall panel's height seen in it at once */
+const WIDE = 1.2, STAND = 0.74;
 const r1 = (v: number) => +v.toFixed(1), clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 /** the view of a panel at rest: all of a tall one across, a wide one large enough to fill the frame, its ends left to the camera */
 export function caseWidth(r: Rect, aspect: number, tight: number): number {
+  // a wide video (YouTube): a tall panel stands in the frame, most of it in view, the ground on both sides
+  if (aspect > WIDE && r.h * aspect * STAND > r.w) return Math.max(tight, r.h * aspect * STAND);
   return Math.max(Math.min(r.w, Math.max((r.h * aspect) / FILL, r.w * 0.25)), Math.min(tight, r.w * 1.04));
 }
 /** a wide panel does not show whole at that size: there is something to travel */
@@ -120,6 +124,18 @@ export function caseMove(c: CaseCue, before: CaseMove[]): CaseMove {
   return (Object.keys(s) as CaseMove[]).reduce((a, m) => (s[m] > s[a] + 1e-9 ? m : a), 'avance');
 }
 export const shapeOf = (r: Rect, aspect: number, tight: number) => ({ wide: isWide(r, aspect, tight), tall: isTall(r, aspect, tight) });
+
+/* ------------------------------------------------------------ from one panel to the next */
+
+/** seconds between two panels that push each other: a move means something because the plain cuts stay the rule */
+export const PUSH_EVERY = 3.2;
+/** where the next panel comes from: the side where it lies on the page, seen from the one on screen (1 = right / below) */
+export function wayTo(a: Rect, b: Rect): [number, number] {
+  const dx = b.x + b.w / 2 - a.x - a.w / 2, dy = b.y + b.h / 2 - a.y - a.h / 2;
+  // side by side: they share a good part of their height
+  const beside = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.4 * Math.min(a.h, b.h);
+  return beside && Math.abs(dx) > 1 ? [Math.sign(dx), 0] : [0, dy < 0 ? -1 : 1];
+}
 
 /* ------------------------------------------------------------ the silences of the music */
 

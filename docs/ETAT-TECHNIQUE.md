@@ -183,3 +183,9 @@ Arrière-plan « Ma chaîne » (`src/engine/ground.ts`) : le nom du compte, une 
 - **Mémoire** : le nom, le dessin et la couleur sont gardés dans le navigateur pour les prochains projets. Un ancien projet garde son fond.
 - **Logo** : Forge ne met plus de logo par défaut. Sans logo, l'intro écrit le nom ; sans nom non plus, elle n'est pas ajoutée.
 - **Non testé** : l'affichage dans les vraies applications TikTok et YouTube.
+
+### Le mur qui suit l'histoire
+- **Poussée** : à une nouvelle phrase, la case suivante arrive du côté où elle est dessinée sur la page et pousse l'ancienne (une toutes les 3,2 s au plus). Une autre page arrive d'en bas, un retour en arrière d'en haut. Le décor glisse dans le même sens, trois fois moins vite.
+- **Temps fort** : la case passe de 87 % à toute la largeur en 0,28 s, cinq fois au plus par vidéo.
+- **Vertical et 16:9** : changer de format recadre chaque case. En 16:9, une grande case tient debout, 74 % de sa hauteur visible. Le premier cadrage est gardé et revient avec son format.
+- **Limite** : les autres mises en scène (Cinéma, Percutant, Posé) ne sont pas recadrées au changement de format.

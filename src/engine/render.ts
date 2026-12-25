@@ -1,5 +1,5 @@
 import { aloneRect, aloneView, isAlone } from './alone';
-import { plainLift } from './cases';
+import { plainLift, wayTo } from './cases';
 import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
 import { holdTable, lookOf } from './attention';
 import { loadLetters } from './glyphs';
@@ -324,7 +324,7 @@ export function fullView(project: Project, shot: Shot, p: number, aspect: number
     const cy = v.cy + (aspect < 1 ? (v.vw / aspect) * plainLift((r.h * aspect) / v.vw) : 0);
     if (project.background !== 'chaine') return { ...v, cy };
     // on the channel's ground the same picture is laid as a card, a little smaller, so that the ground is seen
-    return { cx: v.cx, cy, vw: v.vw / CARD };
+    return { cx: v.cx, cy, vw: v.vw / cardOf(shot, p) };
   }
   return pg?.width && pg.height ? onPage(v, pg.width, pg.height, aspect) : v;
 }
@@ -462,11 +462,42 @@ let clock = 0;
 /** the panels alone, on nothing: they slide over a ground that stays where it is */
 let bare = false;
 
+/** the share of the frame a panel takes on the channel's ground: a strong moment grows to the whole of it, at once */
+const cardOf = (shot: Shot, p: number) => (shot.stage?.full ? lerp(CARD, 1, EASE.enter(clamp((p * shot.duration) / 0.28, 0, 1))) : CARD);
+/** a panel cut out, alone in the frame */
+const panelOnly = (project: Project, s?: Shot | null) => !!s?.stage?.plain && !!s.pageId && effectiveLayout(s, !!project.aroll) === 'full';
+
+/* the wall: the ground goes the way the panels go, slower than them, so that they seem to hang in front of it */
+const WALL_PUSH = 0.32, WALL_GLIDE = 0.14;
+interface WallStep { at: number; d: number; x: number; y: number; push: boolean }
+const wallMemo = new WeakMap<Shot[], WallStep[]>();
+function wallSteps(project: Project): WallStep[] {
+  const had = wallMemo.get(project.shots);
+  if (had) return had;
+  const out: WallStep[] = [], timed = layoutShots(project);
+  timed.forEach(({ shot, start }, i) => {
+    const prev = timed[i - 1]?.shot, push = shot.transition === 'slide';
+    if (!prev || (!push && shot.transition !== 'glide') || !panelOnly(project, shot) || !panelOnly(project, prev)) return;
+    const same = !push && Math.abs(prev.rect.x - shot.rect.x) + Math.abs(prev.rect.y - shot.rect.y) < 24;
+    if (same) return;
+    const [x, y] = push ? shot.stage?.way ?? [0, 1] : wayTo(prev.rect, shot.rect), k = push ? WALL_PUSH : WALL_GLIDE;
+    out.push({ at: start, d: Math.max(0.01, Math.min(shot.transitionDur, shot.duration * 0.9)), x: x * k, y: y * k, push });
+  });
+  wallMemo.set(project.shots, out);
+  return out;
+}
+/** how far the wall has gone at one instant (shares of the frame's width) */
+function wallAt(project: Project, t: number): { x: number; y: number } {
+  let x = 0, y = 0;
+  for (const s of wallSteps(project)) { if (t <= s.at) break; const a = clamp((t - s.at) / s.d, 0, 1), e = s.push ? EASE.push(a) : easeInOutCubic(a); x += s.x * e; y += s.y * e; }
+  return { x, y };
+}
+
 function channelGround(ctx: Ctx, project: Project, box: Box) {
   if (bare) { ctx.clearRect(box.x, box.y, box.w, box.h); return; }
   ctx.save();
   ctx.translate(box.x, box.y);
-  drawGround(ctx, box.w, box.h, groundOf(project), clock);
+  drawGround(ctx, box.w, box.h, groundOf(project), clock, wallAt(project, clock));
   ctx.restore();
 }
 
@@ -574,7 +605,7 @@ const PLAIN = '#0b0b0d';
 let lastMag = 0;
 
 /** Draw a panel of a page inside `box`, seen through `view`, clipped to `clip`. */
-function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; /** laid as a card on the channel's ground: the colour of its edge */ card?: string; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; /** the figure of a panel moving in front of its page */ lifted?: { L: Layers; rect: Rect; dx: number; dy: number; s: number; blur: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
+function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; /** laid as a card on the channel's ground: the colour of its edge, the share of the frame it takes */ card?: { tint: string; share: number }; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; /** the figure of a panel moving in front of its page */ lifted?: { L: Layers; rect: Rect; dx: number; dy: number; s: number; blur: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
   const page = project.pages.find((p) => p.id === pageId);
   const asset = page && getImage(page.mediaId);
   ctx.save();
@@ -605,7 +636,7 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
   }
   // the part of the panel that the card holds, in its real shape
   if (opts.card) {
-    const w = (box.w / s) * CARD, h = (box.h / s) * CARD;
+    const w = (box.w / s) * opts.card.share, h = (box.h / s) * opts.card.share;
     opts = { ...opts, shape: cutToCard(opts.shape?.length ? opts.shape : [{ x: clip.x, y: clip.y }, { x: clip.x + clip.w, y: clip.y }, { x: clip.x + clip.w, y: clip.y + clip.h }, { x: clip.x, y: clip.y + clip.h }], { x: view.cx - w / 2, y: view.cy - h / 2, w, h }) };
     if (!opts.shape!.length) { ctx.restore(); return; }
   }
@@ -673,7 +704,7 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
   if (opts.card) {
     ctx.lineWidth = Math.min(box.w, box.h) * 0.0046 / s;
     ctx.lineJoin = 'miter';
-    ctx.strokeStyle = opts.card;
+    ctx.strokeStyle = opts.card.tint;
     outline(); ctx.stroke();
   }
   if (opts.border) {
@@ -2485,7 +2516,7 @@ export function createRenderer(W: number, H: number): Renderer {
         const onChannel = project.background === 'chaine';
         const ground = shot.stage?.plain && !onChannel && project.background !== 'color' && project.background !== 'halftone' ? { ...project, background: 'color' as const, bgColor: PLAIN } : project;
         // the channel's ground already fills the frame, still, whatever the shot does over it
-        drawPanelIn(ctx, ground, shot.pageId!, full, view, clipR, { bg: !onChannel, card: onChannel && shot.stage?.plain ? groundOf(project).tint : undefined, hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
+        drawPanelIn(ctx, ground, shot.pageId!, full, view, clipR, { bg: !onChannel, card: onChannel && shot.stage?.plain ? { tint: groundOf(project).tint, share: override ? CARD : cardOf(shot, p) } : undefined, hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
         break;
       }
       case 'pip': {
@@ -2599,7 +2630,8 @@ export function createRenderer(W: number, H: number): Renderer {
       }
     }
     ctx.restore();
-    if (layoutKind !== 'title') drawPaper(ctx, W, H, project.look?.paper ?? 0);
+    // (panels alone on nothing: the paper is laid once they are over their ground, or it would show as a grey veil)
+    if (layoutKind !== 'title' && !bare) drawPaper(ctx, W, H, project.look?.paper ?? 0);
     if (shot.shake > 0 && project.look?.speedLines !== false && layoutKind !== 'title') speedLines(ctx, W, H, local, shot.shake);
     if (shot.pageId == null) {
       // the art direction's title typography goes with its title staging
@@ -2820,8 +2852,9 @@ export function createRenderer(W: number, H: number): Renderer {
         return;
       }
       // on the channel's ground, a panel cut out is pushed by the next one; the ground does not move with them
-      const onlyPanels = (s?: Shot | null) => !!s?.stage?.plain && !!s.pageId && effectiveLayout(s, !!project.aroll) === 'full';
-      bare = project.background === 'chaine' && (shot.transition === 'slide' || shot.transition === 'glide') && onlyPanels(shot) && onlyPanels(prevShot);
+      const pushed = (shot.transition === 'slide' || shot.transition === 'glide') && panelOnly(project, shot) && panelOnly(project, prevShot);
+      const laid = project.background === 'chaine' && pushed;
+      bare = laid;
       try {
         renderState(actx, project, prev, t, face, segs);
         renderShot(bctx, project, cur.ts, t, face, segs);
@@ -2848,9 +2881,16 @@ export function createRenderer(W: number, H: number): Renderer {
           ctx.drawImage(B, 0, 0);
           break;
         case 'slide':
+          if (pushed && shot.stage?.way) {
+            const [x, y] = shot.stage.way, k = EASE.push(a);
+            ctx.drawImage(A, -x * k * W, -y * k * H); ctx.drawImage(B, x * (1 - k) * W, y * (1 - k) * H);
+            if (laid) drawPaper(ctx, W, H, project.look?.paper ?? 0);
+            break;
+          }
           // a page turn (tp.dir = 1) always pushes sideways, in the reading direction, even in a tall frame
           if (vertical && shot.tp?.dir !== 1) { ctx.drawImage(A, 0, -e * H); ctx.drawImage(B, 0, (1 - e) * H); }
           else { const s = rtl ? -1 : 1; ctx.drawImage(A, -s * e * W, 0); ctx.drawImage(B, s * (1 - e) * W, 0); }
+          if (laid) drawPaper(ctx, W, H, project.look?.paper ?? 0);
           break;
         case 'whip': {
           const n = Math.max(1, Math.round(tp(shot, 'trails')));

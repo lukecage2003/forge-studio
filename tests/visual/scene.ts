@@ -228,10 +228,13 @@ export async function renderViz(): Promise<Record<string, string>> {
     out[`monde-${comp}`] = c.toDataURL('image/png');
   }
   // the channel's ground (engine/ground): a wide panel, a tall one, and the slide where it stays still
-  for (const ground of ['noms', 'planche', 'rayons'] as const) for (const [name, at] of [['large', 1], ['glisse', 2.2], ['haute', 3.5]] as const) {
+  for (const ground of ['noms', 'planche', 'rayons'] as const) for (const [name, at] of [['large', 1], ['glisse', 2.2], ['pousse', 2.2], ['haute', 3.5], ['fort', 3.5]] as const) {
     const cut = (r: Rect, vw: number) => ({ ...p.shots[0], pageId: 'pg0', rect: r, framing: 'fit' as const, shake: 0, stage: { treat: 'case', plain: true, aim: r }, path: [{ t: 0, cx: r.x + r.w / 2, cy: r.y + r.h / 2, vw }, { t: 1, cx: r.x + r.w / 2, cy: r.y + r.h / 2, vw }] });
     const proj = { ...p, fx: [], background: 'chaine', brand: { name: 'moncompte', ground, tint: '#FFD400' },
       shots: [{ ...cut({ x: 30, y: 30, w: 740, h: 360 }, 700), id: 'a', transition: 'cut' }, { ...cut({ x: 30, y: 420, w: 360, h: 750 }, 400), id: 'b', transition: 'slide', transitionDur: 0.5 }] } as unknown as typeof p;
+    // the panel pushes from its side of the page and the wall follows; a strong moment takes the whole width
+    if (name === 'pousse') proj.shots[1].stage!.way = [1, 0];
+    if (name === 'fort') proj.shots[1].stage!.full = true;
     createRenderer(W, H).draw(x, proj, at);
     out[`decor-${ground}-${name}`] = c.toDataURL('image/png');
   }

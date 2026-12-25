@@ -42,7 +42,7 @@ export function commands(): Cmd[] {
   const hasVoiceOff = () => !getState().project.aroll && getState().project.audio.some((a) => a.kind === 'voice');
   const hasVoice = () => !!getState().project.aroll || getState().project.audio.some((a) => a.kind === 'voice');
   const hasFace = () => !!getState().project.aroll;
-  const fmt = (f: Format) => () => update((p) => ({ ...p, format: f }));
+  const fmt = (f: Format) => () => void import('../engine/staging').then((m) => update((p) => m.withFormat(p, f)));
   return [
     { id: 'auto', studios: ['editing'], label: 'Lancer le montage automatique', group: 'Montage', keys: 'A', run: () => setUI({ autoOpen: true }) },
     ...([['cases', 'Case par case'], ['cinema', 'Cinéma'], ['percutant', 'Percutant'], ['pose', 'Posé'], ['classique', 'Classique']] as const).map(([v, l]) => ({

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CASE_FR, caseCamera, caseLift, caseMove, caseMusic, caseWidth, HITS, isWide, plainLift, shapeOf, type CaseMove, type CaseSay } from '../src/engine/cases';
+import { CASE_FR, caseCamera, caseLift, caseMove, caseMusic, caseWidth, HITS, isWide, plainLift, PUSH_EVERY, shapeOf, wayTo, type CaseMove, type CaseSay } from '../src/engine/cases';
 import { fullView } from '../src/engine/render';
 import { drawnSound, SFX_FILES } from '../src/engine/sfxPack';
 import { sfxEvents } from '../src/engine/sfx';
-import { withoutStaging, withStagedFinish, withStaging } from '../src/engine/staging';
+import { withFormat, withoutStaging, withStagedFinish, withStaging } from '../src/engine/staging';
 import { layoutShots } from '../src/engine/timeline';
 import { stagingChoice } from '../src/lib/stagingChoice';
 import { upgrade } from '../src/lib/schema';
@@ -117,5 +117,49 @@ describe('case par case : le montage entier', () => {
   });
   it('c’est la mise en scène proposée d’office ; un projet qui l’utilise se rouvre tel quel', () => {
     expect(stagingChoice()).toBe('cases'); const m = upgrade(JSON.parse(JSON.stringify(x))).project; expect(m.staging).toBe('cases'); expect(m.shots[0].path).toEqual(x.shots[0].path);
+  });
+});
+
+describe('d’une case à la suivante', () => {
+  const at = (x: number, y: number, w = 400, h = 500) => ({ x, y, w, h });
+  it('la case arrive du côté où elle est dessinée sur la page', () => {
+    expect(wayTo(at(0, 0), at(450, 20))).toEqual([1, 0]);
+    expect(wayTo(at(450, 0), at(0, 40))).toEqual([-1, 0]);
+    expect(wayTo(at(0, 0), at(0, 550))).toEqual([0, 1]);
+    expect(wayTo(at(0, 550), at(450, 0))).toEqual([0, -1]);
+    // a small panel beside a tall one is beside it, wherever its middle is
+    expect(wayTo(at(0, 0, 400, 1500), at(450, 1100, 400, 380))).toEqual([1, 0]);
+  });
+  it('les poussées restent rares, jamais sur un temps fort, et disent d’où elles viennent', () => {
+    const x = withStaging(edit(), 'cases'), t = layoutShots(x).filter((q) => q.shot.transition === 'slide');
+    expect(t.length).toBeGreaterThan(0);
+    t.forEach((q, i) => {
+      expect(q.shot.stage!.way!.map(Math.abs).sort()).toEqual([0, 1]); expect(q.shot.sfx).not.toBe('impact');
+      if (i) expect(q.start - t[i - 1].start).toBeGreaterThanOrEqual(PUSH_EVERY - 1e-6);
+    });
+    // one move a second at most, plain cuts and glides around them
+    expect(t.length / x.shots.length).toBeLessThan(0.6);
+  });
+});
+
+describe('le même montage en vertical et en 16:9', () => {
+  const p = withStaging(edit(), 'cases'), wide = withFormat({ ...p, subtitleStyle: { ...p.subtitleStyle, y: 0.72 } }, '16:9');
+  it('ne change que le cadrage : ni la durée, ni l’ordre, ni les sons', () => {
+    const rest = (x: typeof p) => x.shots.map(({ path: _p, stage: _s, ...s }) => s);
+    expect(wide.format).toBe('16:9'); expect(rest(wide)).toEqual(rest(p)); expect(wide.subtitleStyle.y).toBe(0.86);
+    expect(withFormat(p, p.format)).toBe(p);
+  });
+  it('une grande case tient debout dans une vidéo large', () => {
+    const r = { x: 0, y: 0, w: 900, h: 1400 }, A = 16 / 9;
+    expect(r.h / (caseWidth(r, A, 600) / A)).toBeCloseTo(1 / 0.74, 3); expect(r.w / caseWidth(r, A, 600)).toBeLessThan(0.55);
+    // a wide panel still fills the width, a vertical video is framed as before
+    expect(caseWidth({ ...r, w: 1400, h: 500 }, A, 600)).toBeLessThanOrEqual(1400 * 1.04); expect(caseWidth(r, 9 / 16, 400)).toBeCloseTo(900, 0);
+  });
+  it('revient au premier cadrage, même corrigé à la main', () => {
+    const own = { ...p, shots: p.shots.map((s, i) => (i === 1 ? { ...s, path: [{ ...s.path![0], vw: 777 }, s.path![1]] } : s)) }, back = withFormat(withFormat(own, '16:9'), '9:16');
+    expect(back.shots.map((s) => s.path)).toEqual(own.shots.map((s) => s.path));
+    // a panel changed meanwhile is framed anew, never with the old frame
+    const moved = withFormat(own, '16:9'), r = { ...moved.shots[1].rect, y: moved.shots[1].rect.y + 300 }, again = withFormat({ ...moved, shots: moved.shots.map((s, i) => (i === 1 ? { ...s, rect: r } : s)) }, '9:16');
+    expect(again.shots[1].path![0].vw).not.toBe(777);
   });
 });

@@ -14,6 +14,7 @@ import { StepBar } from './StepBar';
 import { nextAction, type NextId } from '../lib/next';
 import { choosePages, chooseVoice } from './DirectPanel';
 import { directEdit, directState, onDirect } from '../lib/direct';
+import { withFormat } from '../engine/staging';
 /** only while tasks are running; the queue is otherwise in the « Fichier » menu */
 const TaskButton = lazy(() => import('./TasksPanel').then((m) => ({ default: () => {
   const n = m.useActiveTasks();
@@ -90,7 +91,7 @@ export function TopBar() {
           { label: 'Ouvrir un projet .forge', run: () => openRef.current?.click() },
           { label: 'Enregistrer le projet (.forge)', run: () => void saveFile() },
           '-',
-          { label: `Format : ${format}`, items: (Object.keys(FORMATS) as Format[]).map((f) => ({ label: `${f} · ${FORMATS[f].hint}`, checked: format === f, run: () => update((p) => ({ ...p, format: f })) })) },
+          { label: `Format : ${format}`, items: (Object.keys(FORMATS) as Format[]).map((f) => ({ label: `${f} · ${FORMATS[f].hint}`, checked: format === f, run: () => update((p) => withFormat(p, f)) })) },
           { label: 'Storyboard', title: 'Une image par phrase, à corriger avant le montage', run: () => setUI({ storyboardOpen: true }) },
           { label: 'Médiathèque', title: 'Pages, voix et rushes de tous tes projets', run: () => setUI({ mediaOpen: true }) },
           { label: 'File de tâches', title: 'Progression, pause, relance', run: () => setUI({ tasksOpen: true }) },
