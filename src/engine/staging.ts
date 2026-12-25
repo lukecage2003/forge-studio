@@ -137,14 +137,14 @@ function aimAt(pg: Page, r: Rect, focus?: { x: number; y: number }): { x: number
 }
 /**
  * another view of the same drawing, when the camera has just shown this one: its other faces first (the largest),
- * then its other parts (the bottom first: the top is often sky), then all of it. The picture stays the one the voice is about; null when all was shown.
+ * then its other parts (never the top alone: it is often empty sky), then all of it. The picture stays the one the voice is about; null when all was shown.
  */
 function elsewhere(g: Geo, pg: Page, r: Rect, vw0: number, shown: View[], wideFirst: boolean): View | null {
   const box = (v: View): Rect => ({ x: v.cx - v.vw / 2, y: v.cy - v.vw / g.A / 2, w: v.vw, h: v.vw / g.A }), base = Math.max(1, Math.min(r.w, r.h * g.A));
   const at = (x: number, y: number, vw: number) => onPanel(g, pg, r, { x, y }, vw / base);
   const faces = (pg.faces ?? []).filter((f) => covers(f, r) > 0.8).sort((a, b) => b.w * b.h - a.w * a.h).map((f) => at(f.x + f.w / 2, f.y + f.h * 0.7, Math.min(vw0, f.w * 3.4)));
   // a panel with characters is looked at through them: a corner picked blindly would frame a belt or a balloon
-  const parts = faces.length ? [] : [[0.5, 0.8], [0.5, 0.2], [0.2, 0.5], [0.8, 0.5], [0.5, 0.5]].map(([x, y]) => at(r.x + r.w * x, r.y + r.h * y, vw0 * 0.55));
+  const parts = faces.length ? [] : [[0.5, 0.8], [0.2, 0.5], [0.8, 0.5], [0.5, 0.5]].map(([x, y]) => at(r.x + r.w * x, r.y + r.h * y, vw0 * 0.55));
   const whole = inside(g, pg, { cx: mid(r).x, cy: mid(r).y, vw: Math.max(r.w, r.h * g.A) });
   return (wideFirst ? [whole, ...faces, ...parts] : [...faces, ...parts, whole]).find((v) => shown.every((s) => sameness(box(s), box(v)) < 0.45)) ?? null;
 }
