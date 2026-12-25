@@ -21,41 +21,44 @@ function light(px: Px): { l: Float32Array; r: Float32Array } {
   }
   return { l, r };
 }
-/** mean change of the quarter of the screen that changes most, in the direction that dominates */
-function swing(a: Float32Array, b: Float32Array): number {
-  const n = a.length, need = Math.ceil(n / 4), up: number[] = [], down: number[] = [];
-  for (let i = 0; i < n; i++) { const d = b[i] - a[i]; if (d > 0.004) up.push(d); else if (d < -0.004) down.push(-d); }
-  const top = (x: number[]) => (x.length < need ? 0 : x.sort((p, q) => q - p).slice(0, need).reduce((s, v) => s + v, 0) / need);
-  const u = top(up), v = top(down);
-  return u >= v ? u : -v;
+/** mean light of each tile of 4 × 4 pixels */
+function tiles(v: Float32Array, w: number): Float32Array {
+  const h = v.length / w, tw = Math.ceil(w / 4), sum = new Float32Array(tw * Math.ceil(h / 4)), n = new Float32Array(sum.length);
+  for (let i = 0; i < v.length; i++) { const k = (Math.floor(i / w) >> 2) * tw + ((i % w) >> 2); sum[k] += v[i]; n[k]++; }
+  return sum.map((x, k) => x / n[k]);
 }
 export interface Flashes { /** moments with more than three flashes in one second */ at: number[]; /** most flashes seen in one second */ most: number }
-/** a flash = the light goes up then down (or the reverse) by a tenth on a quarter of the screen, the darker side not bright itself */
-export function flashes(frames: { t: number; px: Px }[]): Flashes {
-  const turns = (pick: 'l' | 'r', step: number) => {
-    const out: number[] = [];
-    let acc = 0, level = 0, low = 1, prev: Float32Array | null = null, done = false;
-    for (const f of frames) {
-      const cur = light(f.px)[pick];
-      if (prev) {
-        const d = swing(prev, cur), mean = cur.reduce((s, v) => s + v, 0) / cur.length;
-        if (d && Math.sign(d) !== Math.sign(acc)) { acc = 0; low = Math.min(level, mean); done = false; }
-        acc += d; low = Math.min(low, mean);
-        if (!done && Math.abs(acc) >= step && (pick === 'r' || low < 0.8)) { out.push(f.t); done = true; }
-        level = mean;
-      } else level = cur.reduce((s, v) => s + v, 0) / cur.length;
-      prev = cur;
-    }
-    return out;
-  };
+/**
+ * A flash = the light of a place goes up then down (or the reverse) by a tenth, the darker side not bright itself; it counts
+ * when a quarter of the screen does it within the same second. Followed place by place: a drawing that slides fast under the
+ * camera lights and darkens the screen at every image too, but never the same places again and again.
+ */
+export function flashes(frames: { t: number; px: Px }[], width = 32): Flashes {
+  const turns: { l: number[][]; r: number[][] } = { l: [], r: [] };
+  const state = { l: [] as { dir: number; lo: number; hi: number }[], r: [] as { dir: number; lo: number; hi: number }[] };
+  const seen = frames.map((f) => {
+    const v = light(f.px);
+    for (const [pick, step] of [['l', 0.1], ['r', 0.06]] as const) tiles(v[pick], width).forEach((x, k) => {
+      const s = (state[pick][k] ??= { dir: 0, lo: x, hi: x }), t = (turns[pick][k] ??= []);
+      s.lo = Math.min(s.lo, x); s.hi = Math.max(s.hi, x);
+      const dark = pick === 'r' || s.lo < 0.8;
+      if (dark && s.dir <= 0 && x - s.lo >= step) { t.push(f.t); s.dir = 1; s.lo = s.hi = x; }
+      else if (dark && s.dir >= 0 && s.hi - x >= step) { t.push(f.t); s.dir = -1; s.lo = s.hi = x; }
+      else if (s.dir > 0) s.lo = x; else if (s.dir < 0) s.hi = x;
+    });
+    return f.t;
+  });
   let most = 0; const at: number[] = [];
-  for (const t of [turns('l', 0.1), turns('r', 0.06)]) for (let i = 0; i < t.length; i++) {
-    let j = i; while (j + 1 < t.length && t[j + 1] - t[i] < 1) j++;
-    const n = Math.floor((j - i + 1) / 2);
-    most = Math.max(most, n);
-    if (n > 3 && (!at.length || t[i] - at[at.length - 1] >= 1)) at.push(t[i]);
+  for (const all of [turns.l, turns.r]) {
+    const need = Math.ceil(all.length / 4), from = all.map(() => 0), to = all.map(() => 0);
+    for (const now of seen) {
+      const n = all.map((t, k) => { while (to[k] < t.length && t[to[k]] <= now) to[k]++; while (from[k] < to[k] && t[from[k]] <= now - 1) from[k]++; return Math.floor((to[k] - from[k]) / 2); });
+      const wide = [...n].sort((a, b) => b - a)[need - 1] ?? 0;
+      most = Math.max(most, wide);
+      if (wide > 3) { const t = Math.min(...all.flatMap((x, k) => (n[k] >= wide ? [x[from[k]]] : []))); if (!at.some((x) => Math.abs(x - t) < 1)) at.push(t); }
+    }
   }
-  return { at, most };
+  return { at: at.sort((a, b) => a - b), most };
 }
 /** the only stretches worth looking at image by image: many cuts or flashes close together */
 export function restless(events: number[], total: number): (t: number) => boolean {
