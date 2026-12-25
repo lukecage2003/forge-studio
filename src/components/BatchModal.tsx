@@ -77,13 +77,13 @@ export function BatchModal() {
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal batch-modal" role="dialog" aria-label="Production en série">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><Layers3 size={18} /></span>
             <div><h2>Production en série</h2><p>Coche les projets : Forge les monte (s’ils n’ont pas encore de montage), vérifie et exporte, l’un après l’autre. Laisse l’onglet ouvert.</p></div>
           </div>
           <button className="icon-btn ghost" onClick={close} disabled={busy} aria-label="Fermer"><X size={18} /></button>
-        </header>
+        </div>
         {!rows.length ? (
           <div className="batch-list">
             {list.length ? list.map((x) => (

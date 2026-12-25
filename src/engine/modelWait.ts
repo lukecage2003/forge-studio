@@ -17,7 +17,7 @@ const seconds = (ms: number) => Math.round(ms / 1000);
  */
 export function watchWorker(w: Pick<Worker, 'addEventListener' | 'removeEventListener'>, fail: (e: Error) => void, quietMs = 0) {
   let timer: ReturnType<typeof setTimeout> | undefined, over = false;
-  const done = () => { over = true; clearTimeout(timer); w.removeEventListener('error', onError); };
+  const done = () => { over = true; clearTimeout(timer); w.removeEventListener('error', onError); w.removeEventListener('message', onWait); };
   const end = (e: Error) => { if (over) return; done(); fail(e); };
   const onError = (ev: Event) => end(new Error((ev as ErrorEvent).message || 'le module n’a pas pu se charger (connexion ?)'));
   const alive = () => {
@@ -25,7 +25,10 @@ export function watchWorker(w: Pick<Worker, 'addEventListener' | 'removeEventLis
     clearTimeout(timer);
     timer = setTimeout(() => end(new Error(`aucune réponse depuis ${seconds(quietMs)} s (connexion ?)`)), quietMs);
   };
+  // a download told to wait by the server says so: it is not stuck
+  const onWait = (ev: Event) => { if ((ev as MessageEvent).data?.waiting) alive(); };
   w.addEventListener('error', onError);
+  w.addEventListener('message', onWait);
   alive();
   return { alive, done };
 }

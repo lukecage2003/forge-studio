@@ -186,13 +186,13 @@ export function PublishModal() {
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal publish-modal" role="dialog" aria-label="Prêt à publier">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><Rocket size={18} /></span>
             <div><h2>Prêt à publier</h2><p>Les contrôles de la vidéo, l’export pour TikTok et Instagram avec leurs textes, puis de quoi faire grandir la chaîne.</p></div>
           </div>
           <button className="icon-btn ghost" onClick={close} disabled={!!busy} aria-label="Fermer"><X size={18} /></button>
-        </header>
+        </div>
         <div className="publish-grid">
           <section className="pub-col">
             <h3>Contrôles</h3>

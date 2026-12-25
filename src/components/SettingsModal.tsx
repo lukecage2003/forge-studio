@@ -71,13 +71,13 @@ export function SettingsModal() {
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal settings-modal" role="dialog" aria-labelledby="set-title">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><Settings2 size={18} /></span>
             <div><h2 id="set-title">Réglages</h2><p>Google AI, performance et apprentissage de Forge.</p></div>
           </div>
           <button className="icon-btn ghost" onClick={close} aria-label="Fermer"><X size={18} /></button>
-        </header>
+        </div>
 
         <ChannelSection />
 

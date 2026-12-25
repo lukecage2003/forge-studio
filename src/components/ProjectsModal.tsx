@@ -32,13 +32,13 @@ export function ProjectsModal() {
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal projects-modal" role="dialog" aria-labelledby="pj-title">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><FolderKanban size={18} /></span>
             <div><h2 id="pj-title">Projets</h2><p>Tes vidéos, leur avancement, leurs versions et où elles sont rangées.</p></div>
           </div>
           <button className="icon-btn ghost" onClick={close} aria-label="Fermer"><X size={18} /></button>
-        </header>
+        </div>
         <div className="seg pj-tabs" role="tablist">
           {([['list', 'Tous les projets', FolderOpen], ['this', 'Ce projet', ListChecks], ['versions', 'Versions', History], ['storage', 'Stockage', HardDrive]] as const).map(([id, label, Icon]) => (
             <button key={id} role="tab" aria-selected={tab === id} aria-checked={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}><Icon size={14} /> {label}</button>

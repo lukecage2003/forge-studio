@@ -563,14 +563,19 @@ export async function classifyWithGoogle() {
 /* --------------------------------------------- reading the comics (AI) */
 
 /** Read every page: local OCR of the balloons, or Google (summary + panel descriptions + characters). */
-export async function analyzeComics(engine: 'local' | 'google') {
+/** `wait`: come back once the balloons are read (the automatic edit needs their names), not when the task is queued */
+export async function analyzeComics(engine: 'local' | 'google', wait = false) {
   const p0 = getState().project;
   try {
     if (engine === 'local') {
       // a production task: resumable, and panels whose text was typed by hand meanwhile are left alone
       const { runTask } = await import('./production/kinds');
       toast('Lecture des bulles ajoutée à la file de tâches');
-      void runTask('comics.read', { n: p0.pages.filter((pg) => !pg.skip).length });
+      const reading = runTask('comics.read', { n: p0.pages.filter((pg) => !pg.skip).length });
+      if (!wait) return;
+      const t = await reading;
+      // the texts are written into the project just after the task ends
+      for (let k = 0; k < 40 && t.state === 'done' && !getState().project.shots.some((s) => s.text); k++) await new Promise((r) => setTimeout(r, 100));
       return;
     }
     const { geminiReadPages, hasGoogle } = await import('./engine/google');

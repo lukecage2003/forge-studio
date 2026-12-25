@@ -10,7 +10,7 @@
 const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 
 import { heavy, onRelease } from './jobs';
-import { hfFile, hfUrl } from './hfModel';
+import { hfFile, hfUrl, PATIENT_WORKER } from './hfModel';
 import { QUIET_MS, watchWorker } from './modelWait';
 
 export type Meaning = 'large' | 'small' | 'picture';
@@ -31,6 +31,7 @@ export const MODELS_ON_DISK = (memoryGb?: number) => [MODELS[meaningFor(memoryGb
 const code = `
 import { pipeline, env } from '${LIB}';
 env.allowLocalModels = false;
+${PATIENT_WORKER}
 let fe = null, loaded = '';
 self.onmessage = async (ev) => {
   const { id, texts, model } = ev.data;

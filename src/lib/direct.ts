@@ -120,12 +120,11 @@ async function fromEncyclopedie(): Promise<boolean> {
 
 /** names of the balloons, written as the comic writes them, in the words of the voice clips */
 async function spellNames() {
-  const { balloonNames, hearNames } = await import('../engine/lexicon');
-  const p = getState().project, names = balloonNames(p.shots.map((s) => s.text ?? ''));
-  if (!names.length) return 0;
+  const { balloonNames, hearNames, hearPeoples } = await import('../engine/lexicon');
+  const p = getState().project, texts = p.shots.map((s) => s.text ?? ''), names = balloonNames(texts);
   let n = 0;
-  const audio = p.audio.map((a) => { if (a.kind !== 'voice' || !a.words?.length) return a; const r = hearNames(a.words, names); n += r.fixed; return r.fixed ? { ...a, words: r.words } : a; });
-  if (n) { update((x) => ({ ...x, audio })); toast(`${n} nom${n > 1 ? 's' : ''} écrit${n > 1 ? 's' : ''} comme dans les bulles (${names.slice(0, 3).join(', ')}).`); }
+  const audio = p.audio.map((a) => { if (a.kind !== 'voice' || !a.words?.length) return a; const r = hearNames(a.words, names), q = hearPeoples(r.words, texts); n += r.fixed + q.fixed; return r.fixed + q.fixed ? { ...a, words: q.words } : a; });
+  if (n) { update((x) => ({ ...x, audio })); toast(`${n} nom${n > 1 ? 's' : ''} écrit${n > 1 ? 's' : ''} comme dans les bulles${names.length ? ` (${names.slice(0, 3).join(', ')})` : ''}.`); }
   return n;
 }
 
@@ -188,7 +187,7 @@ export async function directEdit(): Promise<boolean> {
     const { analyzeComics, withAutoOverlays, alignMusicOnReveal, skipNonComics } = await import('../actions');
     const notComics = await skipNonComics((i, n) => set({ detail: `Vérification des pages ${i + 1}/${n}…` }));
     if (notComics.length) toast(`${notComics.length} page${notComics.length > 1 ? 's' : ''} hors récit écartée${notComics.length > 1 ? 's' : ''} : ${notComics.join(', ')}.`);
-    if (!getState().project.shots.some((x) => x.desc || x.text)) { set({ detail: 'Lecture des bulles…' }); await analyzeComics('local'); }
+    if (!getState().project.shots.some((x) => x.desc || x.text)) { set({ detail: 'Lecture des bulles…' }); await analyzeComics('local', true); }
     // the names the balloons spell (with their apostrophes) put right in what was heard: the picture found by its name, and the subtitles exact
     await spellNames();
     // the voice cleaned by itself BEFORE the edit: repetitions (first take out), hesitations and long blanks shortened. A sentence
@@ -200,7 +199,7 @@ export async function directEdit(): Promise<boolean> {
     const asRecorded = getState().project, pts = T.tightPoints(asRecorded, V.voicesMeasured(asRecorded) ? V.voiceCuts(asRecorded) : undefined, V.voiceLevel(asRecorded));
     // only the voice is cut here: the panels waiting to be edited have no time yet
     const spoken = pts.length ? T.withTightening({ ...asRecorded, shots: [] }, pts).audio : asRecorded.audio;
-    const { autoMontage, BALLOONS_UNREAD } = await import('../engine/auto');
+    const { autoMontage, BALLOONS_UNREAD, HALF_SEEN } = await import('../engine/auto');
     const { withProFinish } = await import('../engine/pro');
     // a story, a concept, a theory or a portrait: read in the voice, it leans the whole edit
     const { SUBJECTS, subjectOf } = await import('../engine/subject');
@@ -213,8 +212,9 @@ export async function directEdit(): Promise<boolean> {
     const { project, report } = await autoMontage(ready, { style: 'dynamic', profile, length: 'voice', hook: '', redetect: false, beatSync: true, captionStyle: true, subtitles: true, story: 'auto', visuals: SUBJECTS[subjectOf(ready)].visuals, onProgress: (l, x) => set({ detail: `${l} ${Math.round(x * 100)} %` }) });
     try { const { takeVersion } = await import('./studio'); await takeVersion('Avant le montage direct', true); } catch { /* no workspace: undo still works */ }
     // what the voice describes and no panel shows (two worlds, a journey, a duel): the scene laid on the very words
-    const { withSpokenVisuals } = await import('../engine/spokenVisuals');
-    const seen = withSpokenVisuals(project);
+    // In a story told over its own pages the drawings show it: a scene there would hide the comic
+    const { ownVisuals } = await import('../engine/spokenVisuals');
+    const seen = ownVisuals(project);
     const dressed = await withAutoOverlays(seen.project);
     const { withStagedFinish } = await import('../engine/staging');
     const { angleFor, noteAngle, stagingChoice } = await import('./stagingChoice');
@@ -264,6 +264,7 @@ export async function directEdit(): Promise<boolean> {
     if (blurry.length) toast(`${blurry.length > 1 ? `${blurry.length} pages floues écartées` : '1 page floue écartée'} du montage (${blurry.slice(0, 3).map((x) => x.name).join(', ')}${blurry.length > 3 ? '…' : ''}). L’œil à côté de la page la remet.`, 'error');
     if (allBlurry && !small.length) toast('Tes pages sont en basse définition : je les ai gardées, mais vise des scans d’au moins 2000 px de large.', 'error');
     if (report.notes.includes(BALLOONS_UNREAD)) toast(BALLOONS_UNREAD, 'error');
+    for (const n of report.notes) if (n.startsWith(HALF_SEEN)) toast(n, 'error');
     void K.runTask('motion.prepare', { shots: getState().project.shots.length }, false).catch(() => undefined);
     return true;
   } catch (e) {

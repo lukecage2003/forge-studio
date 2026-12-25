@@ -1,4 +1,4 @@
-import { setTimelineHeight } from '../lib/panes';
+import { gripValues, setTimelineHeight } from '../lib/panes';
 import { useEffect, useRef, useState } from 'react';
 import { useChannel } from '../lib/channel';
 import { Film, Type, Music2, AudioLines, Volume2, ChevronDown, Maximize2, ScanFace, Sparkles, Layers } from 'lucide-react';
@@ -186,7 +186,7 @@ export function Timeline() {
 
   return (
     <section className={`timeline ${nothing ? 'nothing' : ''}`} aria-label="Timeline">
-      {!nothing && <div className="tl-grip" role="separator" aria-orientation="horizontal" aria-label="Hauteur de la timeline" tabIndex={0} title="Tire pour changer la hauteur de la timeline · double clic : taille d’origine"
+      {!nothing && <div className="tl-grip" role="separator" aria-orientation="horizontal" aria-label="Hauteur de la timeline" {...gripValues()} tabIndex={0} title="Tire pour changer la hauteur de la timeline · double clic : taille d’origine"
         onPointerDown={grip} onDoubleClick={() => setTimelineHeight(null)}
         onKeyDown={(e) => { const d = e.key === 'ArrowUp' ? 24 : e.key === 'ArrowDown' ? -24 : 0; if (d) { e.preventDefault(); e.stopPropagation(); setTimelineHeight(e.currentTarget.parentElement!.offsetHeight + d); } }} />}
       <div className="tl-toolbar">

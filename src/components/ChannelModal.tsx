@@ -17,13 +17,13 @@ export function ChannelModal() {
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal channel-modal" role="dialog" aria-labelledby="ch-title">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><Crown size={18} /></span>
             <div><h2 id="ch-title">Ma chaîne</h2><p>Miniatures, intro, chapitres et écran de fin à tes couleurs.</p></div>
           </div>
           <button className="icon-btn ghost" onClick={close} aria-label="Fermer"><X size={18} /></button>
-        </header>
+        </div>
 
         <section className="set-section">
           <h3><Wand2 size={15} /> Miniature et couverture</h3>

@@ -139,7 +139,10 @@ function retakePoints(real: Word[]): Tight[] {
       for (let k = 0; k < n && same; k++) same = !!n0[i + k] && n0[i + k] === n0[j + k];
       if (!same) continue;
       if (n === 1 && !STUTTER.has(n0[i])) continue;
-      if (real.slice(i, j).some((w) => SENT_END.test(w.w.trim()))) continue;
+      // the end of a sentence said again after a blank (« on dirait une vieille langue. … une vieille langue. ») is a restart too:
+      // it does not begin where a sentence begins, as a sentence repeated on purpose does
+      const tail = n >= 3 && i > 0 && !SENT_END.test(real[i - 1].w.trim()) && real[j].s - real[j - 1].e >= 1 && !real.slice(i, j - 1).some((w) => SENT_END.test(w.w.trim()));
+      if (!tail && real.slice(i, j).some((w) => SENT_END.test(w.w.trim()))) continue;
       // three words or more said again the same: a restart, even after a longer hesitation
       if (real[j].s - real[j - 1].e > (n >= 3 ? 4 : 2)) continue;
       const t = Math.max(real[i].s - 0.03, i > 0 ? real[i - 1].e + 0.02 : 0);

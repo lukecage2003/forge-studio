@@ -88,6 +88,26 @@ export function hearNames(words: Word[], names: string[]): { words: Word[]; fixe
   return { words: out, fixed };
 }
 
+/**
+ * Peoples and languages the balloons name and speech recognition swaps for a commoner word (« arcadien » heard for
+ * ARKADIAN): only when both sound the same letter for letter, so a French word that merely looks alike stays.
+ * A people's name heard without its silent « s » after a plural word gets it back (« les Zorandai » → « Zorandais »).
+ */
+export function hearPeoples(words: Word[], texts: string[]): { words: Word[]; fixed: number } {
+  const sound = (k: string) => k.replace(/ians?$|iens?$/, 'ien').replace(/[ckq]+/g, 'k').replace(/(.)\1+/g, '$1');
+  const known = new Map<string, string>();
+  for (const t of texts) for (const m of t.matchAll(/\p{L}{4,}ian\b/giu)) { const k = norm(m[0]); known.set(sound(k), k.replace(/ian$/, 'ien')); }
+  let fixed = 0;
+  const out = words.map((w, i) => {
+    if (/^\p{Lu}\p{L}{3,}ai[^\p{L}]*$/u.test(w.w) && /^(les|des|aux|ces|nos|vos|leurs)$/i.test(words[i - 1]?.w ?? '')) { fixed++; return { ...w, w: w.w.replace(/ai([^\p{L}]*)$/u, 'ais$1') }; }
+    const m = /^(.*?)(\p{L}{4,}ien)(s?)([^\p{L}]*)$/iu.exec(w.w), to = m && known.get(sound(norm(m[2])));
+    if (!m || !to || norm(m[2]) === to) return w;
+    fixed++;
+    return { ...w, w: m[1] + (/^\p{Lu}/u.test(m[2]) ? to[0].toUpperCase() + to.slice(1) : to) + m[3] + m[4] };
+  });
+  return { words: out, fixed };
+}
+
 function lev(a: string, b: string) {
   const m = a.length, n = b.length;
   const d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);

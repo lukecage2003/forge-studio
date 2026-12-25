@@ -42,13 +42,13 @@ export function AssistantModal() {
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal assistant-modal" role="dialog" aria-labelledby="as-title">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><MessageSquareText size={18} /></span>
             <div><h2 id="as-title">Assistant de montage</h2><p>Parle-lui normalement. Il propose, tu valides, tout s’annule avec Ctrl+Z.</p></div>
           </div>
           <button className="icon-btn ghost" onClick={close} aria-label="Fermer"><X size={18} /></button>
-        </header>
+        </div>
         <div className="chat" role="log" aria-live="polite">
           {!msgs.length && <p className="muted">Pose une question sur ta vidéo ou dis ce que tu veux changer.</p>}
           {msgs.map((m) => <Message key={m.id} m={m} mark={(d) => mark(m.id, d)} close={close} say={(t) => set([...live.current, message('forge', t, { by: 'Forge, sans IA' })])} />)}

@@ -15,6 +15,7 @@ import { alignScript } from './align';
 import { isFiller, keptShare, toTimeline, segsDuration, type Seg } from './speech';
 import { validateProject } from './validate';
 import { ideasOf, narration } from './narration';
+import { nextPage, outstayed } from './pageStay';
 import { planStory, type StoryPlan } from './story';
 import { applyCueMontage, cueLook, cueOf } from './sourceHints';
 import { applyBoardChoices, boardToPlan, type Board } from './storyboard';
@@ -128,6 +129,8 @@ export const STYLES: Record<AutoStyle, StyleDef> = {
   },
 };
 
+/** start of the note that says a model could not be downloaded */
+export const HALF_SEEN = 'Un outil de choix des images n’a pas pu se télécharger';
 export const BALLOONS_UNREAD = 'Bulles non lues : le lecteur n’a pas pu se télécharger (connexion ?). Les cases suivent ton texte et l’ordre des pages : vérifie-les, ou relance le montage une fois connecté.';
 
 export interface AutoReport {
@@ -544,7 +547,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
   if (o.story && narr.sentences.length && panels.length) {
     /* ============================ story mode: follow the narration ============================ */
     // one picture per idea, not per sentence; a storyboard, a twin video or the cues of a script count by sentence
-    const sents = o.board || proj.twin?.picks.length || proj.scriptCues?.length ? narr.sentences : ideasOf(narr.sentences);
+    const sents = o.board || proj.twin?.picks.length || proj.scriptCues?.length ? narr.sentences : ideasOf(narr.sentences).filter((s) => /[\p{L}\p{N}]/u.test(s.text));
     const fromBoard = o.board ? boardToPlan(o.board, sents) : null;
     if (o.board && !fromBoard) notes.push('Le script a changé depuis le storyboard : nouvelle association phrase → case. Refais le storyboard pour garder tes choix.');
     else if (fromBoard) notes.push('Montage fait d’après ton storyboard');
@@ -566,7 +569,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     let flip = false, prevPage: string | null = null, lastLayout: Layout | null = null;
     const order = panels.map((x) => x.shot.id);
     const T = hasFace ? segsDuration(segmentsOf(proj.aroll!)) : Math.max(sents[sents.length - 1].e + 0.8, 1);
-    let reviewN = 0, swapped = 0, repeated = 0;
+    let reviewN = 0, swapped = 0, repeated = 0, turned = 0;
     // on-screen words sent by the Encyclopédie with a passage: shown once, on the first shot of that passage
     const screenShown = new Set<string>();
     sents.forEach((se, i) => {
@@ -606,6 +609,16 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         let alt: string | null = null;
         for (let d = 1; !alt && d < order.length; d++) alt = free(order[k0 + d]) ? order[k0 + d] : free(order[k0 - d]) ? order[k0 - d] : null;
         if (alt) { firstId = alt; swapped++; } else if (!cuePage) repeated++;
+      }
+      // a page held for long gives way to another one (engine/pageStay); a picture chosen by the user never moves
+      if (!cuePage && !fromBoard && !fromTwin && !hasFace && !('fixed' in a && a.fixed)) {
+        const pageNow = byId.get(firstId)?.shot.pageId;
+        let since = ws;
+        for (let k = out.length - 1; k >= 0 && out[k].pageId === pageNow; k--) since = out[k].start ?? since;
+        const stay = we - since;
+        const other = stay > len + 0.1 && outstayed(stay, a.conf)
+          ? nextPage(i, firstId, a.alts, plan.assign, order, (id) => (byId.get(id)?.cover === undefined ? byId.get(id)?.shot.pageId : null), used) : null;
+        if (other) { firstId = other; a.conf = Math.min(a.conf, 0.45); turned++; }
       }
       let ids = [firstId, ...a.more].filter((id) => byId.has(id) && (id === firstId || (!used.has(id) && onCue(id))));
       // long sentence: an important image (revelation, splash, many details) is kept and
@@ -674,6 +687,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     });
     if (plan.fixed) notes.push(`${plan.fixed} phrase${plan.fixed > 1 ? 's' : ''} : la case que tu avais choisie est gardée`);
     if (swapped) notes.push(`${swapped} phrase${swapped > 1 ? 's' : ''} : case déjà montrée remplacée par une autre case de la même page`);
+    if (turned) notes.push(`${turned} page${turned > 1 ? 's' : ''} qui durai${turned > 1 ? 'en' : ''}t trop : l’histoire avance sur une autre case.`);
     if (repeated) notes.push(`${repeated} case${repeated > 1 ? 's' : ''} montrée${repeated > 1 ? 's' : ''} à nouveau : c’est elle qui montre ce que tu dis à ce moment-là.`);
     // schemas proposed by Google replace the panels of their sentence
     for (const sc of plan.schemas) {
@@ -703,6 +717,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     const words = narr.sentences.flatMap((x) => x.words);
     if (o.subtitles && words.length) proj = { ...proj, subtitles: buildSubtitles(words, st.maxWords), subtitleStyle: { ...proj.subtitleStyle, on: true, preset: st.preset, anim: 'words', maxWords: st.maxWords } };
     if ('unread' in plan && plan.unread) notes.push(BALLOONS_UNREAD);
+    if ('missing' in plan && plan.missing?.length) notes.push(`${HALF_SEEN} (${plan.missing.join(', ')}). Les cases sont moins bien choisies : relance le montage dans quelques minutes.`);
     notes.push(`Narration suivie (${narr.source === 'script' ? 'script, durées estimées' : 'voix'}) · associations ${'by' in plan && plan.by ? `choisies en regardant les pages : ${plan.by}` : plan.engine === 'google' ? 'Google' : 'locales'}${'fallback' in plan && plan.fallback ? ` (${'by' in plan && plan.by ? 'arrêt en route' : 'IA en ligne non utilisée'} : ${plan.fallback})` : ''} · ${used.size} cases retenues sur ${panels.length}${reviewN ? ` · ${reviewN} à vérifier` : ''}.`);
   } else if (hasFace) {
     /* ============================ face cam + comics ============================ */

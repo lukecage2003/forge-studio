@@ -36,13 +36,13 @@ export function AiCenter() {
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal ai-center" role="dialog" aria-labelledby="ai-title">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><Bot size={18} /></span>
             <div><h2 id="ai-title">Centre de contrôle IA</h2><p>Mode {MODE[c.mode].l}{c.localOnly ? ' · local uniquement' : ''} · les abonnements ChatGPT, Gemini et Claude ne donnent pas d’accès API.</p></div>
           </div>
           <button className="icon-btn ghost" onClick={close} aria-label="Fermer"><X size={18} /></button>
-        </header>
+        </div>
         <div className="seg full ai-tabs">
           {([['dash', 'Tableau de bord'], ['prov', 'Fournisseurs'], ['route', 'Routage'], ['priv', 'Coûts et confidentialité'], ['hist', 'Historique']] as const).map(([k, l]) => (
             <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>

@@ -199,6 +199,7 @@ Le logo et ses variantes sont dans `brand-kit/` (SVG).
 - 7 transitions, 8 mouvements de caméra, secousse d’impact.
 - Pistes musique, voix off, bruitages, enregistrement micro, ducking automatique sous ta voix.
 - Export MP4 1080p image par image (WebCodecs), sous-titres `.srt` depuis la transcription, miniature `.png`.
+- **Export qui reprend.** La vidéo est rendue par morceaux de 5 secondes, gardés sur l’ordinateur. Onglet fermé ou plantage : rouvre Forge, l’export repart seul du dernier morceau fini. Export annulé : la fenêtre d’export propose de le reprendre avec ses réglages. Un montage, un réglage ou une version de Forge qui change, et il repart du début. Les morceaux sont assemblés sans nouvelle compression, puis effacés ; ceux d’un export abandonné partent après une semaine.
 - Sauvegarde automatique, fichier projet `.forge`, annuler/rétablir.
 
 ## Raccourcis

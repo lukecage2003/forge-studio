@@ -137,13 +137,14 @@ function aimAt(pg: Page, r: Rect, focus?: { x: number; y: number }): { x: number
 }
 /**
  * another view of the same drawing, when the camera has just shown this one: its other faces first (the largest),
- * then its other parts (the bottom first: the top is often sky), then all of it. The picture stays the one the voice is about; null when all was shown.
+ * then its other parts (never the top alone: it is often empty sky), then all of it. The picture stays the one the voice is about; null when all was shown.
  */
 function elsewhere(g: Geo, pg: Page, r: Rect, vw0: number, shown: View[], wideFirst: boolean): View | null {
   const box = (v: View): Rect => ({ x: v.cx - v.vw / 2, y: v.cy - v.vw / g.A / 2, w: v.vw, h: v.vw / g.A }), base = Math.max(1, Math.min(r.w, r.h * g.A));
   const at = (x: number, y: number, vw: number) => onPanel(g, pg, r, { x, y }, vw / base);
   const faces = (pg.faces ?? []).filter((f) => covers(f, r) > 0.8).sort((a, b) => b.w * b.h - a.w * a.h).map((f) => at(f.x + f.w / 2, f.y + f.h * 0.7, Math.min(vw0, f.w * 3.4)));
-  const parts = [[0.5, 0.8], [0.5, 0.2], [0.2, 0.5], [0.8, 0.5], [0.5, 0.5]].map(([x, y]) => at(r.x + r.w * x, r.y + r.h * y, vw0 * 0.55));
+  // a panel with characters is looked at through them: a corner picked blindly would frame a belt or a balloon
+  const parts = faces.length ? [] : [[0.5, 0.8], [0.2, 0.5], [0.8, 0.5], [0.5, 0.5]].map(([x, y]) => at(r.x + r.w * x, r.y + r.h * y, vw0 * 0.55));
   const whole = inside(g, pg, { cx: mid(r).x, cy: mid(r).y, vw: Math.max(r.w, r.h * g.A) });
   return (wideFirst ? [whole, ...faces, ...parts] : [...faces, ...parts, whole]).find((v) => shown.every((s) => sameness(box(s), box(v)) < 0.45)) ?? null;
 }
@@ -359,7 +360,13 @@ export function withStaging(p: Project, id: StagingId): Project {
         auto: { duration, layout: 'full', motion, style: b.base.auto?.style ?? 'dynamic' }, ...s,
       });
     };
-    const path = (a: View, z: View, ease: CamKey['ease'] = 'smooth'): CamKey[] => [{ t: 0, ...a, ease }, { t: 1, ...z, ease }];
+    // a long glide arrives early, then goes on closing in slowly: what is said is on screen, not the way to it
+    const path = (a: View, z: View, ease: CamKey['ease'] = 'smooth'): CamKey[] => {
+      const far = Math.hypot(a.cx - z.cx, a.cy - z.cy) > Math.min(a.vw, z.vw) * 0.45, land = Math.max(0.3, 1.1 / d);
+      if (!far || !samePage || land > 0.75) return [{ t: 0, ...a, ease }, { t: 1, ...z, ease }];
+      const near = inside(g, pg, { ...z, vw: z.vw * 0.94 });
+      return [{ t: 0, ...a, ease }, { t: r3(land), ...z, ease }, { t: 1, ...near, ease: 'linear' }];
+    };
     const shown = (views.get(pg.id) ?? []).filter((x) => b.at - x.at < 14).map((x) => x.v), stale = (v: View) => shown.some((s) => sameness({ x: s.cx - s.vw / 2, y: s.cy - s.vw / g.A / 2, w: s.vw, h: s.vw / g.A }, { x: v.cx - v.vw / 2, y: v.cy - v.vw / g.A / 2, w: v.vw, h: v.vw / g.A }) > 0.55);
     const go = (a: View, z0: View, motion: Motion, ease?: CamKey['ease']) => {
       const z = (treat === 'travel' || treat === 'push') && stale(z0) ? elsewhere(g, pg, r, closeV.vw, shown, b.last) ?? z0 : z0;

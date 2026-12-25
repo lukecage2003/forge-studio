@@ -474,8 +474,11 @@ export function registerKinds(q: TaskQueue) {
       const t0 = performance.now();
       // the project as it is when the render starts: later edits don't change a render in progress
       const snapshot = structuredClone(getState().project);
+      // relaunched after a closed tab while another project is open: never that one under this name
+      if (snapshot.id !== ctx.task.projectId) throw Object.assign(new Error('Cet export est celui d’un autre projet : ouvre ce projet, puis relance l’export.'), { kind: 'input' });
+      if (ctx.task.interrupted) toast(`Export « ${p.name} » relancé : il reprend là où il s’était arrêté.`);
       const blob = await exportMp4({ ...snapshot, format: p.format }, {
-        quality: p.quality, fps: p.fps, scale: p.scale, burnSubtitles: p.burn, codec: p.codec, signal: ctx.signal, ...renderHooks.get(ctx.task.id),
+        quality: p.quality, fps: p.fps, scale: p.scale, burnSubtitles: p.burn, codec: p.codec, resume: true, signal: ctx.signal, ...renderHooks.get(ctx.task.id),
         onProgress: (x, label) => ctx.progress(x, label),
         // between frames: pause point, then a turn for the interface
         step: async () => { await ctx.checkpoint(); await yieldToUI(); },

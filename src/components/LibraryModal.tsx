@@ -59,13 +59,13 @@ export function LibraryModal() {
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal library-modal" role="dialog" aria-labelledby="lib-title">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><Music2 size={18} /></span>
             <div><h2 id="lib-title">Bibliothèque musicale</h2><p>Tes musiques, gardées d’un projet à l’autre. Volume, tempo et ambiance mesurés à l’ajout.</p></div>
           </div>
           <button className="icon-btn ghost" onClick={close} aria-label="Fermer"><X size={18} /></button>
-        </header>
+        </div>
         <input ref={input} type="file" aria-label="Musiques à ajouter" accept="audio/*,video/*,.forgemusic" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ''; }} />
         <div className="row-btns gap">
           <button className="btn sm primary" onClick={() => input.current?.click()} disabled={!!busy}><Plus size={14} /> Ajouter des musiques</button>

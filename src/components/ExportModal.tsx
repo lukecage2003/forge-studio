@@ -15,7 +15,7 @@ import { createRenderer, loadFonts } from '../engine/render';
 import { videoDuration } from '../engine/timeline';
 import { pause } from '../engine/transport';
 import { fmtShort } from '../lib/util';
-import { exportSize, videoBitrate, type SyncCheck } from '../engine/export';
+import { exported, exportSize, partOpts, videoBitrate, type SyncCheck } from '../engine/export';
 import type { MixInfo } from '../engine/audio';
 import { FileCheck2, Clapperboard } from 'lucide-react';
 
@@ -39,6 +39,15 @@ export function ExportModal() {
   const [prog, setProg] = useState<{ p: number; label: string } | null>(null);
   const [result, setResult] = useState<{ url: string; size: number; blob: Blob } | null>(null);
   const [err, setErr] = useState('');
+  // the same export, stopped earlier: how much of it is already drawn
+  const [had, setHad] = useState<number | null>(null);
+  const idle = !prog;
+  useEffect(() => {
+    if (!idle) return;
+    let on = true;
+    void import('../engine/exportParts').then(async (m) => m.resumable(await m.exportKey(exported(project, burn), partOpts({ quality, fps, scale, codec, burnSubtitles: burn })))).then((x) => on && setHad(x)).catch(() => on && setHad(null));
+    return () => { on = false; };
+  }, [idle, project, quality, fps, scale, codec, burn]);
   const abort = useRef<AbortController | null>(null);
   const f = FORMATS[project.format];
   const dur = videoDuration(project);
@@ -59,28 +68,47 @@ export function ExportModal() {
     setResult(null);
     setProg({ p: 0, label: 'Dans la file de tâches…' });
     // the render runs as a production task: pause, cancel, priority, and the interface stays usable
-    const { renderVideo, renders, renderHooks } = await import('../production/kinds');
-    const { queue } = await import('../production/orchestrator');
+    const { renderVideo, renderHooks } = await import('../production/kinds');
     const t = await renderVideo({ name: `${fileBase}-${getState().project.format.replace(':', 'x')}.mp4`, quality, fps, scale, burn, codec });
     taskId.current = t.id;
     renderHooks.set(t.id, { onCheck: setSync, onEncoder: setEnc, onMix: setMixInfo });
-    const off = queue.subscribe(() => {
-      const x = queue.get(t.id);
+    await follow(t.id);
+  };
+  const follow = async (id: string) => {
+    const { renders, renderHooks } = await import('../production/kinds');
+    const { queue } = await import('../production/orchestrator');
+    taskId.current = id;
+    const look = () => {
+      const x = queue.get(id);
       if (!x) return;
       if (x.state === 'running' || x.state === 'paused') setProg({ p: x.progress, label: x.state === 'paused' ? 'En pause' : (x.note ?? 'Rendu…') });
       if (x.state === 'done') {
-        off(); renderHooks.delete(t.id);
-        const blob = renders.get(t.id);
+        off(); renderHooks.delete(id);
+        const blob = renders.get(id);
         if (blob) setResult({ url: URL.createObjectURL(blob), size: blob.size, blob });
         setProg({ p: 1, label: `Rendu en ${((x.ms ?? 0) / 1000).toFixed(1)} s` });
       }
       if (x.state === 'failed' || x.state === 'cancelled') {
-        off(); renderHooks.delete(t.id);
+        off(); renderHooks.delete(id);
         setProg(null);
         if (x.state === 'failed') setErr(x.error?.message ?? 'Échec du rendu');
       }
-    });
+    };
+    const off = queue.subscribe(look);
+    look();
   };
+  // opened again: the render under way (relaunched by the queue after a closed tab, for instance) is shown here,
+  // and an export stopped before its end brings its own settings back
+  useEffect(() => {
+    void (async () => {
+      const { queue } = await import('../production/orchestrator');
+      const p = getState().project, t = queue.active(p.id).find((x) => x.kind === 'render');
+      const o = t ? (t.params as { quality: typeof quality; fps: number; scale: 1 | 2; burn: boolean; codec?: CodecPref }) : await (await import('../engine/exportParts')).unfinished((s) => exported(p, s.burn));
+      if (taskId.current || !o) return;
+      setQuality(o.quality as typeof quality); setFps(o.fps); setScale(o.scale as 1 | 2); setBurn(o.burn); setCodec((o.codec as CodecPref | undefined) ?? 'avc');
+      if (t) { setProg({ p: t.progress, label: t.note ?? 'Dans la file de tâches…' }); await follow(t.id); }
+    })().catch(() => {});
+  }, []);
   const kit = async () => {
     const { deliver } = await import('../production/kinds');
     await deliver({ name: `${fileBase}-9x16.mp4`, quality, fps, burn, platforms: pubs });
@@ -106,7 +134,7 @@ export function ExportModal() {
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal export-modal" role="dialog" aria-labelledby="exp-title">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><Download size={18} /></span>
             <div>
@@ -115,7 +143,7 @@ export function ExportModal() {
             </div>
           </div>
           <button className="icon-btn ghost" onClick={close} aria-label="Fermer"><X size={18} /></button>
-        </header>
+        </div>
 
         {!result && !prog && <QualityCheck />}
 
@@ -235,6 +263,7 @@ export function ExportModal() {
             </div>
           </div>
         )}
+        {had != null && !prog && <p className="help" role="status"><b>Export interrompu : {Math.max(1, Math.floor(had * 100))} % des images sont déjà prêtes.</b> Relance-le avec les mêmes réglages, il reprend à cet endroit. Si tu changes le montage ou un réglage, il repart du début.</p>}
         {err && <p className="error-box">{err}</p>}
 
         {result && (

@@ -53,13 +53,13 @@ export function ScriptModal() {
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal script-modal" role="dialog" aria-labelledby="sc-title">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><ScrollText size={18} /></span>
             <div><h2 id="sc-title">Analyse du script</h2><p>{a.source === 'audio' ? 'D’après ta voix transcrite.' : a.source === 'script' ? 'D’après le script collé (minutage estimé).' : 'Colle ton script ou transcris ta voix.'} Rien n’est ajouté sans ton accord.</p></div>
           </div>
           <button className="icon-btn ghost" onClick={close} aria-label="Fermer"><X size={18} /></button>
-        </header>
+        </div>
 
         <div className="field">
           <label htmlFor="sc-text">Script</label>
