@@ -11,7 +11,7 @@ Audit fait dans le code (commit `523d313`) et par l'exécution des contrôles du
 - **Export** : MP4 par WebCodecs avec mediabunny. **Pas de FFmpeg** : il n'y en a nulle part dans le code. Dans un navigateur, WebCodecs encode sur le GPU sans les 30 Mo de FFmpeg.wasm, et ce choix est gardé.
 - **Modèles locaux** :
   - dans le navigateur, par transformers.js 4 depuis un CDN, version fixée (`engine/aiLibs.ts`) : Cohere Transcribe 2 nano, Whisper tiny/base/small/turbo, CLIP, MiniLM, depth-anything, BiRefNet ;
-  - livrés avec Forge : YOLO pour les cases et les bulles, PaddleOCR détection et lecture ;
+  - livrés avec Forge : YOLO pour les cases et les bulles, RF-DETR pour les personnages, PaddleOCR détection et lecture ;
   - WebLLM ;
   - whisper.cpp par Forge Bridge (`bridge/`, facultatif).
 - **Stockage** : dossier sur disque (File System Access) ou espace privé du navigateur (OPFS) ; journal et cache dans IndexedDB.
@@ -46,6 +46,7 @@ Audit fait dans le code (commit `523d313`) et par l'exécution des contrôles du
 - **Consigne tirée des corrections** (`engine/lessons`) : gardée seulement si elle fait mieux, y compris sur des phrases mises de côté (`six.test`, `six.e2e`, service simulé). **Non testé** avec une vraie clé Gemini.
 - **Bruit de la voix par DeepFilterNet** (`engine/deepfilter`), secours : l'ancien filtre. Sur 30 s de voix et un bruit ajouté, fidélité en dB (avant / ancien filtre / DeepFilterNet) : ventilateur 5 / 9,6 / 11,7 ; rue 5 / 5,1 / 11,6 ; clavier 5 / 5 / 17,3.
 - **Petites pages agrandies ×2** (`engine/upscale`) : original et cadrages gardés. Fidélité sur 3 pages réduites puis agrandies : 32,5 / 29,3 / 32,3 dB, contre 28,6 / 23,9 / 27,2 pour l'agrandissement ordinaire. Sans carte graphique : plusieurs secondes par morceau de 220 px. **Non testé** sur une vraie carte graphique.
+- **Personnages entiers** (`engine/bodies`) : chaque personnage de la tête aux pieds, même masqué, de dos ou tout petit (113 des 116 trouvés par le modèle d'origine sur 22 pages, pour 38 Mo au lieu de 121). La caméra vise le héros sans visage visible, ne coupe personne en deux quand il tient dans l'image, et les sous-titres l'évitent.
 - **Visages dessinés** (`engine/drawnFaces`) : 32 trouvés sur 7 pages, contre 9 (dont 2 faux) avant.
 - **Schémas posés par la voix** (`engine/spokenVisuals`) : règles strictes, sans IA. Sur une vraie voix de 2 min 06, les trois moments trouvés sont ceux qui avaient été choisis à la main, aucun en trop (`autoTools.test`, `autotools.e2e`). Sur un récit, seule la scène de deux mondes qui se percutent (ou dont l'un doit disparaître) est posée : les pages montrent le reste.
 - **Relecture du montage** (`engine/selfCheck`) : une correction ne reste que si sa remarque disparaît, sans nouvelle erreur ni coupe déplacée.

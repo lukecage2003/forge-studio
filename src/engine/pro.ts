@@ -9,7 +9,7 @@ import { cachedLines } from './paddleOcr';
 import type { Issue } from './qc';
 import { CHAPTER, langOf } from './lang';
 import { evalPath, type CamKey } from './camerapath';
-import { faceFocus } from './pageFaces';
+import { faceFocus, heroFocus } from './pageFaces';
 import { cameraAt, fullView } from './render';
 import { phrasesOf } from './lettering';
 
@@ -374,7 +374,7 @@ export function withQuickCuts(p: Project): Project {
       continue;
     }
     if (s.motion === 'tour') { shots.push(s); continue; }
-    const face = faceFocus(s.rect, p.pages.find((x) => x.id === s.pageId)?.faces);
+    const face = heroFocus(s.rect, p.pages.find((x) => x.id === s.pageId));
     const f = face ? { x: face.x, y: face.y } : s.focus ?? { x: 0.5, y: 0.42 };
     const w = s.rect.w * 0.6, h = s.rect.h * 0.6;
     const x = Math.min(s.rect.x + s.rect.w - w, Math.max(s.rect.x, s.rect.x + f.x * s.rect.w - w / 2));
@@ -481,11 +481,11 @@ export function withFaceAim(p: Project): Project {
   let n = 0;
   const shots = p.shots.map((s) => {
     const pg = s.pageId ? p.pages.find((x) => x.id === s.pageId) : undefined;
-    if (!pg?.faces?.length || s.diagram || s.path?.length || !untouched(s)) return s;
-    const f = faceFocus(s.rect, pg.faces);
+    if ((!pg?.faces?.length && !pg?.bodies?.length) || s.diagram || s.path?.length || !untouched(s)) return s;
+    const f = heroFocus(s.rect, pg);
     if (!f) return s;
     n++;
-    return { ...s, focus: { x: f.x, y: f.y }, why: why(s, 'la caméra vise le visage') };
+    return { ...s, focus: { x: f.x, y: f.y }, why: why(s, f.face ? 'la caméra vise le visage' : 'la caméra vise le personnage') };
   });
   return n ? { ...p, shots } : p;
 }

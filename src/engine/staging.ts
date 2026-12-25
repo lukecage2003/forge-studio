@@ -22,7 +22,7 @@ import { SUB_ANIMS, withBreaths, withOpening, withoutOpening } from './identity'
 import { leaning, type Theme } from './angle';
 import { glideTime, keepInside, withArcs, type CamKey } from './camerapath';
 import { narration } from './narration';
-import { faceFocus } from './pageFaces';
+import { heroFocus } from './pageFaces';
 import { cachedLines } from './paddleOcr';
 import { darkMoments, musicCurve, spotlights, untouched, withSpotCamera } from './pro';
 import { withRelief } from './relief';
@@ -157,7 +157,7 @@ const inside = (g: Geo, pg: Page, v: View): View => {
 };
 /** where the eye goes in a panel: a face, else what the matching found, else a little above the middle */
 function aimAt(pg: Page, r: Rect, focus?: { x: number; y: number }): { x: number; y: number } {
-  const f = faceFocus(r, pg.faces) ?? focus;
+  const f = heroFocus(r, pg) ?? focus;
   return f ? { x: r.x + f.x * r.w, y: r.y + f.y * r.h } : { x: r.x + r.w / 2, y: r.y + r.h * 0.45 };
 }
 /**
@@ -532,7 +532,7 @@ const wordsAt = (f: Format) => (FORMATS[f].w > FORMATS[f].h ? 0.86 : 0.72);
 /** the camera of a panel cut out, computed again: another shape of video, or another panel */
 function filmed(s: Shot, pg: Page, W: number, A: number): CamKey[] {
   const r = s.rect, tight = tightOf(W)(pg), e = aimAt(pg, r), eye = { x: (e.x - r.x) / r.w, y: (e.y - r.y) / r.h };
-  const move = (Object.keys(AS) as CaseMove[]).find((m) => AS[m] === s.stage!.treat) ?? 'avance', look = { aspect: A, tight, d: s.duration, letters: pg.letters, faces: pg.faces };
+  const move = (Object.keys(AS) as CaseMove[]).find((m) => AS[m] === s.stage!.treat) ?? 'avance', look = { aspect: A, tight, d: s.duration, letters: pg.letters, faces: pg.faces, bodies: pg.bodies };
   const { from, to } = wayAcross(move, eye, shapeOf(r, A, tight).wide);
   return (s.stage!.mix?.kind === 'plein' ? coverCamera(r, eye, look) : null) ?? caseCamera(r, move, from, to, look);
 }
@@ -594,6 +594,8 @@ function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: str
     const part = (x: number, y: number) => ({ x: Math.min(1, Math.max(0, (x - r.x) / r.w)), y: Math.min(1, Math.max(0, (y - r.y) / r.h)) });
     const e = aimAt(pg, r, own ? base.focus : undefined), eye = part(e.x, e.y), shape = shapeOf(r, g.A, tight), same = !!prev && prev.page === pg.id && near(prev.rect, r);
     const heads = (pg.faces ?? []).filter((f) => covers(f, r) > 0.6).map((f) => part(f.x + f.w / 2, f.y + f.h / 2));
+    // a masked hero, a figure from behind: no face, but someone to go to all the same
+    for (const q of pg.bodies ?? []) if (covers(q, r) > 0.6 && !pg.faces?.some((f) => covers(f, q) > 0.6)) heads.push(part(q.x + q.w / 2, q.y + Math.min(q.h * 0.4, q.w * 0.3)));
     /* the way in: glide to the next panel of the page while the sentence goes on, slide to another part of the story, else a plain cut */
     // (or, now and then, the next panel of the page pushes this one, from the side where it is drawn)
     let transition: Transition = 'cut', way: [number, number] | undefined;
@@ -609,7 +611,7 @@ function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: str
     const other = heads.filter((h) => Math.hypot((h.x - eye.x) * r.w, (h.y - eye.y) * r.h) > tight * 0.4).sort((a, c) => Math.abs(c.x - eye.x) - Math.abs(a.x - eye.x))[0];
     let { from, to } = wayAcross(move, eye, shape.wide, other);
     if (same && prev) { from = prev.to; if (Math.hypot(to.x - from.x, to.y - from.y) < 0.15) to = other ?? { x: from.x > 0.5 ? 0.15 : 0.85, y: from.y }; }
-    const path = quote ? sayingIt(g, r, tight, e, ...[pg.letters ?? [], pg.faces ?? []].map((l) => l.filter((o) => covers(o, r) > 0.6)) as [Rect[], Rect[]]) : caseCamera(r, move, from, to, { aspect: g.A, tight, d, letters: pg.letters, faces: pg.faces });
+    const path = quote ? sayingIt(g, r, tight, e, ...[pg.letters ?? [], pg.faces ?? []].map((l) => l.filter((o) => covers(o, r) > 0.6)) as [Rect[], Rect[]]) : caseCamera(r, move, from, to, { aspect: g.A, tight, d, letters: pg.letters, faces: pg.faces, bodies: pg.bodies });
     // what the drawing itself makes heard, once in a while
     const drawn = quote || b.at - heard < 5 || b.at < 1 ? null : soundOf(pg, r, own ? base.text : undefined);
     if (drawn) heard = b.at;

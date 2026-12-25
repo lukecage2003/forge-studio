@@ -15,7 +15,7 @@ import type { Page, Project, Rect, Shot, Transition } from '../types';
 import type { CamKey } from './camerapath';
 import { coverCamera, partOf, type CaseSay } from './cases';
 import { EASE } from './motion';
-import { faceFocus } from './pageFaces';
+import { heroFocus } from './pageFaces';
 import { hashSeed } from './rng';
 import type { TimedShot } from './timeline';
 
@@ -39,7 +39,7 @@ const near = (a: Rect, b: Rect) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + M
 const within = (f: Rect, r: Rect, slack = 0.04) => f.x > r.x - f.w * slack && f.y > r.y - f.h * slack && f.x + f.w < r.x + r.w + f.w * slack && f.y + f.h < r.y + r.h + f.h * slack;
 /** the largest face drawn whole in a panel */
 const faceIn = (pg: Page | undefined, r: Rect) => (pg?.faces ?? []).filter((f) => within(f, r)).sort((a, b) => b.w * b.h - a.w * a.h)[0] as Rect | undefined;
-const eyeIn = (pg: Page | undefined, r: Rect) => faceFocus(r, pg?.faces) ?? { x: 0.5, y: 0.45 };
+const eyeIn = (pg: Page | undefined, r: Rect) => heroFocus(r, pg) ?? { x: 0.5, y: 0.45 };
 
 /** all the panels of the board, the shot's own in its place; the others as their own shots show them now (a panel changed by hand changes everywhere) */
 export function piecesOf(p: Project, s: Shot): Piece[] {
@@ -125,7 +125,7 @@ export function boardAt(p: Project, s: Shot, local: number, W: number, H: number
   const m = s.stage?.mix;
   if (!m || !isBoard(s)) return [];
   const page = (q: Piece) => p.pages.find((g) => g.id === q.pageId), l = piecesOf(p, s), i = m.i ?? l.length - 1, at = clamp(local / Math.max(0.01, s.duration), 0, 1);
-  const part = (q: Piece, box: Rect) => { const g = page(q); return partOf(q.rect, box.w / box.h, eyeIn(g, q.rect), g?.letters, g?.faces); };
+  const part = (q: Piece, box: Rect) => { const g = page(q); return partOf(q.rect, box.w / box.h, eyeIn(g, q.rect), g?.letters, g?.faces, undefined, g?.bodies); };
   if (m.kind === 'duo' && l.length === 2) {
     const boxes = duoBoxes(l[0].rect, l[1].rect, W, H), light = go(local, 0, 0.26);
     const cards = l.map((piece, k): Card => {
@@ -189,7 +189,7 @@ export function wallCards(p: Project, s: Shot, W: number, H: number): Card[] {
   cells.sort((a, b) => Math.hypot(a[0] * X, a[1] * Y) - Math.hypot(b[0] * X, b[1] * Y) || a[1] - b[1] || a[0] - b[0]);
   return (s.stage.mix.with ?? []).slice(0, cells.length).map((piece, i): Card => {
     const [c, r] = cells[i], { w, h } = shapeIn(piece.rect, W * 0.86, H * (tall ? 0.6 : 0.84)), box = { x: W / 2 + c * X - w / 2, y: H / 2 + r * Y - h / 2, w, h }, g = p.pages.find((q) => q.id === piece.pageId);
-    return { piece, view: partOf(piece.rect, w / h, eyeIn(g, piece.rect), g?.letters, g?.faces), box, rot: ((i * 37) % 5) - 2, dim: 0.3 };
+    return { piece, view: partOf(piece.rect, w / h, eyeIn(g, piece.rect), g?.letters, g?.faces, undefined, g?.bodies), box, rot: ((i * 37) % 5) - 2, dim: 0.3 };
   });
 }
 
@@ -229,7 +229,7 @@ export function styled(p: Project, shots: Shot[], n: number, kind: MixKind, by: 
   const cut = { transition: 'cut' as Transition, transitionDur: 0, sfx: 'auto' as const }, put = (mix: Omit<Mix, 'was'>): Shot => { const { way: _w, ...st } = stage; return { ...s, ...cut, stage: { ...st, mix: { ...mix, was } } }; };
   const W = 1080, H = W / by.aspect;
   if (kind === 'plein') {
-    const path = coverCamera(s.rect, eyeIn(pg, s.rect), { aspect: by.aspect, tight: by.tight(pg), d: s.duration, letters: pg.letters, faces: pg.faces });
+    const path = coverCamera(s.rect, eyeIn(pg, s.rect), { aspect: by.aspect, tight: by.tight(pg), d: s.duration, letters: pg.letters, faces: pg.faces, bodies: pg.bodies });
     if (!path) return null;
     const glide = s.transition === 'glide';
     return { ...s, ...(glide ? cut : {}), path, stage: { ...stage, full: true, mix: { kind, was: { ...was, path: s.path } } } };

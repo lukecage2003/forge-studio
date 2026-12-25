@@ -35,3 +35,9 @@
 - Licence: MIT (Silero), ISC (vad-web)
 - Content: probability that someone speaks, 512 samples at 16 kHz after 64 samples of context, state `[2, 1, 128]`.
 - Unchanged copy, renamed.
+
+## comic-bodies-576.onnx
+- Source: https://huggingface.co/forkger/manga-panel-rfdetr (`manga-panel-rfdetr-med-576.onnx`), Manga Panel Detector (RF-DETR-Medium), Copyright 2026 forkger, a fine-tune of RF-DETR by Roboflow (https://github.com/roboflow/rf-detr), trained on the Manga109-s dataset (http://www.manga109.org/)
+- Licence: Apache-2.0
+- Content: detector of panels (1), texts (2) and characters (3) on a page; input `input` `[1, 3, 576, 576]` RGB with ImageNet mean/std (page resized without keeping its shape), outputs `dets` `[1, 300, 4]` (cx, cy, w, h, shares of the page) and `labels` `[1, 300, 5]` (scores before the sigmoid).
+- Changed: weights of the matrix products stored in 8 bits (dynamic quantisation of onnxruntime). Forge reads the characters only.

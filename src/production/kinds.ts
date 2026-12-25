@@ -408,14 +408,14 @@ export function registerKinds(q: TaskQueue) {
   });
 
   /* ---------------------------------------------------- drawn faces (the camera aims at them) */
-  q.register<{ pageIds: string[] }, { pageId: string; faces: NonNullable<Project['pages'][number]['faces']> }[]>({
+  q.register<{ pageIds: string[] }, { pageId: string; faces: NonNullable<Project['pages'][number]['faces']>; bodies?: Project['pages'][number]['bodies'] }[]>({
     kind: 'pages.faces', lane: 'heavy', family: 'faces', keepResult: true, priority: 22, maxAttempts: 2,
-    label: (p) => `Visages dessinés (${p.pageIds.length} page${p.pageIds.length > 1 ? 's' : ''}, détecteur de dessins local)`,
+    label: (p) => `Personnages et visages (${p.pageIds.length} page${p.pageIds.length > 1 ? 's' : ''}, sur ton ordinateur)`,
     key: (p) => `${pid()}|${p.pageIds.join(',')}`,
     guard: (p) => `${pid()}|${p.pageIds.join(',')}`,
     run: async (ctx, p) => {
       const { detectPageFaces } = await import('../engine/pageFaces');
-      const out: { pageId: string; faces: NonNullable<Project['pages'][number]['faces']> }[] = [];
+      const out: { pageId: string; faces: NonNullable<Project['pages'][number]['faces']>; bodies?: Project['pages'][number]['bodies'] }[] = [];
       for (const [i, id] of p.pageIds.entries()) {
         const pg = getState().project.pages.find((x) => x.id === id);
         if (!pg) continue;
@@ -423,7 +423,13 @@ export function registerKinds(q: TaskQueue) {
         const a = getImage(pg.mediaId);
         // no model here (offline, blocked): the camera simply keeps its usual aim
         try {
-          if (a) { const { cachedAnalysis, pageSignature } = await import('../lib/analysisCache'); out.push({ pageId: id, faces: await cachedAnalysis('faces', pageSignature(a.img, a.width, a.height), 'near1:' + (pg.panels ?? []).map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join()).join(';'), () => detectPageFaces(a.img as HTMLImageElement, pg.panels)) }); }
+          if (a) {
+            const { cachedAnalysis, pageSignature } = await import('../lib/analysisCache'), sig = pageSignature(a.img, a.width, a.height), cut = (pg.panels ?? []).map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join()).join(';');
+            const faces = await cachedAnalysis('faces', sig, 'near1:' + cut, () => detectPageFaces(a.img as HTMLImageElement, pg.panels));
+            // whole characters: a page without them (the model can't run here) keeps its faces
+            const bodies = await cachedAnalysis('bodies', sig, cut, async () => (await import('../engine/bodies')).pageBodies(a.img, a.width, a.height, pg.panels, yieldToUI)).catch((e) => { console.warn('Personnages entiers :', (e as Error).message); return undefined; });
+            out.push({ pageId: id, faces, bodies });
+          }
         } catch { return out; }
         ctx.progress((i + 1) / p.pageIds.length, `Page ${i + 1} / ${p.pageIds.length}`);
         await ctx.checkpoint();
@@ -433,8 +439,9 @@ export function registerKinds(q: TaskQueue) {
     commit: (res) => {
       const n = res.reduce((k, r) => k + r.faces.length, 0);
       void import('../engine/pro').then((P) => {
-        update((pr) => P.withFaceAim({ ...pr, pages: pr.pages.map((pg) => { const r = res.find((x) => x.pageId === pg.id); return r ? { ...pg, faces: r.faces } : pg; }) }));
-        if (n) toast(`Caméra : ${n} visage${n > 1 ? 's' : ''} dessiné${n > 1 ? 's' : ''} repéré${n > 1 ? 's' : ''}, les zooms visent les yeux (Ctrl+Z pour annuler).`);
+        update((pr) => P.withFaceAim({ ...pr, pages: pr.pages.map((pg) => { const r = res.find((x) => x.pageId === pg.id); return r ? { ...pg, faces: r.faces, ...(r.bodies ? { bodies: r.bodies } : {}) } : pg; }) }));
+        const m = res.reduce((k, r) => k + (r.bodies?.length ?? 0), 0);
+        if (n || m) toast(`Caméra : ${Math.max(n, m)} personnage${Math.max(n, m) > 1 ? 's' : ''} repéré${Math.max(n, m) > 1 ? 's' : ''}, la caméra les vise et les garde entiers (Ctrl+Z pour annuler).`);
       });
     },
   });

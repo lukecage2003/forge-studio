@@ -20,7 +20,7 @@ describe('outils installés tout seuls', () => {
     expect(files({ ...PC, memoryGb: 4 }).join()).toContain('onnx/encoder_model.onnx'); expect(files(PC).join()).toMatch(/cohere-transcribe-2\.0-nano-ONNX\/resolve\/[0-9a-f]{40}\/onnx\/encoder_model_q4\.onnx_data/); expect(files(OFFICE).join()).toContain('cohere-transcribe'); expect(toolPacks(PC, '/').find((p) => p.id === 'whisper')!.old!.test('https://huggingface.co/onnx-community/whisper-large-v3-turbo_timestamped/resolve/main/config.json')).toBe(true); expect(files(PC).join()).toContain('vision_model_fp16.onnx');
     expect(files({ ...OFFICE, memoryGb: 4 }).join()).toContain('onnx/encoder_model_quantized.onnx'); expect(files(OFFICE).join()).not.toContain('BiRefNet');
     expect(files(SMALL).join()).toContain('whisper-base'); expect(files(SMALL).join()).not.toContain('wav2vec2'); expect(files(SMALL).join()).not.toContain('bge-m3');
-    expect(mb(PC)).toBeLessThan(3000); expect(mb(SMALL)).toBeLessThan(900);
+    expect(mb(PC)).toBeLessThan(3000); expect(mb(SMALL)).toBeLessThan(950);
     expect(cacheOf('https://huggingface.co/x')).toBe('transformers-cache'); expect(keyOf('https://huggingface.co/a/b/resolve/main/tokenizer_config.json')).toMatch(/tokenizer_config\.json\?__transformersjs_cache_version=1$/); expect(keyOf('https://huggingface.co/a/b/resolve/main/config.json')).toMatch(/\/config\.json$/); expect(keyOf('https://huggingface.co/a/b/resolve/main/x/tokenizer_config.json')).toMatch(/\/x\/tokenizer_config\.json$/); expect(cacheOf('https://forge.test/models/a')).toBe('forge-models-v1');
   });
   it('dit où il en est, et pourquoi il ne peut pas', () => {

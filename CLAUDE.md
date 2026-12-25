@@ -98,6 +98,7 @@ Comic video editor (TikTok, Shorts, YouTube) in the browser: React 19 + TypeScri
 ## Quality first, adapted to the machine
 
 - **Large models come from `engine/hfModel`**: pinned revision, one cache. In onnxruntime-web, 8-bit convolutions exist in uint8 only: an `_int8` export of a network with convolutions fails there although it runs natively. Always try a model in the browser, not only in Python.
+- Where the camera aims: `pageFaces.heroFocus(rect, page)`, never `faceFocus` alone (a masked hero has no face; `page.bodies` shows him). Framing functions take `bodies` next to `faces`.
 - **What a local model saw is a clue** (`shot.seen`, `engine/seePanels`), never a fact: no name goes to `shot.chars` from it.
 
 - **The machine changes the time, never the result.** Models are picked by what the computer can HOLD (`whisperFor` in `engine/hardware`), not by its speed: a slow PC waits longer for the same transcript (measured on French speech: `small` 7 % wrong words, `base` 23 %, `tiny` unusable). Only the preview is lighter on a weak machine. Pick a transcription model with `bestWhisper()`, never a fixed name. `exactTimes(model)` says when its words need no alignment.

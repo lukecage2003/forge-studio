@@ -33,6 +33,8 @@ export interface Page {
   panels?: Rect[];
   /** drawn faces found on the page (engine/pageFaces, local): where the camera aims */
   faces?: (Rect & { s: number; n: number })[];
+  /** whole characters found on the page, head to feet, also where no face shows (engine/bodies, local) */
+  bodies?: (Rect & { s: number })[];
   /** where the page has lettering (balloons, captions, sound effects), found on this computer: the subtitles stay off it */
   letters?: Rect[];
   srcCount?: number;

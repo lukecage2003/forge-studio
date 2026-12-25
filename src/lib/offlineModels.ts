@@ -36,6 +36,8 @@ export const TOOL_CHECKS: { id: string; warm: () => Promise<unknown> }[] = [
     warm: async () => (await import('../engine/understand')).pageText(blank(), 96, 96) },
   { id: 'faces',
     warm: async () => { await (await import('../engine/faces')).faceDetector(); await (await import('../engine/drawnFaces')).drawnFaces(blank(), 96, 96); } },
+  { id: 'bodies',
+    warm: async () => (await import('../engine/bodies')).pageBodies(blank(), 96, 96) },
   { id: 'lama',
     warm: async () => { const c = blank(); const ok = await (await import('../engine/lama')).fillHole(c, { x: 0, y: 0, w: 96, h: 96 }, 1, c, { x: 0, y: 0, w: 96, h: 96 }); if (!ok) throw new Error('modèle indisponible'); } },
   { id: 'enlarge',

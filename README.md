@@ -590,6 +590,8 @@ Une légende apparaît dès que les degrés sont mélangés. Un nouveau schéma 
 4. L'aperçu entend la même voix nettoyée que l'export.
 5. Le rapport qualité indique le bruit avant et après.
 
+**Personnages entiers** (`src/engine/bodies.ts`) : un réseau (RF-DETR, Apache-2.0, 38 Mo, livré avec Forge) repère chaque personnage de la tête aux pieds, aussi quand son visage est masqué, de dos ou trop petit. La caméra vise le héros, ne coupe personne en deux quand il tient dans l'image, et les sous-titres s'écrivent ailleurs. Sur un vrai montage de 71 plans, 37 cadrages changent nettement.
+
 **Mots calés sur la voix** (`src/engine/wordAlign.ts`) : après une transcription par Whisper, Gemini ou Groq, un second modèle (wav2vec 2.0, méthode de WhisperX) replace chaque mot sur l'instant où il est dit. Un mot dont il n'est pas sûr garde son temps d'origine, et rien ne change si le modèle ne peut pas tourner. Mesuré sur 6 phrases françaises (FLEURS), aux 9 débuts de mots nets après une pause : 110 ms d'écart moyen avant, 45 ms après. Un seul téléchargement : 355 Mo en français, 95 Mo en anglais. Sur le site, compter environ deux fois la durée de la voix ; il faut 4 Go de mémoire. Cohere Transcribe donne déjà des temps exacts : cette étape est alors sautée.
 
 **Analyser une vidéo modèle** (`src/engine/watch.ts`, Ctrl+K « Analyser une vidéo modèle ») : donne une vidéo que tu aimes, Forge mesure ses coupes (TransNetV2), la durée des plans, l'ouverture, les mouvements de caméra, le tempo et les coupes sur le temps, et les compare à ton montage. « Suivre ce rythme » règle le montage auto dessus. Seules les mesures sont gardées : ni image, ni son, ni texte. Sans le modèle, une mesure simple (règle de PySceneDetect) trouve les coupes franches.

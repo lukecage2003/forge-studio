@@ -57,6 +57,11 @@ l'idee ou la methode, ecrite a neuf pour Forge :
    (https://github.com/modelcontextprotocol/typescript-sdk), Copyright (c) 2024-2025 Model Context Protocol a Series of
    LF Projects, LLC, et OpenTelemetry API (The OpenTelemetry Authors), licence Apache 2.0 ; zod (Copyright (c) 2025
    Colin McDonnell), licence MIT. Leurs textes de licence sont aussi dans l'extension.
+19. Personnages entiers : Manga Panel Detector (RF-DETR-Medium), Copyright 2026 forkger
+   (https://huggingface.co/forkger/manga-panel-rfdetr), entraine sur Manga109-s (http://www.manga109.org/), a partir de
+   RF-DETR (https://github.com/roboflow/rf-detr, Roboflow), licence Apache 2.0. Poids ranges en 8 bits par Forge.
+20. Transcription : Cohere Transcribe 2 nano (https://huggingface.co/onnx-community/cohere-transcribe-2.0-nano-ONNX,
+   Cohere), licence Apache 2.0, telecharge a la premiere utilisation.
 
 Forge sait aussi parler a OmniRoute (https://github.com/cheaper-inference/OmniRoute, licence MIT),
 programme a installer a part : aucun de ses fichiers n'est copie ici.

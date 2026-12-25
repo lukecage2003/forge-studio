@@ -38,6 +38,21 @@ export function faceFocus(rect: Rect, faces: PageFace[] | undefined): { x: numbe
   return { x: +cl(x).toFixed(3), y: +cl(y).toFixed(3), face: f };
 }
 
+/**
+ * who the camera aims at in `rect` (0..1): the biggest face, or the character who fills the panel without a visible
+ * one (a mask, a figure from behind) when he is clearly larger than anyone whose face shows; at the height of his eyes
+ */
+export function heroFocus(rect: Rect, pg?: { faces?: PageFace[]; bodies?: Rect[] }): { x: number; y: number; face?: PageFace } | null {
+  const f = faceFocus(rect, pg?.faces), area = (r: Rect) => r.w * r.h;
+  const here = (pg?.bodies ?? []).filter((b) => contains(rect, b)), hidden = here.filter((b) => !pg?.faces?.some((q) => contains(b, q))).sort((a, b) => area(b) - area(a))[0];
+  if (!hidden) return f;
+  // without his own outline, someone whose face shows takes about two faces across and five down
+  const seen = f ? Math.min(...here.filter((b) => contains(b, f.face)).map(area), area(f.face) * 10) : area(rect) * 0.02;
+  if (area(hidden) < seen * 2.5) return f;
+  const cl = (v: number) => +Math.min(0.92, Math.max(0.08, v)).toFixed(3), head = Math.min(hidden.h * 0.4, Math.max(hidden.h * 0.1, hidden.w * 0.3));
+  return { x: cl((hidden.x + hidden.w / 2 - rect.x) / rect.w), y: cl((hidden.y + head - rect.y) / rect.h) };
+}
+
 const whole = (f: PageFace): PageFace => ({ n: f.n, x: Math.round(f.x), y: Math.round(f.y), w: Math.round(f.w), h: Math.round(f.h), s: +f.s.toFixed(2) });
 let noDrawn = false;
 /** overlapping parts of a page whose panels are not known */

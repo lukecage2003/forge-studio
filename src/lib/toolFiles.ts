@@ -32,6 +32,7 @@ export function toolPacks(m: Machine, base: string): ToolPack[] {
     { id: 'vad', label: 'Détection de ta voix', mb: 14, files: [...CPU, ...own('models/silero-vad-v5.onnx')] },
     { id: 'ocr', label: 'Lecture du texte', mb: 24, files: [...CARD, ...own('models/ocr-det-v3.onnx', 'models/ocr-rec-en-v5.onnx', 'models/ocr-rec-en-v5.txt')] },
     { id: 'faces', label: 'Visages dessinés', mb: 22, files: [...CARD, ...MP_LIB, `${TASKS}face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite`, hfUrl('deepghs/anime_face_detection', '784dc4c0bb692351ddcdbe6131a050b17d3025d5', 'face_detect_v1.4_n/model.onnx')] },
+    { id: 'bodies', label: 'Personnages entiers', mb: 38, files: [...CPU, ...own('models/comic-bodies-576.onnx')] },
     { id: 'sfx', label: 'Bruitages', mb: 1, files: own(...SFX_FILES.map((n) => `sfx/${n}.mp3`)) },
     // the word aligner holds about 1 GB while it runs: not offered to a computer that can't
     ...(small ? [{ id: 'align', label: 'Calage des mots', mb: 355, files: [...CPU, hfUrl('XDcobra/wav2vec2-large-xlsr-53-french-ONNX', '3c0b587393628693a0188aef25d29d6212dc8130', 'onnx/model_int8.onnx')] }] : []),
