@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { settled, withFix } from '../src/engine/corrections';
 import { byTrust, marksOf, noteTrust, rates, weakerThanLocal, betterThanLocal, type Mark } from '../src/engine/trust';
+import { onlyInDoubt } from '../src/engine/story';
+import { INFO } from '../src/ai/providers';
 import { look } from '../src/engine/eye';
 import type { Project } from '../src/types';
 
@@ -49,5 +51,12 @@ describe('chaque IA notée sur les vidéos finies', () => {
     expect(weakerThanLocal('A', rates(mk('A', 30)))).toBe(false);
     expect(betterThanLocal('A', rates([...mk('A', 48), ...mk('Forge', 44)]))).toBe(true);
     expect(betterThanLocal('A', rates(mk('A', 48)))).toBe(false);
+  });
+  it('un petit modèle de l’ordinateur ne regarde que les phrases hésitantes ; celui de l’application PC, mesuré, les regarde toutes', () => {
+    const two = (by: string, kept: number): Mark[] => ['p1', 'p2'].map((p) => ({ p, by, n: 25, kept: kept / 2 })), L = (x: 'pc' | 'ollama') => INFO[x].label;
+    expect([onlyInDoubt('pc', []), onlyInDoubt('ollama', []), onlyInDoubt('lmstudio', []), onlyInDoubt('gemini', [])]).toEqual([false, true, true, false]);
+    // the finished videos have the last word, both ways
+    expect(onlyInDoubt('pc', rates([...two(L('pc'), 30), ...two('Forge', 44)]))).toBe(true);
+    expect(onlyInDoubt('ollama', rates([...two(L('ollama'), 48), ...two('Forge', 44)]))).toBe(false);
   });
 });
