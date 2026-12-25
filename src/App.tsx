@@ -47,6 +47,8 @@ import { Mark } from './brand/Logo';
 import { DirectPanel, Welcome } from './components/DirectPanel';
 import { installLaunch, pastedFiles, takeFiles } from './lib/incoming';
 import { installOneTab } from './lib/oneTab';
+import { opened, opening } from './lib/opening';
+import { Opening } from './components/Opening';
 import { installLiveness } from './lib/liveness';
 import { TwoTabs } from './components/TwoTabs';
 import { ShortcutSheet } from './components/Shortcuts';
@@ -91,15 +93,16 @@ export default function App() {
   useEffect(() => {
     (async () => {
       try {
-        const p = await idb.get<Project>('projects', 'current');
+        // the project itself is always waited for: opening without it could write an empty one over it
+        const p = await opening('lecture de ton projet', () => idb.get<Project>('projects', 'current'));
         if (p?.pages) {
-          await Promise.allSettled([
+          await opening('images et sons du projet', () => Promise.allSettled([
             ...p.pages.map((x) => ensureMedia(x.mediaId, 'image')),
             // the enlarged copy may be gone: the page itself is then drawn
             ...p.pages.flatMap((x) => (x.fine ? [ensureMedia(x.fine, 'image').catch(() => null)] : [])),
             ...p.audio.map((x) => ensureMedia(x.mediaId, 'audio')),
             ...(p.aroll ? [ensureVideo(p.aroll.mediaId)] : []),
-          ]);
+          ]), 60000);
           loadProject(p);
           // Ctrl+Z works across sessions: the undo history of this project is put back
           void restoreHistory();
@@ -109,16 +112,16 @@ export default function App() {
       // project workspace (folder on disk or browser): crash recovery, then autosave and versions
       try {
         const { initStudio } = await import('./lib/studio');
-        const r = await initStudio();
+        const r = await opening('dossier de tes projets', initStudio, 20000);
         // the workspace may have reopened its own copy of the project: the undo history goes back after it
-        await restoreHistory();
+        await opening('historique', () => restoreHistory(), 5000);
         // the toast area exists once the app is shown: tell it on the next frame
-        const msg = r.recovered ? 'Dernières modifications récupérées après une fermeture inattendue' : r.loadedFromDisk ? 'Version plus récente du projet ouverte depuis le dossier' : '';
+        const msg = r?.recovered ? 'Dernières modifications récupérées après une fermeture inattendue' : r?.loadedFromDisk ? 'Version plus récente du projet ouverte depuis le dossier' : '';
         if (msg) window.setTimeout(() => toast(msg), 300);
       } catch (e) { console.warn('Espace de projets indisponible :', e); }
       // production orchestrator: resumes the tasks a previous session left unfinished
-      try { const { startOrchestrator } = await import('./production/orchestrator'); await startOrchestrator(); } catch (e) { console.warn('File de tâches indisponible :', e); }
-      setBooted(true);
+      try { const { startOrchestrator } = await import('./production/orchestrator'); await opening('tâches en attente', startOrchestrator, 10000); } catch (e) { console.warn('File de tâches indisponible :', e); }
+      setBooted(true); opened();
       installOneTab(); installLaunch(); installLiveness();
       // opened by « Envoyer à Forge » in the Encyclopédie Comics: its script and pages come in
       // the tools install themselves in the background, a moment after the opening
@@ -197,7 +200,7 @@ export default function App() {
   // an empty project: the welcome screen alone, no panel with nothing to act on
   const bare = !hasPages && !hasRush && !hasElse;
   if (!booted) {
-    return <div className="boot"><Mark size={56} /></div>;
+    return <Opening />;
   }
 
   return (

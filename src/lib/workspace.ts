@@ -358,7 +358,8 @@ export const folderPickerAvailable = () => typeof window !== 'undefined' && 'sho
 export async function browserWorkspace(): Promise<Workspace | null> {
   try {
     const root = (await navigator.storage.getDirectory()) as unknown as DirLike;
-    try { await navigator.storage.persist?.(); } catch { /* best effort */ }
+    // asked, not waited for: Firefox answers only once the user has replied to its question
+    void navigator.storage.persist?.().catch(() => false);
     return await new Workspace(await root.getDirectoryHandle('forge', { create: true }), 'browser').init();
   } catch { return null; }
 }

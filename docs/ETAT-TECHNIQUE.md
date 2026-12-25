@@ -64,6 +64,7 @@ Audit fait dans le code (commit `523d313`) et par l'exécution des contrôles du
 - **Image du fichier relue** (`engine/pictureCheck`, `pictureCheck.test`, `atelier.e2e`) : flashs dangereux, image figée, ressemblance avec le montage (SSIM), couverture prise sur l'image la plus nette.
 - **Export suivi** (`production/onDuty`, `engine/eta`) : temps restant, veille empêchée, titre d'onglet, notification, place disque.
 - **Atelier** (`lib/find`, `lib/incoming`, `lib/oneTab`, `lib/contactSheet`, `atelier.e2e`) : palette qui pardonne les fautes, fiche « ? », collage d'images, deux onglets gérés, planche contact en PDF.
+- **Ouverture** (`lib/opening`, `components/Opening`, `opening.e2e`) : chaque étape a un nom et une limite de temps, sauf la lecture du projet, toujours attendue ; après 6 s l’écran dit ce qu'il attend et propose de recharger.
 - **Fiche du comics** (`engine/comicInfo`, `comicInfo.test`) : série, numéro et auteurs lus dans l'archive, cités dans la publication.
 - **Lettres rares** (`engine/glyphs`) et **réactivité** (`lib/liveness`) : une lettre absente de la police est signalée avant l'export ; la réponse la plus lente à un clic est dite dans la mesure du PC.
 - **Publication web** : anciens fichiers gardés, vérification des références, contrôle du site en ligne (`update.e2e`, `verify-live`).

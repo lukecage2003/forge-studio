@@ -13,7 +13,11 @@ const VOICE = 'Tout s’arrête, et la foule retient son souffle. Il y a dix ans
   const imgs = await comicPages(ctx, 3);
   const open = async (init) => {
     const p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message)); if (init) await p.addInitScript(init);
-    await p.goto(`http://localhost:${port}/`); await p.waitForFunction(() => !!globalThis.__forgeQueue, null, { timeout: 60000 });
+    await p.goto(`http://localhost:${port}/`); await p.waitForFunction(() => !!globalThis.__forgeQueue, null, { timeout: 60000 }).catch(async (e) => {
+      // where the opening stands, when it does not end
+      const at = await Promise.race([p.evaluate(() => ({ forge: !!window.__forge, page: document.body.innerText.slice(0, 200), visible: document.visibilityState })), new Promise((r) => setTimeout(() => r('la page ne répond plus'), 5000))]).catch((x) => x.message);
+      console.log('Ouverture arrêtée :', JSON.stringify(at), errs); throw e;
+    });
     await p.evaluate(async ([pages, voice]) => {
       const S = await import('/src/store.ts'), M = await import('/src/engine/media.ts'), G = await import('/src/engine/staging.ts'), x = S.newProject(); x.format = '9:16';
       for (const [i, g] of pages.entries()) { const { id } = await M.importImage(new File([Uint8Array.from(atob(g.b64), (c) => c.charCodeAt(0))], g.name, { type: 'image/png' })), a = M.getImage(id), W = a.width, H = a.height; x.pages.push({ id: 'g' + i, name: g.name, mediaId: id, width: W, height: H, kind: 'story', panels: [{ x: 0, y: 0, w: W, h: H / 2 }, { x: 0, y: H / 2, w: W / 2, h: H / 2 }, { x: W / 2, y: H / 2, w: W / 2, h: H / 2 }] }); }

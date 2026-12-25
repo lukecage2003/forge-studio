@@ -1,5 +1,5 @@
 import type { Project } from '../types';
-import { flushSave, savingStopped, getState, historyOf, loadProject, newProject, onSaved, restoreHistory, saveHistory, setHistory, setUI } from '../store';
+import { flushSave, lastEditAt, savingStopped, getState, historyOf, loadProject, newProject, onSaved, restoreHistory, saveHistory, setHistory, setUI } from '../store';
 import { idb } from './db';
 import { cacheUsage, dropProxies, setProxyStore, evictCached, freeCacheCopies, mediaBlob, notifyMedia, putMediaBlob, setMediaSink } from '../engine/media';
 import { loadMediaOf, mediaRefs, openProjectFile, saveProjectFile, type CarriedVersion } from './projectFile';
@@ -80,6 +80,8 @@ async function reconcile(): Promise<{ recovered: boolean; loadedFromDisk: boolea
   // the workspace has a newer state of this project (edited from this folder elsewhere): open it
   if (disk && j && j.id === p.id && disk.savedAt > j.savedAt) {
     await bringMedia(disk.project);
+    // the folder answered late and the user is already at work: its copy is kept as a version, the work goes on
+    if (lastEditAt()) { await ws.snapshot(disk.project, 'Copie du dossier', false).catch(() => null); return { recovered: false, loadedFromDisk: false }; }
     loadProject(disk.project);
     return { recovered: false, loadedFromDisk: true };
   }
