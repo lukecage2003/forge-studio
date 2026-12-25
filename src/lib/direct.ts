@@ -199,7 +199,7 @@ export async function directEdit(): Promise<boolean> {
     const asRecorded = getState().project, pts = T.tightPoints(asRecorded, V.voicesMeasured(asRecorded) ? V.voiceCuts(asRecorded) : undefined, V.voiceLevel(asRecorded));
     // only the voice is cut here: the panels waiting to be edited have no time yet
     const spoken = pts.length ? T.withTightening({ ...asRecorded, shots: [] }, pts).audio : asRecorded.audio;
-    const { autoMontage, BALLOONS_UNREAD } = await import('../engine/auto');
+    const { autoMontage, BALLOONS_UNREAD, HALF_SEEN } = await import('../engine/auto');
     const { withProFinish } = await import('../engine/pro');
     // a story, a concept, a theory or a portrait: read in the voice, it leans the whole edit
     const { SUBJECTS, subjectOf } = await import('../engine/subject');
@@ -264,6 +264,7 @@ export async function directEdit(): Promise<boolean> {
     if (blurry.length) toast(`${blurry.length > 1 ? `${blurry.length} pages floues écartées` : '1 page floue écartée'} du montage (${blurry.slice(0, 3).map((x) => x.name).join(', ')}${blurry.length > 3 ? '…' : ''}). L’œil à côté de la page la remet.`, 'error');
     if (allBlurry && !small.length) toast('Tes pages sont en basse définition : je les ai gardées, mais vise des scans d’au moins 2000 px de large.', 'error');
     if (report.notes.includes(BALLOONS_UNREAD)) toast(BALLOONS_UNREAD, 'error');
+    for (const n of report.notes) if (n.startsWith(HALF_SEEN)) toast(n, 'error');
     void K.runTask('motion.prepare', { shots: getState().project.shots.length }, false).catch(() => undefined);
     return true;
   } catch (e) {

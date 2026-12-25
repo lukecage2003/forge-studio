@@ -8,6 +8,7 @@ import { heavy, onRelease } from './jobs';
  * that shows it end up close. Only ranks the user's own pictures; never makes one.
  * CLIP reads English: French queries are bridged word by word (bridge-fr-en).
  */
+import { PATIENT_WORKER } from './hfModel';
 const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 const MODEL = 'Xenova/clip-vit-base-patch32';
 
@@ -17,6 +18,7 @@ import { QUIET_MS, watchWorker } from './modelWait';
 const code = `
 import { AutoProcessor, CLIPVisionModelWithProjection, AutoTokenizer, CLIPTextModelWithProjection, RawImage, env } from '${LIB}';
 env.allowLocalModels = false;
+${PATIENT_WORKER}
 ${STRONG_CARD_TR}
 let proc = null, vision = null, tok = null, text = null, dev = 'wasm';
 ${GPU_PICK}

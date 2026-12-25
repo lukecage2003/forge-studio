@@ -129,6 +129,8 @@ export const STYLES: Record<AutoStyle, StyleDef> = {
   },
 };
 
+/** start of the note that says a model could not be downloaded */
+export const HALF_SEEN = 'Un outil de choix des images n’a pas pu se télécharger';
 export const BALLOONS_UNREAD = 'Bulles non lues : le lecteur n’a pas pu se télécharger (connexion ?). Les cases suivent ton texte et l’ordre des pages : vérifie-les, ou relance le montage une fois connecté.';
 
 export interface AutoReport {
@@ -715,6 +717,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     const words = narr.sentences.flatMap((x) => x.words);
     if (o.subtitles && words.length) proj = { ...proj, subtitles: buildSubtitles(words, st.maxWords), subtitleStyle: { ...proj.subtitleStyle, on: true, preset: st.preset, anim: 'words', maxWords: st.maxWords } };
     if ('unread' in plan && plan.unread) notes.push(BALLOONS_UNREAD);
+    if ('missing' in plan && plan.missing?.length) notes.push(`${HALF_SEEN} (${plan.missing.join(', ')}). Les cases sont moins bien choisies : relance le montage dans quelques minutes.`);
     notes.push(`Narration suivie (${narr.source === 'script' ? 'script, durées estimées' : 'voix'}) · associations ${'by' in plan && plan.by ? `choisies en regardant les pages : ${plan.by}` : plan.engine === 'google' ? 'Google' : 'locales'}${'fallback' in plan && plan.fallback ? ` (${'by' in plan && plan.by ? 'arrêt en route' : 'IA en ligne non utilisée'} : ${plan.fallback})` : ''} · ${used.size} cases retenues sur ${panels.length}${reviewN ? ` · ${reviewN} à vérifier` : ''}.`);
   } else if (hasFace) {
     /* ============================ face cam + comics ============================ */

@@ -28,7 +28,7 @@ import type { AiTask, ProviderId } from '../ai/types';
  * the meaning of the balloons, the drawings and the order of the story (engine/storyMatch),
  * or shared words when no model can be loaded.
  */
-export interface StoryPlan { assign: (Assignment & { more: string[]; seen?: { by: string; why?: string; move?: NonNullable<Shot['match']>['move'] }; /** picked by the user */ fixed?: boolean })[]; /** sentences the user had settled */ fixed?: number; schemas: SchemaIdea[]; engine: 'local' | 'google'; /** who looked at the pages, in words */ by?: string; /** why Google was not used when it was asked for (refused by the cost mode, quota, network…) */ fallback?: string; /** the balloons could not be read (reader not downloaded): the match used the script, the names and the order only */ unread?: boolean }
+export interface StoryPlan { /** what a model that could not be downloaded left undone */ missing?: string[]; assign: (Assignment & { more: string[]; seen?: { by: string; why?: string; move?: NonNullable<Shot['match']>['move'] }; /** picked by the user */ fixed?: boolean })[]; /** sentences the user had settled */ fixed?: number; schemas: SchemaIdea[]; engine: 'local' | 'google'; /** who looked at the pages, in words */ by?: string; /** why Google was not used when it was asked for (refused by the cost mode, quota, network…) */ fallback?: string; /** the balloons could not be read (reader not downloaded): the match used the script, the names and the order only */ unread?: boolean }
 
 /** a picture reduced to the square the picture model looks at: the whole of it, nothing cut from a tall page */
 async function square(img: CanvasImageSource, r: Rect): Promise<Blob | null> {
@@ -60,7 +60,7 @@ async function look(p: Project, list: { pageId: string; rect: Rect }[], onProgre
  * The local match by meaning: what the balloons say and what the drawings show, sentence in context × page and
  * panel (engine/storyMatch); called again with the panels already known, it places the others around them. Null when no model could be loaded: the shared words and the order still guide.
  */
-async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs: Doc[], onProgress?: (l: string, p: number) => void): Promise<((known?: Map<number, number>) => Assignment[]) | null> {
+async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs: Doc[], missing: string[], onProgress?: (l: string, p: number) => void): Promise<((known?: Map<number, number>) => Assignment[]) | null> {
   const said = sentences.map((s) => s.text), around = inContext(said);
   const pageIds = [...new Set(panels.map((s) => s.pageId ?? ''))];
   const ofPage = panels.map((s) => pageIds.indexOf(s.pageId ?? '')), ofPanel = panels.map((_, j) => j);
@@ -70,6 +70,7 @@ async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs
   const panelText = docs.map((d) => (d.text.trim().length > 2 ? d.text.slice(0, 1000) : ''));
   const pageText = pageIds.map((id) => [p.pages.find((g) => g.id === id)?.summary, ...panels.filter((s) => (s.pageId ?? '') === id).map((s) => [s.text, s.desc ?? s.seen].filter(Boolean).join(' '))].filter(Boolean).join(' ').slice(0, 2000));
   if (pageText.some(Boolean)) {
+    const had = clues.length;
     const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
     for (const m of meaningFor(mem) === 'large' ? (['large', 'small'] as const) : (['small'] as const)) {
       try {
@@ -78,6 +79,7 @@ async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs
         break;
       } catch { /* too big for this computer, or not downloaded: the lighter one, else the drawings alone */ }
     }
+    if (clues.length === had) missing.push('comprendre les bulles');
   }
   try {
     const whole = pageIds.map((id) => { const g = p.pages.find((x) => x.id === id); return { pageId: id, rect: { x: 0, y: 0, w: g?.width ?? 1, h: g?.height ?? 1 } }; });
@@ -87,7 +89,8 @@ async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs
       for (const q of [await embed(said, 'picture', 'query', onProgress), await embed(around, 'picture', 'query', onProgress)])
         clues.push({ sim: table(q, pg), of: ofPage, weight: 0.5 }, { sim: table(q, pn), of: ofPanel, weight: 0.5 });
     }
-  } catch { /* offline: the balloons alone */ }
+    else missing.push('regarder les dessins');
+  } catch { missing.push('regarder les dessins'); /* offline: the balloons alone */ }
   const list = panels.map((s) => ({ id: s.id, page: s.pageId ?? '' }));
   return clues.length ? (known) => matchMeaning(clues, list, known) : null;
 }
@@ -203,7 +206,7 @@ async function matchStory(p: Project, panels: Shot[], sentences: Sentence[], eng
     } catch { blind = true; /* offline: names in the script and the order of the story still guide the match */ }
   }
   const docs = panelDocs(p, panels);
-  const meaning = await byMeaning(p, panels, sentences, docs, onProgress);
+  const missing: string[] = [], meaning = await byMeaning(p, panels, sentences, docs, missing, onProgress);
   const place = (known?: Map<number, number>) => meaning?.(known) ?? matchLocal(sentences, docs);
   const local = place(fixed.size ? fixed : undefined);
   const online = engine === 'google' || engine === 'auto';
@@ -224,7 +227,7 @@ async function matchStory(p: Project, panels: Shot[], sentences: Sentence[], eng
         return { sentence: a.sentence, shotId: ids[0], conf: c.conf, alts: [...new Set([local[a.sentence]?.shotId, ...a.alts])].filter((x): x is string => !!x && x !== ids[0]).slice(0, 3), more: ids.slice(1), seen: { by: INFO[c.by].label, why: c.why, move: c.move && TREAT[c.move] } };
       });
       const left = sentences.length - choices.length - fixed.size;
-      return applySourceHints({ assign, schemas: [], engine: 'google', by: credits(choices) + (left > 0 ? `, puis l’IA locale (${left})` : ''), fallback, unread: blind }, p, panels, sentences);
+      return applySourceHints({ assign, schemas: [], engine: 'google', by: credits(choices) + (left > 0 ? `, puis l’IA locale (${left})` : ''), fallback, unread: blind, missing }, p, panels, sentences);
     }
   }
   // no service can look at the pages, but Gemini may still read their description (images refused, for one)
@@ -252,10 +255,10 @@ async function matchStory(p: Project, panels: Shot[], sentences: Sentence[], eng
     // sentences Google skipped: filled by the local match so nothing is left empty
     for (const l of local) if (!assign.some((a) => a.sentence === l.sentence)) assign.push({ ...l, conf: Math.min(l.conf, 0.4), more: [] });
     for (const a of assign) a.alts = local[a.sentence]?.alts.filter((x) => x !== a.shotId) ?? [];
-    return applySourceHints({ assign: assign.sort((a, b) => a.sentence - b.sentence), schemas, engine: 'google', unread: blind }, p, panels, sentences);
+    return applySourceHints({ assign: assign.sort((a, b) => a.sentence - b.sentence), schemas, engine: 'google', unread: blind, missing }, p, panels, sentences);
   } catch (e) {
     // Google refused or unreachable (cost mode, budget, quota, network): the edit goes on with the local matcher, and says why
     fallback = [...new Set([fallback, (e as Error).message])].filter(Boolean).join(' · ');
   }
-  return applySourceHints({ assign: local.map((a) => ({ ...a, more: [] })), schemas: [], engine: 'local', fallback, unread: blind }, p, panels, sentences);
+  return applySourceHints({ assign: local.map((a) => ({ ...a, more: [] })), schemas: [], engine: 'local', fallback, unread: blind, missing }, p, panels, sentences);
 }

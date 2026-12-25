@@ -31,6 +31,7 @@ describe('ce que Forge entend', () => {
     const t = (r: { words: { w: string }[] }) => r.words.map((w) => w.w).join(' ');
     expect(t(hearPeoples(say('une ville arcadienne. Un arcadien et le gardien.'), ['AN ARKADIAN!', 'THE GUARDIAN']))).toBe('une ville arcadienne. Un arkadien et le gardien.');
     expect(hearPeoples(say('un musicien arrive'), ['MUSIC!']).fixed).toBe(0);
+    expect(t(hearPeoples(say('Les Zorandai, le Zorandai et des essai.'), []))).toBe('Les Zorandais, le Zorandai et des essai.');
   });
   it('un nom en trois sons est retrouvé', () => {
     expect(hearNames(say('avec Todoran et une mono'), ["T'Doran", "N'Mono"]).words.map((w) => w.w).join(' ')).toBe("avec T'Doran et N'Mono");

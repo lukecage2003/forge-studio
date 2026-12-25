@@ -5,6 +5,7 @@ import { heavy, onRelease } from './jobs';
  *  - cut-out (BiRefNet lite, MIT, ~115 MB): characters cut out of the comic art for thumbnails
  * Downloaded once, cached by the browser.
  */
+import { PATIENT_WORKER } from './hfModel';
 const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 
 import { GPU_PICK, noteDevice, STRONG_CARD_TR } from './hardware';
@@ -13,6 +14,7 @@ import { watchWorker } from './modelWait';
 const code = `
 import { pipeline, RawImage, env } from '${LIB}';
 env.allowLocalModels = false;
+${PATIENT_WORKER}
 ${STRONG_CARD_TR}
 ${GPU_PICK}
 const pipes = {}, devices = {};

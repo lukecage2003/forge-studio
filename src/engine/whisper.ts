@@ -7,6 +7,7 @@ import { GPU_PICK, noteDevice, STRONG_CARD_TR } from './hardware';
  * Runs entirely on this computer; the model (~80 MB for "base") is downloaded
  * once from Hugging Face and cached by the browser.
  */
+import { PATIENT_WORKER } from './hfModel';
 const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 
 export const WHISPER_MODELS = {
@@ -21,6 +22,7 @@ export type WhisperModel = keyof typeof WHISPER_MODELS;
 const workerCode = `
 import { pipeline, env } from '${LIB}';
 env.allowLocalModels = false;
+${PATIENT_WORKER}
 ${STRONG_CARD_TR}
 ${GPU_PICK}
 let asr = null, loaded = '', dev = 'wasm';
