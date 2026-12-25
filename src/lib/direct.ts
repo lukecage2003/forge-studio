@@ -125,7 +125,10 @@ async function spellNames() {
   let n = 0;
   const audio = p.audio.map((a) => { if (a.kind !== 'voice' || !a.words?.length) return a; const r = hearNames(a.words, names), q = hearPeoples(r.words, texts); n += r.fixed + q.fixed; return r.fixed + q.fixed ? { ...a, words: q.words } : a; });
   if (n) { update((x) => ({ ...x, audio })); toast(`${n} nom${n > 1 ? 's' : ''} écrit${n > 1 ? 's' : ''} comme dans les bulles${names.length ? ` (${names.slice(0, 3).join(', ')})` : ''}.`); }
-  return n;
+  // then the French itself: accents and plurals the transcription missed
+  const { spellVoice } = await import('./frenchWords'), spelled = await spellVoice(names).catch(() => []);
+  if (spelled.length) toast(`Orthographe corrigée dans les sous-titres : ${spelled.slice(0, 4).join(', ')}${spelled.length > 4 ? '…' : ''}.`);
+  return n + spelled.length;
 }
 
 /** give back what the edit took out of the voice (one step back, only while nothing else was changed since) */

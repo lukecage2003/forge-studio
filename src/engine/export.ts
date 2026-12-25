@@ -13,6 +13,8 @@ import { toSource } from './speech';
 import { overlaySourceTime } from './overlays';
 import { validateProject } from './validate';
 import { sfxEvents } from './sfx';
+import { detectLang } from './lang';
+import { setFrench } from './french';
 import { loadSegmenter } from './segment';
 import { closeParts, exportKey, foundOn, openParts, partsOf, savedFound, withFound, type PartOpts, type PartStore } from './exportParts';
 
@@ -329,21 +331,23 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
   return new Blob([buf], { type: 'video/mp4' });
 }
 
+/** what is said, with its times, set as printed French when the voice is French */
+function captionLines(project: Project): { s: number; e: number; text: string }[] {
+  const all = project.subtitles.length ? project.subtitles.map((x) => ({ s: x.s, e: x.e, text: x.text }))
+    : layoutShots(project).filter((t) => t.shot.caption.text.trim()).map((t) => ({ s: t.start, e: t.end, text: t.shot.caption.text.trim() }));
+  const fr = project.lang ? project.lang === 'fr' : detectLang(all.map((x) => x.text).join(' ')) === 'fr';
+  return fr ? all.map((x) => ({ ...x, text: setFrench(x.text) })) : all;
+}
+const clockOf = (t: number, sep: string) => {
+  const ms = Math.round(t * 1000), z = (v: number, n = 2) => String(Math.floor(v)).padStart(n, '0');
+  return `${z(ms / 3600000)}:${z((ms % 3600000) / 60000)}:${z((ms % 60000) / 1000)}${sep}${z(ms % 1000, 3)}`;
+};
 /** Captions as an .srt file (for YouTube subtitles / accessibility). */
-export function exportSrt(project: Project) {
-  const ts = (s: number) => {
-    const ms = Math.round(s * 1000);
-    const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000), sec = Math.floor((ms % 60000) / 1000);
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`;
-  };
-  let n = 0;
-  if (project.subtitles.length) {
-    return project.subtitles.map((s) => `${++n}\n${ts(s.s)} --> ${ts(s.e)}\n${s.text}\n`).join('\n');
-  }
-  return layoutShots(project)
-    .filter((t) => t.shot.caption.text.trim())
-    .map((t) => `${++n}\n${ts(t.start)} --> ${ts(t.end)}\n${t.shot.caption.text.trim()}\n`)
-    .join('\n');
+export const exportSrt = (project: Project) => captionLines(project).map((x, i) => `${i + 1}\n${clockOf(x.s, ',')} --> ${clockOf(x.e, ',')}\n${x.text}\n`).join('\n');
+/** the same as WebVTT, the format of web players: placed where they are in the video, never over its lower third (syntax: mozilla/vtt.js) */
+export function exportVtt(project: Project) {
+  const line = Math.round(Math.min(0.78, project.subtitleStyle.y) * 100), safe = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/-->/g, '→');
+  return `WEBVTT\n\n${captionLines(project).map((x, i) => `${i + 1}\n${clockOf(x.s, '.')} --> ${clockOf(x.e, '.')} line:${line}% align:center\n${safe(x.text)}\n`).join('\n')}`;
 }
 
 /** kept here for the modules that import it from the export engine */

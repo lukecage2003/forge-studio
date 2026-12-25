@@ -434,6 +434,19 @@ export function applyDefaultCaptionToAll() {
   toast('Style appliqué à tous les sous-titres');
 }
 
+/** accents and plurals the transcription missed, in the voice and in the subtitles already made from it (engine/french) */
+export async function spellSubtitles() {
+  const [{ frenchWords, spellVoice }, { spellFrench }] = await Promise.all([import('./lib/frenchWords'), import('./engine/french')]);
+  const p = getState().project, names = [...new Set(p.shots.flatMap((s) => s.chars ?? []))], fr = await frenchWords();
+  if (!fr) { toast('Liste de mots introuvable : vérifie ta connexion, puis réessaie.', 'error'); return; }
+  const inSubs: string[] = [], flat = spellFrench(p.subtitles.flatMap((s) => s.words), fr, names);
+  inSubs.push(...flat.fixed);
+  const inVoice = await spellVoice(names);
+  if (inSubs.length) { let i = 0; update((x) => ({ ...x, subtitles: x.subtitles.map((s) => { const words = s.words.map(() => flat.words[i++]); return words.some((w, k) => w !== s.words[k]) ? { ...s, words, text: words.map((w) => w.w).join(' ') } : s; }) })); }
+  const all = [...new Set([...inSubs, ...inVoice])];
+  toast(all.length ? `Corrigé : ${all.slice(0, 6).join(', ')}${all.length > 6 ? '…' : ''}` : 'Rien à corriger dans les sous-titres.');
+}
+
 /* ------------------------------------------------------- effects & schemas */
 
 

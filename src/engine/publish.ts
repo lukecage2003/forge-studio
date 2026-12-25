@@ -1,3 +1,4 @@
+import { setFrench } from './french';
 import type { Project } from '../types';
 import { comicNames } from './lexicon';
 import { PLATFORMS, type PlatformId } from './delivery';
@@ -77,7 +78,8 @@ export function buildPost(p: Project, id: PlatformId): Post {
     sources.push('sources : numéros et pages envoyés par l’Encyclopédie Comics');
   }
   const description = words(lines.join('\n')) ? lines.join('\n') + `\n\n${hashtags.join(' ')}` : hashtags.join(' ');
-  return { platform: id, title, description, hashtags, sources };
+  const set = en ? (t: string) => t : setFrench;
+  return { platform: id, title: set(title), description: set(description), hashtags, sources };
 }
 
 /** the text file of a post, ready to paste */

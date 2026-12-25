@@ -16,7 +16,7 @@ import { FORMATS } from '../types';
 import type { FxItem, Motion, Overlay, Page, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
 import { SUB_ANIMS, withBreaths, withOpening, withoutOpening } from './identity';
 import { leaning, type Theme } from './angle';
-import { keepInside, type CamKey } from './camerapath';
+import { glideTime, keepInside, withArcs, type CamKey } from './camerapath';
 import { narration } from './narration';
 import { faceFocus } from './pageFaces';
 import { cachedLines } from './paddleOcr';
@@ -25,7 +25,7 @@ import { withRelief } from './relief';
 import { epicMoments } from './epic';
 import { subjectOf, suited } from './subject';
 import { cutoutBoxes, STAGE_UPSCALE } from './render';
-import { chunksOf } from './simpleSubs';
+import { chunksOf, leaves } from './simpleSubs';
 import { withTaste } from './taste';
 import { layoutShots, type TimedShot } from './timeline';
 import { sameness } from './filmed';
@@ -360,12 +360,16 @@ export function withStaging(p: Project, id: StagingId): Project {
         auto: { duration, layout: 'full', motion, style: b.base.auto?.style ?? 'dynamic' }, ...s,
       });
     };
-    // a long glide arrives early, then goes on closing in slowly: what is said is on screen, not the way to it
+    // a long glide takes the time its length asks for, then goes on closing in slowly: what is said is on screen,
+    // not the way to it, and the picture is never dead still. Too far for the time there is: a cut on the picture.
     const path = (a: View, z: View, ease: CamKey['ease'] = 'smooth'): CamKey[] => {
-      const far = Math.hypot(a.cx - z.cx, a.cy - z.cy) > Math.min(a.vw, z.vw) * 0.45, land = Math.max(0.3, 1.1 / d);
-      if (!far || !samePage || land > 0.75) return [{ t: 0, ...a, ease }, { t: 1, ...z, ease }];
-      const near = inside(g, pg, { ...z, vw: z.vw * 0.94 });
-      return [{ t: 0, ...a, ease }, { t: r3(land), ...z, ease }, { t: 1, ...near, ease: 'linear' }];
+      const far = Math.hypot(a.cx - z.cx, a.cy - z.cy) > Math.min(a.vw, z.vw) * 0.45, time = glideTime(a, z);
+      const wide = inside(g, pg, { ...z, vw: z.vw * 1.07 }), near = inside(g, pg, { ...z, vw: z.vw * 0.94 }), room = near.vw < z.vw * 0.97;
+      const on = room ? z : wide, end = room ? near : z;
+      if (far && time.least > d * 0.8) return [{ t: 0, ...on, ease: 'linear' }, { t: 1, ...end, ease: 'linear' }];
+      const land = Math.max(0.3, Math.max(0.9, time.good) / d);
+      if (!far || !samePage || land > 0.75) return withArcs([{ t: 0, ...a, ease }, { t: 1, ...z, ease }], page, g.A);
+      return withArcs([{ t: 0, ...a, ease }, { t: r3(land), ...on, ease }, { t: 1, ...end, ease: 'linear' }], page, g.A);
     };
     const shown = (views.get(pg.id) ?? []).filter((x) => b.at - x.at < 14).map((x) => x.v), stale = (v: View) => shown.some((s) => sameness({ x: s.cx - s.vw / 2, y: s.cy - s.vw / g.A / 2, w: s.vw, h: s.vw / g.A }, { x: v.cx - v.vw / 2, y: v.cy - v.vw / g.A / 2, w: v.vw, h: v.vw / g.A }) > 0.55);
     const go = (a: View, z0: View, motion: Motion, ease?: CamKey['ease']) => {
@@ -389,8 +393,9 @@ export function withStaging(p: Project, id: StagingId): Project {
       const z = inside(g, pg, { cx: pg.kind === 'splash' ? pg.width / 2 : mid(r).x, cy: pg.kind === 'splash' ? pg.height / 2 : mid(r).y, vw: Math.min(wideV, Math.max(closeV.vw * 1.6, wideV * 0.85)) });
       go(samePage && samePage.vw < z.vw * 0.8 ? samePage : onPanel(g, pg, r, at, 0.85), z, 'zoom-out');
     } else if (treat === 'page') {
-      const a = inside(g, pg, { cx: at.x, cy: at.y, vw: wideV }), hold = Math.min(0.35, 0.7 / d);
-      emit({ path: [{ t: 0, ...a, hold, ease: 'smooth' }, { t: Math.min(0.92, Math.max(hold + 0.2, 1.7 / d)), ...closeV, ease: 'smooth' }, { t: 1, ...onPanel(g, pg, r, at, 0.95), ease: 'linear' }], balloons: b.base.balloons }, b.at, b.end);
+      const a = inside(g, pg, { cx: at.x, cy: at.y, vw: wideV }), hold = Math.min(0.35, 0.7 / d), tight = onPanel(g, pg, r, at, 0.95);
+      const dive = tight.vw < closeV.vw * 0.98 ? closeV : inside(g, pg, { ...closeV, vw: closeV.vw * 1.07 });
+      emit({ path: withArcs([{ t: 0, ...a, hold, ease: 'smooth' }, { t: Math.min(0.92, Math.max(hold + 0.2, 1.7 / d)), ...dive, ease: 'smooth' }, { t: 1, ...(dive === closeV ? tight : closeV), ease: 'linear' }], page, g.A), balloons: b.base.balloons }, b.at, b.end);
       view = { page: pg.id, v: closeV };
     } else if (treat === 'tilt') {
       const vh = closeV.vw / g.A, top = inside(g, pg, { cx: at.x, cy: r.y + vh / 2, vw: closeV.vw }), bot = inside(g, pg, { cx: at.x, cy: r.y + r.h - vh / 2, vw: closeV.vw });
@@ -432,7 +437,7 @@ export function withStaging(p: Project, id: StagingId): Project {
 /** the subtitles cut on the meaning, a few words at a time, on the exact words of the voice */
 export function stagedSubtitles(subs: Subtitle[]): Subtitle[] {
   const ch = chunksOf(subs);
-  return ch.map((c, i) => ({ s: c.s, e: r3(Math.min(c.e + 0.35, ch[i + 1]?.s ?? c.e + 0.35)), text: c.words.map((w) => w.w).join(' '), words: c.words.map((w) => ({ w: w.w, s: w.s, e: w.e })) }));
+  return ch.map((c, i) => ({ s: c.s, e: r3(Math.max(c.e, leaves(c, ch[i + 1], 0.35))), text: c.words.map((w) => w.w).join(' '), words: c.words.map((w) => ({ w: w.w, s: w.s, e: w.e })) }));
 }
 
 /**

@@ -512,7 +512,7 @@ export function registerKinds(q: TaskQueue) {
       if (!video) throw Object.assign(new Error('Vidéo rendue introuvable : relance le rendu'), { kind: 'input' });
       const D = await import('../engine/delivery');
       const P = await import('../engine/publish');
-      const { exportSrt } = await import('../engine/export');
+      const { exportSrt, exportVtt } = await import('../engine/export');
       const { zipSync, strToU8 } = await import('fflate');
       const project = getState().project;
       const report = r?.report ?? await D.analyzeFile(video);
@@ -534,7 +534,7 @@ export function registerKinds(q: TaskQueue) {
           files['couverture-grille-3x4.png'] = [new Uint8Array(await (await oc.convertToBlob({ type: 'image/png' })).arrayBuffer()), { level: 0 }];
         } catch { /* the full cover is enough */ }
       }
-      if (project.subtitles.length) files[`${base}.srt`] = strToU8(exportSrt(project));
+      if (project.subtitles.length) { files[`${base}.srt`] = strToU8(exportSrt(project)); files[`${base}.vtt`] = strToU8(exportVtt(project)); }
       const checks: Record<string, import('../engine/delivery').DeliveryIssue[]> = {};
       const qcLines: string[] = [`Fichier : ${report.width}×${report.height}, ${report.fps.toFixed(2)} i/s, ${report.duration.toFixed(1)} s, ${report.sizeMB.toFixed(1)} Mo, ${report.mbps.toFixed(1)} Mb/s`, `Vidéo : ${report.videoCodec} · Son : ${report.audioCodec ?? 'aucun'}${report.sampleRate ? ` ${report.sampleRate} Hz` : ''}`, `Volume : ${report.lufs?.toFixed(1) ?? '—'} LUFS · crête ${report.truePeakDb?.toFixed(1) ?? '—'} dBTP · ${report.clipped} échantillon(s) saturé(s)`, ''];
       for (const id of p.platforms) {

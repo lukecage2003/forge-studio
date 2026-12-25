@@ -18,6 +18,7 @@ import { firstSecondIssues } from './pro';
 import { dullMoments, fairUseIssues, scanIssues } from './channelPro';
 import { hookAdvice, loopAdvice } from './voiceCoach';
 import { sentencesOf } from './takes';
+import { wordingAdvice } from './wording';
 
 /**
  * Pre-export check: everything that would look or sound wrong once on
@@ -283,6 +284,7 @@ export function checkProject(p: Project): Issue[] {
   out.push(...dullMoments(p), ...fairUseIssues(p), ...scanIssues(p));
   // the opening line of the script (said in the first seconds): short, strong information first
   if (p.script?.trim()) { const h = hookAdvice(sentencesOf(p.script)); if (h.tips.length) out.push({ level: 'warn', at: 0, text: `Accroche du script : ${h.tips.join(' ')}` }); for (const t of loopAdvice(sentencesOf(p.script))) out.push({ level: 'warn', text: `Script : ${t}` }); }
+  if (p.script?.trim() && p.lang !== 'en') for (const t of wordingAdvice(sentencesOf(p.script))) out.push({ level: 'warn', text: `Script : ${t}` });
   // a loop reads as one only when the last picture is the first one again (else the melt mixes two images)
   {
     const sh = p.shots.filter((s) => !s.diagram);

@@ -1,6 +1,9 @@
 import type { Motion, Rect, Shot } from '../types';
-import { frame, keepInside, timePath, type CamKey } from './camerapath';
+import { frame, keepInside as clampInside, withArcs, timePath, type CamKey } from './camerapath';
 import type { CameraGrammar } from './director';
+
+/** a path kept on the page, its long moves made even (camerapath) */
+const keepInside = (keys: CamKey[], page: Rect, aspect: number) => withArcs(clampInside(keys, page, aspect), page, aspect);
 
 /**
  * COMIC INTELLIGENCE CAMERA ENGINE
