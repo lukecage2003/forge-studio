@@ -509,6 +509,23 @@ export function registerKinds(q: TaskQueue) {
     },
   });
 
+  /* ---------------------------------------------------- the film for the phone (lib/phone) */
+  q.register<{ at: number }, { size: number }>({
+    kind: 'phone', lane: 'render', keepResult: true, priority: 60, maxAttempts: 1,
+    label: () => 'Aperçu pour le téléphone',
+    key: (p) => `${pid()}|${p.at}`,
+    run: async (ctx) => {
+      // after a closed tab nobody waits for it any more
+      if (ctx.task.interrupted) return { size: 0 };
+      const { exportMp4, PHONE_SCALE } = await import('../engine/export');
+      const blob = await exportMp4(structuredClone(getState().project), {
+        quality: 'publish', fps: 30, scale: PHONE_SCALE, signal: ctx.signal, onProgress: (x, label) => ctx.progress(x, label), step: async () => { await ctx.checkpoint(); await yieldToUI(); },
+      });
+      renders.set(ctx.task.id, blob);
+      return { size: blob.size };
+    },
+  });
+
   /* ---------------------------------------------------- publication kit */
   q.register<{ platforms: import('../engine/delivery').PlatformId[]; name: string }, { file: string; size: number; checks: Record<string, import('../engine/delivery').DeliveryIssue[]>; saved: boolean }>({
     kind: 'deliver', lane: 'light', keepResult: true, priority: 44,
@@ -643,6 +660,26 @@ export async function renderVideo(o: { name: string; quality: 'publish' | 'high'
   // the quality review of the project as it is rendered, kept with the render in the queue
   const qc = enqueue('qc', { at: Date.now() }, { group: 'render', priority: 90 });
   return enqueue('render', { ...o, format: o.format ?? getState().project.format }, { group: 'render', after: [qc.id] });
+}
+
+/** the film at the phone's size, once made; stopped with its signal */
+export async function phoneFilm(signal: AbortSignal, tell: (x: number, note?: string) => void): Promise<Blob> {
+  await startOrchestrator();
+  const t = enqueue('phone', { at: Date.now() }, { group: 'render', force: true });
+  return new Promise((ok, no) => {
+    const end = (f: () => void) => { off(); signal.removeEventListener('abort', stop); f(); renders.delete(t.id); };
+    const stop = () => { queue.cancel(t.id); end(() => no(new DOMException('Arrêté', 'AbortError'))); };
+    const look = () => {
+      const x = queue.get(t.id);
+      if (!x) return;
+      const blob = renders.get(t.id);
+      if (x.state === 'done' && blob) end(() => ok(blob));
+      else if (x.state === 'done' || x.state === 'failed' || x.state === 'cancelled') end(() => no(new Error(x.error?.message ?? 'La préparation de la vidéo s’est arrêtée.')));
+      else tell(x.state === 'running' || x.state === 'paused' ? x.progress : 0, x.state === 'running' ? x.note : x.state === 'paused' ? 'En pause' : 'Attend la fin des autres tâches…');
+    };
+    const off = queue.subscribe(look);
+    if (signal.aborted) stop(); else { signal.addEventListener('abort', stop); look(); }
+  });
 }
 
 export const scriptHash = () => hashOf(getState().project.script ?? '');

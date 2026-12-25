@@ -163,6 +163,7 @@ export function Preview() {
   };
   const previewMenu = (withShot = true) => tidy([
     { label: 'Enregistrer cette image', title: 'PNG à la taille de l’export', run: saveFrame },
+    ...(project.shots.length || project.aroll ? [{ label: 'Voir sur mon téléphone', title: 'Un code à scanner, la vidéo joue comme dans TikTok', run: () => setUI({ phoneOpen: true }) }] : []),
     { label: 'Affichage', items: [
       { label: 'Plein écran', run: () => void screenRef.current?.requestFullscreen?.().catch(() => {}) },
       { label: 'Lecture en boucle', checked: loop, run: () => setUI({ loop: !loop }) },

@@ -53,6 +53,7 @@ function NextButton() {
 export function TopBar() {
   const name = useStore((s) => s.project.name);
   const format = useStore((s) => s.project.format);
+  const hasFilm = useStore((s) => s.project.shots.length > 0 || !!s.project.aroll);
   const saved = useStore((s) => s.ui.saved);
   const { canUndo, canRedo } = useHistory();
   const openRef = useRef<HTMLInputElement>(null);
@@ -92,6 +93,7 @@ export function TopBar() {
           { label: 'Enregistrer le projet (.forge)', run: () => void saveFile() },
           '-',
           { label: `Format : ${format}`, items: (Object.keys(FORMATS) as Format[]).map((f) => ({ label: `${f} · ${FORMATS[f].hint}`, checked: format === f, run: () => update((p) => withFormat(p, f)) })) },
+          ...(hasFilm ? [{ label: 'Voir sur mon téléphone', title: 'Un code à scanner, la vidéo joue comme dans TikTok', run: () => setUI({ phoneOpen: true }) }] : []),
           { label: 'Storyboard', title: 'Une image par phrase, à corriger avant le montage', run: () => setUI({ storyboardOpen: true }) },
           { label: 'Médiathèque', title: 'Pages, voix et rushes de tous tes projets', run: () => setUI({ mediaOpen: true }) },
           { label: 'File de tâches', title: 'Progression, pause, relance', run: () => setUI({ tasksOpen: true }) },

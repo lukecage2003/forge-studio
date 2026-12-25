@@ -50,6 +50,7 @@ Comic video editor (TikTok, Shorts, YouTube) in the browser: React 19 + TypeScri
 | `src/ai/` | Multi-AI orchestrator: `types`, `config`, `vault`, `ledger` (quotas, cost, cache, history), `providers/*`, `models`, `orchestrator`, `prompts`, `tasks` |
 | `src/components/` | UI, one modal per feature, lazy-loaded from `App.tsx`. Menus: `lib/menu` (one open menu, `contextMenu` on right click, `buttonMenu` under a button), `lib/menus` (what each element offers), drawn by `ContextMenu`. A secondary action goes in a menu, not in one more button; anything only in a right click also has a visible way in |
 | `claude/` | The extension « Forge » for Claude's app (MCP): `relay` (127.0.0.1, long polling), `tools` (what Claude reads), `server`; packed by `scripts/claude-extension.mjs` into `forge-claude.mcpb` |
+| `tel.html`, `src/tel/` | The page the phone opens to watch the film (Fichier → Voir sur mon téléphone): alone, light, no React; it shares only `engine/phoneLink` with Forge (`lib/phone`). Second entry of the build |
 | `bridge/` | Optional local Node helper (OS keychain, Cloudflare, NVIDIA, whisper.cpp) |
 | `tests/` | `core`, `ai`, `voice`, `bridge`, `live`, `visual/` |
 | `docs/ARCHITECTURE.md` | Long-form architecture |

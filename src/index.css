@@ -1380,3 +1380,7 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .viz-check.bad strong { color: var(--danger, #ff6b5e); }
 .viz-state { display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .viz-state .slider, .viz-state .field { grid-column: 1 / -1; }
+.phone-modal { width: min(420px, 94vw); }
+.phone-code { display: grid; place-items: center; min-height: 260px; }
+.phone-code svg { width: min(260px, 70vw); height: auto; border-radius: 10px; }
+.phone-say { text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }

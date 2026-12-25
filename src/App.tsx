@@ -28,6 +28,7 @@ const RecordModal = lazy(() => import('./components/RecordModal').then((m) => ({
 const StoryboardModal = lazy(() => import('./components/StoryboardModal').then((m) => ({ default: m.StoryboardModal })));
 const TasksPanel = lazy(() => import('./components/TasksPanel').then((m) => ({ default: m.TasksPanel })));
 const ProjectsModal = lazy(() => import('./components/ProjectsModal').then((m) => ({ default: m.ProjectsModal })));
+const PhoneModal = lazy(() => import('./components/PhoneModal').then((m) => ({ default: m.PhoneModal })));
 const ClaudeModal = lazy(() => import('./components/ClaudeModal').then((m) => ({ default: m.ClaudeModal })));
 const ReviewModal = lazy(() => import('./components/ReviewModal').then((m) => ({ default: m.ReviewModal })));
 const LiveLog = lazy(() => import('./components/LiveModal').then((m) => ({ default: m.LiveLog })));
@@ -69,6 +70,7 @@ export default function App() {
   const aiOpen = useStore((s) => !!s.ui.aiOpen);
   const assistantOpen = useStore((s) => !!s.ui.assistantOpen);
   const claudeOpen = useStore((s) => !!s.ui.claudeOpen);
+  const phoneOpen = useStore((s) => !!s.ui.phoneOpen);
   const libraryOpen = useStore((s) => !!s.ui.libraryOpen);
   const sceneOpen = useStore((s) => !!s.ui.sceneOpen);
   const takesOpen = useStore((s) => !!s.ui.takesOpen);
@@ -139,7 +141,7 @@ export default function App() {
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, select, [contenteditable]')) return;
       const { ui, project } = getState();
-      if (ui.exportOpen || ui.autoOpen || ui.settingsOpen || ui.paletteOpen || ui.keysOpen || ui.channelOpen || ui.scriptOpen || ui.aiOpen || ui.assistantOpen || ui.claudeOpen || ui.libraryOpen || ui.watchOpen || ui.sceneOpen || ui.takesOpen || ui.liveOpen || ui.reviewOpen || ui.projectsOpen || ui.storyboardOpen || ui.mediaOpen || ui.recordOpen || ui.batchOpen || ui.publishOpen) return;
+      if (ui.exportOpen || ui.autoOpen || ui.settingsOpen || ui.paletteOpen || ui.keysOpen || ui.channelOpen || ui.scriptOpen || ui.aiOpen || ui.assistantOpen || ui.claudeOpen || ui.phoneOpen || ui.libraryOpen || ui.watchOpen || ui.sceneOpen || ui.takesOpen || ui.liveOpen || ui.reviewOpen || ui.projectsOpen || ui.storyboardOpen || ui.mediaOpen || ui.recordOpen || ui.batchOpen || ui.publishOpen) return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setUI({ paletteOpen: true }); return; }
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
@@ -239,6 +241,7 @@ export default function App() {
       {scriptOpen && <ErrorBoundary area="fenêtre"><ScriptModal /></ErrorBoundary>}
       {aiOpen && <ErrorBoundary area="fenêtre"><AiCenter /></ErrorBoundary>}
       {assistantOpen && <ErrorBoundary area="fenêtre"><AssistantModal /></ErrorBoundary>}
+      {phoneOpen && <ErrorBoundary area="fenêtre"><PhoneModal /></ErrorBoundary>}
       {claudeOpen && <ErrorBoundary area="fenêtre"><ClaudeModal /></ErrorBoundary>}
       {takesOpen && <ErrorBoundary area="fenêtre"><TakesModal /></ErrorBoundary>}
       {sceneOpen && <ErrorBoundary area="fenêtre"><SceneModal /></ErrorBoundary>}

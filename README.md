@@ -144,6 +144,7 @@ Après chaque montage auto et avant chaque export, Forge vérifie et répare le 
 - **Styles visuels en un clic** : Naturel, Cinéma, Pop TikTok, Noir comics, Papier rétro.
 - **Appliquer à tous** : même transition ou même mouvement de caméra sur tous les plans.
 - **Aperçu** plein écran et en boucle ; heure exacte au survol de la timeline.
+- **Voir sur mon téléphone** (menu Fichier, ou clic droit sur l’aperçu) : scanne le code avec l’appareil photo, la vidéo joue sur ton téléphone avec les boutons de TikTok ou de Shorts posés dessus. Tu vois ce qu’ils cachent, sur le vrai écran. Mets la vidéo en pause pour changer d’application ou tout enlever. Tu retouches et tu rouvres le code : la nouvelle version arrive toute seule sur le même téléphone. La vidéo passe directement de l’ordinateur au téléphone, elle n’est jamais mise en ligne ; le même Wi-Fi des deux côtés est conseillé.
 - **Effets en plus** : brûlure de pellicule (transition), aberration chromatique sur les impacts, texture papier BD, sous-titres « glissé ».
 
 ## 12. Montage qui suit ta narration

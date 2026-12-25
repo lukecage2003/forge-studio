@@ -69,6 +69,10 @@ l'idee ou la methode, ecrite a neuf pour Forge :
    (src/vendor/rough/ellipse.ts, reecrit en TypeScript sans son moteur de dessin).
 23. perfect-freehand (https://github.com/steveruizok/perfect-freehand), Copyright (c) 2021 Stephen Ruiz Ltd :
    l'epaisseur du trait.
+24. Trystero (https://github.com/dmotz/trystero), Copyright (c) 2021 Dan Motzenbecker, avec noble-secp256k1
+   (https://github.com/paulmillr/noble-secp256k1), Copyright (c) 2019 Paul Miller : la mise en relation directe avec le
+   telephone.
+25. uqr (https://github.com/unjs/uqr), Copyright (c) Project Nayuki, Copyright (c) 2023 Anthony Fu : le code a scanner.
 
 Forge sait aussi parler a OmniRoute (https://github.com/cheaper-inference/OmniRoute, licence MIT),
 programme a installer a part : aucun de ses fichiers n'est copie ici.
@@ -268,7 +272,7 @@ Forge est un projet independant : il n'est ni affilie a ces projets, ni approuve
    limitations under the License.
 
 -------------------------------------------------------------------------------
-Licence MIT (projets 3 a 7 et 12 a 17 sauf mention contraire, chacun avec sa mention de copyright ci-dessus)
+Licence MIT (projets 3 a 7, 12 a 17 et 22 a 25 sauf mention contraire, chacun avec sa mention de copyright ci-dessus)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
 documentation files (the "Software"), to deal in the Software without restriction, including without limitation the

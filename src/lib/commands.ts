@@ -96,6 +96,7 @@ export function commands(): Cmd[] {
     { id: 'f169', label: 'Format 16:9 (YouTube)', group: 'Format', run: fmt('16:9') },
     { id: 'f11', label: 'Format 1:1', group: 'Format', run: fmt('1:1') },
     { id: 'f45', label: 'Format 4:5', group: 'Format', run: fmt('4:5') },
+    { id: 'phone', studios: ['production'], label: 'Voir sur mon téléphone (code à scanner)', group: 'Affichage', run: () => setUI({ phoneOpen: true }), when: () => { const p = getState().project; return !!(p.shots.length || p.aroll); } },
     { id: 'safe', label: 'Afficher / masquer les zones de sécurité', group: 'Affichage', run: () => setUI({ safeZones: !getState().ui.safeZones }) },
     { id: 'loop', label: 'Lecture en boucle', group: 'Affichage', run: () => setUI({ loop: !getState().ui.loop }) },
     { id: 'keys', label: 'Raccourcis clavier', group: 'Affichage', keys: '?', run: () => setUI({ keysOpen: true }) },

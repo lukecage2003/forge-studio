@@ -21,14 +21,15 @@ import { closeParts, exportKey, foundOn, openParts, partsOf, savedFound, withFou
 
 /** the video codec asked for: H.264 (plays everywhere, the default), H.265 or AV1 (same picture in a smaller file, by the graphics card when it can) */
 export type CodecPref = 'avc' | 'hevc' | 'av1';
+export const PHONE_SCALE = 0.6667;
 export interface ExportOpts {
   quality: 'publish' | 'high' | 'max';
   fps: number;
   codec?: CodecPref;
   onProgress: (p: number, label: string) => void;
   signal: AbortSignal;
-  /** 2 = 4K (2160p) */
-  scale?: 1 | 2;
+  /** 2 = 4K (2160p); 2/3 = 720p, for the phone preview only (lib/phone) */
+  scale?: 1 | 2 | typeof PHONE_SCALE;
   /** false = subtitles not drawn in the picture (deliver them as .srt / .ass) */
   burnSubtitles?: boolean;
   /** sync check of the finished file: track lengths and the gap between picture and sound */
@@ -115,9 +116,9 @@ async function headOf(b: Blob): Promise<{ config: VideoDecoderConfig; id: string
 }
 
 /** pixel size of an export: the format at 1080p, or doubled for 4K */
-export function exportSize(format: Project['format'], scale: 1 | 2 = 1) {
+export function exportSize(format: Project['format'], scale: NonNullable<ExportOpts['scale']> = 1) {
   const { w, h } = FORMATS[format];
-  return { W: w * scale, H: h * scale };
+  return { W: 2 * Math.round((w * scale) / 2), H: 2 * Math.round((h * scale) / 2) };
 }
 
 /** the project as it is drawn: checked and repaired, with its subtitles or not */

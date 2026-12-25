@@ -1,0 +1,42 @@
+/* the phone's page: alone, none of Forge's styles are loaded here */
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; background: #000; color: #fff; font: 15px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+#tel { position: fixed; inset: 0; display: flex; flex-direction: column; }
+[hidden] { display: none !important; }
+.stage { position: relative; flex: 1; min-height: 0; background: #000; overflow: hidden; display: grid; place-items: center; }
+/* one unit = one point of a 393-point wide phone, the width the applications' screens are drawn for */
+.frame { position: relative; container-type: size; }
+.frame video { width: 100%; height: 100%; display: block; }
+.play { position: absolute; inset: 0; margin: auto; width: 84px; height: 84px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .45); color: #fff; display: grid; place-items: center; pointer-events: none; }
+.play svg { width: 44px; height: 44px; margin-left: 5px; fill: currentColor; }
+
+/* what waits, arrives or fails: the whole screen before the film, one line once it plays */
+.card { position: absolute; z-index: 3; display: grid; gap: 12px; text-align: center; }
+[data-busy='plein'] .card { inset: 0; align-content: center; justify-items: center; padding: 32px; background: #0b0b0d; }
+[data-busy='plein'] .card h1 { font-size: 26px; letter-spacing: .02em; }
+[data-busy='plein'] .card p { max-width: 22em; color: #c9c9d2; }
+[data-busy='fin'] .card { left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 48px); padding: 10px 14px; border-radius: 12px; background: rgba(11, 11, 13, .9); font-size: 14px; }
+[data-busy='fin'] .card h1 { display: none; }
+.bar { width: 100%; max-width: 260px; height: 6px; border-radius: 3px; background: #2a2a31; overflow: hidden; justify-self: center; }
+.bar i { display: block; height: 100%; width: 0; background: #ff5a1f; border-radius: inherit; transition: width .2s linear; }
+
+/* which application is imitated */
+.looks { position: absolute; z-index: 2; left: 50%; translate: -50% 0; top: calc(50% + 66px); display: flex; gap: 4px; padding: 4px; border-radius: 24px; background: rgba(11, 11, 13, .8); }
+.looks button { min-width: 76px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 20px; background: none; color: #fff; font: inherit; font-weight: 600; }
+.looks button[aria-pressed='true'] { background: #fff; color: #0b0b0d; }
+
+/* the application's own buttons and texts, where they are on a real screen */
+.over { --u: calc(100cqw / 393); position: absolute; inset: 0; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, .55); font-size: calc(15 * var(--u)); }
+[data-look='nu'] .over, [data-wide] .over { display: none; }
+.over svg { width: calc(34 * var(--u)); height: calc(34 * var(--u)); fill: #fff; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+.top { position: absolute; top: calc(52 * var(--u)); left: 0; right: 0; display: flex; justify-content: center; gap: calc(20 * var(--u)); font-weight: 600; font-size: calc(16 * var(--u)); }
+.top span:first-child { opacity: .65; } .top span:last-child { border-bottom: 2px solid #fff; padding-bottom: calc(4 * var(--u)); }
+.side { position: absolute; right: calc(8 * var(--u)); bottom: calc(14 * var(--u)); width: calc(52 * var(--u)); display: grid; justify-items: center; gap: calc(15 * var(--u)); }
+.side span { display: grid; justify-items: center; gap: 2px; } .side small { font-size: calc(11 * var(--u)); font-weight: 600; }
+.face, .disc { width: calc(46 * var(--u)); height: calc(46 * var(--u)); border-radius: 50%; border: 2px solid #fff; background: #3a3a44; }
+.disc { width: calc(40 * var(--u)); height: calc(40 * var(--u)); border: calc(9 * var(--u)) solid #1b1b20; background: #777; }
+.low { position: absolute; left: calc(12 * var(--u)); right: calc(74 * var(--u)); bottom: calc(14 * var(--u)); display: grid; gap: calc(5 * var(--u)); }
+.low span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .low .tune { font-size: calc(13 * var(--u)); }
+.line { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255, 255, 255, .3); } .line::after { content: ''; position: absolute; inset: 0; transform-origin: 0 0; transform: scaleX(var(--x, 0)); background: #fff; }
+/* Shorts: no tabs above the film, the buttons further apart, the channel's picture in the corner */
+[data-look='shorts'] .top, [data-look='shorts'] .disc { display: none; } [data-look='shorts'] .face { order: 9; width: calc(40 * var(--u)); height: calc(40 * var(--u)); border-radius: 8px; } [data-look='shorts'] .side { gap: calc(22 * var(--u)); }
