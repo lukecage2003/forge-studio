@@ -101,7 +101,7 @@ export function LibraryModal() {
         </div>
         {maker && (
           <div className="row-btns gap">
-            <select className="input sm" aria-label="Ambiance de la musique à créer" value={wanted} onChange={(e) => setWanted(e.target.value as Mood)}>{(Object.keys(MOOD_FR) as Mood[]).map((m) => <option key={m} value={m}>{MOOD_FR[m]}</option>)}</select>
+            <select className="input sm" style={{ width: 'auto' }} aria-label="Ambiance de la musique à créer" value={wanted} onChange={(e) => setWanted(e.target.value as Mood)}>{(Object.keys(MOOD_FR) as Mood[]).map((m) => <option key={m} value={m}>{MOOD_FR[m]}</option>)}</select>
             <button className="btn sm" disabled={!!busy || !!maker.error} title="Une musique nouvelle, sans paroles, faite sur ton PC : elle n’est dans aucun catalogue" onClick={() => void make()}><Sparkles size={14} /> {maker.ready ? 'Créer une musique' : `Installer (${(maker.bytes / 1e9).toFixed(1).replace('.', ',')} Go) et créer une musique`}</button>
             {maker.error && <span className="muted">{maker.error}</span>}
           </div>
