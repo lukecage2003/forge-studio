@@ -198,7 +198,7 @@ describe('dérive régulière', () => {
 
 describe('jamais flou', () => {
   it('never enlarges the page more than MAX_UPSCALE', async () => {
-    const { fullView, MAX_UPSCALE, FINE_CLOSER } = await import('../src/engine/render');
+    const { fullView, MAX_UPSCALE, STAGE_UPSCALE, FINE_CLOSER } = await import('../src/engine/render');
     const p0 = { ...newProject(), format: '9:16' as const, pages: [{ id: 'pg', name: 'x', mediaId: 'm', width: 1300, height: 2000 }] };
     // a tiny panel and a strong zoom: without the guard, a few dozen page pixels would fill the screen
     const s = { ...newShot(p0, { pageId: 'pg' }), rect: { x: 100, y: 100, w: 180, h: 120 }, motion: 'zoom-in' as const, intensity: 1, duration: 3 };
@@ -207,9 +207,11 @@ describe('jamais flou', () => {
     expect(v.vw).toBeLessThanOrEqual(Math.max(180, 120 * 9 / 16) * 1.08 + 1e-9);
     const big = { ...s, rect: { x: 100, y: 100, w: 900, h: 1200 } };
     expect(1080 / fullView(p0, big, 1, 9 / 16).vw).toBeLessThanOrEqual(MAX_UPSCALE + 1e-9);
-    // the same page drawn twice as large (`fine`) has the pixels for a closer view, and no more than that
-    const fine = { ...p0, pages: [{ ...p0.pages[0], fine: 'm2' }] }, tight = { ...s, rect: { x: 100, y: 100, w: 500, h: 700 }, intensity: 1 };
-    const near = 1080 / fullView(fine, tight, 1, 9 / 16).vw;
-    expect(near).toBeGreaterThanOrEqual(1080 / fullView(p0, tight, 1, 9 / 16).vw); expect(near).toBeLessThanOrEqual(MAX_UPSCALE * FINE_CLOSER + 1e-9);
+    // the same page drawn twice as large (`fine`): the edit already made keeps its framing
+    const fine = { ...p0, pages: [{ ...p0.pages[0], fine: 'm2' }] };
+    for (const x of [s, big]) for (const q of [0, 0.5, 1]) expect(fullView(fine, x, q, 9 / 16)).toEqual(fullView(p0, x, q, 9 / 16));
+    // a panel cut out whose camera asks for a closer view gets it there, and no more than the pixels allow
+    const cut = { ...big, stage: { treat: 'card' as const, plain: true }, path: [{ t: 0, cx: 500, cy: 700, vw: 200 }, { t: 1, cx: 500, cy: 700, vw: 200 }] };
+    expect(1080 / fullView(p0, cut, 0, 9 / 16).vw).toBeCloseTo(STAGE_UPSCALE); expect(1080 / fullView(fine, cut, 0, 9 / 16).vw).toBeCloseTo(STAGE_UPSCALE * FINE_CLOSER);
   });
 });
