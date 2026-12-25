@@ -8,6 +8,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const fs = require('node:fs');
 const { fileFor } = require('./web.cjs');
+const { brain } = require('./brain.cjs');
 
 const HOME = 'app://forge/index.html';
 const ROOT = path.resolve(app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '..', 'dist'));
@@ -15,6 +16,13 @@ if (process.env.FORGE_DATA) app.setPath('userData', process.env.FORGE_DATA); // 
 
 // a real origin: storage, workers and the model cache work like on the site (Ollama accepts app:// by default)
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, allowServiceWorkers: true, stream: true, codeCache: true, corsEnabled: true } }]);
+
+// the app's own AI on the graphics card (brain.cjs); a tiny model stands in for it in the tests only
+const ia = brain({
+  dir: path.join(app.getPath('userData'), 'ia'), engine: app.isPackaged ? path.join(process.resourcesPath, 'ia') : path.join(__dirname, 'engine'), fetch: (u, o) => net.fetch(u, o),
+  ...(process.env.FORGE_DATA && process.env.FORGE_IA_MODEL ? { model: JSON.parse(process.env.FORGE_IA_MODEL) } : {}),
+});
+app.on('will-quit', () => ia.close());
 
 const stateFile = () => path.join(app.getPath('userData'), 'window.json');
 const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { return {}; } };
@@ -81,6 +89,7 @@ else {
   void app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     protocol.handle('app', async (req) => {
+      if (ours(req.url) && new URL(req.url).pathname.startsWith('/__ia/')) return ia.handle(req);
       const f = ours(req.url) ? fileFor(ROOT, req.url) : null;
       if (!f || !fs.existsSync(f)) return new Response('introuvable', { status: 404 });
       const r = await net.fetch(pathToFileURL(f).href, { headers: req.headers });

@@ -6,6 +6,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { detectHardware } from '../engine/hardware';
+import { fetchPcBrain, pcBrain, roomyCard } from './pcApp';
 import { cacheOf, keyOf, toolPacks, type ToolPack } from './toolFiles';
 
 export type InstallState = 'idle' | 'checking' | 'installing' | 'waiting' | 'done' | 'off' | 'offline' | 'metered' | 'full' | 'private' | 'failed';
@@ -71,7 +72,18 @@ export const stopInstall = () => { ctl?.abort(); };
 export async function installed(): Promise<(ToolPack & { ready: boolean })[]> {
   const h = await detectHardware(), base = new URL((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/', location.href).href;
   const packs = toolPacks({ gpu: h.webgpu, f16: h.f16, memoryGb: h.memoryGb }, base);
-  return Promise.all(packs.map(async (p) => ({ ...p, ready: (await Promise.all(p.files.map(has))).every(Boolean) })));
+  const out = await Promise.all(packs.map(async (p) => ({ ...p, ready: (await Promise.all(p.files.map(has))).every(Boolean) })));
+  // the PC app keeps this one itself, out of the browser's caches
+  const b = await pcBrain();
+  if (b && (b.ready || (!b.error && roomyCard(b)))) out.push({ id: BRAIN, label: 'IA qui regarde les pages (carte graphique)', mb: Math.round(b.bytes / 1e6), files: [], ready: b.ready });
+  return out;
+}
+const BRAIN = 'brain';
+/** its model is there: Forge uses it from now on (the user can still turn it off) */
+export async function usePcBrain() {
+  const [{ setConfig }, { refreshModels }] = await Promise.all([import('../ai/config'), import('../ai/models')]);
+  await refreshModels('pc');
+  setConfig((c) => ({ ...c, providers: { ...c.providers, pc: { ...c.providers.pc, enabled: true } } }));
 }
 
 /** `busy`: Forge is working, the download waits. `asked`: the user pressed the button (limited connection allowed), for one tool or all of them. */
@@ -97,6 +109,7 @@ export async function install(busy: () => boolean, asked = false, only?: string)
       set({ state: 'installing', label: p.label, mb });
       let got = 0;
       try {
+        if (p.id === BRAIN) { await fetchPcBrain(mine.signal, (m) => set({ mb: mb + m })); await usePcBrain(); }
         for (const f of p.files) {
           while (busy()) { if (now.state !== 'waiting') set({ state: 'waiting' }); await new Promise((r) => setTimeout(r, 2000)); mine.signal.throwIfAborted(); }
           if (now.state !== 'installing') set({ state: 'installing' });

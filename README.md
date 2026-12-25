@@ -290,6 +290,7 @@ Au-dessus de la piste principale, trois pistes de calques reçoivent une case, u
 - L'application n'est pas signée : Windows peut afficher « Windows a protégé votre ordinateur ». Clique « Informations complémentaires », puis « Exécuter quand même ».
 - Ses projets sont séparés de ceux du navigateur. Pour en déplacer un : *Fichier → Enregistrer le projet (.forge)* d'un côté, *Ouvrir* de l'autre.
 - Quand une nouvelle version existe, elle le propose ; rien ne se télécharge sans accord.
+- **Son IA à elle** : l'application a une IA qui regarde les pages, choisit les cases, décrit les dessins et répond à l'assistant, sur ta carte graphique (NVIDIA, AMD ou Intel), gratuite, sans limite et sans internet. Avec une carte de 4 Go ou plus, son modèle (Qwen3.5 4B, 3,4 Go) s'installe avec les autres outils ; sinon, *Centre de contrôle IA → Fournisseurs → IA de ton PC*. Les IA en ligne que tu as branchées passent d'abord ; elle prend la suite dès qu'elles s'arrêtent.
 - Le code est dans `desktop/` ; `.github/workflows/pc.yml` construit et essaie l'installateur sur Windows après chaque publication du site.
 
 ## Qualité d'abord, sur n'importe quelle machine
@@ -656,7 +657,7 @@ Une légende apparaît dès que les degrés sont mélangés. Un nouveau schéma 
 **Fournisseurs** (`src/ai/providers`) :
 - **Appel direct depuis le navigateur :** Gemini, Groq, OpenRouter, Agnes AI.
 - **Via Forge Bridge :** Cloudflare Workers AI, NVIDIA NIM.
-- **Local :** Ollama, LM Studio, le moteur local de Forge, WebLLM (carte graphique) et wllama (processeur, sans carte graphique : 1,1 ou 1,6 Go, éteint tant que tu ne l'as pas téléchargé).
+- **Local :** l'IA de l'application PC (carte graphique), Ollama, LM Studio, le moteur local de Forge, WebLLM (carte graphique) et wllama (processeur, sans carte graphique : 1,1 ou 1,6 Go, éteint tant que tu ne l'as pas téléchargé).
 - **Payants, éteints par défaut :** OpenAI, Anthropic. Les abonnements ChatGPT, Gemini et Claude ne donnent pas d'accès API et ne sont jamais utilisés.
 
 **Règles de l'orchestrateur** (`src/ai/orchestrator.ts`) :

@@ -8,6 +8,7 @@ import { getConfig } from '../config';
 import { openaiCompat } from './openaiCompat';
 import { gemini } from './gemini';
 import { anthropic } from './anthropic';
+import { pc } from './pc';
 import { webllm } from './webllm';
 import { wllama } from './wllama';
 import { omniroute } from './omniroute';
@@ -36,6 +37,8 @@ const local = (id: 'ollama' | 'lmstudio') => () => (getConfig().providers[id].ba
 
 export const PROVIDERS: ProviderInfo[] = [
   { id: 'local', label: 'Forge local', role: 'Toujours disponible, hors ligne : Whisper dans le navigateur, analyse du script par règles', site: '', direct: true, needsKey: false, free: 'Gratuit, sur cet ordinateur', privacy: 'Rien ne sort de l’ordinateur' },
+  { id: 'pc', label: 'IA de ton PC', role: 'Regarde les pages, choisit les cases, décrit les dessins, répond à l’assistant : sur ta carte graphique, sans internet', site: 'https://github.com/ggml-org/llama.cpp', direct: true, needsKey: false,
+    free: 'Gratuit et sans limite. Seulement dans l’application PC : un modèle de 3,4 Go se télécharge une fois.', privacy: 'Rien ne sort de l’ordinateur.' },
   { id: 'webllm', label: 'IA locale (carte graphique)', role: 'Script, relecture, assistant, ponctuation : hors ligne et privé, sur ta carte graphique', site: 'https://webllm.mlc.ai', direct: true, needsKey: false, hint: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC',
     free: 'Gratuit. Le modèle se télécharge une fois (de 0,4 à 5 Go selon sa taille), puis tout marche sans Internet.', privacy: 'Rien ne sort de l’ordinateur.' },
   { id: 'wllama', label: 'IA locale (processeur)', role: 'Description des cases et textes courts (traduction, ponctuation, classement), sans carte graphique : hors ligne et privé', site: 'https://github.com/ngxson/wllama', direct: true, needsKey: false,
@@ -67,6 +70,7 @@ export const INFO = Object.fromEntries(PROVIDERS.map((p) => [p.id, p])) as Recor
 
 export const ADAPTERS: Partial<Record<ProviderId, ProviderAdapter>> = {
   gemini,
+  pc,
   webllm,
   wllama,
   anthropic,

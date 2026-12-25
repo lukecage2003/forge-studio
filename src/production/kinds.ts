@@ -236,16 +236,16 @@ export function registerKinds(q: TaskQueue) {
   });
 
   /* ---------------------------------------------------- what each panel shows (a local model that sees) */
-  q.register<{ n: number }, [string, import('../engine/seePanels').Seen][]>({
+  q.register<{ n: number; /** by the PC app's own AI */ pc?: boolean }, [string, import('../engine/seePanels').Seen][]>({
     kind: 'comics.see', lane: 'heavy', family: 'llama', keepResult: true, priority: 18, maxAttempts: 2,
-    label: (p) => `Description des cases (${p.n}, sur le processeur)`,
+    label: (p) => `Description des cases (${p.n}, sur ${p.pc ? 'ta carte graphique' : 'le processeur'})`,
     key: (p) => `${pid()}|${p.n}|${Date.now()}`,
     guard: () => pid(),
-    run: async (ctx) => {
-      const { seePanels } = await import('../engine/seePanels');
+    run: async (ctx, { pc }) => {
+      const { lookerOf, seePanels } = await import('../engine/seePanels');
       const { onWllamaProgress } = await import('../ai/providers/wllama');
       const off = onWllamaProgress((x) => ctx.progress(0, x < 1 ? `Téléchargement du modèle : ${Math.round(x * 100)} %` : 'Démarrage du modèle'));
-      return seePanels(getState().project, 'qwen3-vl-2b', async (i, n, ms) => {
+      return seePanels(getState().project, await lookerOf(!!pc), async (i, n, ms) => {
         ctx.progress(i / Math.max(1, n), `Case ${i + 1} / ${n}${ms ? ` · encore ${Math.max(1, Math.round((ms * (n - i)) / 60000))} min` : ''}`);
         await ctx.checkpoint();
       }).finally(off);

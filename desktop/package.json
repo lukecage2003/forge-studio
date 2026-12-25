@@ -7,8 +7,9 @@
   "author": "Forge",
   "main": "main.cjs",
   "scripts": {
+    "engine": "node engine.cjs",
     "start": "electron .",
-    "dist": "electron-builder --win nsis --publish never"
+    "dist": "node engine.cjs && electron-builder --win nsis --publish never"
   },
   "dependencies": { "electron-updater": "^6.6.2" },
   "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
@@ -16,8 +17,8 @@
     "appId": "io.github.lukecage2003.forge",
     "productName": "Forge",
     "electronLanguages": ["fr", "en-US"],
-    "files": ["main.cjs", "web.cjs", "package.json"],
-    "extraResources": [{ "from": "../dist", "to": "web" }],
+    "files": ["main.cjs", "web.cjs", "brain.cjs", "model.json", "package.json"],
+    "extraResources": [{ "from": "../dist", "to": "web" }, { "from": "engine", "to": "ia" }],
     "publish": [{ "provider": "generic", "url": "https://github.com/lukecage2003/forge-studio/releases/download/pc/" }],
     "win": { "target": "nsis", "icon": "../public/icons/icon-512.png" },
     "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Forge-Installation.exe", "shortcutName": "Forge", "deleteAppDataOnUninstall": false }

@@ -8,6 +8,12 @@ const { fileFor } = require('../../desktop/web.cjs');
 const exe = process.argv[2]; const root = path.join(__dirname, '../../desktop');
 process.exitCode = 1; // a run that stops before its last line is a failure
 const fails = []; const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}`); if (!ok) fails.push(what); };
+// the app's own AI, for real, with the smallest model that sees (280 MB, Apache 2.0) in place of the one Forge uses
+const HF = 'https://huggingface.co/ggml-org/SmolVLM-256M-Instruct-GGUF/resolve/b9e4379657e1450d04d02eec8e345667265b0a00/';
+const TINY = { id: 'essai', label: 'Essai', files: [
+  { name: 'SmolVLM-256M-Instruct-Q8_0.gguf', url: `${HF}SmolVLM-256M-Instruct-Q8_0.gguf`, bytes: 175054528, sha256: '2a31195d3769c0b0fd0a4906201666108834848db768af11de1d2cef7cd35e65' },
+  { name: 'mmproj-SmolVLM-256M-Instruct-Q8_0.gguf', url: `${HF}mmproj-SmolVLM-256M-Instruct-Q8_0.gguf`, bytes: 103769856, sha256: '7e943f7c53f0382a6fc41b6ee0c2def63ba4fded9ab8ed039cc9e2ab905e0edd' },
+] };
 const web = path.resolve('/srv/web');
 check(fileFor(web, 'app://forge/') === path.join(web, 'index.html') && fileFor(web, 'app://forge/assets/a.js') === path.join(web, 'assets', 'a.js'), 'les adresses mènent aux fichiers de Forge');
 check(['app://forge/%2e%2e/%2e%2e/etc/passwd', 'app://forge/..%5c..%5cx', 'app://forge/%2e%2e%2f%2e%2e%2fx'].every((u) => { const f = fileFor(web, u); return f === null || f.startsWith(web + path.sep); }), 'jamais un fichier hors de son dossier');
@@ -18,7 +24,7 @@ check(['app://forge/%2e%2e/%2e%2e/etc/passwd', 'app://forge/..%5c..%5cx', 'app:/
   // page as it changes process (it is cross-origin isolated), and on Windows the tool then waits forever.
   const start = async () => {
     const cmd = exe || require(path.join(root, 'node_modules/electron'));
-    const c = spawn(cmd, ['--remote-debugging-port=0', ...(!exe && process.platform === 'linux' ? ['--no-sandbox'] : []), ...(exe ? [] : [root])], { env: { ...process.env, FORGE_DATA: data, FORGE_LINKS: links }, stdio: ['ignore', 'ignore', 'pipe'] });
+    const c = spawn(cmd, ['--remote-debugging-port=0', ...(!exe && process.platform === 'linux' ? ['--no-sandbox'] : []), ...(exe ? [] : [root])], { env: { ...process.env, FORGE_DATA: data, FORGE_LINKS: links, FORGE_IA_MODEL: JSON.stringify(TINY) }, stdio: ['ignore', 'ignore', 'pipe'] });
     const ended = new Promise((f) => c.on('exit', f));
     let log = ''; c.stderr.on('data', (d) => { log += d; });
     const until = async (what, f) => { for (const t = Date.now(); Date.now() - t < 60000;) { const v = await f(); if (v) return v; await new Promise((r) => setTimeout(r, 200)); } c.kill(); throw new Error(`${what} : rien après 60 s\n${log}`); };
@@ -50,6 +56,23 @@ check(['app://forge/%2e%2e/%2e%2e/etc/passwd', 'app://forge/..%5c..%5cx', 'app:/
     return { isolated: self.crossOriginIsolated, by: r.by, n: r.rects.length, s: (performance.now() - t) / 1000 };
   });
   check(ai.isolated && ai.by === 'ia' && ai.n === 3, `les modèles locaux utilisent plusieurs cœurs (planche découpée par « ${ai.by} », ${ai.n} cases, ${ai.s.toFixed(1)} s)`);
+  // its AI: downloaded from its own card in the AI center, asked a question with a picture, answers in the shape asked for
+  await p.keyboard.press('Control+k'); await p.keyboard.type('Centre de contrôle IA'); await p.waitForTimeout(300); await p.keyboard.press('Enter');
+  await p.locator('.ai-center').getByRole('button', { name: 'Fournisseurs' }).click();
+  const card = p.locator('.prov').filter({ hasText: 'IA de ton PC' });
+  await card.getByRole('button', { name: /^Installer/ }).click(); await card.getByText(/^Prêt \(/).waitFor({ timeout: 300000 }).catch(() => {});
+  console.log(`  ${(await card.locator('.help').nth(1).innerText())} ${await card.locator('[aria-live]').innerText().catch(() => '')}`);
+  const own = await p.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#d01818'; g.fillRect(0, 0, 512, 512);
+    const t = performance.now(), schema = { type: 'object', additionalProperties: false, required: ['couleur'], properties: { couleur: { type: 'string', enum: ['red', 'green', 'blue'] } } };
+    const r = await fetch('/__ia/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ temperature: 0, max_tokens: 40, messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: c.toDataURL('image/jpeg') } }, { type: 'text', text: 'What colour is this picture?' }] }], response_format: { type: 'json_schema', json_schema: { name: 'r', strict: true, schema } } }) });
+    const d = await r.json(), st = await (await fetch('/__ia/state')).json();
+    const on = JSON.parse(localStorage.getItem('forge.ai') || '{}').providers?.pc?.enabled;
+    return { says: d.choices?.[0]?.message?.content ?? JSON.stringify(d), s: (performance.now() - t) / 1000, running: st.running, on };
+  });
+  check(/"red"/.test(own.says) && own.running && own.on === true, `l’IA de l’application regarde une image et répond (${own.says}, ${own.s.toFixed(1)} s)`);
+  if (process.env.SHOT_IA) await p.screenshot({ path: process.env.SHOT_IA });
+  await p.locator('.ai-center .modal-head button').last().click();
   await p.fill('.project-name', 'Essai PC'); await p.waitForTimeout(2500);
   await p.evaluate(() => { window.open('https://example.com/a'); location.href = 'https://example.com/b'; }); await p.waitForTimeout(1200);
   const out = fs.readFileSync(links, 'utf8').split('\n').filter(Boolean);

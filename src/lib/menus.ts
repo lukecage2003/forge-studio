@@ -197,7 +197,7 @@ export const readMenu = (): MenuItem[] => {
   return [
     { label: 'Lire les bulles (sur ton ordinateur)', run: () => void analyzeComics('local') },
     { label: 'Agrandir les petites pages, traits nets', title: 'Celles que la caméra montre de trop près. L’original est gardé.', run: () => void enlargePages() },
-    { label: 'Décrire les cases (sur ton ordinateur, long)', title: 'Un modèle local regarde chaque case : le montage auto choisit mieux ses images', run: () => void describePanels() },
+    { label: 'Décrire les cases (sur ton ordinateur)', title: 'Un modèle local regarde chaque case : le montage auto choisit mieux ses images', run: () => void describePanels() },
     '-',
     { label: 'Décrire les cases avec Google', disabled: !g, title, run: () => void analyzeComics('google') },
     { label: 'Identifier le numéro sur le web', disabled: !g, title, run: () => void researchComics() },

@@ -73,6 +73,10 @@ l'idee ou la methode, ecrite a neuf pour Forge :
    (https://github.com/paulmillr/noble-secp256k1), Copyright (c) 2019 Paul Miller : la mise en relation directe avec le
    telephone.
 25. uqr (https://github.com/unjs/uqr), Copyright (c) Project Nayuki, Copyright (c) 2023 Anthony Fu : le code a scanner.
+26. llama.cpp (https://github.com/ggml-org/llama.cpp), Copyright (c) 2023-2026 The ggml authors : l'IA de l'application
+   PC, version officielle b13712 pour Windows (Vulkan), livree telle quelle dans l'installateur avec ses licences, dont
+   celle de LLVM OpenMP (Apache 2.0 avec exception LLVM). Le modele, Qwen3.5 4B (https://huggingface.co/Qwen/Qwen3.5-4B,
+   Qwen Team, Alibaba Cloud ; version GGUF de ggml-org), licence Apache 2.0, est telecharge a la premiere utilisation.
 
 Forge sait aussi parler a OmniRoute (https://github.com/cheaper-inference/OmniRoute, licence MIT),
 programme a installer a part : aucun de ses fichiers n'est copie ici.

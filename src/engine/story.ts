@@ -126,7 +126,7 @@ export async function openEyes(): Promise<ProviderId[]> {
   // the order the user set is his; Forge's own order follows what the finished videos showed
   return getConfig().routes['edit.choose'] ? ready : byTrust(ready, (x) => INFO[x].label);
 }
-const STAYS = new Set<ProviderId>(['ollama', 'lmstudio']);
+const STAYS = new Set<ProviderId>(['pc', 'ollama', 'lmstudio']);
 /** the user refused to send the pages: not asked again until Forge is opened again */
 let saidNo = false;
 export const refusedToSend = () => saidNo;

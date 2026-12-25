@@ -121,6 +121,9 @@ Aucun trouvé. La recherche de « TODO », « bientôt », « simulé » et « m
 | CLAP (laion/clap-htsat-unfused) | Apache-2.0 | ambiance ; seule la partie son est téléchargée |
 | ml-random-forest | MIT | |
 | Trystero, noble-secp256k1, uqr | MIT | aperçu sur le téléphone |
+| llama.cpp (llama-server, Vulkan) | MIT | IA de l'application PC ; version officielle figée, vérifiée par son empreinte (`desktop/engine.cjs`) |
+| Qwen3.5 4B (GGUF) | Apache-2.0 | modèle de l'application PC ; version figée (`desktop/model.json`) |
+| node-llama-cpp | MIT | **écarté** : ne lit pas les images |
 | TRL, PEFT | Apache-2.0 | outil séparé (`outils/entrainement`), pas dans l'application |
 | PySceneDetect, ReelMimic | BSD-3, MIT | règle et idée reprises, aucun code |
 | AutoShot | MIT (code) | **écarté** : modèle seulement sur Baidu ou Google Drive, impossible à figer ; TransNetV2 fait le même travail |

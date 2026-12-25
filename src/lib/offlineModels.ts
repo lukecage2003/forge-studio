@@ -98,4 +98,5 @@ export async function clearModelCache() {
   if (typeof caches === 'undefined') return;
   await caches.delete(CACHE);
   await caches.delete(HF_CACHE);
+  await (await import('./pcApp')).pcBrain('remove');
 }
