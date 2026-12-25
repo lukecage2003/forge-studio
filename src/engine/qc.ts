@@ -5,7 +5,8 @@ import { getAudio, getImage, getVideo } from './media';
 import { harmonize, measurePage } from './color';
 import { sourceAudio } from './audioCheck';
 import { layoutShots, videoDuration } from './timeline';
-import { captionPlaces, pictureFor, resolveMotion } from './render';
+import { captionPlaces, pictureFor, resolveMotion, subtitleFont } from './render';
+import { lostLetters, plainLetter } from './glyphs';
 import { directSequences, motionClash, variety } from './director';
 import { holdFor, HOLD_KIND_FR } from './hold';
 import type { SeqType } from './director';
@@ -69,6 +70,12 @@ export function checkProject(p: Project): Issue[] {
   if (typeof document !== 'undefined' && document.fonts) {
     const ko = [...new Set([...document.fonts].filter((f) => f.status === 'error').map((f) => f.family.replace(/"/g, '').replace(' Variable', '')))];
     if (ko.length) out.push({ level: 'error', text: `Police${ko.length > 1 ? 's' : ''} non chargée${ko.length > 1 ? 's' : ''} : ${ko.join(', ')}. Les textes sortiraient dans une police ordinaire : recharge Forge avant d’exporter.` });
+  }
+  // a letter the subtitle type does not have is drawn in another one, in the middle of a word
+  if (p.subtitleStyle.on) {
+    const lost = lostLetters(p, subtitleFont(p)), easy = new Map(lost.flatMap((c) => { const x = plainLetter(c); return x ? [[c, x] as const] : []; }));
+    if (lost.length) out.push({ level: 'warn', text: `La police des sous-titres n’a pas ${lost.length > 1 ? 'ces lettres' : 'cette lettre'} : ${lost.slice(0, 8).join(' ')}. Elle${lost.length > 1 ? 's sortiraient' : ' sortirait'} dans une autre police, au milieu du mot.`,
+      fix: easy.size ? { label: 'Écrire sans l’accent', apply: (x) => ({ ...x, subtitles: x.subtitles.map((c) => ({ ...c, text: [...c.text.normalize('NFC')].map((l) => easy.get(l) ?? l).join('') })) }) } : undefined });
   }
   // sound at the source: a saturated or noisy recording can't be repaired by the mix
   for (const src of [...(p.aroll ? [{ id: p.aroll.mediaId, name: 'le rush' }] : []), ...p.audio.filter((a) => a.kind === 'voice').map((a) => ({ id: a.mediaId, name: `la voix « ${a.name} »` }))]) {

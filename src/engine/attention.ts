@@ -35,6 +35,19 @@ export function lookOf(d: ArrayLike<number>, w: number, h: number): Look {
   }
   return { w, h, v };
 }
+/** the same map as a summed table, smoothed and set on 0..1 (1 = as strong as the strongest tenth): any box is read in four lookups */
+export function holdTable(l: Look, pageW: number): { w: number; h: number; k: number; sum: Float64Array } {
+  const { w, h, v } = l, r = Math.max(1, Math.round(Math.min(w, h) * 0.05)), s = w + 1, raw = new Float64Array(s * (h + 1)), sum = new Float64Array(s * (h + 1)), soft = new Float32Array(w * h);
+  const table = (out: Float64Array, f: (i: number) => number) => { for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += f(y * w + x); out[(y + 1) * s + x + 1] = out[y * s + x + 1] + row; } } };
+  table(raw, (i) => v[i]);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+    soft[y * w + x] = (raw[y1 * s + x1] - raw[y0 * s + x1] - raw[y1 * s + x0] + raw[y0 * s + x0]) / ((x1 - x0) * (y1 - y0));
+  }
+  const top = Math.max(0.02, Float32Array.from(soft).sort()[Math.floor(w * h * 0.9)]);
+  table(sum, (i) => Math.min(1, soft[i] / top));
+  return { w, h, k: w / pageW, sum };
+}
 /** the colours averaged on a square of side 2r+1 (one summed table) */
 function blurred(d: ArrayLike<number>, w: number, h: number, r: number): Float32Array {
   const out = new Float32Array(w * h * 3), sum = new Float64Array((w + 1) * (h + 1));

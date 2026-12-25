@@ -1,3 +1,4 @@
+import { creditLine } from './comicInfo';
 import { setFrench } from './french';
 import type { Project } from '../types';
 import { comicNames } from './lexicon';
@@ -32,6 +33,8 @@ export function seriesOf(p: Project): string[] {
   for (const pg of p.pages) {
     // loose pictures have no series: their « source » is only the word « images »
     if (!pg.source || pg.source === 'images') continue;
+    const known = p.comics?.[pg.source]?.series;
+    if (known) { out.set(known, (out.get(known) ?? 0) + 1); continue; }
     const src = pg.source.replace(/\.[a-z0-9]{2,4}$/i, '');
     const name = words(src.replace(/[_.]/g, ' ').replace(/\(?\b(19|20)\d{2}\b\)?/g, ' ').replace(/#?\b\d{1,4}\b.*$/, ' ').replace(/\b(vol|v|n°|no|tome|issue)\.?\s*$/i, ''));
     if (name.length >= 3 && /\p{L}{3}/u.test(name)) out.set(name, (out.get(name) ?? 0) + 1);
@@ -76,6 +79,12 @@ export function buildPost(p: Project, id: PlatformId): Post {
     // every fact of an Encyclopédie script is backed by an issue and a page: they go in the description
     lines.push('', 'Sources :', ...p.comicSources.map((s) => `- ${s.label}, p. ${s.pages.join(', ')}`));
     sources.push('sources : numéros et pages envoyés par l’Encyclopédie Comics');
+  }
+  // who made the comics really shown, read in the archives
+  const shown = new Set(p.shots.map((s) => p.pages.find((g) => g.id === s.pageId)?.source)), cards = Object.entries(p.comics ?? {}).filter(([k]) => shown.has(k)).map(([, c]) => creditLine(c, en)).filter(Boolean);
+  if (cards.length) {
+    lines.push('', en ? 'Comics:' : 'Comics :', ...[...new Set(cards)].slice(0, 6).map((c) => `- ${c}`));
+    sources.push('comics et auteurs : fiche ComicInfo.xml des archives importées');
   }
   const description = words(lines.join('\n')) ? lines.join('\n') + `\n\n${hashtags.join(' ')}` : hashtags.join(' ');
   const set = en ? (t: string) => t : setFrench;

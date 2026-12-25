@@ -403,6 +403,8 @@ export interface Project {
   research?: { title: string; summary: string; characters: { name: string; aliases?: string[]; role?: string }[]; facts: string[]; sources?: string[] };
   /** optional script pasted by the user (narration text) */
   script?: string;
+  /** the comics imported, from the card inside their archive (engine/comicInfo), by page source */
+  comics?: Record<string, import('./engine/comicInfo').ComicCard>;
   /** comics the script comes from (Encyclopédie Comics: issue, pages, credits), listed in the publication text */
   comicSources?: { label: string; pages: number[]; writers?: string[]; artists?: string[] }[];
   /** Encyclopédie Comics: the page that proves each passage of the script (engine/sourceHints) */

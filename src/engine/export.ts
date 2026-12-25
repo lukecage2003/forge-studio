@@ -6,7 +6,7 @@ import {
 import type { Project } from '../types';
 import { FORMATS } from '../types';
 import { masterMix, type MixInfo } from './audio';
-import { createRenderer, loadFonts } from './render';
+import { createRenderer, loadFonts, loadRare } from './render';
 import { layoutShots, segmentsOf, videoDuration } from './timeline';
 import { ensureMedia, ensureVideo, mediaBlob } from './media';
 import { toSource } from './speech';
@@ -146,6 +146,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
 
   o.onProgress(0, 'Préparation des médias…');
   await loadFonts();
+  await loadRare(project);
   await Promise.all([
     ...project.pages.map((p) => ensureMedia(p.mediaId, 'image')),
     ...project.pages.flatMap((p) => (p.fine ? [ensureMedia(p.fine, 'image').catch(() => null)] : [])),

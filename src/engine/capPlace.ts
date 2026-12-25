@@ -23,6 +23,8 @@ export interface CapItem {
   still?: boolean;
   /** 0..1, how much detail the drawing has under a box (optional) */
   busy?: (b: Rect) => number;
+  /** 0..1, how much a box hides of what the panel is about, when no face was found (engine/attention) */
+  holds?: (b: Rect) => number;
 }
 export type Side = 'left' | 'center' | 'right';
 export interface Spot {
@@ -30,8 +32,8 @@ export interface Spot {
   x: number; y: number; side: Side;
   /** the block is drawn a little smaller to fit a tight gap */
   scale: number;
-  /** share of the block that still hides lettering / a face (0 = nothing) */
-  text: number; face: number;
+  /** share of the block that still hides lettering / a face / the subject (0 = nothing) */
+  text: number; face: number; subject: number;
 }
 
 /** room a block may use: on vertical videos, clear of the app's own buttons and description */
@@ -58,7 +60,7 @@ export function hides(b: Rect, seen: Hazard[][]): { text: number; face: number }
   return { text, face };
 }
 
-const COST = { text: 9, face: 13, busy: 1.1, far: 1.5, side: 0.22, small: 0.35, jump: 1.6, cut: 0.22 };
+const COST = { text: 9, face: 13, subject: 3, busy: 1.1, far: 1.5, side: 0.22, small: 0.35, jump: 1.6, cut: 0.22 };
 
 interface Cand extends Spot { cost: number }
 
@@ -74,11 +76,11 @@ function candidates(it: CapItem, W: number, H: number, sides: boolean): Cand[] {
     if (!it.still && sides && w < W * 0.62) xs.push(['left', room.x0 + w / 2 / W], ['right', room.x1 - w / 2 / W]);
     for (const [side, x] of xs) for (const y of ys) {
       const box = { x: x * W - w / 2, y: y * H - h / 2, w, h };
-      const hid = it.still ? { text: 0, face: 0 } : hides(box, it.seen);
-      const cost = hid.text * COST.text + hid.face * COST.face + (hid.text > 0.02 ? 0.5 : 0) + (hid.face > 0.02 ? 0.7 : 0)
+      const hid = it.still ? { text: 0, face: 0 } : hides(box, it.seen), subject = it.still || !it.holds ? 0 : it.holds(box);
+      const cost = hid.text * COST.text + hid.face * COST.face + subject * COST.subject + (hid.text > 0.02 ? 0.5 : 0) + (hid.face > 0.02 ? 0.7 : 0)
         + (it.still || !it.busy ? 0 : it.busy(box) * COST.busy)
         + Math.abs(y - home) * COST.far + (side === 'center' ? 0 : COST.side) + (scale < 1 ? COST.small : 0);
-      out.push({ x, y, side, scale, ...hid, cost });
+      out.push({ x, y, side, scale, ...hid, subject, cost });
     }
     if (it.still) break;
   }

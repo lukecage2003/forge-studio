@@ -48,7 +48,8 @@ export async function importPages(files: File[], opts: { autoCut?: boolean } = {
     }
     // the pages are in the project at once: an interruption never loses an import
     for (const pg of pages) if (opts.autoCut) pg.analysing = true;
-    update((p) => ({ ...p, pages: [...p.pages, ...pages] }));
+    const cards = Object.fromEntries(imgs.filter((x) => x.card).map((x) => [x.source, x.card!]));
+    update((p) => ({ ...p, pages: [...p.pages, ...pages], ...(Object.keys(cards).length ? { comics: { ...p.comics, ...cards } } : {}) }));
     setUI({ activePageId: pages[0]?.id ?? null, selection: pages[0] ? { kind: 'page', id: pages[0].id } : null });
     if (!opts.autoCut) { toast(`${pages.length} page${pages.length > 1 ? 's' : ''} importée${pages.length > 1 ? 's' : ''}`); return; }
     // reading and classifying run as resumable tasks (production orchestrator): one per page, then the issue

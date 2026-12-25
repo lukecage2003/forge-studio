@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, SkipBack, SkipForward, MoreHorizontal } from 'lucide-react';
 import { FORMATS } from '../types';
-import { createRenderer, loadFonts } from '../engine/render';
+import { createRenderer, loadFonts, loadRare } from '../engine/render';
 import { useMediaVersion } from '../lib/hooks';
 import { ensure3D, has3D } from '../engine/scene3d';
 import { advise, detectHardware } from '../engine/hardware';
@@ -60,6 +60,8 @@ export function Preview() {
   const dur = videoDuration(project);
 
   useEffect(() => { void loadFonts().then(() => setFontsReady(true)); }, []);
+  // rare letters: their part of the fonts, as soon as the words are known
+  useEffect(() => { void loadRare(project); }, [project.subtitles]); // eslint-disable-line react-hooks/exhaustive-deps
   // the cleaned voice is prepared in the background so the preview sounds like the export
   const denoise = project.mix?.denoise ?? 'auto';
   const voiceIds = [project.aroll?.mediaId, ...project.audio.filter((a) => a.kind === 'voice').map((a) => a.mediaId)].filter(Boolean).join(',');

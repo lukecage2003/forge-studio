@@ -47,6 +47,7 @@ import { Mark } from './brand/Logo';
 import { DirectPanel, Welcome } from './components/DirectPanel';
 import { installLaunch, pastedFiles, takeFiles } from './lib/incoming';
 import { installOneTab } from './lib/oneTab';
+import { installLiveness } from './lib/liveness';
 import { TwoTabs } from './components/TwoTabs';
 import { ShortcutSheet } from './components/Shortcuts';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -118,7 +119,7 @@ export default function App() {
       // production orchestrator: resumes the tasks a previous session left unfinished
       try { const { startOrchestrator } = await import('./production/orchestrator'); await startOrchestrator(); } catch (e) { console.warn('File de tâches indisponible :', e); }
       setBooted(true);
-      installOneTab(); installLaunch();
+      installOneTab(); installLaunch(); installLiveness();
       // opened by « Envoyer à Forge » in the Encyclopédie Comics: its script and pages come in
       // the tools install themselves in the background, a moment after the opening
       void Promise.all([import('./lib/autoInstall'), import('./production/orchestrator')]).then(([a, o]) => a.installSoon(o.forgeBusy, (t) => toast(t))).catch(() => {});
