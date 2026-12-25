@@ -17,7 +17,30 @@ import { pause } from '../engine/transport';
 import { fmtShort } from '../lib/util';
 import { exported, exportSize, partOpts, videoBitrate, type SyncCheck } from '../engine/export';
 import type { MixInfo } from '../engine/audio';
-import { FileCheck2, Clapperboard } from 'lucide-react';
+import { FileCheck2, Clapperboard, Share2 } from 'lucide-react';
+import type { FileReport } from '../engine/delivery';
+import { mayNotify, roomLeft, timeLeft } from '../production/onDuty';
+
+/** the computer's own sharing window (phone by Bluetooth or proximity, messages…), when the browser offers it */
+const asFile = (b: Blob, name: string) => new File([b], `${name}.mp4`, { type: 'video/mp4' });
+const canShare = (b: Blob, name: string) => { try { return !!navigator.canShare?.({ files: [asFile(b, name)] }); } catch { return false; } };
+async function share(b: Blob, name: string) {
+  try { await navigator.share({ files: [asFile(b, name)], title: name }); }
+  catch (e) { if ((e as Error).name !== 'AbortError') toast('Partage impossible ici : télécharge le fichier.', 'error'); }
+}
+/** what the finished file shows once read back: nothing to say when all is well, else what and where */
+function FileVerdict({ r, format }: { r: FileReport; format: string }) {
+  const [list, setList] = useState<string[] | null>(null);
+  useEffect(() => {
+    void import('../engine/delivery').then((D) => {
+      const pf = { ...D.PLATFORMS.tiktok, w: r.width, h: r.height, maxSec: 1e9 };
+      setList(D.checkDelivery(r, format === '9:16' ? { ...pf, maxSec: D.PLATFORMS.tiktok.maxSec } : { ...pf, label: 'Le réseau' }).filter((x) => x.level !== 'ok').map((x) => x.text));
+    });
+  }, [r, format]);
+  if (!list) return null;
+  return list.length ? <div className="error-box">{list.map((x) => <p key={x}>{x}</p>)}</div>
+    : <p className="muted">Fichier relu : ni noir, ni image figée, ni saturation{r.picture ? `, image fidèle au montage (${Math.round(r.picture.like * 100)} %)` : ''}.</p>;
+}
 
 export function ExportModal() {
   const project = useStore((s) => s.project);
@@ -36,8 +59,8 @@ export function ExportModal() {
   const setMix = (m: Partial<typeof mix>) => update((x) => ({ ...x, mix: { ...mix, ...m } }));
   const size = exportSize(project.format, scale);
   useEffect(() => { let on = true; void encoderSupport(size.W, size.H, fps).then((r) => on && setSupport(r)); return () => { on = false; }; }, [size.W, size.H, fps]);
-  const [prog, setProg] = useState<{ p: number; label: string } | null>(null);
-  const [result, setResult] = useState<{ url: string; size: number; blob: Blob } | null>(null);
+  const [prog, setProg] = useState<{ p: number; label: string; left?: string } | null>(null);
+  const [result, setResult] = useState<{ url: string; size: number; blob: Blob; report?: FileReport | null } | null>(null);
   const [err, setErr] = useState('');
   // the same export, stopped earlier: how much of it is already drawn
   const [had, setHad] = useState<number | null>(null);
@@ -49,6 +72,10 @@ export function ExportModal() {
     return () => { on = false; };
   }, [idle, project, quality, fps, scale, codec, burn]);
   const abort = useRef<AbortController | null>(null);
+  // room for the film twice (its parts, then the file), and a little air
+  const [short, setShort] = useState(0);
+  const need = (videoBitrate(size.W, size.H, fps, quality) / 8) * videoDuration(project) * 2 + 60;
+  useEffect(() => { let on = true; if (idle) void roomLeft().then((b) => on && setShort(b != null && b / 1e6 < need ? Math.max(1, Math.round(b / 1e6)) : 0)); return () => { on = false; }; }, [idle, need]);
   const f = FORMATS[project.format];
   const dur = videoDuration(project);
   const busy = !!prog && !result;
@@ -64,6 +91,7 @@ export function ExportModal() {
 
   const run = async () => {
     pause();
+    if (dur > 20) mayNotify();
     setErr('');
     setResult(null);
     setProg({ p: 0, label: 'Dans la file de tâches…' });
@@ -81,11 +109,11 @@ export function ExportModal() {
     const look = () => {
       const x = queue.get(id);
       if (!x) return;
-      if (x.state === 'running' || x.state === 'paused') setProg({ p: x.progress, label: x.state === 'paused' ? 'En pause' : (x.note ?? 'Rendu…') });
+      if (x.state === 'running' || x.state === 'paused') setProg({ p: x.progress, label: x.state === 'paused' ? 'En pause' : (x.note ?? 'Rendu…'), left: timeLeft(x) });
       if (x.state === 'done') {
         off(); renderHooks.delete(id);
         const blob = renders.get(id);
-        if (blob) setResult({ url: URL.createObjectURL(blob), size: blob.size, blob });
+        if (blob) setResult({ url: URL.createObjectURL(blob), size: blob.size, blob, report: (x.result as { report?: FileReport } | undefined)?.report });
         setProg({ p: 1, label: `Rendu en ${((x.ms ?? 0) / 1000).toFixed(1)} s` });
       }
       if (x.state === 'failed' || x.state === 'cancelled') {
@@ -259,11 +287,12 @@ export function ExportModal() {
             <div className="progress-label">
               {result ? <CheckCircle2 size={15} className="ok" /> : <Loader2 size={15} className="spin" />}
               <span>{prog.label}</span>
-              <span className="muted">{Math.round(prog.p * 100)} %</span>
+              <span className="muted">{Math.round(prog.p * 100)} %{prog.left && !result ? ` · ${prog.left}` : ''}</span>
             </div>
           </div>
         )}
         {had != null && !prog && <p className="help" role="status"><b>Export interrompu : {Math.max(1, Math.floor(had * 100))} % des images sont déjà prêtes.</b> Relance-le avec les mêmes réglages, il reprend à cet endroit. Si tu changes le montage ou un réglage, il repart du début.</p>}
+        {short && !prog && <p className="help" role="status"><b>Il reste peu de place sur ce disque</b> ({short} Mo) : libère-en avant d’exporter, sinon l’export ne pourra pas reprendre s’il est coupé.</p>}
         {err && <p className="error-box">{err}</p>}
 
         {result && (
@@ -276,6 +305,7 @@ export function ExportModal() {
                 {sync.ok ? 'Son et image synchronisés' : 'Attention : son et image désynchronisés'} · image {sync.video.toFixed(2)} s{sync.audio != null ? ` · son ${sync.audio.toFixed(2)} s · décalage au départ ${(sync.startGap * 1000).toFixed(0)} ms` : ' · pas de son'}
               </p>
             )}
+            {result.report && <FileVerdict r={result.report} format={project.format} />}
             {mixInfo && Number.isFinite(mixInfo.after) && (
               <p className="muted">Volume : {mixInfo.after.toFixed(1)} LUFS{mixInfo.target != null && Number.isFinite(mixInfo.before) ? ` (était ${mixInfo.before.toFixed(1)})` : ''} · crête {mixInfo.peakDb.toFixed(1)} dBFS</p>
             )}
@@ -341,6 +371,7 @@ export function ExportModal() {
               <ImageDown size={15} /> Miniature .png
             </button>
           </div>
+          {result && canShare(result.blob, fileBase) && <button className="btn lg" onClick={() => void share(result.blob, fileBase)}><Share2 size={17} /> Partager</button>}
           {result ? (
             <button className="btn primary lg" onClick={() => download(result.blob, `${fileBase}-${project.format.replace(':', 'x')}.mp4`)}>
               <Download size={17} /> Télécharger le MP4

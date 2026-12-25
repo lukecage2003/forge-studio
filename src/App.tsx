@@ -31,22 +31,24 @@ const ProjectsModal = lazy(() => import('./components/ProjectsModal').then((m) =
 const ReviewModal = lazy(() => import('./components/ReviewModal').then((m) => ({ default: m.ReviewModal })));
 const LiveLog = lazy(() => import('./components/LiveModal').then((m) => ({ default: m.LiveLog })));
 import { RushEditor } from './components/RushEditor';
-import { importRush, analysisOf } from './rush';
+import { analysisOf } from './rush';
 import { Working } from './components/NeuralOrb';
 import { Toasts, toast } from './components/Toast';
 import { StaleVersion } from './components/StaleVersion';
 import { installStaleHandlers } from './lib/staleVersion';
 import { onSchemaNotice } from './lib/schema';
 import { getState, loadProject, redo, restoreHistory, setUI, undo, useStore } from './store';
-import { deleteSelection, importPages, splitAtPlayhead, trimToPlayhead } from './actions';
+import { deleteSelection, splitAtPlayhead, trimToPlayhead } from './actions';
 import { idb } from './lib/db';
-import { isComicFile } from './engine/importers';
 import { ensureMedia, ensureVideo } from './engine/media';
 import { pause, play, seek, toggle } from './engine/transport';
 import type { Project } from './types';
 import { Mark } from './brand/Logo';
 import { DirectPanel, Welcome } from './components/DirectPanel';
-import { importAudioAuto, maybeDirect } from './lib/direct';
+import { installLaunch, pastedFiles, takeFiles } from './lib/incoming';
+import { installOneTab } from './lib/oneTab';
+import { TwoTabs } from './components/TwoTabs';
+import { ShortcutSheet } from './components/Shortcuts';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { installGlobalHandlers } from './lib/errors';
 
@@ -56,6 +58,7 @@ export default function App() {
   const autoOpen = useStore((s) => s.ui.autoOpen);
   const settingsOpen = useStore((s) => s.ui.settingsOpen);
   const paletteOpen = useStore((s) => s.ui.paletteOpen);
+  const keysOpen = useStore((s) => !!s.ui.keysOpen);
   const channelOpen = useStore((s) => s.ui.channelOpen);
   const scriptOpen = useStore((s) => !!s.ui.scriptOpen);
   const aiOpen = useStore((s) => !!s.ui.aiOpen);
@@ -115,6 +118,7 @@ export default function App() {
       // production orchestrator: resumes the tasks a previous session left unfinished
       try { const { startOrchestrator } = await import('./production/orchestrator'); await startOrchestrator(); } catch (e) { console.warn('File de tâches indisponible :', e); }
       setBooted(true);
+      installOneTab(); installLaunch();
       // opened by « Envoyer à Forge » in the Encyclopédie Comics: its script and pages come in
       // the tools install themselves in the background, a moment after the opening
       void Promise.all([import('./lib/autoInstall'), import('./production/orchestrator')]).then(([a, o]) => a.installSoon(o.forgeBusy, (t) => toast(t))).catch(() => {});
@@ -128,7 +132,7 @@ export default function App() {
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, select, [contenteditable]')) return;
       const { ui, project } = getState();
-      if (ui.exportOpen || ui.autoOpen || ui.settingsOpen || ui.paletteOpen || ui.channelOpen || ui.scriptOpen || ui.aiOpen || ui.assistantOpen || ui.libraryOpen || ui.watchOpen || ui.sceneOpen || ui.takesOpen || ui.liveOpen || ui.reviewOpen || ui.projectsOpen || ui.storyboardOpen || ui.mediaOpen || ui.recordOpen || ui.batchOpen || ui.publishOpen) return;
+      if (ui.exportOpen || ui.autoOpen || ui.settingsOpen || ui.paletteOpen || ui.keysOpen || ui.channelOpen || ui.scriptOpen || ui.aiOpen || ui.assistantOpen || ui.libraryOpen || ui.watchOpen || ui.sceneOpen || ui.takesOpen || ui.liveOpen || ui.reviewOpen || ui.projectsOpen || ui.storyboardOpen || ui.mediaOpen || ui.recordOpen || ui.batchOpen || ui.publishOpen) return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setUI({ paletteOpen: true }); return; }
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
@@ -141,6 +145,7 @@ export default function App() {
       if (!mod && e.key.toLowerCase() === 'k') { e.preventDefault(); pause(); return; }
       if (!mod && e.key.toLowerCase() === 'l') { e.preventDefault(); if (e.shiftKey) { pause(); seek(ui.playhead + 1 / project.fps); } else if (!ui.playing) play(); return; }
       if (!mod && e.key.toLowerCase() === 'j') { e.preventDefault(); if (e.shiftKey) { pause(); seek(ui.playhead - 1 / project.fps); } else { pause(); seek(ui.playhead - 2); play(); } return; }
+      if (e.key === '?') { e.preventDefault(); setUI({ keysOpen: true }); return; }
       if (e.key === 'Escape') setUI({ selection: null });
       if (e.key.toLowerCase() === 'a' && !mod) setUI({ autoOpen: true });
       // precise editing at the playhead: S cuts the selection in two, [ and ] trim its start or end
@@ -165,18 +170,16 @@ export default function App() {
       e.preventDefault();
       depth = 0;
       setDragging(false);
-      const files = [...(e.dataTransfer?.files ?? [])];
-      const imgs = files.filter(isComicFile);
-      const auds = files.filter((f) => f.type.startsWith('audio/'));
-      const vids = files.filter((f) => f.type.startsWith('video/'));
-      if (vids.length) await importRush(vids[0]);
-      if (imgs.length) await importPages(imgs);
-      // each recording filed as the voice or as music by its name and its sound (a DJI file is a voice)
-      try { if (auds.length) await importAudioAuto(auds); } catch (er) { toast('Audio illisible : ' + (er as Error).message, 'error'); }
-      // voice and comics both there: the edit is made at once
-      if (auds.length || imgs.length) maybeDirect();
-      if (!imgs.length && !auds.length && !vids.length && files.length) toast('Format non pris en charge : images, vidéo ou audio uniquement.', 'error');
+      await takeFiles([...(e.dataTransfer?.files ?? [])]);
     };
+    // Ctrl+V: a page copied in a browser or a file copied on the computer (typing fields and the thumbnail keep their own paste)
+    const paste = (e: ClipboardEvent) => {
+      const { ui } = getState();
+      if ((e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]') || ui.channelOpen) return;
+      const files = pastedFiles(e.clipboardData);
+      if (files.length) { e.preventDefault(); void takeFiles(files); }
+    };
+    window.addEventListener('paste', paste);
     window.addEventListener('dragenter', enter);
     window.addEventListener('dragleave', leave);
     window.addEventListener('dragover', over);
@@ -186,6 +189,7 @@ export default function App() {
       window.removeEventListener('dragleave', leave);
       window.removeEventListener('dragover', over);
       window.removeEventListener('drop', dropH);
+      window.removeEventListener('paste', paste);
     };
   }, []);
 
@@ -223,6 +227,7 @@ export default function App() {
       {autoOpen && <ErrorBoundary area="fenêtre"><AutoModal onClose={() => setUI({ autoOpen: false })} /></ErrorBoundary>}
       {settingsOpen && <ErrorBoundary area="fenêtre"><SettingsModal /></ErrorBoundary>}
       {paletteOpen && <CommandPalette onClose={() => setUI({ paletteOpen: false })} />}
+      {keysOpen && <ShortcutSheet onClose={() => setUI({ keysOpen: false })} />}
       {channelOpen && <ErrorBoundary area="fenêtre"><ChannelModal /></ErrorBoundary>}
       {scriptOpen && <ErrorBoundary area="fenêtre"><ScriptModal /></ErrorBoundary>}
       {aiOpen && <ErrorBoundary area="fenêtre"><AiCenter /></ErrorBoundary>}
@@ -252,6 +257,7 @@ export default function App() {
       )}
       <Toasts />
       <StaleVersion />
+      <TwoTabs />
     </div>
   );
 }

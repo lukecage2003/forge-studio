@@ -1,5 +1,5 @@
 import type { Project } from '../types';
-import { flushSave, getState, historyOf, loadProject, newProject, onSaved, restoreHistory, saveHistory, setHistory, setUI } from '../store';
+import { flushSave, savingStopped, getState, historyOf, loadProject, newProject, onSaved, restoreHistory, saveHistory, setHistory, setUI } from '../store';
 import { idb } from './db';
 import { cacheUsage, dropProxies, setProxyStore, evictCached, freeCacheCopies, mediaBlob, notifyMedia, putMediaBlob, setMediaSink } from '../engine/media';
 import { loadMediaOf, mediaRefs, openProjectFile, saveProjectFile, type CarriedVersion } from './projectFile';
@@ -41,7 +41,7 @@ function writeSoon(p: Project) {
 }
 async function writeNow(p: Project) {
   window.clearTimeout(writeTimer);
-  if (!ws) return;
+  if (!ws || savingStopped()) return;
   try {
     await ws.saveProject(p, (id) => mediaBlob(id));
     // a large media now safe in the workspace: its cache copy is a duplicate, free it

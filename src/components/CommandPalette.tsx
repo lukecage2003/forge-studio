@@ -1,20 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { commands, type Cmd } from '../lib/commands';
-
-const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+import { find, noteCommand, recentCommands } from '../lib/find';
 
 export function CommandPalette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  const list = useMemo(() => {
-    const words = norm(q).split(/\s+/).filter(Boolean);
-    return commands().filter((c) => (!c.when || c.when()) && words.every((w) => norm(c.label + ' ' + c.group).includes(w)));
-  }, [q]);
+  const list = useMemo(() => find(commands().filter((c) => !c.when || c.when()), q, recentCommands()), [q]);
   useEffect(() => { input.current?.focus(); }, []);
   useEffect(() => { setI(0); }, [q]);
-  const run = (c?: Cmd) => { if (!c) return; onClose(); setTimeout(c.run, 0); };
+  const run = (c?: Cmd) => { if (!c) return; noteCommand(c.id); onClose(); setTimeout(c.run, 0); };
   return (
     <div className="modal-back palette-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="palette" role="dialog" aria-label="Commandes">
@@ -37,7 +33,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
               {c.keys && <kbd>{c.keys}</kbd>}
             </li>
           ))}
-          {!list.length && <li className="empty">Aucune commande</li>}
+          {!list.length && <li className="empty">Aucune commande : essaie un autre mot</li>}
         </ul>
       </div>
     </div>

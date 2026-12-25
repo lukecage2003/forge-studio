@@ -27,8 +27,6 @@ export function BatchModal() {
     if (!todo.length) return;
     setBusy(true);
     setRows(todo.map((x) => ({ id: x.id, name: x.name, state: 'wait', note: '' })));
-    let lock: { release: () => Promise<void> } | null = null;
-    try { lock = await (navigator as unknown as { wakeLock?: { request: (t: string) => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen') ?? null; } catch { /* not allowed: the PC's own sleep settings apply */ }
     const S = await import('../lib/studio');
     const K = await import('../production/kinds');
     const { queue } = await import('../production/orchestrator');
@@ -68,7 +66,6 @@ export function BatchModal() {
         lines.push(`ÉCHEC  ${m.name} — ${msg}`);
       }
     }
-    try { await lock?.release(); } catch { /* already released */ }
     try { const ws = S.workspace(); if (ws) await ws.putExport(`rapport-serie-${new Date().toISOString().slice(0, 10)}.txt`, new Blob([lines.join('\n') + '\n'], { type: 'text/plain' })); } catch { /* the report stays on screen */ }
     setBusy(false);
     toast('Production en série terminée : rapport à l’écran et dans « exports ».');

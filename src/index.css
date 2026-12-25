@@ -623,6 +623,9 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .palette-list .pg { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .palette-list .pl { font-weight: 500; }
 .palette-list li.empty { display: block; color: var(--muted); text-align: center; cursor: default; }
+.keys-sheet { padding: 18px 20px; display: grid; gap: 12px; }
+.keys-sheet h2 { margin: 0; font-size: 17px; }
+.keys-sheet p { margin: 0; font-size: 12.5px; }
 /* ruler hover */
 .tl-hover { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255, 255, 255, 0.45); pointer-events: none; z-index: 4; }
 .tl-hover span { position: absolute; top: 2px; left: 5px; font: 600 10px ui-monospace, Menlo, monospace; background: var(--surface-3); border: 1px solid var(--border-2); padding: 0 4px; border-radius: 3px; white-space: nowrap; color: var(--text); }

@@ -1,3 +1,4 @@
+import { ShortcutList } from './Shortcuts';
 import { TYPE_VOICES } from '../engine/livingSubs';
 import { framingMode, withFramingMode, type FramingMode } from '../engine/pageMoves';
 import type { ReactNode } from 'react';
@@ -458,17 +459,7 @@ function ProjectPanel() {
         <p className="help">Affichée discrètement en haut à droite de la vidéo.</p>
       </Section>
       <Section fold title="Raccourcis">
-        <ul className="shortcuts">
-          <li><kbd>Espace</kbd> Lecture / pause</li>
-          <li><kbd>←</kbd><kbd>→</kbd> Image par image</li>
-          <li><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> Relire 2 s · pause · lecture (Maj : image par image)</li>
-          <li><kbd>S</kbd> Couper au curseur · <kbd>[</kbd><kbd>]</kbd> raccourcir</li>
-          <li><kbd>Alt</kbd> en tirant un plan : la suite reste calée sur la voix</li>
-          <li><kbd>Suppr</kbd> Supprimer la sélection</li>
-          <li><kbd>Ctrl</kbd><kbd>Z</kbd> Annuler</li>
-          <li><kbd>A</kbd> Montage auto</li>
-          <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Rush · Découpe · Aperçu</li>
-        </ul>
+        <ShortcutList />
       </Section>
     </>
   );

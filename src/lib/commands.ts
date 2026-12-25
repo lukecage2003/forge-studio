@@ -92,6 +92,7 @@ export function commands(): Cmd[] {
     { id: 'f45', label: 'Format 4:5', group: 'Format', run: fmt('4:5') },
     { id: 'safe', label: 'Afficher / masquer les zones de sécurité', group: 'Affichage', run: () => setUI({ safeZones: !getState().ui.safeZones }) },
     { id: 'loop', label: 'Lecture en boucle', group: 'Affichage', run: () => setUI({ loop: !getState().ui.loop }) },
+    { id: 'keys', label: 'Raccourcis clavier', group: 'Affichage', keys: '?', run: () => setUI({ keysOpen: true }) },
     { id: 'settings', label: 'Réglages (Google, apprentissage)', group: 'Affichage', run: () => setUI({ settingsOpen: true }) },
     { id: 'channel', studios: ['publishing'], label: 'Ma chaîne : identité, intro, écran de fin', group: 'Chaîne', run: () => setUI({ channelOpen: true }) },
     { id: 'thumb', studios: ['publishing'], label: 'Créer une miniature YouTube', group: 'Chaîne', run: () => setUI({ channelOpen: true }) },

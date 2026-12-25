@@ -1,5 +1,6 @@
 import type { Project } from '../types';
 import { measureLoudness } from './loudness';
+import { differ, frozenRuns, sharpness } from './pictureCheck';
 
 /**
  * DELIVERY — what a finished MP4 really contains, and whether it fits each
@@ -31,10 +32,17 @@ export interface FileReport {
   videoCodec: string; audioCodec: string | null; sampleRate: number | null;
   /** runs of black picture longer than 0.4 s (seconds) */
   black: { s: number; e: number }[];
+  /** runs of 4 s or more where nothing moves at all */
+  frozen?: { s: number; e: number }[];
+  /** the encoded picture against the drawn one, flashes (engine/export onPicture) */
+  picture?: import('./export').PictureCheck;
   /** audio */
   lufs: number | null; truePeakDb: number | null; clipped: number; silentStart: number;
 }
 export interface DeliveryIssue { level: 'error' | 'warn' | 'ok'; text: string }
+
+/** under this likeness the encoder has damaged the picture (measured: a clean export stays above 0.95) */
+export const LIKE_BAD = 0.8;
 
 /* ---------------------------------------------------------------- pure checks (tested) */
 
@@ -97,6 +105,9 @@ export function checkDelivery(r: FileReport, pf: Platform, p?: Project): Deliver
   if (!r.audioCodec) err('Le fichier n’a pas de piste son.');
   else if (!/mp4a|aac/i.test(r.audioCodec)) warn(`Son encodé en ${r.audioCodec} : l’AAC est le format le plus sûr pour ${pf.label} (ce navigateur ne propose pas d’encodeur AAC).`);
   if (r.black.length) err(`${r.black.length} passage${r.black.length > 1 ? 's' : ''} noir${r.black.length > 1 ? 's' : ''} : ${r.black.slice(0, 3).map((b) => `${b.s.toFixed(1)}–${b.e.toFixed(1)} s`).join(', ')}.`);
+  if (r.frozen?.length) warn(`Image immobile ${r.frozen.slice(0, 3).map((b) => `de ${b.s.toFixed(1)} à ${b.e.toFixed(1)} s`).join(', ')} : ajoute un mouvement ou coupe.`);
+  if (r.picture && r.picture.worst < LIKE_BAD) err(`À ${r.picture.worstAt.toFixed(1)} s, l’image du fichier ne ressemble pas à celle du montage : relance l’export avec un autre codec.`);
+  if (r.picture?.flashes.length) warn(`Flashs trop rapides à ${r.picture.flashes.slice(0, 3).map((t) => `${t.toFixed(1)} s`).join(', ')} (plus de 3 par seconde) : gênant pour certaines personnes, TikTok peut masquer la vidéo.`);
   if (r.lufs != null && Math.abs(r.lufs - pf.loudness) > 2) warn(`Volume moyen ${r.lufs.toFixed(1)} LUFS : ${pf.label} normalise autour de ${pf.loudness} LUFS.`);
   if (r.truePeakDb != null && r.truePeakDb > -1) warn(`Crête à ${r.truePeakDb.toFixed(1)} dBTP : au-dessus de −1 dBTP, la conversion de la plateforme peut saturer.`);
   if (r.clipped > 0) err(`${r.clipped} échantillon${r.clipped > 1 ? 's' : ''} saturé${r.clipped > 1 ? 's' : ''} dans le son.`);
@@ -130,15 +141,16 @@ export async function analyzeFile(blob: Blob, onProgress?: (p: number) => void):
   if (vt) {
     const step = 0.2, sink = new CanvasSink(vt, { width: 48, height: 85, fit: 'fill', poolSize: 2 });
     const times = Array.from({ length: Math.max(1, Math.floor(duration / step)) }, (_, i) => i * step);
-    const samples: { t: number; luma: number }[] = [];
-    let i = 0;
+    const samples: { t: number; luma: number }[] = [], moves: { t: number; diff: number }[] = [];
+    let i = 0, before: Uint8ClampedArray | null = null;
     for await (const w of sink.canvasesAtTimestamps(times)) {
       const c = w?.canvas as HTMLCanvasElement | OffscreenCanvas | undefined;
-      if (c) { const x = (c as HTMLCanvasElement).getContext('2d') as CanvasRenderingContext2D; samples.push({ t: times[i], luma: meanLuma(x.getImageData(0, 0, c.width, c.height).data) }); }
+      if (c) { const x = (c as HTMLCanvasElement).getContext('2d') as CanvasRenderingContext2D; const px = x.getImageData(0, 0, c.width, c.height).data; samples.push({ t: times[i], luma: meanLuma(px) }); if (before) moves.push({ t: times[i], diff: differ(before, px) }); before = px; }
       i++;
       if (i % 25 === 0) onProgress?.(0.5 * i / times.length);
     }
     report.black = blackRuns(samples, step);
+    report.frozen = frozenRuns(moves, step);
   }
   // sound: the whole track
   if (at) {
@@ -171,6 +183,24 @@ export async function analyzeFile(blob: Blob, onProgress?: (p: number) => void):
   (input as unknown as { dispose?: () => void }).dispose?.();
   onProgress?.(1);
   return report;
+}
+
+/** the sharpest picture around a moment: never the one caught in the middle of a move or a transition */
+export async function sharpNear(blob: Blob, t: number, reach = 0.6): Promise<number> {
+  const { Input, BlobSource, ALL_FORMATS, CanvasSink } = await import('mediabunny');
+  const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS }), vt = await input.getPrimaryVideoTrack();
+  if (!vt) return t;
+  const end = await input.computeDuration(), times = Array.from({ length: Math.round(reach / 0.1) * 2 + 1 }, (_, i) => t - reach + i * 0.1).filter((x) => x >= 0 && x < end - 0.05);
+  let best = t, top = -1, i = 0;
+  for await (const w of new CanvasSink(vt, { width: 270, height: Math.round((270 * vt.displayHeight) / vt.displayWidth), fit: 'fill', poolSize: 2 }).canvasesAtTimestamps(times)) {
+    const c = w?.canvas as HTMLCanvasElement | undefined, at = times[i++];
+    if (!c) continue;
+    // the moment asked for wins a near tie
+    const v = sharpness((c.getContext('2d') as CanvasRenderingContext2D).getImageData(0, 0, c.width, c.height).data, c.width, c.height) * (1 - 0.1 * Math.abs(at - t) / reach);
+    if (v > top) { top = v; best = at; }
+  }
+  (input as unknown as { dispose?: () => void }).dispose?.();
+  return best;
 }
 
 /** one picture of the finished video (cover image of the post), PNG */

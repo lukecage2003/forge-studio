@@ -477,8 +477,9 @@ export function registerKinds(q: TaskQueue) {
       // relaunched after a closed tab while another project is open: never that one under this name
       if (snapshot.id !== ctx.task.projectId) throw Object.assign(new Error('Cet export est celui d’un autre projet : ouvre ce projet, puis relance l’export.'), { kind: 'input' });
       if (ctx.task.interrupted) toast(`Export « ${p.name} » relancé : il reprend là où il s’était arrêté.`);
+      let picture: import('../engine/export').PictureCheck | undefined;
       const blob = await exportMp4({ ...snapshot, format: p.format }, {
-        quality: p.quality, fps: p.fps, scale: p.scale, burnSubtitles: p.burn, codec: p.codec, resume: true, signal: ctx.signal, ...renderHooks.get(ctx.task.id),
+        quality: p.quality, fps: p.fps, scale: p.scale, burnSubtitles: p.burn, codec: p.codec, resume: true, signal: ctx.signal, ...renderHooks.get(ctx.task.id), onPicture: (c) => { picture = c; },
         onProgress: (x, label) => ctx.progress(x, label),
         // between frames: pause point, then a turn for the interface
         step: async () => { await ctx.checkpoint(); await yieldToUI(); },
@@ -490,7 +491,7 @@ export function registerKinds(q: TaskQueue) {
       // the file itself is checked, not the project: format, cadence, black frames, loudness, true peak, clipping
       ctx.progress(0.99, 'Vérification technique du fichier…');
       let report: import('../engine/delivery').FileReport | null = null;
-      try { const { analyzeFile } = await import('../engine/delivery'); report = await analyzeFile(blob); } catch { /* reported as not checked */ }
+      try { const { analyzeFile } = await import('../engine/delivery'); report = await analyzeFile(blob); if (picture) report.picture = picture; } catch { /* reported as not checked */ }
       let saved = false;
       try { const { workspace } = await import('../lib/studio'); const ws = workspace(); if (ws) { await ws.putExport(p.name, blob); saved = true; } } catch { /* download stays possible */ }
       if (report) ctx.progress(1, `${report.width}×${report.height} · ${report.fps.toFixed(0)} i/s · ${report.lufs != null ? report.lufs.toFixed(1) + ' LUFS' : 'pas de son'}${report.black.length ? ` · ${report.black.length} passage(s) noir(s)` : ''}`);
@@ -520,6 +521,7 @@ export function registerKinds(q: TaskQueue) {
       // the cover: the strongest panel of the video whose face stays inside the Instagram grid (engine/grid)
       const { coverAt } = await import('../engine/grid');
       const cAt = coverAt(project);
+      cAt.t = await D.sharpNear(video, Math.max(0, Math.min(report.duration - 0.05, cAt.t))).catch(() => cAt.t);
       const cover = await D.frameAt(video, Math.max(0, Math.min(report.duration - 0.05, cAt.t)));
       const files: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = {};
       const base = p.name.replace(/\.mp4$/i, '');

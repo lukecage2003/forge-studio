@@ -36,6 +36,7 @@ export function startOrchestrator() {
     const { registerKinds } = await import('./kinds');
     registerKinds(queue);
     await queue.restore();
+    void import('./onDuty').then((m) => m.installOnDuty());
     // the governor's view changes with what the user does: re-check slots regularly
     setInterval(() => queue.pump(), 1500);
   })());

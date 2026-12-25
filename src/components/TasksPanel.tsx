@@ -5,6 +5,7 @@ import type { TaskRecord, TaskState } from '../engine/queue';
 import { budget } from '../engine/resources';
 import { queue } from '../production/orchestrator';
 import { renders } from '../production/kinds';
+import { timeLeft } from '../production/onDuty';
 import { download } from '../lib/util';
 import { toast } from './Toast';
 import { installText, useInstall } from '../lib/autoInstall';
@@ -70,7 +71,7 @@ const order = (t: TaskRecord) => ({ running: 0, paused: 1, retrying: 2, stale: 3
 function Row({ t }: { t: TaskRecord }) {
   const s = STATE[t.state];
   const Icon = s.icon;
-  const pct = Math.round(t.progress * 100);
+  const pct = Math.round(t.progress * 100), left = timeLeft(t);
   const r = t.kind === 'render' || t.kind === 'deliver' ? (t.result as { file?: string; size?: number; saved?: boolean } | undefined) : undefined;
   const save = async () => {
     let blob = renders.get(t.id) ?? null;
@@ -82,7 +83,7 @@ function Row({ t }: { t: TaskRecord }) {
       <div className="task-top">
         <Icon size={14} className={t.state === 'running' ? 'spin' : ''} aria-hidden />
         <b className="task-label">{t.label}</b>
-        <span className={`task-state t-${s.tone}`}>{s.label}</span>
+        <span className={`task-state t-${s.tone}`}>{left || s.label}</span>
       </div>
       {(t.state === 'running' || t.state === 'paused') && <div className="task-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pct}%` }} /></div>}
       {(t.note || t.error) && <p className="task-note">{t.error && t.state !== 'done' ? `${t.note ? t.note + ' : ' : ''}${t.error.message}` : t.note}</p>}
