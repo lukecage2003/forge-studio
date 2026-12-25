@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { COLOURS, wishFor } from '../src/engine/compose';
+import { COLOURS, heardAs, wishFor } from '../src/engine/compose';
 import type { Mood } from '../src/engine/library';
 
 const { music, wish } = createRequire(import.meta.url)('../desktop/music.cjs');
@@ -20,12 +20,21 @@ describe('ce qui est demandé au moteur de musique', () => {
     expect(four[3].wish.text).toBe(four[0].wish.text); expect(four[3].wish.seed).not.toBe(four[0].wish.seed);
     expect(wishFor('epique', 2, 40)).toEqual(four[2]);
   });
-  it('suit la durée de la vidéo, sans paroles, dans ce que le moteur accepte', () => {
+  it('décrit chaque couleur et son déroulé, sans artiste, sans paroles, dans ce que le moteur accepte', () => {
     expect([5, 40.4, 900].map((s) => wishFor('calme', 0, s).wish.seconds)).toEqual([40, 52, 240]);
-    for (const m of Object.keys(COLOURS) as Mood[]) COLOURS[m].forEach((_, n) => { const w = wishFor(m, n, 60).wish; expect(w.text).toMatch(/no vocals/); expect(wish(w)).toEqual(w); });
+    for (const m of Object.keys(COLOURS) as Mood[]) COLOURS[m].forEach((_, n) => { const w = wishFor(m, n, 60).wish; expect(wish(w)).toEqual(w); expect(w.text.length).toBeGreaterThan(150); expect(w.plan.replace(/\[[\w -]+\]/g, '').trim()).toBe(''); expect(w.text).not.toMatch(/\b(in the style of|vocals?|singer|singing|lyrics)\b/i); });
+  });
+  it('rejoue la même couleur autrement quand l’ambiance n’y est pas', () => {
+    const a = wishFor('tension', 1, 40), b = wishFor('tension', 1, 40, 1);
+    expect(b.wish.text).toBe(a.wish.text); expect(b.wish.seed).not.toBe(a.wish.seed); expect(b.wish.seed).not.toBe(wishFor('tension', 2, 40).wish.seed);
+  });
+  it('dit l’ambiance qu’une musique a vraiment, pas celle qui était demandée', () => {
+    // the notes of two real pieces: the first « tension » ever made, which moved like an action scene, and the next one
+    expect(heardAs({ energique: 2.488, calme: 2.022, tension: 1.899, epique: 1.328 }, 'tension')).toMatchObject({ mood: 'energique', right: false });
+    expect(heardAs({ tension: 2.176, calme: 2.029, energique: 1.683, epique: 1.278 }, 'tension')).toMatchObject({ mood: 'tension', right: true });
   });
   it('refuse ce que Forge n’envoie pas', () => {
-    for (const bad of [null, {}, { ...ok, seconds: 1e6 }, { ...ok, seconds: 30.5 }, { ...ok, key: '--out /x' }, { ...ok, text: '' }, { ...ok, text: 'x'.repeat(601) }, { ...ok, seed: -1 }]) expect(wish(bad)).toBeNull();
+    for (const bad of [null, {}, { ...ok, seconds: 1e6 }, { ...ok, seconds: 30.5 }, { ...ok, key: '--out /x' }, { ...ok, text: '' }, { ...ok, text: 'x'.repeat(901) }, { ...ok, plan: 'des paroles' }, { ...ok, plan: '[Intro]\nla la la' }, { ...ok, plan: undefined }, { ...ok, seed: -1 }]) expect(wish(bad)).toBeNull();
   });
 });
 
@@ -59,7 +68,7 @@ describe.skipIf(process.platform === 'win32')('le moteur de musique de l’appli
     expect(await state()).toMatchObject({ ready: true, making: false, error: '' });
     const r = await m.handle(ask('make', post(ok))), args = await r.json() as string[];
     expect(r.headers.get('content-type')).toBe('audio/wav'); expect(r.headers.get('x-forge-card')).toBe('1'); expect(freed).toBe(1);
-    expect(args[args.indexOf('--text') + 1]).toBe(ok.text); expect(args[args.indexOf('--duration-seconds') + 1]).toBe('52'); expect(args).toContain('enable_thinking=false');
+    expect(args[args.indexOf('--text') + 1]).toBe(ok.text); expect(args[args.indexOf('--duration-seconds') + 1]).toBe('52'); expect(args).toContain('enable_thinking=false'); expect(args[args.indexOf('--lyrics') + 1]).toBe(ok.plan);
     // the sound was handed over: nothing stays on the disk
     expect(fs.existsSync(args[args.indexOf('--out') + 1])).toBe(false); expect(calls()).toEqual(['vulkan']);
   });

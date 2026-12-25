@@ -55,7 +55,7 @@ export function LibraryModal() {
         setMaker(await pcMusic());
       }
       // another colour each time: the pieces of this mood already made are counted, removed ones may come back
-      const n = (await listTracks()).filter((t) => t.mood === wanted && t.tags.includes('créée par Forge')).length;
+      const n = (await listTracks()).filter((t) => t.tags.includes(`demandée : ${wanted}`)).length;
       enqueue('music.make', { mood: wanted, n, seconds: videoDuration(getState().project) || 60 }, { force: true });
       toast('Musique en cours de création : elle arrive dans cette liste.');
     } catch (e) { toast((e as Error).message, 'error'); }

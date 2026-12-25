@@ -236,23 +236,36 @@ export function registerKinds(q: TaskQueue) {
   });
 
   /* ---------------------------------------------------- a new piece of music (PC app, desktop/music.cjs) */
-  q.register<{ mood: import('../engine/library').Mood; n: number; seconds: number }, { name: string }>({
+  q.register<{ mood: import('../engine/library').Mood; n: number; seconds: number }, { name: string; /** the mood asked for, and the one it has instead */ not?: string; but?: string }>({
     kind: 'music.make', lane: 'heavy', family: 'brain', keepResult: true, priority: 15, maxAttempts: 1,
     label: () => 'Création d’une musique',
     key: (p) => `${p.mood}|${p.n}|${p.seconds}`,
     guard: () => 'bibliotheque',
     run: async (ctx, p) => {
-      const [{ wishFor }, { makeMusic }, { addTrack }, { MOOD_FR }] = await Promise.all([import('../engine/compose'), import('../lib/pcApp'), import('../lib/musicPack'), import('../engine/library')]);
-      const { wish, name } = wishFor(p.mood, p.n, p.seconds), t0 = Date.now();
-      const tick = setInterval(() => ctx.progress(0, `${Math.round((Date.now() - t0) / 1000)} s`), 1000);
+      const [{ wishFor, heardAs }, { makeMusic }, { addTrack }, { MOOD_FR, usefulPart }, { moodScores }] = await Promise.all([import('../engine/compose'), import('../lib/pcApp'), import('../lib/musicPack'), import('../engine/library'), import('../engine/mediaAI')]);
+      const t0 = Date.now(); let step = 'écriture';
+      const tick = setInterval(() => ctx.progress(0, `${step} · ${Math.round((Date.now() - t0) / 1000)} s`), 1000);
       try {
-        const sound = await makeMusic(wish, ctx.signal);
-        // the user asked for this mood: it stays, whatever is heard in it
-        const t = await addTrack(new File([sound], `${MOOD_FR[p.mood]} · ${name} ${p.n + 1}.wav`, { type: 'audio/wav' }), { mood: p.mood, tags: ['créée par Forge'] });
-        return { name: t.name };
+        // Forge listens to what it made: a piece that is not in the mood asked for is played again, twice at most, and the
+        // closest one is kept, under the mood it really has
+        let best: { sound: Blob; name: string; heard: ReturnType<typeof heardAs> } | null = null;
+        for (let again = 0; again < 3 && !best?.heard.right; again++) {
+          const { wish, name } = wishFor(p.mood, p.n, p.seconds, again);
+          step = again ? `nouvel essai (${again + 1} / 3)` : 'écriture';
+          const sound = await makeMusic(wish, ctx.signal);
+          step = 'écoute';
+          const buf = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await sound.arrayBuffer()), part = usefulPart(buf.getChannelData(0), buf.sampleRate);
+          // the listening model is not there (never installed, no connection): the piece is kept as it was asked
+          const heard = await moodScores(buf, part.from, part.to).then((s) => heardAs(s, p.mood), () => ({ mood: p.mood, right: true, gap: 0 }));
+          if (!best || heard.right || heard.gap > best.heard.gap) best = { sound, name, heard };
+          await ctx.checkpoint();
+        }
+        const { sound, name, heard } = best!;
+        const t = await addTrack(new File([sound], `${MOOD_FR[heard.mood]} · ${name} ${p.n + 1}.wav`, { type: 'audio/wav' }), { mood: heard.mood, tags: ['créée par Forge', `demandée : ${p.mood}`] });
+        return { name: t.name, ...(heard.right ? {} : { not: MOOD_FR[p.mood], but: MOOD_FR[heard.mood] }) };
       } finally { clearInterval(tick); }
     },
-    commit: (r) => { window.dispatchEvent(new Event('forge-library')); toast(`« ${r.name} » est dans ta bibliothèque musicale.`); },
+    commit: (r) => { window.dispatchEvent(new Event('forge-library')); toast(r.not ? `« ${r.name} » est dans ta bibliothèque, mais elle sonne plutôt « ${r.but} » que « ${r.not} » : réessaie pour en avoir une autre.` : `« ${r.name} » est dans ta bibliothèque musicale.`); },
   });
 
   /* ---------------------------------------------------- what each panel shows (a local model that sees) */

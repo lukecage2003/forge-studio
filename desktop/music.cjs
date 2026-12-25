@@ -16,11 +16,11 @@ const MODEL = require('./music.json');
 /** the request of the page, or null when something in it is not what Forge sends */
 function wish(b) {
   const n = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
-  const w = { text: typeof b?.text === 'string' && b.text.length <= 600 ? b.text.trim() : '', seconds: n(b?.seconds, 10, 240), seed: n(b?.seed, 0, 2147483647), bpm: n(b?.bpm, 40, 220), key: /^[A-G][#b]? (major|minor)$/.test(b?.key) ? b.key : null };
+  const w = { text: typeof b?.text === 'string' && b.text.length <= 900 ? b.text.trim() : '', /** its parts, one tag each: never words, they would be sung */ plan: /^(\[[\w -]{1,40}\]\s*){1,8}$/.test(b?.plan) ? b.plan : null, seconds: n(b?.seconds, 10, 240), seed: n(b?.seed, 0, 2147483647), bpm: n(b?.bpm, 40, 220), key: /^[A-G][#b]? (major|minor)$/.test(b?.key) ? b.key : null };
   return w.text && Object.values(w).every((v) => v !== null) ? w : null;
 }
 const argsOf = (w, model, card, out) => ['--task', 'gen', '--family', 'ace_step', '--model', model, '--backend', card ? 'vulkan' : 'cpu', '--task-route', 'text2music',
-  '--text', w.text, '--lyrics', '[Instrumental]', '--duration-seconds', String(w.seconds), '--seed', String(w.seed),
+  '--text', w.text, '--lyrics', w.plan, '--duration-seconds', String(w.seconds), '--seed', String(w.seed),
   ...['enable_thinking=false', 'use_cot_metas=false', 'use_cot_caption=false', 'use_cot_language=false', 'timesignature=4', 'shift=3', `bpm=${w.bpm}`, `keyscale=${w.key}`].flatMap((o) => ['--request-option', o]),
   '--session-option', 'ace_step.mem_saver=true', '--threads', String(Math.max(2, Math.min(8, os.cpus().length >> 1))), '--out', out];
 
