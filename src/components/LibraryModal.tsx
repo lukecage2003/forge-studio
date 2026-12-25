@@ -52,7 +52,7 @@ export function LibraryModal() {
     if (len <= 0) return toast('Monte d’abord la vidéo : la musique se cale sur sa durée.', 'error');
     update((p) => withMusic(p, t, len), 'music');
     // joined on the right notes, hits in tune, lowered where it covers a sentence
-    void ensureMedia(t.mediaId, 'audio').then(async () => { const { soundFinish } = await import('../lib/soundFinish'), was = getState().project, r = await soundFinish(was); if (getState().project === was) amend(() => r.project); }).catch(() => {});
+    void ensureMedia(t.mediaId, 'audio').then(async () => { const { soundFinish } = await import('../lib/soundFinish'), was = getState().project, r = (await soundFinish(was)).project; amend((x) => (x.id === was.id && x.audio === was.audio ? { ...x, audio: r.audio, musicCurve: r.musicCurve, autoSfx: r.autoSfx } : x)); }).catch(() => {});
     toast(`« ${t.name} » mixée : niveau calé sur sa mesure (${t.lufs.toFixed(1)} LUFS), baissée sous la voix, ${t.duration < len ? 'bouclée sur les mesures, ' : ''}fondu final.`);
   };
   const rename = (t: Track, name: string) => { if (name.trim() && name.trim() !== t.name) void saveTrack({ ...t, name: name.trim() }).then(reload); };

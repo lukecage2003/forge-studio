@@ -2,7 +2,7 @@
  * THE LAST PASS ON THE SOUND, once the music is laid and the voice treated: loops joined where the notes match
  * (engine/tune), hits in the key of the music, and the music lowered under the sentences it covers (engine/mixCheck).
  */
-import { musicGainAt, voiceOf } from '../engine/audio';
+import { musicGainAt, prepareVoices, voiceOf } from '../engine/audio';
 import { chroma, bestReturn, keyOf } from '../engine/tune';
 import { clearVoice, heard, type Heard, type Reader } from '../engine/mixCheck';
 import { getAudio, voiceBuffer } from '../engine/media';
@@ -70,6 +70,8 @@ export async function soundFinish(p: Project): Promise<{ project: Project; notes
   const loops = smoothLoops(p, (id) => (60 / (bpm.get(id) ?? 120)) * 4); let x = tuneHits(loops.project), gaps: Heard[] = [];
   if (loops.moved) notes.push(`musique reprise ${loops.moved > 1 ? `${loops.moved} fois ` : ''}sur les mêmes notes`);
   if (x.audio.some((c) => c.kind === 'voice')) {
+    // the voice as it will be heard: measured raw, it is far lower, and the music would be put down everywhere
+    await prepareVoices(x);
     gaps = heard(phrasesOf(x), readerOf(x), SR);
     const c = clearVoice(x, gaps); x = c.project;
     if (c.helped.length) notes.push(`musique baissée sous ${c.helped.length} phrase${c.helped.length > 1 ? 's' : ''} qu’elle couvrait`);
