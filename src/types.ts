@@ -175,7 +175,7 @@ export interface Shot {
   /** point of interest inside the panel (0..1 of rect): zooms aim here instead of the centre */
   focus?: { x: number; y: number };
   /** put on stage by engine/staging: the treatment, and the panel the shot is about (kept when the frame shows the whole page) */
-  stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect; /** the panel cut out on a plain dark ground: nothing of its page around it, the subtitles under it */ plain?: true };
+  stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect; /** the panel cut out on a plain dark ground: nothing of its page around it, the subtitles under it */ plain?: true; /** the side the panel comes from when it pushes the one before (engine/cases `wayTo`) */ way?: [number, number]; /** a strong moment: on the channel's ground the panel grows to the whole width */ full?: true; /** another style than the panel alone: face to face, stack, band on a look… (engine/mix) */ mix?: import('./engine/mix').Mix; /** its framing in the other shapes of video, kept when the format changes */ paths?: Partial<Record<Format, { r: Rect; path: import('./engine/camerapath').CamKey[] }>> };
   /** the figure of a panel stands out while the camera travels in the page (engine/relief); null: flat, chosen by hand */
   relief?: import('./engine/relief').Relief | null;
   /** why the auto editor made this shot like this (shown in the live view) */
@@ -184,6 +184,8 @@ export interface Shot {
   auto?: { duration: number; layout: Layout; motion: Motion; style: string };
   /** sound of this shot: automatic (transitions, impacts), none, or forced (storyboard / by hand) */
   sfx?: 'auto' | 'none' | 'impact' | 'whoosh';
+  /** a sound of the pack the drawing itself makes (engine/cases): its file, where its strongest moment is, when in the shot (s), how loud */
+  sound?: { id: string; at: number; t?: number; gain?: number };
   /** where the « lettreur » caption box sits on this shot (chosen by hand or by the optional AI look at the picture) */
   letterSpot?: 'tl' | 'tr' | 'bl' | 'br' | 'ml' | 'mr';
 }
@@ -348,7 +350,8 @@ export interface RoughCutSettings {
 
 export interface Subtitle { s: number; e: number; text: string; words: { w: string; s: number; e: number }[] }
 
-export type Background = 'blur' | 'color' | 'page' | 'halftone' | 'paper';
+/** 'chaine' = the set drawn from the account's name (engine/ground) */
+export type Background = 'blur' | 'color' | 'page' | 'halftone' | 'paper' | 'chaine';
 
 export interface Project {
   id: string;
@@ -412,7 +415,7 @@ export interface Project {
   /** the look the Encyclopédie chose for the series, applied over the creative profile's */
   scriptLook?: Partial<Look>;
   /** channel identity (colours, logo, intro/outro) */
-  brand?: { bg?: string; ink?: string; logo?: string; intro?: boolean; outro?: boolean; /** title cards before named covers (off by default: no chapters in the channel's videos) */ chapters?: boolean; /** character name banners at first mention (off by default) */ nameTags?: boolean };
+  brand?: { bg?: string; ink?: string; logo?: string; /** the account's name on the networks */ name?: string; /** the set behind the panels (engine/ground) and its colour */ ground?: import('./engine/ground').GroundId; tint?: string; intro?: boolean; outro?: boolean; /** title cards before named covers (off by default: no chapters in the channel's videos) */ chapters?: boolean; /** character name banners at first mention (off by default) */ nameTags?: boolean };
   /** stressed moments of the voice (timeline seconds): slight punch-ins */
   emphasis?: number[];
   /** one of the two parts of a long video (engine/parts): the number goes in the publication text, never on screen */
@@ -420,7 +423,7 @@ export interface Project {
   /** the same video in the other language (engine/twin): the picture chosen for each sentence of the original */
   twin?: { from: string; fromName: string; picks: ({ pageId: string; rect: Rect } | null)[]; sentences: number };
   /** how the ideas are put on screen (engine/staging); absent: the classic finish */
-  staging?: 'cinema' | 'percutant' | 'pose';
+  staging?: 'cases' | 'cinema' | 'percutant' | 'pose';
   /** the staging written in plain French, as last played on this edit (engine/sceneScript) */
   scene?: { v: number; text: string };
   /** how the first seconds are shown (engine/identity) */

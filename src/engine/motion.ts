@@ -46,6 +46,8 @@ export const EASE = {
   pop: easeOutBack,
   /** cinematic: slow start, long settle */
   cinematic: cubicBezier(0.65, 0, 0.35, 1),
+  /** a panel pushing the one before: it sets off at once and lands softly */
+  push: cubicBezier(0.45, 0.05, 0.1, 1),
   /** snappy action cut-ins */
   snap: cubicBezier(0.2, 0.9, 0.1, 1),
   linear: (t: number) => t,

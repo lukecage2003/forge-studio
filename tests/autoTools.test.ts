@@ -63,6 +63,12 @@ describe('schémas posés par la voix', () => {
     const moving = { ...p, shots: p.shots.map((x) => ({ ...x, path: [{ t: 0, cx: 100, cy: 100, vw: 300 }, { t: 1, cx: 200, cy: 100, vw: 300 }] })) }; expect(withSpokenVisuals(moving).placed).toHaveLength(1);
     const byHand = { ...p, shots: p.shots.map((x) => ({ ...x, auto: undefined })) }; expect(withSpokenVisuals(byHand).project).toBe(byHand);
   });
+  it('dits très vite, les deux mondes arrivent avec les mots qui les annoncent, depuis le début de leur phrase', () => {
+    const p = edit('Le vent se lève sur la plaine. Et dans le ciel, ils appellent ça une très rare rencontre, deux univers qui se percutent. Puis plus rien.');
+    p.audio[0].words = p.audio[0].words!.map((w) => ({ ...w, s: +(5 + (w.s - 5) * 0.6).toFixed(3), e: +(5 + (w.e - 5) * 0.6).toFixed(3) }));
+    const w = p.audio[0].words!, v = ownVisuals({ ...p, subject: 'recit' }).placed;
+    expect(v).toHaveLength(1); expect(v[0].at).toBe(w.find((x) => x.w === 'ils')!.s); expect(v[0].end - v[0].at).toBeGreaterThan(2);
+  });
   it('posées toute seules sur une explication ; sur un récit, seulement deux mondes qui se percutent', () => {
     const p = edit('Le vent se lève. Ce soir les deux planètes se heurtent dans le noir.'), seven = edit('Elle ouvre le livre. Sept planètes tournent autour du soleil.');
     expect(ownVisuals({ ...p, subject: 'recit' }).placed.map((v) => v.diagram.comp)).toEqual(['collision']); expect(ownVisuals({ ...p, subject: 'explication' }).placed).toHaveLength(1);

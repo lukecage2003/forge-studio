@@ -91,7 +91,7 @@ export async function applyEncyclopedie(pkg: EncycloPackage, getImage: (pg: Ency
   const { detectLang } = await import('../engine/lang');
   const lang = /^en/i.test(pkg.lang ?? '') ? 'en' : /^fr/i.test(pkg.lang ?? '') ? 'fr' : detectLang(pkg.narration);
   update((p) => ({ ...p, script: pkg.narration, comicSources: pkg.sources ?? [], scriptCues: pkg.cues ?? [], scriptLook: pkg.look ? cueLook(pkg.look) : undefined, ...(lang ? { lang } : {}),
-    ...(BACKGROUNDS.includes(pkg.background as Background) ? { background: pkg.background as Background } : {}),
+    ...(p.background !== 'chaine' && BACKGROUNDS.includes(pkg.background as Background) ? { background: pkg.background as Background } : {}),
     ...(typeof pkg.bgColor === 'string' && /^#[0-9a-f]{6}$/i.test(pkg.bgColor) ? { bgColor: pkg.bgColor } : {}),
     ...projectSettings(pkg.project) }), 'script');
   const have = new Set(getState().project.pages.map((pg) => pg.name.replace(/\.jpe?g$/i, '')));

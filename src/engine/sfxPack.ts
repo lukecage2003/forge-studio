@@ -54,10 +54,11 @@ const shuffled = <T,>(x: T[], r: () => number): T[] => { const a = [...x]; for (
 export const paletteOf = (p: Pick<Project, 'id'>, kind: SfxKind): Sound[] => shuffled(SOUNDS[kind], rng(hashSeed(`${p.id}·${kind}`))).slice(0, 3);
 
 /** give each event (in time order) its sound; heavy ones listen to the voice first */
-export function dress<E extends { t: number; kind: SfxKind }>(p: Project, ev: E[]): (E & { sound: Sound })[] {
+export function dress<E extends { t: number; kind: SfxKind; sound?: Sound }>(p: Project, ev: E[]): (E & { sound: Sound })[] {
   const pal: Partial<Record<SfxKind, Sound[]>> = {}, n: Partial<Record<SfxKind, number>> = {};
   let last = '', meant = '';
   return ev.map((e) => {
+    if (e.sound) { last = e.sound.id; return { ...e, sound: e.sound }; }
     const said = e.kind === 'impact' || e.kind === 'boom' ? saidSound(heard(p, e.t)) : null;
     let sound = said && said.id !== last && said.id !== meant ? said : null;
     if (sound) meant = sound.id;
@@ -71,6 +72,23 @@ export function dress<E extends { t: number; kind: SfxKind }>(p: Project, ev: E[
     return { ...e, sound };
   });
 }
+
+/** a word drawn in the panel → the sound it writes: these come from the drawing, so they are heard whatever the budget */
+const DRAWN: [RegExp, Sound][] = [
+  [/\b(K+R+A+)?K*A*-?(BOO+M|DOO+M|THOO+M|CHOO+M|BRO+M)\b|\bBLA+M\b/, s('boom-hit-strong', 0.04)],
+  [/\bR+U+M+B+L+E+\b|\bBROU+M+\b/, s('cinematic-thunder-big', 0.011)],
+  [/\b(CL[IA]+CK+|CLIK+|CLI+C|TCHIK+)\b/, s('mechanical-shutter-heavy', 0.01)],
+  [/\b(K+LA+NG|C+LA+NG|SNI+KT|SHI+NG)\b/, s('cinematic-metal-big', 0.03)],
+  [/\b(BA+M|PO+W|WHA+M|THU+D|SMA+SH|T?WHA+C?K|KRU+NCH|K?C?RA+C?K|C?K?RA+SH|BLA+ST|SPLA+T|BA+NG)\b/, s('impact-heavy-firm', 0.011)],
+  [/\b(F?[WV]+H?O+S+H+|SWO+S+H+|F+S+H+T*|S+H+T+)\b/, s('whoosh-medium-medium', 0.209)],
+  [/\b(ZA+P|BZ+T+|TH?WI+P|TH?WO+P|FWI+P)\b/, s('whoosh-fast-medium', 0.096)],
+];
+/** what a word drawn in the panel sounds like, or null */
+export const drawnSound = (text: string): { word: string; sound: Sound } | null => {
+  const t = text.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  for (const [re, sound] of DRAWN) { const m = t.match(re); if (m) return { word: m[0], sound }; }
+  return null;
+};
 
 /** sounds to lay by hand on the « Bruitages » track (menu Bruitage) */
 export const HAND: { label: string; sound: Sound }[] = [
@@ -88,5 +106,5 @@ export const HAND: { label: string; sound: Sound }[] = [
 ];
 
 /** every sound the automatic design may play, and every file of the pack */
-export const AUTO_FILES = [...new Set([...Object.values(SOUNDS).flat(), ...SAID.map((x) => x[1])].map((x) => x.id))];
+export const AUTO_FILES = [...new Set([...Object.values(SOUNDS).flat(), ...SAID.map((x) => x[1]), ...DRAWN.map((x) => x[1])].map((x) => x.id))];
 export const SFX_FILES = [...new Set([...AUTO_FILES, ...HAND.map((x) => x.sound.id)])];

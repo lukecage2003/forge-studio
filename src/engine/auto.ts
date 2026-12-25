@@ -67,6 +67,8 @@ export interface AutoOptions {
   profile?: ProfileId;
   /** production model: what the video is made of (see MODELS) */
   model?: ProductionModel;
+  /** the panels will be shown one by one, cut out of their page: a page is not left because it lasts (engine/pageStay) */
+  cutOut?: boolean;
   /** the diagrams taken from the script when no model is chosen (engine/subject) */
   visuals?: string[];
   /** creative director: which decisions it may take (all on by default) */
@@ -611,7 +613,11 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         let since = ws;
         for (let k = out.length - 1; k >= 0 && out[k].pageId === pageNow; k--) since = out[k].start ?? since;
         const stay = we - since;
-        const other = stay > len + 0.1 && outstayed(stay, a.conf) && allSeen(firstId, order, pageOf, used)
+        // the same, for this very panel (nothing when it was not just on screen)
+        const it = (s?: Shot) => !!s && (s.id === firstId || s.id.startsWith(`${firstId}_`)); // shown again, a panel has its own ending
+        let shown = it(out[out.length - 1]) ? ws : we;
+        for (let k = out.length - 1; k >= 0 && it(out[k]); k--) shown = out[k].start ?? shown;
+        const other = stay > len + 0.1 && outstayed(stay, a.conf, o.cutOut ? we - shown : undefined) && allSeen(firstId, order, pageOf, used)
           ? nextPage(i, firstId, a.alts, plan.assign, order, pageOf, used, plan.fit) : null;
         if (other) { firstId = other; a.conf = Math.min(a.conf, 0.45); turned++; }
       }
@@ -1094,7 +1100,9 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
   if (music && !libMusic && music.sourceDuration - music.offset < total - 0.5) notes.push('La musique est plus courte que la vidéo : passe par la bibliothèque musicale pour la faire boucler sur les mesures.');
   if (st.rtl && p.readingOrder !== 'rtl') notes.push('Sens de lecture passé en manga (droite → gauche).');
   // channel identity: intro sting, a chapter card before each issue, YouTube end screen
-  const br = brandOf(proj);
+  const asked = brandOf(proj);
+  // an opening with neither a logo nor a name would be an empty card
+  const br = { ...asked, intro: asked.intro && !!(asked.logo || asked.name) };
   const card = (titleBg: string, text: string, duration: number, start?: number): Shot => ({
     ...newShot(proj, { pageId: null }), id: 'brand_' + uid(), titleBg, duration, start, layout: 'full', transition: 'cut', transitionDur: 0,
     caption: { ...proj.defaultCaption, text },

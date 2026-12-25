@@ -1,3 +1,4 @@
+import { groundOf } from './brand';
 import type { Diagram, Project, Shot } from '../types';
 import { checkScene, drawsVisual, drawVisual, vizReady, type SceneIssue } from './viz';
 import { FORMATS } from '../types';
@@ -55,6 +56,7 @@ export function checkProject(p: Project): Issue[] {
   const longOv = (p.overlays ?? []).filter((o) => o.start + o.duration > dur + 0.05);
   if (longOv.length && dur > 0) out.push({ level: 'warn', text: `${longOv.length} superposition(s) dépasse(nt) la fin de la vidéo (${dur.toFixed(1)} s) : la fin ne sera pas exportée.`, at: longOv[0].start });
   if (dur <= 0) out.push({ level: 'error', text: 'La vidéo est vide.' });
+  if (p.background === 'chaine' && !groundOf(p).name.trim()) out.push({ level: 'warn', text: 'Le décor « Ma chaîne » n’a pas de nom : écris le tien dans Réglages du projet → Arrière-plan.' });
 
   // colour: story pages of one comic that stand out (darker, greyer, faded scans)
   try {

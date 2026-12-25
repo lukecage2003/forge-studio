@@ -21,6 +21,8 @@ export interface CapItem {
   y0: number;
   /** nothing to avoid here (diagram, title): the usual place */
   still?: boolean;
+  /** panels laid as cards end here (fraction of the frame): the words hold under it, a little smaller when they are tall */
+  under?: number;
   /** 0..1, how much detail the drawing has under a box (optional) */
   busy?: (b: Rect) => number;
   /** 0..1, how much a box hides of what the panel is about, when no face was found (engine/attention) */
@@ -66,6 +68,10 @@ interface Cand extends Spot { cost: number }
 
 function candidates(it: CapItem, W: number, H: number, sides: boolean): Cand[] {
   const room = safeRoom(W, H), out: Cand[] = [];
+  if (it.under != null) {
+    const scale = clamp(((room.y1 - it.under) * H) / Math.max(1, it.h), 0.62, 1), h = (it.h * scale) / H;
+    return [{ x: 0.5, y: Math.min(it.under + h / 2, Math.max(room.y1 - h / 2, it.under)), side: 'center', scale, text: 0, face: 0, subject: 0, cost: 0 }];
+  }
   for (const scale of [1, 0.8]) {
     const w = it.w * scale, h = it.h * scale, lo = room.y0 + h / 2 / H, hi = room.y1 - h / 2 / H;
     const home = lo > hi ? (lo + hi) / 2 : clamp(it.y0, lo, hi);

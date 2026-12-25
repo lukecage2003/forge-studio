@@ -189,7 +189,9 @@ export async function createProject(name: string, template?: Template) {
   const ch = getChannel();
   // the channel's mic profile sets the voice cleaning; the export aims at -14 LUFS (TikTok, Shorts, YouTube)
   const base = { ...base0, lang: base0.lang ?? ch.lang, mix: { ...base0.mix, voiceClean: base0.mix?.voiceClean ?? true, voice: base0.mix?.voice ?? 'radio', denoise: base0.mix?.denoise ?? ch.mic?.denoise ?? 'auto', target: base0.mix?.target ?? -14, ...(base0.mix?.disguise ?? ch.disguise ? { disguise: base0.mix?.disguise ?? ch.disguise } : {}) } };
-  const p = !template && myDAForNewProjects() ? withMyDA(base) : base;
+  // the channel's own set behind the panels, like its voice
+  const { withMyGround } = await import('./myGround');
+  const p = withMyGround(!template && myDAForNewProjects() ? withMyDA(base) : base, template ? undefined : ch.ground);
   loadProject(p);
   await flushSave();
   await writeNow(p);

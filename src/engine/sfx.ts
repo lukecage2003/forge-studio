@@ -1,3 +1,4 @@
+import { landsAt } from './mix';
 import { lowNote, tuneRate } from './tune';
 import { timeWall, WALL } from './viz/wall';
 import { isAlone } from './alone';
@@ -114,7 +115,7 @@ function synth(ctx: BaseAudioContext, kind: Kind): AudioBuffer {
 }
 
 
-export interface SfxEvent { t: number; kind: Kind; gain: number; /** the recorded sound it plays */ sound?: Sound }
+export interface SfxEvent { t: number; kind: Kind; gain: number; /** the recorded sound it plays */ sound?: Sound; /** written in the drawing: neither replaced nor counted in the budget of the transitions */ drawn?: boolean; /** paper laid down, barely heard: it takes the place of no other sound */ soft?: boolean; }
 
 /** when the voice starts again after a silence (seconds on the timeline) */
 export function phraseStarts(p: Project): number[] {
@@ -129,6 +130,8 @@ export function sfxEvents(p: Project): SfxEvent[] {
   for (const ts of timed) {
     const s = ts.shot;
     // a sound chosen in the storyboard (or by hand) wins over the automatic one
+    // the sound the drawing itself makes, at the moment it is seen: it stands alone
+    if (s.sound && p.autoSfx.pack !== 'synth') { ev.push({ t: ts.start + (s.sound.t ?? 0), kind: 'impact', gain: s.sound.gain ?? 0.7, sound: { id: s.sound.id, at: s.sound.at }, drawn: true }); continue; }
     if (s.sfx === 'none') continue;
     if (s.sfx === 'impact') { ev.push({ t: ts.start, kind: 'impact', gain: 0.8 }); continue; }
     if (s.sfx === 'whoosh') { ev.push({ t: ts.start - 0.18, kind: 'whoosh', gain: 0.7 }); continue; }
@@ -141,13 +144,20 @@ export function sfxEvents(p: Project): SfxEvent[] {
       w.at.forEach((at, i) => { if (i && at < s.duration) ev.push({ t: ts.start + at, kind: 'card', gain: 0.3 }); });
       for (const at of w.stamp) if (at != null && at < s.duration) ev.push({ t: ts.start + at + 0.1, kind: 'stamp', gain: 0.55 });
     }
+    // panels laid on the ground (engine/mix), and the dive from the wall of panels
+    const lands = landsAt(s);
+    if (lands != null) ev.push({ t: ts.start + lands, kind: 'card', gain: 0.3, soft: true });
+    else if (s.stage?.mix?.kind === 'mur') ev.push({ t: ts.start + 0.3, kind: 'whoosh', gain: 0.35 });
     if (s.shake > 0.3 || s.transition === 'flash') ev.push({ t: ts.start, kind: 'impact', gain: 0.5 + 0.5 * Math.min(1, s.shake) });
   }
   for (const f of p.fx ?? []) if (f.kind === 'callout') ev.push({ t: f.start, kind: 'impact', gain: 0.6 });
   // the punches on shock words hit; a dark moment is announced by a rising whoosh just before
   for (const f of p.fx ?? []) if (f.kind === 'punch') ev.push({ t: f.start, kind: 'punch', gain: 0.55 }); else if (f.kind === 'duo') { ev.push({ t: Math.max(0, f.start - 0.5), kind: 'whoosh', gain: 0.5 }); ev.push({ t: f.start, kind: 'boom', gain: 0.45 }); }
   // nothing may be heard just before a phrase but silence: a sound that rises into its first word is taken for noise
-  const starts = phraseStarts(p), leads = (e: SfxEvent) => (e.kind === 'whoosh' || e.kind === 'swish') && starts.some((t) => t > e.t + 0.02 && t < e.t + 0.6);
+  const starts = phraseStarts(p);
+  // …a drawn sound that would rise into it begins just after the word instead
+  for (const e of ev) if (e.drawn) { const from = e.t - e.sound!.at, w = starts.find((t) => t > from - 0.02 && t < e.t + 0.12); if (w !== undefined) e.t = w + 0.06 + e.sound!.at; }
+  const leads = (e: SfxEvent) => (e.kind === 'whoosh' || e.kind === 'swish') && starts.some((t) => t > e.t + 0.02 && t < e.t + 0.6);
   return dress(p, budget(ev.filter((e) => e.t >= 0 && !leads(e)).sort((a, b) => a.t - b.t), p.autoSfx.perMin));
 }
 
@@ -159,8 +169,9 @@ export function budget(ev: SfxEvent[], perMin?: number): SfxEvent[] {
   const out: SfxEvent[] = [];
   const last: Partial<Record<Kind, number>> = {};
   for (const e of ev) {
+    if (e.drawn) { out.push(e); last[e.kind] = e.t; continue; }
     if (e.t - (last[e.kind] ?? -1e9) < 1.2) continue;
-    if (perMin != null && out.filter((x) => x.t > e.t - 60).length >= Math.max(1, perMin)) continue;
+    if (perMin != null && !e.soft && out.filter((x) => !x.drawn && !x.soft && x.t > e.t - 60).length >= Math.max(1, perMin)) continue;
     out.push(e);
     last[e.kind] = e.t;
   }
@@ -173,7 +184,7 @@ export function scheduleSfx(ctx: BaseAudioContext, dest: AudioNode, p: Project, 
   for (const e of sfxEvents(p)) {
     const { buf, at } = make(ctx, e.kind, p.autoSfx?.pack !== 'synth' ? e.sound ?? null : null);
     // the strongest moment of every sound falls where the event wants it, whatever its length
-    const speed = TUNED.has(e.kind) ? tuneRate(noteOf(buf), p.autoSfx?.key) : 1, t = Math.max(0, e.t + LEAD[e.kind] - at / speed);
+    const speed = TUNED.has(e.kind) && !e.drawn ? tuneRate(noteOf(buf), p.autoSfx?.key) : 1, t = Math.max(0, e.t + LEAD[e.kind] - at / speed);
     if (t < t0 - 0.05 || t >= until) continue;
     const src = ctx.createBufferSource();
     src.buffer = buf;

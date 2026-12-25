@@ -121,7 +121,8 @@ export function applyArt(p: Project, m: ArtMix): Project {
     accent: a.palette.accent,
     bgColor: a.palette.bg,
     // with the « lettreur » caption box the panels lie on printed paper: a blurred copy of the page or a flat fill reads as an automatic edit
-    background: p.subtitleStyle.mode === 'lettreur' && (a.composition.background === 'blur' || a.composition.background === 'color') ? 'paper' : a.composition.background,
+    // the channel's own set stays whatever the style
+    background: p.background === 'chaine' ? 'chaine' : p.subtitleStyle.mode === 'lettreur' && (a.composition.background === 'blur' || a.composition.background === 'color') ? 'paper' : a.composition.background,
     diagramStyle: a.illustration.diagram,
     titleStyle: a.titles,
     look: {

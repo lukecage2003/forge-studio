@@ -168,3 +168,32 @@ Quatre styles (`src/engine/viz/tokens.ts`) et vingt-neuf compositions (`src/engi
 
 **Reste à faire** : export d'une scène sur fond transparent ; import CSV ; placement libre à la souris.
 **Non testé** : vraie carte graphique, application Windows.
+
+## Case par case — 25 décembre 2026
+Mise en scène proposée d'office (`src/engine/cases.ts`, `filmCases` dans `src/engine/staging.ts`) : une phrase, une case découpée sur fond sombre, les mots dessous. La caméra avance, recule, parcourt la case ou la tient. Rien d'autre n'est ajouté.
+
+- **Sons** : seulement si le dessin en montre un (`drawnSound`), plus cinq temps forts au plus ; la musique se tait juste avant.
+- **Pages** : la page n'étant jamais à l'écran, on n'en change plus parce qu'elle dure, mais parce que la même case dure (9 s d'affilée, `CUT_OUT_PANEL`). Mesuré sur cinq récits dont les réponses ont été écrites à la main : 192 phrases sur la bonne page contre 187, sur 239 ; aucun des cinq récits n'y perd.
+- **Limite** : le choix des cases reste le point faible. Sur un récit réel de 164 s, l'IA locale seule est encore loin des cases choisies en regardant les pages ; un service qui voit les pages (`src/engine/eye.ts`) est fait pour cela, mais n'a pas été mesuré sur ce récit.
+
+### Décor de la chaîne
+Arrière-plan « Ma chaîne » (`src/engine/ground.ts`) : le nom du compte, une couleur et un des trois dessins (mur de noms, planche vide, rayons), dessinés par le code, sans image. Le décor suit le temps de la vidéo : il ne saute pas aux coupes, et seules les cases bougent pendant un glissement.
+
+- **Cadrage** : la même image, au même endroit, réduite à 87 % et posée comme une carte. Le nom fait partie du dessin et passe derrière les cases : il n'est jamais mis à part au-dessus d'elles.
+- **Mémoire** : le nom, le dessin et la couleur sont gardés dans le navigateur pour les prochains projets. Un ancien projet garde son fond.
+- **Logo** : Forge ne met plus de logo par défaut. Sans logo, l'intro écrit le nom ; sans nom non plus, elle n'est pas ajoutée.
+- **Non testé** : l'affichage dans les vraies applications TikTok et YouTube.
+
+### Le mur qui suit l'histoire
+- **Poussée** : à une nouvelle phrase, la case suivante arrive du côté où elle est dessinée sur la page et pousse l'ancienne (une toutes les 3,2 s au plus). Une autre page arrive d'en bas, un retour en arrière d'en haut. Le décor glisse dans le même sens, trois fois moins vite.
+- **Temps fort** : la case passe de 87 % à toute la largeur en 0,28 s, cinq fois au plus par vidéo.
+- **Vertical et 16:9** : changer de format recadre chaque case. En 16:9, une grande case tient debout, 74 % de sa hauteur visible. Le premier cadrage est gardé et revient avec son format.
+- **Limite** : les autres mises en scène (Cinéma, Percutant, Posé) ne sont pas recadrées au changement de format.
+
+### Le mélange des styles
+- **Six styles** en plus de la case seule (`engine/mix.ts`) : face à face, cases empilées, bande sur le regard, case et détail, plein écran, mur des cases. Tout vient des vraies cases, rien n'est généré ni redessiné.
+- **Le choix** vient de la phrase (« répond », « le lendemain », un regard) et du dessin (visage assez grand, case assez large, dessin qui tient plein écran). Au moins 1,8 s entre deux styles, 11 s avant le même (28 s pour le mur), la moitié de la vidéo au plus.
+- **Rien d'autre ne bouge** : mêmes coupes, mêmes durées, mêmes cases. « Case seule » rend le plan exactement comme avant.
+- **Les mots** se tiennent sous les cases posées ; un bloc trop haut est un peu réduit. Un petit bruit de papier accompagne une case posée, sans prendre la place d'un son fort.
+- **Vertical et 16:9** : les places se calculent dans le format demandé.
+- **Limite** : « regard » et « case et détail » ont besoin des visages repérés sur la page. Sans eux, ces deux styles ne sont pas choisis.

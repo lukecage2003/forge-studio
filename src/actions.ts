@@ -21,6 +21,7 @@ import { gutterAt, mergeShots, reframe, splitAxis, splitRect } from './engine/pa
 import type { PageCut } from './engine/detect';
 import { PAGE_KINDS, type PageKind } from './types';
 import { panelOf, withFix } from './engine/corrections';
+import { alone } from './engine/mix';
 import { uid } from './lib/util';
 import { informative } from './lib/mediaLibrary';
 import { layoutShots } from './engine/timeline';
@@ -843,7 +844,7 @@ export async function setCameraMode(shotId: string, motion: import('./types').Mo
   if (!s) return;
   const pageLevel = motion === 'page-glide' || motion === 'panel-nav' || motion === 'reveal';
   if (!pageLevel || !pg) {
-    update((x) => ({ ...x, shots: x.shots.map((q) => (q.id === shotId ? { ...q, motion, path: undefined, shared: undefined, auto: undefined } : q)) }), 'motion');
+    update((x) => ({ ...x, shots: x.shots.map((q) => (q.id === shotId ? { ...alone(q), motion, path: undefined, shared: undefined, auto: undefined } : q)) }), 'motion');
     return;
   }
   const { w: W, h: H } = (await import('./types')).FORMATS[p.format];
@@ -895,7 +896,7 @@ export function splitAtPlayhead(): boolean {
     const ts = layoutShots(project).find((x) => x.shot.id === sel.id);
     if (!ts || !inside(ts.start, ts.shot.duration)) { toast('Place le curseur dans le plan à couper.', 'error'); return false; }
     const a = t - ts.start;
-    const second: Shot = { ...ts.shot, id: uid('s_'), duration: ts.shot.duration - a, transition: 'cut', ...(ts.shot.start != null ? { start: ts.shot.start + a } : {}) };
+    const second: Shot = { ...alone(ts.shot), id: uid('s_'), duration: ts.shot.duration - a, transition: 'cut', ...(ts.shot.start != null ? { start: ts.shot.start + a } : {}) };
     update((p) => { const i = p.shots.findIndex((x) => x.id === sel.id); const shots = [...p.shots]; shots.splice(i, 1, { ...p.shots[i], duration: a }, second); return { ...p, shots }; });
     return true;
   }
@@ -1083,7 +1084,8 @@ export async function makeShortVersion(target = 45, o: { p?: Project; ranges?: {
   if (music) audio.push({ ...music, id: uid('a_'), start: 0, duration: Math.min(at, music.sourceDuration - music.offset), fadeOut: 1.5 });
   const { openAsNewProject } = await import('./lib/studio');
   // a Short loops on itself (engine/pro)
-  await openAsNewProject({ ...p, name: o.name ?? `${p.name} (version courte)`, shots, audio, subtitles, overlays, fx: [], storyboard: undefined, format: '9:16', loopEnd: true });
+  const { withFormat } = await import('./engine/staging');
+  await openAsNewProject(withFormat({ ...p, name: o.name ?? `${p.name} (version courte)`, shots, audio, subtitles, overlays, fx: [], storyboard: undefined, loopEnd: true }, '9:16'));
   if (!o.quiet) toast(`Version courte : ${at.toFixed(0)} s, ${ranges.length} passages (${[...new Set(ranges.map((r) => r.why))].join(', ')}). La version longue n’est pas modifiée.`);
   return true;
 }
@@ -1134,6 +1136,14 @@ export async function hookVariants() {
 export async function makeLongVersion() {
   const p = getState().project;
   if (!p.shots.length) { toast('Version 16:9 : fais d’abord le montage.', 'error'); return; }
+  // panels cut out one by one: the same edit, each panel framed for the wide video
+  const { cutOut, withFormat } = await import('./engine/staging');
+  if (cutOut(p)) {
+    const { openAsNewProject } = await import('./lib/studio');
+    await openAsNewProject({ ...withFormat(p, '16:9'), name: `${p.name} (YouTube 16:9)`, loopEnd: false });
+    toast('Version YouTube 16:9 créée : le même montage, chaque case recadrée. Le projet vertical n’a pas changé.');
+    return;
+  }
   const { autoMontage } = await import('./engine/auto');
   const { withProFinish } = await import('./engine/pro');
   const hasVoice = !!p.aroll || p.audio.some((c) => c.kind === 'voice');

@@ -8,6 +8,7 @@ import {
   setPageKind, splitAtPlayhead, splitPanel, swapAlternative, togglePageLock, enlargePages, originalPage, togglePageSkip, trimToPlayhead, wholePage,
 } from '../actions';
 import { TRANSITION } from '../engine/effects';
+import { MIX_FR, type MixKind } from '../engine/mix';
 import { hasGoogle } from '../engine/google';
 import { layoutShots } from '../engine/timeline';
 import { play, seek } from '../engine/transport';
@@ -17,6 +18,7 @@ import { voiceSpeedOf } from '../engine/voiceSpeed';
 import { setVoiceSpeed } from './voiceSpeed';
 import { DISGUISES } from '../engine/disguise';
 import { setDisguise } from './disguise';
+import { toast } from '../components/Toast';
 import { tidy, type MenuEntry, type MenuItem } from './menu';
 
 /**
@@ -44,6 +46,14 @@ function framing(s: Shot): MenuItem[] {
     } }];
 }
 
+/** « Case par case »: the panel alone, or one of the other styles (engine/mix); the menu says so when the panel does not lend itself to it */
+function styles(s: Shot): MenuItem[] {
+  if (!s.stage?.plain) return [];
+  const put = (kind: MixKind | null) => void import('../engine/staging').then((m) => { const p = m.withStyle(getState().project, s.id, kind); if (p) update(() => p); else toast(`« ${MIX_FR[kind!]} » ne convient pas à cette case : ${WHY[kind!]}.`); });
+  return [{ label: 'Style de la case', items: [{ label: 'Case seule', checked: !s.stage.mix, run: () => put(null) }, ...(Object.keys(MIX_FR) as MixKind[]).map((k) => ({ label: MIX_FR[k], checked: s.stage?.mix?.kind === k, run: () => put(k) }))] }];
+}
+const WHY: Record<MixKind, string> = { duo: 'il faut une autre case juste après', pile: 'il faut trois cases différentes à la suite', regard: 'il faut un visage assez grand', detail: 'il faut une case large avec un visage, et deux secondes', plein: 'trop de dessin serait coupé', mur: 'il faut six cases déjà montrées, et deux secondes' };
+
 export function shotMenu(id: string): MenuItem[] {
   const { project: p, ui } = getState();
   const i = p.shots.findIndex((s) => s.id === id), s = p.shots[i], at = layoutShots(p).find((t) => t.shot.id === id);
@@ -58,6 +68,7 @@ export function shotMenu(id: string): MenuItem[] {
     ...(s.pageId ? [
       { label: 'Caméra', items: CAMERA.map(([v, label]) => ({ label, checked: s.motion === v, run: () => void setCameraMode(id, v) })) },
       ...framing(s),
+      ...styles(s),
     ] : []),
     (i > 0 || !!p.aroll) && { label: 'Transition d’entrée', items: TRANS.map((v) => ({ label: TRANSITION[v].label, checked: s.transition === v, run: () => patchShot(id, { transition: v, tp: undefined, transitionDur: Math.min(s.duration * 0.45, Math.max(s.transitionDur, 0.35)) }) })) },
     '-',

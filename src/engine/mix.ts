@@ -1,0 +1,312 @@
+/**
+ * MÉLANGE DES STYLES — « Case par case » without monotony.
+ *
+ * One panel alone stays the rule; now and then the story asks for something else, always made of the real panels:
+ *   duo     « il demande… elle répond » : both panels together, the one who speaks lit
+ *   pile    « un par un » : quick panels arrive one after the other and stay
+ *   regard  a look, a shock : a narrow band on the eyes
+ *   detail  a wide panel whole, and the face that matters comes out of it, larger
+ *   plein   a great drawing : the panel opens to the whole screen
+ *   mur     another place, another day : the wall of the panels already told, then down into the next one
+ * What is said and what is drawn choose; two of them never follow each other, the same one comes back late.
+ * Pure data and geometry, deterministic: no canvas here (engine/render draws the cards), preview = export.
+ */
+import type { Page, Project, Rect, Shot, Transition } from '../types';
+import type { CamKey } from './camerapath';
+import { coverCamera, partOf, type CaseSay } from './cases';
+import { EASE } from './motion';
+import { faceFocus } from './pageFaces';
+import { hashSeed } from './rng';
+import type { TimedShot } from './timeline';
+
+export type MixKind = 'duo' | 'pile' | 'regard' | 'detail' | 'plein' | 'mur';
+export const MIX_FR: Record<MixKind, string> = { duo: 'Face à face', pile: 'Cases empilées', regard: 'Bande sur le regard', detail: 'Case et détail', plein: 'Plein écran', mur: 'Mur des cases' };
+export interface Piece { pageId: string; rect: Rect; shape?: { x: number; y: number }[] }
+export interface Mix {
+  kind: MixKind;
+  /** the other panels on screen, in their order; `i`: the place of the shot's own panel among them */
+  with?: Piece[]; i?: number;
+  /** chosen by hand: a new automatic mix leaves it */
+  own?: true;
+  /** the shot as it was, to go back to the panel alone */
+  was: { path?: CamKey[]; full?: true; transition: Transition; transitionDur: number; way?: [number, number]; sfx: Shot['sfx'] };
+}
+/** one panel laid on the frame: the part of it in view (page px), where (screen px), how */
+export interface Card { piece: Piece; view: Rect; box: Rect; /** degrees */ rot: number; /** 0 = lit, 1 = black */ dim: number; /** a line around this part of the panel (page px) */ mark?: Rect }
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const near = (a: Rect, b: Rect) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.w - b.w) + Math.abs(a.h - b.h) < 24;
+const within = (f: Rect, r: Rect, slack = 0.04) => f.x > r.x - f.w * slack && f.y > r.y - f.h * slack && f.x + f.w < r.x + r.w + f.w * slack && f.y + f.h < r.y + r.h + f.h * slack;
+/** the largest face drawn whole in a panel */
+const faceIn = (pg: Page | undefined, r: Rect) => (pg?.faces ?? []).filter((f) => within(f, r)).sort((a, b) => b.w * b.h - a.w * a.h)[0] as Rect | undefined;
+const eyeIn = (pg: Page | undefined, r: Rect) => faceFocus(r, pg?.faces) ?? { x: 0.5, y: 0.45 };
+
+/** all the panels of the board, the shot's own in its place; the others as their own shots show them now (a panel changed by hand changes everywhere) */
+export function piecesOf(p: Project, s: Shot): Piece[] {
+  const m = s.stage?.mix, o = m?.with ?? [], i = m?.i ?? o.length, l = [...o.slice(0, i), pieceOf(s), ...o.slice(i)];
+  if (m?.kind !== 'duo' && m?.kind !== 'pile') return l;
+  const n = p.shots.findIndex((x) => x.id === s.id);
+  return l.map((q, k) => { const x = n < 0 || k === i ? null : p.shots[n + k - i], b = x?.stage?.mix; return x?.pageId && b?.kind === m.kind && b.i === k ? pieceOf(x) : q; });
+}
+const pieceOf = (s: Shot): Piece => ({ pageId: s.pageId!, rect: s.rect, ...(s.shape ? { shape: s.shape } : {}) });
+/** a shot drawn as several cards, or as a card of its own shape (the others keep the camera of the shot) */
+export const isBoard = (s?: Shot | null): boolean => !!s?.pageId && !!s.stage?.mix && s.stage.mix.kind !== 'plein' && s.stage.mix.kind !== 'mur';
+
+/* ------------------------------------------------------------ where the cards go */
+
+/** the part of the frame the cards may use: the words hold under it */
+const zone = (W: number, H: number): Rect => (H > W ? { x: W * 0.055, y: H * 0.085, w: W * 0.89, h: H * 0.535 } : { x: W * 0.06, y: H * 0.07, w: W * 0.88, h: H * 0.63 });
+/** the height of the band on a look, and how closely the narrowest view may be enlarged */
+const BAND = { tall: 0.235, wide: 0.36 }, DEEP = 3.08, GAP = 0.022;
+const bandOf = (W: number, H: number) => H * (H > W ? BAND.tall : BAND.wide);
+
+/** the shape a panel takes in a box: its own when it can, cut by a quarter at most when the box asks for it */
+function shapeIn(r: Rect, bw: number, bh: number, cut = 0.74): { w: number; h: number } {
+  const a = r.w / r.h, b = bw / bh, k = a > b ? Math.max(b, a * cut) : Math.min(b, a / cut);
+  return k > b ? { w: bw, h: bw / k } : { w: bh * k, h: bh };
+}
+
+/** the two panels of a face to face: one above the other or side by side, whichever shows more of them */
+function duoBoxes(a: Rect, b: Rect, W: number, H: number): Rect[] {
+  const Z = zone(W, H), g = Math.min(W, H) * GAP * 1.4;
+  const rows = [a, b].map((r) => shapeIn(r, Z.w * 0.95, (Z.h - g) / 2)), h = rows[0].h + rows[1].h + g, y = Z.y + (Z.h - h) / 2;
+  const row = [{ x: Z.x, y, ...rows[0] }, { x: Z.x + Z.w - rows[1].w, y: y + rows[0].h + g, ...rows[1] }];
+  // side by side, each as wide as its drawing asks, the two together as wide as the frame
+  const ka = clamp(a.w / a.h, 0.45, 1.6), kb = clamp(b.w / b.h, 0.45, 1.6), wa = clamp((Z.w - g) * (ka / (ka + kb)), (Z.w - g) * 0.36, (Z.w - g) * 0.64);
+  const cols = [shapeIn(a, wa, Z.h * 0.94), shapeIn(b, Z.w - g - wa, Z.h * 0.94)], w = cols[0].w + cols[1].w + g, x = Z.x + (Z.w - w) / 2, mid = Z.y + Z.h / 2, off = H * 0.012;
+  const col = [{ x, y: mid - cols[0].h / 2 - off, ...cols[0] }, { x: x + cols[0].w + g, y: mid - cols[1].h / 2 + off, ...cols[1] }];
+  // the smaller of the two decides: nobody is a stamp in a corner
+  const worth = (l: Rect[]) => Math.min(...l.map((q) => q.w * q.h)) * 2 + l.reduce((n, q) => n + q.w * q.h, 0);
+  return worth(row) >= worth(col) ? row : col;
+}
+
+/** where each quick panel lands: wide ones make a stack of strips, the others a heap */
+function pileBoxes(l: Rect[], W: number, H: number): { box: Rect; rot: number }[] {
+  const Z = zone(W, H), n = l.length, g = Math.min(W, H) * GAP;
+  if (l.every((r) => r.w / r.h > 1.8)) {
+    const w = Math.min(Z.w, (Z.h - g * (n - 1)) / l.reduce((s, r) => s + r.h / r.w, 0)), hs = l.map((r) => (w * r.h) / r.w), all = hs.reduce((s, h) => s + h, 0) + g * (n - 1);
+    let y = Z.y + (Z.h - all) / 2;
+    return hs.map((h) => { const box = { x: (W - w) / 2, y, w, h }; y += h + g; return { box, rot: 0 }; });
+  }
+  const at = [[-0.05, -0.04, -3.2], [0.055, 0.02, 2.6], [-0.04, 0.045, -1.8], [0.045, -0.03, 3.4], [0, 0.012, -1.2]];
+  return l.map((r, i) => {
+    const { w, h } = shapeIn(r, Z.w * 0.9, Z.h * 0.9, 1), [x, y, rot] = at[(i + 5 - (n % 5)) % 5];
+    return { box: { x: W / 2 - w / 2 + x * Z.w, y: Z.y + Z.h / 2 - h / 2 + y * Z.h, w, h }, rot };
+  });
+}
+
+/** the band on the eyes: what it shows of the panel and the shape it takes */
+function bandView(f: Rect, r: Rect, W: number, H: number): { view: Rect; box: Rect; fill: number } {
+  const bh = bandOf(W, H), bw = W * 1.06, h = Math.min(r.h, Math.max(f.h * 0.62, ((W / DEEP) * bh) / bw)), w = Math.min(r.w, (h * bw) / bh);
+  const x = clamp(f.x + f.w / 2 - w / 2, r.x, r.x + r.w - w), y = clamp(f.y + f.h * 0.44 - h / 2, r.y, r.y + r.h - h), box = (bh * w) / h, cy = H * (H > W ? 0.375 : 0.4);
+  return { view: { x, y, w, h }, box: { x: W / 2 - box / 2, y: cy - bh / 2, w: box, h: bh }, fill: f.h / h };
+}
+
+/** the wide panel and the face that comes out of it: under it on a phone, beside it on a wide screen (away from the face, which stays in view) */
+function detailBoxes(f: Rect, r: Rect, W: number, H: number): { strip: Rect; view: Rect; box: Rect; from: Rect } {
+  const Z = zone(W, H), tall = H > W, sh = Math.min((Z.w * (tall ? 1 : 0.7) * r.h) / r.w, Z.h * (tall ? 0.5 : 0.8)), sw = (sh * r.w) / r.h, right = f.x + f.w / 2 > r.x + r.w / 2;
+  const y = tall ? Z.y + sh * 0.86 : Z.y, bh = Math.min(Z.y + Z.h - y, W * 0.78), aspect = tall ? clamp((Z.w * 0.74) / bh, 0.8, 1.25) : 0.92, bw = bh * aspect;
+  const all = Math.min(Z.w, sw + bw * 0.92), x0 = (W - all) / 2, strip = tall ? { x: (W - sw) / 2, y: Z.y, w: sw, h: sh } : { x: right ? x0 + all - sw : x0, y: Z.y + (Z.h - sh) / 2, w: sw, h: sh };
+  // as close as the drawing allows, all the face in it
+  const vw = Math.min(r.w * 0.7, r.h * aspect, Math.max(f.w * 1.75, f.h * 1.35 * aspect, bw / DEEP));
+  const vh = vw / aspect, view = { x: clamp(f.x + f.w / 2 - vw / 2, r.x, r.x + r.w - vw), y: clamp(f.y + f.h * 0.52 - vh / 2, r.y, r.y + r.h - vh), w: vw, h: vh }, k = sw / r.w;
+  const from = { x: strip.x + (view.x - r.x) * k, y: strip.y + (view.y - r.y) * k, w: vw * k, h: vh * k };
+  return { strip, view, box: { x: tall ? clamp(from.x + from.w / 2 - bw / 2, Z.x, Z.x + Z.w - bw) : right ? x0 : x0 + all - bw, y, w: bw, h: bh }, from };
+}
+
+/* ------------------------------------------------------------ the boards, moment by moment */
+
+const shrink = (v: Rect, k: number): Rect => ({ x: v.x + (v.w * (1 - k)) / 2, y: v.y + (v.h * (1 - k)) / 2, w: v.w * k, h: v.h * k });
+const between = (a: Rect, b: Rect, k: number): Rect => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), w: lerp(a.w, b.w, k), h: lerp(a.h, b.h, k) });
+const go = (local: number, from: number, d: number) => EASE.push(clamp((local - from) / Math.max(0.01, d), 0, 1));
+
+/** the cards of a board at one moment of its shot, the one in front last; [] when the shot is not a board */
+export function boardAt(p: Project, s: Shot, local: number, W: number, H: number): Card[] {
+  const m = s.stage?.mix;
+  if (!m || !isBoard(s)) return [];
+  const page = (q: Piece) => p.pages.find((g) => g.id === q.pageId), l = piecesOf(p, s), i = m.i ?? l.length - 1, at = clamp(local / Math.max(0.01, s.duration), 0, 1);
+  const part = (q: Piece, box: Rect) => { const g = page(q); return partOf(q.rect, box.w / box.h, eyeIn(g, q.rect), g?.letters, g?.faces); };
+  if (m.kind === 'duo' && l.length === 2) {
+    const boxes = duoBoxes(l[0].rect, l[1].rect, W, H), light = go(local, 0, 0.26);
+    const cards = l.map((piece, k): Card => {
+      // the one who speaks comes closer, slowly; the other waits where he is
+      const talks = k === i, near0 = k < i ? 1 : 0, close = talks ? at : near0;
+      return { piece, view: shrink(part(piece, boxes[k]), 1 - 0.07 * close), box: boxes[k], rot: k ? 0.9 : -0.9, dim: 0.62 * (talks ? (i ? 1 - light : 0) : i ? light : 1) };
+    });
+    // the first speaks alone for an instant, then the other comes in from his side
+    if (i === 0) { const e = go(local, 0.12, 0.42), b = cards[1].box; cards[1].box = { ...b, x: lerp(W * 1.05, b.x, e) }; }
+    return i ? cards : [cards[1], cards[0]];
+  }
+  if (m.kind === 'pile') {
+    const boxes = pileBoxes(l.map((q) => q.rect), W, H), strips = boxes.every((b) => !b.rot), light = go(local, 0, 0.2);
+    return l.slice(0, i + 1).map((piece, k): Card => {
+      const { box, rot } = boxes[k], view = part(piece, box), last = k === i, e = last ? go(local, 0, Math.min(0.34, s.duration * 0.6)) : 1, side = k % 2 ? 1 : -1;
+      const b = strips ? { ...box, x: lerp(side > 0 ? W * 1.05 : -box.w - W * 0.05, box.x, e) } : { ...box, y: lerp(-box.h * 1.15, box.y, e), x: box.x + side * W * 0.12 * (1 - e) };
+      return { piece, view, box: b, rot: rot + (strips ? 0 : side * 9 * (1 - e)), dim: last ? 0 : k === i - 1 ? 0.46 * light : 0.46 };
+    });
+  }
+  const own = l[i], f = faceIn(page(own), own.rect) ?? { x: own.rect.x + own.rect.w * 0.3, y: own.rect.y + own.rect.h * 0.15, w: own.rect.w * 0.4, h: own.rect.h * 0.4 };
+  if (m.kind === 'regard') {
+    // it opens like an eye, then drifts a little
+    const { view, box } = bandView(f, own.rect, W, H), e = 0.16 + 0.84 * go(local, 0, 0.3), dx = Math.min(view.w * 0.03, Math.max(0, (own.rect.w - view.w) / 2)) * (at * 2 - 1);
+    const v = { ...view, x: clamp(view.x + dx, own.rect.x, own.rect.x + own.rect.w - view.w), y: view.y + (view.h * (1 - e)) / 2, h: view.h * e };
+    return [{ piece: own, view: v, box: { ...box, y: box.y + (box.h * (1 - e)) / 2, h: box.h * e }, rot: -1.6, dim: 0 }];
+  }
+  if (m.kind === 'detail') {
+    // the panel is first alone in the middle, then it makes room while the face comes out of it
+    const D = detailBoxes(f, own.rect, W, H), start = Math.min(0.6, s.duration * 0.22), e = go(local, start, 0.5), Z = zone(W, H), away = { x: (1 - e) * (W / 2 - D.strip.x - D.strip.w / 2), y: (1 - e) * (Z.y + Z.h * 0.52 - D.strip.y - D.strip.h / 2) };
+    const moved = (q: Rect): Rect => ({ ...q, x: q.x + away.x, y: q.y + away.y }), strip: Card = { piece: own, view: own.rect, box: moved(D.strip), rot: 0, dim: 0.5 * e, mark: e > 0 ? D.view : undefined };
+    return e <= 0 ? [strip] : [strip, { piece: { ...own, shape: undefined }, view: shrink(D.view, 1 - 0.05 * at), box: between(moved(D.from), D.box, e), rot: 0.8 * e, dim: 0 }];
+  }
+  return [];
+}
+
+/** the lowest point of a board once everyone is there (screen px): the words go under it and never move between its shots */
+export function boardFloor(p: Project, s: Shot, W: number, H: number): number {
+  const m = s.stage?.mix, l = m?.kind === 'pile' ? pileBoxes(piecesOf(p, s).map((q) => q.rect), W, H) : boardAt(p, s, s.duration, W, H);
+  return Math.max(0, ...l.map(({ box: b, rot }) => b.y + b.h + (b.w / 2) * Math.abs(Math.sin((rot * Math.PI) / 180))));
+}
+
+/** when a card lands in its shot (s), for the sound of paper laid down; null when nothing arrives */
+export function landsAt(s: Shot): number | null {
+  const m = s.stage?.mix;
+  return m?.kind === 'pile' ? Math.min(0.2, s.duration * 0.35) : m?.kind === 'duo' && !m.i ? 0.36 : m?.kind === 'detail' ? Math.min(0.6, s.duration * 0.22) + 0.3 : null;
+}
+
+/** « mur »: how far the camera is from the wall (1 = on the panel), and where the panels already told hang (screen px, camera on the panel) */
+export const WALL_TIME = 1.15;
+export function wallZoom(s: Shot, local: number): number {
+  if (s.stage?.mix?.kind !== 'mur') return 1;
+  const far = 0.33, k = clamp((local - 0.16) / (Math.min(WALL_TIME, s.duration * 0.6) - 0.16), 0, 1);
+  // the same speed to the eye from afar and from near
+  return Math.exp(Math.log(far) * (1 - EASE.push(k)));
+}
+export function wallCards(p: Project, s: Shot, W: number, H: number): Card[] {
+  if (s.stage?.mix?.kind !== 'mur') return [];
+  const tall = H > W, X = W * 1.02, Y = H * (tall ? 0.8 : 1.02), cells: [number, number][] = [];
+  for (let c = tall ? -1 : -2; c <= (tall ? 1 : 2); c++) for (let r = tall ? -2 : -1; r <= (tall ? 2 : 1); r++) if (c || r) cells.push([c, r]);
+  // the latest hang the closest
+  cells.sort((a, b) => Math.hypot(a[0] * X, a[1] * Y) - Math.hypot(b[0] * X, b[1] * Y) || a[1] - b[1] || a[0] - b[0]);
+  return (s.stage.mix.with ?? []).slice(0, cells.length).map((piece, i): Card => {
+    const [c, r] = cells[i], { w, h } = shapeIn(piece.rect, W * 0.86, H * (tall ? 0.6 : 0.84)), box = { x: W / 2 + c * X - w / 2, y: H / 2 + r * Y - h / 2, w, h }, g = p.pages.find((q) => q.id === piece.pageId);
+    return { piece, view: partOf(piece.rect, w / h, eyeIn(g, piece.rect), g?.letters, g?.faces), box, rot: ((i * 37) % 5) - 2, dim: 0.3 };
+  });
+}
+
+/* ------------------------------------------------------------ the choice */
+
+const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').replace(/[^a-z0-9? ]+/g, ' ').replace(/\s+/g, ' ')} `;
+const ANSWER = / (repond\w*|replique\w*|retorque\w*|refuse\w*|dit non|n a jamais|answers?|replies|refuses?|said no|says no) /;
+const ASK = /( (demande\w*|dit|lance|rappelle\w*|propose\w*|menace\w*|promis|supplie\w*|asks?|tells?|says?|offers?) )|\?/;
+const FEEL = / (paniqu\w*|peur|colere|triste\w*|larmes?|pleur\w*|sourit|sourire|regard\w*|yeux|visage|choque\w*|fier\w*|seul|seule|jamais|promis|afraid|angry|tears?|cr(y|ies)|smiles?|eyes|face|looks?|never|alone) /;
+/** several people: one face alone would be the wrong picture */
+const SEVERAL = / (ils|elles|eux|tous|toutes|deux|trois|quatre|cinq|six|(les|des) (\w+ )?(plus|hommes|femmes|gens|autres|jeunes|heros|soldats|gardiens|enfants)|they|them|all|both|two|three|four|five|six|men|women|people|heroes|soldiers) /;
+const ELSEWHERE = /^ ?(pendant ce temps|au meme moment|le lendemain|plus tard|ailleurs|ce soir la|des annees|\w+ (ans|jours|mois|heures|annees) (plus tard|apres|avant)|il y a \w+ ans|le probleme|meanwhile|elsewhere|the next day|later|years ago) /;
+
+export interface MixBy {
+  /** what the voice says while a shot is on screen */ said: (t: TimedShot) => string;
+  says: (text: string) => Set<CaseSay>;
+  /** the narrowest view of a page still sharp (page px) */ tight: (pg: Page) => number;
+  aspect: number;
+}
+interface Choice { kind: MixKind; at: number; n: number; score: number }
+/** seconds between two styles, and before the same one comes back */
+export const MIX_GAP = 1.8, MIX_AGAIN = 11;
+
+/** the shot as it was before its style */
+export function alone(s: Shot): Shot {
+  const m = s.stage?.mix;
+  if (!m || !s.stage) return s;
+  const { mix: _m, full: _f, way: _w, ...stage } = s.stage, w = m.was;
+  return { ...s, path: w.path ?? s.path, transition: w.transition, transitionDur: w.transitionDur, sfx: w.sfx, stage: { ...stage, ...(w.full ? { full: true as const } : {}), ...(w.way ? { way: w.way } : {}) } };
+}
+/** the shot in a style; `null` when its panel does not lend itself to it */
+export function styled(p: Project, shots: Shot[], n: number, kind: MixKind, by: Pick<MixBy, 'tight' | 'aspect'>): Shot | null {
+  const s = shots[n], pg = p.pages.find((g) => g.id === s.pageId), stage = s.stage;
+  if (!pg || !stage?.plain) return null;
+  const was: Mix['was'] = { transition: s.transition, transitionDur: s.transitionDur, sfx: s.sfx, ...(stage.full ? { full: true } : {}), ...(stage.way ? { way: stage.way } : {}) };
+  // a board makes its own entrance, with its own small sound
+  const cut = { transition: 'cut' as Transition, transitionDur: 0, sfx: 'auto' as const }, put = (mix: Omit<Mix, 'was'>): Shot => { const { way: _w, ...st } = stage; return { ...s, ...cut, stage: { ...st, mix: { ...mix, was } } }; };
+  const W = 1080, H = W / by.aspect;
+  if (kind === 'plein') {
+    const path = coverCamera(s.rect, eyeIn(pg, s.rect), { aspect: by.aspect, tight: by.tight(pg), d: s.duration, letters: pg.letters, faces: pg.faces });
+    if (!path) return null;
+    const glide = s.transition === 'glide';
+    return { ...s, ...(glide ? cut : {}), path, stage: { ...stage, full: true, mix: { kind, was: { ...was, path: s.path } } } };
+  }
+  if (kind === 'mur') {
+    const seen: Piece[] = [];
+    for (let k = n - 1; k >= 0 && seen.length < 14; k--) { const q = shots[k]; if (q.pageId && q.stage?.plain && !(q.pageId === s.pageId && near(q.rect, s.rect)) && !seen.some((x) => x.pageId === q.pageId && near(x.rect, q.rect))) seen.push({ pageId: q.pageId, rect: q.rect, ...(q.shape ? { shape: q.shape } : {}) }); }
+    return seen.length >= 6 && s.duration >= 1.9 ? put({ kind, with: seen, i: 0 }) : null;
+  }
+  const f = faceIn(pg, s.rect);
+  if (kind === 'regard') return f && f.w >= 80 && bandView(f, s.rect, W, H).fill >= 0.88 && bandView(f, s.rect, W, H).box.w > W * 0.8 ? put({ kind }) : null;
+  if (kind === 'detail') {
+    if (!f || s.rect.w / s.rect.h < 1.9 || f.h < s.rect.h * 0.24 || s.duration < 1.9) return null;
+    const D = detailBoxes(f, s.rect, W, H);
+    return D.box.w / D.view.w > (D.strip.w / s.rect.w) * 1.5 && D.box.w / D.view.w < DEEP * 1.12 ? put({ kind }) : null;
+  }
+  return null;
+}
+/** the same board over several shots: each has its own panel in its place */
+export function together(shots: Shot[], n: number, len: number, kind: 'duo' | 'pile'): Shot[] {
+  const l = shots.slice(n, n + len), pieces = l.map(pieceOf);
+  return l.map((s, i): Shot => {
+    const { way, full, ...st } = s.stage!, was: Mix['was'] = { transition: s.transition, transitionDur: s.transitionDur, sfx: s.sfx, ...(full ? { full } : {}), ...(way ? { way } : {}) };
+    return { ...s, transition: 'cut', transitionDur: 0, sfx: 'auto', stage: { ...st, mix: { kind, with: pieces.filter((_, k) => k !== i), i, was } } };
+  });
+}
+
+/** the styles of the whole edit; what was chosen by hand stays */
+export function mixStyles(p: Project, timed: TimedShot[], by: MixBy): Shot[] {
+  const shots = p.shots.map((s) => (s.stage?.mix && !s.stage.mix.own ? alone(s) : s)), T = timed.length, total = timed[T - 1]?.end ?? 0;
+  const said = timed.map(by.said), says = said.map(by.says), text = said.map(plain), page = (s: Shot) => p.pages.find((g) => g.id === s.pageId);
+  const free = (i: number) => { const s = shots[i]; return !!s?.pageId && !!s.stage?.plain && !s.stage.full && !s.stage.mix && !!s.path?.length && !s.diagram && i > 0 && i < T - 1 && timed[i].start > 2; };
+  const other = (a: Shot, b: Shot) => a.pageId !== b.pageId || !near(a.rect, b.rect), taste = (k: string) => (hashSeed(`${p.id}${k}`) % 1000) / 1000;
+  const list: Choice[] = [], add = (kind: MixKind, at: number, n: number, score: number) => list.push({ kind, at, n, score: score + 0.5 * taste(`${kind}${at}`) });
+  for (let i = 1; i < T - 1; i++) {
+    if (!free(i)) continue;
+    const s = shots[i], d = timed[i].end - timed[i].start, k = says[i];
+    // quick panels in a row
+    let n = 1;
+    while (n < 5 && free(i + n) && timed[i + n].end - timed[i + n].start <= 1.5 && shots.slice(i, i + n).every((q) => other(q, shots[i + n]))) n++;
+    if (d <= 1.5 && n >= 3 && !(free(i - 1) && timed[i - 1].end - timed[i - 1].start <= 1.5 && n === 5)) {
+      // the same kind of drawing makes the best stack
+      const l = shots.slice(i, i + n), same = l.every((q) => q.pageId === s.pageId && Math.abs(Math.log((q.rect.w * s.rect.h) / (q.rect.h * s.rect.w))) < 0.25);
+      add('pile', i, n, 3 + (same ? 1 : 0) + n * 0.1);
+    }
+    // one speaks, the other answers
+    if (i + 2 < T && free(i + 1) && other(s, shots[i + 1])) {
+      const e = timed[i + 1].end - timed[i + 1].start, faces = [s, shots[i + 1]].filter((q) => faceIn(page(q), q.rect)).length;
+      if (d >= 1.1 && e >= 1.1 && d + e <= 9.5) {
+        if (ANSWER.test(text[i + 1]) && (ASK.test(text[i]) || ASK.test(text[i - 1]) || faces)) add('duo', i, 2, 2.5 + faces * 0.25);
+        else if (faces === 2 && says[i + 1].has('oppose')) add('duo', i, 2, 1.3);
+      }
+    }
+    const can = (kind: MixKind) => !!styled({ ...p, shots }, shots, i, kind, by);
+    if ((ELSEWHERE.test(text[i]) || (timed[i - 1].end - timed[i - 1].start < 1.2 && ELSEWHERE.test(text[i - 1]))) && can('mur')) add('mur', i, 1, 3);
+    const many = SEVERAL.test(text[i]);
+    if (d >= 1 && d <= 3.4 && !many && can('regard')) add('regard', i, 1, 1 + (FEEL.test(text[i]) ? 1 : 0) + (k.has('look') || k.has('shock') ? 0.5 : 0));
+    if (!many && can('detail')) add('detail', i, 1, 1.35 + (k.has('look') ? 0.3 : 0));
+    if (d >= 1.8 && can('plein')) add('plein', i, 1, 1.1 + (k.has('place') ? 0.5 : 0) + (k.has('reveal') ? 0.7 : 0));
+  }
+  const kept: Choice[] = [], end = (c: Choice) => timed[c.at + c.n - 1].end, start = (c: Choice) => timed[c.at].start;
+    // the same drawing never gets the same style twice
+  const again = (c: Choice, q: Choice) => q.kind === c.kind && q.n === 1 && c.n === 1 && c.kind !== 'mur' && !other(shots[c.at], shots[q.at]);
+  const fits = (c: Choice) => kept.every((q) => { if (again(c, q)) return false; const gap = Math.max(start(c) - end(q), start(q) - end(c)); return gap >= MIX_GAP && (Math.max(c.at - q.at - q.n, q.at - c.at - c.n) >= 1) && (q.kind !== c.kind || gap >= (c.kind === 'mur' ? 28 : MIX_AGAIN)); });
+  while (list.length) {
+    // what has been seen a lot waits for its turn
+    const used = (c: Choice) => kept.filter((q) => q.kind === c.kind).length, worth = (c: Choice) => c.score - 0.55 * used(c);
+    const c = list.reduce((a, b) => (worth(b) > worth(a) + 1e-9 ? b : a));
+    list.splice(list.indexOf(c), 1);
+    if (fits(c) && kept.reduce((t, q) => t + end(q) - start(q), end(c) - start(c)) <= total * 0.5) kept.push(c);
+  }
+  for (const c of kept) {
+    if (c.kind === 'duo' || c.kind === 'pile') shots.splice(c.at, c.n, ...together(shots, c.at, c.n, c.kind));
+    else { const s = styled(p, shots, c.at, c.kind, by); if (!s) continue; shots[c.at] = s; }
+    // the panel after a board does not grow out of it
+    const after = shots[c.at + c.n];
+    if (after?.transition === 'glide' && !after.stage?.mix) shots[c.at + c.n] = { ...after, transition: 'cut', transitionDur: 0 };
+  }
+  return shots;
+}
