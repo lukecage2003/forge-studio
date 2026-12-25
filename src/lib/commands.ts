@@ -94,7 +94,7 @@ export function commands(): Cmd[] {
     { id: 'loop', label: 'Lecture en boucle', group: 'Affichage', run: () => setUI({ loop: !getState().ui.loop }) },
     { id: 'keys', label: 'Raccourcis clavier', group: 'Affichage', keys: '?', run: () => setUI({ keysOpen: true }) },
     { id: 'settings', label: 'Réglages (Google, apprentissage)', group: 'Affichage', run: () => setUI({ settingsOpen: true }) },
-    { id: 'channel', studios: ['publishing'], label: 'Ma chaîne : identité, intro, écran de fin', group: 'Chaîne', run: () => setUI({ channelOpen: true }) },
+    { id: 'channel', studios: ['publishing'], label: 'Ma chaîne : nom, décor derrière les cases, intro, écran de fin', group: 'Chaîne', run: () => setUI({ channelOpen: true }) },
     { id: 'thumb', studios: ['publishing'], label: 'Créer une miniature YouTube', group: 'Chaîne', run: () => setUI({ channelOpen: true }) },
     { id: 'chapter', studios: ['motion'], label: 'Ajouter un carton de chapitre (charte)', group: 'Ajouter', run: () => { addTitleCard(getState().project.lang === 'en' ? 'CHAPTER' : 'CHAPITRE'); const st = getState(); const sel = st.ui.selection; if (sel?.kind === 'shot') update((p) => ({ ...p, shots: p.shots.map((x) => (x.id === sel.id ? { ...x, titleBg: 'brand' } : x)) })); } },
     { id: 'projects', studios: ['production'], label: 'Projets : liste, avancement, versions, espace disque', group: 'Production', run: () => setUI({ projectsOpen: true }) },

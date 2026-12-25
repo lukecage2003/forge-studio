@@ -16,7 +16,8 @@ import { faceAt } from './faces';
 import { layersFor, softOf, type Layers } from './layers';
 import { pinsOf, reliefAt } from './relief';
 import { emphasisAt } from './emphasis';
-import { brandOf, drawChapter, drawEndScreen, drawIntro } from './brand';
+import { brandOf, drawChapter, drawEndScreen, drawIntro, groundOf } from './brand';
+import { CARD, cardAt, cutToCard, drawGround } from './ground';
 import { tr } from './lang';
 import { sourceLabel } from './channelPro';
 import { clamp, easeInOutCubic, easeInOutSine, easeOutBack, easeOutCubic, lerp } from '../lib/util';
@@ -319,7 +320,14 @@ export function fullView(project: Project, shot: Shot, p: number, aspect: number
   const minVw = Math.min(outW / ((shot.stage ? STAGE_UPSCALE : MAX_UPSCALE) * (pg?.fine && shot.stage?.plain && shot.path?.length ? FINE_CLOSER : 1)), fitVw, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
   if (v.vw < minVw) v = { ...v, vw: minVw };
   // cut out on a plain ground: the page does not bound it, and on a vertical video it sits a little high, over its subtitles
-  if (shot.stage?.plain) return { ...v, cy: v.cy + (aspect < 1 ? (v.vw / aspect) * plainLift((r.h * aspect) / v.vw) : 0) };
+  if (shot.stage?.plain) {
+    const cy = v.cy + (aspect < 1 ? (v.vw / aspect) * plainLift((r.h * aspect) / v.vw) : 0);
+    if (project.background !== 'chaine') return { ...v, cy };
+    // on the channel's ground the same picture is laid as a card, a little smaller, so that the ground is seen; lowered
+    // only by what keeps the panel under the name
+    const vw = v.vw / CARD, vh = vw / aspect, mid = cardAt(aspect);
+    return { cx: v.cx, cy: cy - vh * clamp(mid - CARD / 2 - (0.5 + (r.y - cy) / vh), 0, mid - 0.5), vw };
+  }
   return pg?.width && pg.height ? onPage(v, pg.width, pg.height, aspect) : v;
 }
 
@@ -451,8 +459,21 @@ function hexA(hex: string, a: number) {
 
 /** page shown blurred when nothing else fills the frame: never a black screen */
 let bgPageHint: string | null = null;
+/** the instant being drawn: the channel's ground runs on the time of the video, unbroken over the cuts */
+let clock = 0;
+/** the panels alone, on nothing: they slide over a ground that stays where it is */
+let bare = false;
+
+function channelGround(ctx: Ctx, project: Project, box: Box) {
+  if (bare) { ctx.clearRect(box.x, box.y, box.w, box.h); return; }
+  ctx.save();
+  ctx.translate(box.x, box.y);
+  drawGround(ctx, box.w, box.h, groundOf(project), clock);
+  ctx.restore();
+}
 
 function pageBlur(ctx: Ctx, project: Project, box: Box, pageId?: string | null, region?: Rect | null) {
+  if (project.background === 'chaine') { channelGround(ctx, project, box); return; }
   const page = project.pages.find((p) => p.id === (pageId ?? bgPageHint)) ?? project.pages.find((p) => !p.skip && getImage(p.mediaId)) ?? project.pages[0];
   const asset = page && getImage(page.mediaId);
   if (!asset) {
@@ -487,6 +508,7 @@ function clipBox(ctx: Ctx, b: Box, r = 0) {
 }
 
 function drawBackground(ctx: Ctx, project: Project, box: Box, pageId: string | null, region: Rect | null) {
+  if (project.background === 'chaine') { channelGround(ctx, project, box); return; }
   const page = pageId ? project.pages.find((p) => p.id === pageId) : null;
   const asset = page && getImage(page.mediaId);
   if (project.background === 'color' || !asset || !region) {
@@ -554,7 +576,7 @@ const PLAIN = '#0b0b0d';
 let lastMag = 0;
 
 /** Draw a panel of a page inside `box`, seen through `view`, clipped to `clip`. */
-function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; /** the figure of a panel moving in front of its page */ lifted?: { L: Layers; rect: Rect; dx: number; dy: number; s: number; blur: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
+function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; /** laid as a card on the channel's ground: the colour of its edge */ card?: string; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; /** the figure of a panel moving in front of its page */ lifted?: { L: Layers; rect: Rect; dx: number; dy: number; s: number; blur: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
   const page = project.pages.find((p) => p.id === pageId);
   const asset = page && getImage(page.mediaId);
   ctx.save();
@@ -571,7 +593,7 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
     ctx.fillStyle = `rgba(6,6,8,${opts.dimPage})`;
     ctx.fillRect(0, 0, asset.width, asset.height);
   }
-  const paper = (project.background === 'paper' || (!!opts.alone && project.background !== 'color' && project.background !== 'halftone')) && opts.bg !== false;
+  const paper = (project.background === 'paper' || (!!opts.alone && project.background !== 'color' && project.background !== 'halftone' && project.background !== 'chaine')) && opts.bg !== false;
   if (paper && !opts.dimPage && !opts.alone) {
     // the rest of the real page, printed faintly into the paper around the panel (as a magazine lifts one
     // panel out of its page): the reader keeps the page's context, nothing is invented or blurred
@@ -582,6 +604,12 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
     ctx.restore();
     // never-shown parts (a credits block) stay blank paper
     if (opts.hide?.length) { ctx.fillStyle = PAPER; for (const r of opts.hide) ctx.fillRect(r.x, r.y, r.w, r.h); }
+  }
+  // the part of the panel that the card holds, in its real shape
+  if (opts.card) {
+    const w = (box.w / s) * CARD, h = (box.h / s) * CARD, mid = cardAt(box.w / box.h);
+    opts = { ...opts, shape: cutToCard(opts.shape?.length ? opts.shape : [{ x: clip.x, y: clip.y }, { x: clip.x + clip.w, y: clip.y }, { x: clip.x + clip.w, y: clip.y + clip.h }, { x: clip.x, y: clip.y + clip.h }], { x: view.cx - w / 2, y: view.cy + (box.h / s) * (mid - 0.5) - h / 2, w, h }) };
+    if (!opts.shape!.length) { ctx.restore(); return; }
   }
   // outline of what is shown: the panel's real shape, or its box
   const outline = (dx = 0, dy = 0) => {
@@ -642,6 +670,12 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
   if (paper) {
     ctx.lineWidth = Math.min(box.w, box.h) * 0.007 / s;
     ctx.strokeStyle = INK;
+    outline(); ctx.stroke();
+  }
+  if (opts.card) {
+    ctx.lineWidth = Math.min(box.w, box.h) * 0.0046 / s;
+    ctx.lineJoin = 'miter';
+    ctx.strokeStyle = opts.card;
     outline(); ctx.stroke();
   }
   if (opts.border) {
@@ -2450,8 +2484,10 @@ export function createRenderer(W: number, H: number): Renderer {
         const pg = shot.shared && !alone ? project.pages.find((x) => x.id === shot.pageId) : null;
         const clipR = override?.clip ?? (alone ? aloneRect(project, shot) : pg ? { x: 0, y: 0, w: pg.width, h: pg.height } : shot.rect);
         // a panel simply cut out (engine/staging): a plain dark ground, unless the user chose his own
-        const ground = shot.stage?.plain && project.background !== 'color' && project.background !== 'halftone' ? { ...project, background: 'color' as const, bgColor: PLAIN } : project;
-        drawPanelIn(ctx, ground, shot.pageId!, full, view, clipR, { hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
+        const onChannel = project.background === 'chaine';
+        const ground = shot.stage?.plain && !onChannel && project.background !== 'color' && project.background !== 'halftone' ? { ...project, background: 'color' as const, bgColor: PLAIN } : project;
+        // the channel's ground already fills the frame, still, whatever the shot does over it
+        drawPanelIn(ctx, ground, shot.pageId!, full, view, clipR, { bg: !onChannel, card: onChannel && shot.stage?.plain ? groundOf(project).tint : undefined, hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
         break;
       }
       case 'pip': {
@@ -2713,6 +2749,7 @@ export function createRenderer(W: number, H: number): Renderer {
     },
     draw(ctx, project, t, face = noFace, overlayVideo) {
       curOverlayVideo = overlayVideo;
+      clock = t;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;
       const segs = segmentsOf(project.aroll);
@@ -2784,8 +2821,13 @@ export function createRenderer(W: number, H: number): Renderer {
         overlays(ctx, project, t, total, cur);
         return;
       }
-      renderState(actx, project, prev, t, face, segs);
-      renderShot(bctx, project, cur.ts, t, face, segs);
+      // on the channel's ground, a panel cut out is pushed by the next one; the ground does not move with them
+      const onlyPanels = (s?: Shot | null) => !!s?.stage?.plain && !!s.pageId && effectiveLayout(s, !!project.aroll) === 'full';
+      bare = project.background === 'chaine' && (shot.transition === 'slide' || shot.transition === 'glide') && onlyPanels(shot) && onlyPanels(prevShot);
+      try {
+        renderState(actx, project, prev, t, face, segs);
+        renderShot(bctx, project, cur.ts, t, face, segs);
+      } finally { bare = false; }
       pageBlur(ctx, project, { x: 0, y: 0, w: W, h: H }, shot.pageId, shot.pageId ? shot.rect : null);
       const kind = shot.transition === 'glide' ? 'slide' : shot.transition;
       const def = TRANSITION[shot.transition];

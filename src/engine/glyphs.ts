@@ -7,7 +7,7 @@ import type { Project, Subtitle } from '../types';
 
 /** the words Forge draws: subtitles, texts on the shots, titles over the picture */
 export function drawnText(p: Project): string {
-  return [...p.subtitles.map((s) => s.text), ...p.shots.flatMap((s) => [s.caption.text, s.diagram ? JSON.stringify(s.diagram) : '']), JSON.stringify(p.overlays ?? []), JSON.stringify(p.fx ?? [])].join(' ');
+  return [(p.brand?.name ?? '').toLocaleUpperCase('fr'), ...p.subtitles.map((s) => s.text), ...p.shots.flatMap((s) => [s.caption.text, s.diagram ? JSON.stringify(s.diagram) : '']), JSON.stringify(p.overlays ?? []), JSON.stringify(p.fx ?? [])].join(' ');
 }
 /** characters beyond plain French and English (emoji come from the system, on purpose) */
 export const rareLetters = (t: string): string[] => [...new Set(t.normalize('NFC'))].filter((c) => c.codePointAt(0)! > 0xff && !'œŒŸ'.includes(c) && !/[\p{Extended_Pictographic}\p{M}\p{Z}\p{C}‘’“”„…–—•‹›€™]/u.test(c)).slice(0, 200);

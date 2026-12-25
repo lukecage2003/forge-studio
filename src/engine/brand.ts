@@ -1,18 +1,33 @@
 import type { Project } from '../types';
 import { clamp, easeOutBack, easeOutCubic, lerp } from '../lib/util';
 import { notifyMedia } from './media';
+import type { GroundLook } from './ground';
 
 /**
  * Channel identity: yellow + black, giant spaced condensed titles, the
  * channel logo bottom-left — used for the intro, chapter cards, end screen
  * and thumbnails, so every video looks like the same channel.
  */
-export interface Brand { bg: string; ink: string; logo: string; intro: boolean; outro: boolean }
-const DEFAULT_BRAND: Brand = { bg: '#FFE500', ink: '#111111', logo: 'channel-logo.svg', intro: false, outro: false };
-export const brandOf = (p: Project): Brand => ({ ...DEFAULT_BRAND, ...(p.brand ?? {}) });
+export interface Brand { bg: string; ink: string; /** the user's own picture; empty: none, the name is written instead */ logo: string; name: string; intro: boolean; outro: boolean }
+const DEFAULT_BRAND: Brand = { bg: '#FFE500', ink: '#111111', logo: '', name: '', intro: false, outro: false };
+/** the logo Forge used to put on every channel by default: nobody's, never drawn again */
+const NOT_THEIRS = 'channel-logo.svg';
+export const brandOf = (p: Project): Brand => {
+  const b = { ...DEFAULT_BRAND, ...(p.brand ?? {}) };
+  return b.logo === NOT_THEIRS ? { ...b, logo: '' } : b;
+};
+
+/** of the channel's two colours, the one that is a colour (the other is its black or its white) */
+const vivid = (hex: string) => { const n = parseInt(hex.replace('#', ''), 16) || 0, c = [n >> 16, (n >> 8) & 255, n & 255]; return Math.max(...c) - Math.min(...c); };
+/** the set behind the panels: the account's name, in the channel's colour unless another was chosen */
+export const groundOf = (p: Project): GroundLook => {
+  const b = brandOf(p);
+  return { id: p.brand?.ground ?? 'noms', name: b.name || p.watermark.replace(/^@/, ''), tint: p.brand?.tint ?? (vivid(b.ink) > vivid(b.bg) ? b.ink : b.bg) };
+};
 
 const logos = new Map<string, HTMLImageElement>();
 function logoImage(src: string): HTMLImageElement | null {
+  if (!src) return null;
   let im = logos.get(src);
   if (!im) {
     im = new Image();
@@ -56,10 +71,11 @@ function drawLogo(ctx: CanvasRenderingContext2D, b: Brand, x: number, y: number,
   if (im) ctx.drawImage(im, x, y, s, s);
 }
 
-/** intro sting: the logo punches in on the brand colour */
+/** intro sting: the logo punches in on the brand colour; without one, the name */
 export function drawIntro(ctx: CanvasRenderingContext2D, W: number, H: number, b: Brand, local: number) {
   ctx.fillStyle = b.bg;
   ctx.fillRect(0, 0, W, H);
+  if (!b.logo) { if (b.name) spacedTitle(ctx, b.name, W / 2, H / 2, W * 0.86, Math.min(W, H) * 0.2, b.ink, local); return; }
   const s = Math.min(W, H) * 0.34 * lerp(0.4, 1, easeOutBack(clamp(local / 0.45, 0, 1)));
   ctx.save();
   ctx.globalAlpha = clamp(local / 0.15, 0, 1);

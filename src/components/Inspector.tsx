@@ -1,3 +1,5 @@
+import { GroundPicker } from './GroundPicker';
+import { leaveMyGround, setMyGround } from '../lib/myGround';
 import { ShortcutList } from './Shortcuts';
 import { TYPE_VOICES } from '../engine/livingSubs';
 import { framingMode, withFramingMode, type FramingMode } from '../engine/pageMoves';
@@ -315,7 +317,8 @@ function ProjectPanel() {
       </div>
       <ReviewList />
       <Section title="Arrière-plan">
-        <Seg<Background> value={p.background} options={[['blur', 'Flou'], ['halftone', 'Trame'], ['page', 'Planche'], ['color', 'Uni'], ['paper', 'Papier']]} onChange={(v) => set({ background: v })} />
+        <Seg<Background> value={p.background} options={[['blur', 'Flou'], ['halftone', 'Trame'], ['page', 'Planche'], ['color', 'Uni'], ['paper', 'Papier'], ['chaine', 'Ma chaîne']]} onChange={(v) => { if (v === 'chaine') setMyGround({ on: true }); else { set({ background: v }); leaveMyGround(); } }} />
+        {p.background === 'chaine' && <GroundPicker />}
         {p.background === 'color' && (
           <label className="color-row">
             <input type="color" value={p.bgColor} onChange={(e) => set({ bgColor: e.target.value }, 'bgc')} />

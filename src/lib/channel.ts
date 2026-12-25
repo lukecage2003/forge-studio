@@ -7,6 +7,7 @@ import type { VideoLang } from '../engine/lang';
  */
 export interface Channel { lang: VideoLang; faceless: boolean; /** the speaker's mic and room, measured by the mic check: the same cleaning on every take */ mic?: { floor: number; speech: number; denoise: 'light' | 'auto' | 'strong'; at: string }; /** the speaker's own voice correction, measured on a real take (engine/voiceMatch) */ voiceEq?: { f: number; g: number }[];
   /** the voice the speaker hides behind (engine/disguise), kept from one project to the next */ disguise?: 'naturelle' | 'masquee' | 'grave';
+  /** the set drawn behind the panels (engine/ground), kept from one project to the next */ ground?: import('./myGround').MyGround;
   /** the hook A/B tests read from the statistics (engine/hookStats): wins per opening, tests already counted */ hooks?: { wins: { A: number; B: number; C: number }; seen: string[] };
   /** the statistics reader of « Prêt à publier » (off by default: the user only edits) */ statsTool?: boolean;
   /** the hours of the posts, per language (the week plan) */ postHours?: { fr: string; en: string } }

@@ -8,7 +8,7 @@ import { importImage } from '../../src/engine/media';
 import { createRenderer, loadFonts } from '../../src/engine/render';
 import { newProject, newShot } from '../../src/store';
 import { layoutShots } from '../../src/engine/timeline';
-import type { Project, Shot, Transition, Motion } from '../../src/types';
+import type { Project, Rect, Shot, Transition, Motion } from '../../src/types';
 
 function page(seed: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -226,6 +226,14 @@ export async function renderViz(): Promise<Record<string, string>> {
     await ensureViz(proj.shots);
     createRenderer(W, H).draw(x, proj, comp === 'collision' ? 4.2 : 3.5);
     out[`monde-${comp}`] = c.toDataURL('image/png');
+  }
+  // the channel's ground (engine/ground): a wide panel, a tall one, and the slide where it stays still
+  for (const ground of ['noms', 'planche', 'rayons'] as const) for (const [name, at] of [['large', 1], ['glisse', 2.2], ['haute', 3.5]] as const) {
+    const cut = (r: Rect, vw: number) => ({ ...p.shots[0], pageId: 'pg0', rect: r, framing: 'fit' as const, shake: 0, stage: { treat: 'case', plain: true, aim: r }, path: [{ t: 0, cx: r.x + r.w / 2, cy: r.y + r.h / 2, vw }, { t: 1, cx: r.x + r.w / 2, cy: r.y + r.h / 2, vw }] });
+    const proj = { ...p, fx: [], background: 'chaine', brand: { name: 'moncompte', ground, tint: '#FFD400' },
+      shots: [{ ...cut({ x: 30, y: 30, w: 740, h: 360 }, 700), id: 'a', transition: 'cut' }, { ...cut({ x: 30, y: 420, w: 360, h: 750 }, 400), id: 'b', transition: 'slide', transitionDur: 0.5 }] } as unknown as typeof p;
+    createRenderer(W, H).draw(x, proj, at);
+    out[`decor-${ground}-${name}`] = c.toDataURL('image/png');
   }
   for (const e of CINE) {
     const proj = { ...p, shots: [{ ...p.shots[0], motion: 'static' as const, shake: 0 }], fx: [{ id: 'c', kind: 'cine', effect: e.id, start: 0, duration: 2, x: 0.5, y: 0.45, size: 1 }] } as unknown as typeof p;

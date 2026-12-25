@@ -120,7 +120,7 @@ export function TopBar() {
           { label: 'Assistant de montage', title: 'Tu demandes, il propose, tu valides', run: () => setUI({ assistantOpen: true }) },
           { label: 'Centre de contrôle IA', title: 'Fournisseurs, clés, coûts, confidentialité', run: () => setUI({ aiOpen: true }) },
           '-',
-          { label: 'Ma chaîne', title: 'Identité, intro, fin, miniatures', run: () => setUI({ channelOpen: true }) },
+          { label: 'Ma chaîne', title: 'Nom, décor derrière les cases, miniatures, intro, fin', run: () => setUI({ channelOpen: true }) },
           { label: 'Réglages', title: 'Google AI, apprentissage', run: () => setUI({ settingsOpen: true }) },
         ])}>Outils <ChevronDown size={13} /></button>
         <NextButton />

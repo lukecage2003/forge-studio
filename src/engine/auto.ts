@@ -1100,7 +1100,9 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
   if (music && !libMusic && music.sourceDuration - music.offset < total - 0.5) notes.push('La musique est plus courte que la vidéo : passe par la bibliothèque musicale pour la faire boucler sur les mesures.');
   if (st.rtl && p.readingOrder !== 'rtl') notes.push('Sens de lecture passé en manga (droite → gauche).');
   // channel identity: intro sting, a chapter card before each issue, YouTube end screen
-  const br = brandOf(proj);
+  const asked = brandOf(proj);
+  // an opening with neither a logo nor a name would be an empty card
+  const br = { ...asked, intro: asked.intro && !!(asked.logo || asked.name) };
   const card = (titleBg: string, text: string, duration: number, start?: number): Shot => ({
     ...newShot(proj, { pageId: null }), id: 'brand_' + uid(), titleBg, duration, start, layout: 'full', transition: 'cut', transitionDur: 0,
     caption: { ...proj.defaultCaption, text },

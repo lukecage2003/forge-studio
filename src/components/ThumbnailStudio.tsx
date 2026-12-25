@@ -267,7 +267,7 @@ export function ThumbnailStudio() {
       <div className="seg full" role="radiogroup" aria-label="Couleurs">
         {(Object.keys(THUMB_PALETTES) as ThumbPalette[]).map((k) => <button key={k} role="radio" aria-checked={palette === k} className={palette === k ? 'on' : ''} onClick={() => setPalette(k)}>{THUMB_PALETTES[k].label}</button>)}
       </div>
-      <label className="check-row"><input type="checkbox" checked={logo} onChange={(e) => setLogo(e.target.checked)} /> Ajouter le logo de la chaîne</label>
+      {!!b.logo && <label className="check-row"><input type="checkbox" checked={logo} onChange={(e) => setLogo(e.target.checked)} /> Ajouter le logo de la chaîne</label>}
       <input className="input ts-title" value={title} maxLength={22} placeholder="Titre (1 ou 2 mots)" onChange={(e) => setTitle(e.target.value)} aria-label="Titre de la miniature" />
 
       <div className="ts-slots">

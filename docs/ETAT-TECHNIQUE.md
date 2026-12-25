@@ -175,3 +175,11 @@ Mise en scène proposée d'office (`src/engine/cases.ts`, `filmCases` dans `src/
 - **Sons** : seulement si le dessin en montre un (`drawnSound`), plus cinq temps forts au plus ; la musique se tait juste avant.
 - **Pages** : la page n'étant jamais à l'écran, on n'en change plus parce qu'elle dure, mais parce que la même case dure (9 s d'affilée, `CUT_OUT_PANEL`). Mesuré sur cinq récits dont les réponses ont été écrites à la main : 192 phrases sur la bonne page contre 187, sur 239 ; aucun des cinq récits n'y perd.
 - **Limite** : le choix des cases reste le point faible. Sur un récit réel de 164 s, l'IA locale seule est encore loin des cases choisies en regardant les pages ; un service qui voit les pages (`src/engine/eye.ts`) est fait pour cela, mais n'a pas été mesuré sur ce récit.
+
+### Décor de la chaîne
+Arrière-plan « Ma chaîne » (`src/engine/ground.ts`) : le nom du compte, une couleur et un des trois dessins (mur de noms, planche vide, rayons), dessinés par le code, sans image. Le décor suit le temps de la vidéo : il ne saute pas aux coupes, et seules les cases bougent pendant un glissement.
+
+- **Cadrage** : la même image, réduite à 87 % et posée comme une carte. Le nom se lit entre 7 et 12 % de la hauteur, sous les onglets de TikTok.
+- **Mémoire** : le nom, le dessin et la couleur sont gardés dans le navigateur pour les prochains projets. Un ancien projet garde son fond.
+- **Logo** : Forge ne met plus de logo par défaut. Sans logo, l'intro écrit le nom ; sans nom non plus, elle n'est pas ajoutée.
+- **Non testé** : l'affichage dans les vraies applications TikTok et YouTube.

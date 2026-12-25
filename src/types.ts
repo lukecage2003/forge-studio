@@ -350,7 +350,8 @@ export interface RoughCutSettings {
 
 export interface Subtitle { s: number; e: number; text: string; words: { w: string; s: number; e: number }[] }
 
-export type Background = 'blur' | 'color' | 'page' | 'halftone' | 'paper';
+/** 'chaine' = the set drawn from the account's name (engine/ground) */
+export type Background = 'blur' | 'color' | 'page' | 'halftone' | 'paper' | 'chaine';
 
 export interface Project {
   id: string;
@@ -414,7 +415,7 @@ export interface Project {
   /** the look the Encyclopédie chose for the series, applied over the creative profile's */
   scriptLook?: Partial<Look>;
   /** channel identity (colours, logo, intro/outro) */
-  brand?: { bg?: string; ink?: string; logo?: string; intro?: boolean; outro?: boolean; /** title cards before named covers (off by default: no chapters in the channel's videos) */ chapters?: boolean; /** character name banners at first mention (off by default) */ nameTags?: boolean };
+  brand?: { bg?: string; ink?: string; logo?: string; /** the account's name on the networks */ name?: string; /** the set behind the panels (engine/ground) and its colour */ ground?: import('./engine/ground').GroundId; tint?: string; intro?: boolean; outro?: boolean; /** title cards before named covers (off by default: no chapters in the channel's videos) */ chapters?: boolean; /** character name banners at first mention (off by default) */ nameTags?: boolean };
   /** stressed moments of the voice (timeline seconds): slight punch-ins */
   emphasis?: number[];
   /** one of the two parts of a long video (engine/parts): the number goes in the publication text, never on screen */
