@@ -4,20 +4,20 @@ import type { Project } from '../types';
 import { layoutShots } from './timeline';
 import { hashSeed, rng } from './rng';
 import { TRANSITION } from './effects';
+import { AUTO_FILES, dress, LEAD, type SfxKind, type Sound } from './sfxPack';
 
 /**
  * Automatic sound design: an airy whoosh on moving transitions, a low impact
  * on splash pages and shake hits, a soft tick on cuts between panels, a punch
  * on shock words, a distant boom before the darkest moments. Real recorded
  * sounds (CC0 pack in public/sfx, see public/sfx/CREDITS.txt) when loaded,
- * synthesised ones otherwise (or when the project asks for them). Levels stay
- * under the voice.
+ * synthesised ones otherwise (or when the project asks for them). Which recorded
+ * sound an event gets is decided in sfxPack. Levels stay under the voice.
  */
-type Kind = 'whoosh' | 'impact' | 'swish' | 'punch' | 'boom';
+type Kind = SfxKind;
 const cache = new Map<string, AudioBuffer>();
 
 /* the real sound pack: decoded once per sample rate; the synth stays the fallback */
-const PACK: Record<Kind, string> = { whoosh: 'whoosh.mp3', impact: 'impact.mp3', swish: 'swish.mp3', punch: 'punch.mp3', boom: 'boom.mp3' };
 const pack = new Map<string, AudioBuffer>();
 const packTry = new Map<number, Promise<void>>();
 export function loadSfxPack(sampleRate = 48000): Promise<void> {
@@ -27,8 +27,8 @@ export function loadSfxPack(sampleRate = 48000): Promise<void> {
     if (typeof fetch === 'undefined' || typeof OfflineAudioContext === 'undefined') return;
     const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
     const ctx = new OfflineAudioContext(2, 1, sampleRate);
-    await Promise.all(Object.entries(PACK).map(async ([k, file]) => {
-      try { const r = await fetch(`${base}sfx/${file}`); if (r.ok) pack.set(k + sampleRate, await ctx.decodeAudioData(await r.arrayBuffer())); } catch { /* synth fallback */ }
+    await Promise.all(AUTO_FILES.map(async (id) => {
+      try { const r = await fetch(`${base}sfx/${id}.mp3`); if (r.ok) pack.set(id + sampleRate, await ctx.decodeAudioData(await r.arrayBuffer())); } catch { /* synth fallback */ }
     }));
   })();
   packTry.set(sampleRate, job);
@@ -49,11 +49,18 @@ function biquadBP(x: Float32Array, sr: number, f0At: (i: number) => number, q: n
   return y;
 }
 
-function make(ctx: BaseAudioContext, kind: Kind, real = true): AudioBuffer {
-  const recorded = real && pack.get(kind + ctx.sampleRate);
-  if (recorded) return recorded;
-  // the synth has no punch nor boom: its impact plays both
-  if (kind === 'punch' || kind === 'boom') kind = 'impact';
+/** the sound of an event and where its strongest moment is in it */
+function make(ctx: BaseAudioContext, kind: Kind, sound: Sound | null): { buf: AudioBuffer; at: number } {
+  // a sound that could not be loaded is replaced by the first pack's, then by the synth
+  const recorded = sound && pack.get(sound.id + ctx.sampleRate), first = sound && !recorded && pack.get(kind + ctx.sampleRate);
+  if (sound && recorded) return { buf: recorded, at: sound.at };
+  if (first) return { buf: first, at: LEAD[kind] };
+  return { buf: synth(ctx, kind), at: LEAD[kind] };
+}
+function synth(ctx: BaseAudioContext, kind: Kind): AudioBuffer {
+  // the synth has no punch, boom nor stamp: its impact plays them; a card laid down is its short swish
+  if (kind === 'punch' || kind === 'boom' || kind === 'stamp') kind = 'impact';
+  if (kind === 'card') kind = 'swish';
   const key = kind + ctx.sampleRate;
   const hit = cache.get(key);
   if (hit) return hit;
@@ -101,7 +108,7 @@ function make(ctx: BaseAudioContext, kind: Kind, real = true): AudioBuffer {
 }
 
 
-export interface SfxEvent { t: number; kind: Kind; gain: number }
+export interface SfxEvent { t: number; kind: Kind; gain: number; /** the recorded sound it plays */ sound?: Sound }
 
 /** when the voice starts again after a silence (seconds on the timeline) */
 export function phraseStarts(p: Project): number[] {
@@ -122,8 +129,12 @@ export function sfxEvents(p: Project): SfxEvent[] {
     const whoosh = TRANSITION[s.transition]?.sfx ?? 0;
     if (whoosh > 0) ev.push({ t: ts.start - 0.18, kind: 'whoosh', gain: whoosh });
     else if (s.transition === 'glide' && !isAlone(p, s)) ev.push({ t: ts.start - 0.05, kind: 'swish', gain: 0.25 });
-    // a stamp slammed on the investigation wall is heard when it lands
-    if (s.diagram?.visual && s.diagram.comp === WALL && s.diagram.kind === 'network') for (const at of timeWall(s.diagram, s.duration).stamp) if (at != null && at < s.duration) ev.push({ t: ts.start + at + 0.1, kind: 'impact', gain: 0.55 });
+    // on the investigation wall, each card laid down is heard, and each stamp when it lands
+    if (s.diagram?.visual && s.diagram.comp === WALL && s.diagram.kind === 'network') {
+      const w = timeWall(s.diagram, s.duration);
+      w.at.forEach((at, i) => { if (i && at < s.duration) ev.push({ t: ts.start + at, kind: 'card', gain: 0.3 }); });
+      for (const at of w.stamp) if (at != null && at < s.duration) ev.push({ t: ts.start + at + 0.1, kind: 'stamp', gain: 0.55 });
+    }
     if (s.shake > 0.3 || s.transition === 'flash') ev.push({ t: ts.start, kind: 'impact', gain: 0.5 + 0.5 * Math.min(1, s.shake) });
   }
   for (const f of p.fx ?? []) if (f.kind === 'callout') ev.push({ t: f.start, kind: 'impact', gain: 0.6 });
@@ -131,7 +142,7 @@ export function sfxEvents(p: Project): SfxEvent[] {
   for (const f of p.fx ?? []) if (f.kind === 'punch') ev.push({ t: f.start, kind: 'punch', gain: 0.55 }); else if (f.kind === 'duo') { ev.push({ t: Math.max(0, f.start - 0.5), kind: 'whoosh', gain: 0.5 }); ev.push({ t: f.start, kind: 'boom', gain: 0.45 }); }
   // nothing may be heard just before a phrase but silence: a sound that rises into its first word is taken for noise
   const starts = phraseStarts(p), leads = (e: SfxEvent) => (e.kind === 'whoosh' || e.kind === 'swish') && starts.some((t) => t > e.t + 0.02 && t < e.t + 0.6);
-  return budget(ev.filter((e) => e.t >= 0 && !leads(e)).sort((a, b) => a.t - b.t), p.autoSfx.perMin);
+  return dress(p, budget(ev.filter((e) => e.t >= 0 && !leads(e)).sort((a, b) => a.t - b.t), p.autoSfx.perMin));
 }
 
 /**
@@ -154,14 +165,17 @@ export function scheduleSfx(ctx: BaseAudioContext, dest: AudioNode, p: Project, 
   const nodes: AudioBufferSourceNode[] = [];
   const vol = p.autoSfx?.volume ?? 0.6;
   for (const e of sfxEvents(p)) {
-    if (e.t < t0 - 0.05 || e.t >= until) continue;
+    const { buf, at } = make(ctx, e.kind, p.autoSfx?.pack !== 'synth' ? e.sound ?? null : null);
+    // the strongest moment of every sound falls where the event wants it, whatever its length
+    const t = Math.max(0, e.t + LEAD[e.kind] - at);
+    if (t < t0 - 0.05 || t >= until) continue;
     const src = ctx.createBufferSource();
-    src.buffer = make(ctx, e.kind, p.autoSfx?.pack !== 'synth');
+    src.buffer = buf;
     const g = ctx.createGain();
     g.gain.value = vol * e.gain * 0.5;
     src.connect(g);
     g.connect(dest);
-    src.start(T0 + Math.max(0, e.t - t0));
+    src.start(T0 + Math.max(0, t - t0));
     nodes.push(src);
   }
   return nodes;

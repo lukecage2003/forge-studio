@@ -52,7 +52,7 @@ export const TOOL_CHECKS: { id: string; warm: () => Promise<unknown> }[] = [
       await M.shotChances(new Uint8Array(48 * 27 * 3)); await M.musicBeats(b, 0, 2); await M.musicMood(b);
     } },
   { id: 'sfx',
-    warm: () => Promise.all(['impact', 'punch', 'whoosh', 'boom', 'swish'].map((n) => fetch(baseUrl() + `sfx/${n}.mp3`).then((r) => r.arrayBuffer()))) },
+    warm: async () => Promise.all((await import('../engine/sfxPack')).SFX_FILES.map((n) => fetch(baseUrl() + `sfx/${n}.mp3`).then((r) => r.arrayBuffer()))) },
   { id: 'meaning',
     warm: async () => {
       const { embed, meaningFor } = await import('../engine/embed'), { embedImages, embedTexts } = await import('../engine/clip');

@@ -1,8 +1,9 @@
 import { WALL } from '../engine/viz/wall';
 import { CINE } from '../engine/cine';
+import { HAND } from '../engine/sfxPack';
 import { getState, setUI, update } from '../store';
 import {
-  addCine, addDiagram, addFx, addTitleCard, analyzeComics, aiRecut, classifyWithGoogle, clearPage, confirmMatch, deleteSelection, describePanels, duplicateShot, importAudioFiles,
+  addCine, addDiagram, addFx, addSound, addTitleCard, analyzeComics, aiRecut, classifyWithGoogle, clearPage, confirmMatch, deleteSelection, describePanels, duplicateShot, importAudioFiles,
   mergeWithNext, movePanel, moveShot, overlaySelectedPanel, patchFx, patchOverlay, redetect, redetectClassic, removePage, researchComics, setCameraMode, setOverlaySound,
   setPageKind, splitAtPlayhead, splitPanel, swapAlternative, togglePageLock, enlargePages, originalPage, togglePageSkip, trimToPlayhead, wholePage,
 } from '../actions';
@@ -154,6 +155,8 @@ export const panelMenu = (id: string): MenuItem[] => {
 };
 
 const importAudio = (k: AudioKind) => pick('audio/*,video/mp4', true, (f) => void importAudioFiles(k, f));
+/** a sound of the pack laid by hand: its strongest moment falls on the cursor */
+const sfxMenu = (): MenuItem[] => [{ label: 'Mon fichier…', run: () => importAudio('sfx') }, '-', ...HAND.map((h) => ({ label: h.label, run: () => void addSound(h.label, h.sound) }))];
 const addMenu = (): MenuItem[] => [
   { label: 'Carton titre', run: () => addTitleCard() },
   { label: 'Mot choc', run: () => addFx('callout') },
@@ -189,7 +192,7 @@ export function timelineMenu(t: number, fit: () => void): MenuItem[] {
     { label: 'Placer le curseur ici', run: () => seek(t) },
     '-',
     { label: 'Ajouter', items: addMenu() },
-    { label: 'Importer un son', items: [{ label: 'Voix off', run: () => importAudio('voice') }, { label: 'Musique', run: () => importAudio('music') }, { label: 'Bruitage', run: () => importAudio('sfx') }] },
+    { label: 'Importer un son', items: [{ label: 'Voix off', run: () => importAudio('voice') }, { label: 'Musique', run: () => importAudio('music') }, { label: 'Bruitage', items: sfxMenu() }] },
     '-',
     { label: 'Voir toute la vidéo', run: fit },
   ];
@@ -208,7 +211,7 @@ export const addAnyMenu = (quickRecord: () => void): MenuItem[] => [
   { label: 'Voix', items: [{ label: 'Voix off (fichier)', run: () => importAudio('voice') }, { label: 'M’enregistrer au prompteur', title: 'Coupe les blancs et les reprises', run: () => setUI({ recordOpen: true }) },
     { label: 'Enregistrement rapide', title: 'Sans prompteur, au curseur', run: quickRecord }] },
   { label: 'Musique', title: 'Tes morceaux, mixés au bon niveau', run: () => setUI({ libraryOpen: true }) },
-  { label: 'Bruitage', run: () => importAudio('sfx') },
+  { label: 'Bruitage', title: 'Ton fichier, ou un son de Forge posé au curseur', items: sfxMenu() },
   { label: 'Rush face caméra', run: () => pick('video/*', false, (f) => f[0] && void import('../rush').then((m) => m.importRush(f[0]))) },
   '-',
   ...addMenu(),
