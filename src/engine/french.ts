@@ -53,7 +53,8 @@ export interface FrenchWords { /** « genies » → « génies »: only words th
 export function unpackFrench(text: string): FrenchWords {
   const accents = new Map<string, string>(), verbs = new Set<string>();
   let last = '', second = false;
-  for (const l of text.split('\n')) {
+  // built on Windows, the file has other line ends
+  for (const l of text.split(/\r?\n/)) {
     if (l === '#') { second = true; last = ''; continue; }
     if (!l) continue;
     last = last.slice(0, parseInt(l[0], 36)) + l.slice(1);

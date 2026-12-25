@@ -42,6 +42,10 @@ describe('orthographe de la transcription', () => {
     expect(r.words.map((w) => w.w).join(' ')).toBe('Les jeunes génies de la planète Kimono suivent.');
     expect(spellFrench(said('Le grand Decide parle de genie.'), fr, ['Decide', 'Genie']).fixed).toEqual([]);
   });
+  it('la liste se lit aussi avec les fins de ligne de Windows', () => {
+    const win = unpackFrench('0génie\r\n5s\r\n#\r\n0riposte\r\n');
+    expect([[...win.accents], [...win.verbs]]).toEqual([[['genie', 'génie'], ['genies', 'génies']], ['riposte']]);
+  });
   it('laisse un mot dont les accents peuvent aller de deux façons', () => {
     expect(spellFrench(said('Il revele tout.'), fr).fixed).toEqual([]);
   });
