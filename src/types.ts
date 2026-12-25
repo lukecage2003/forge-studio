@@ -161,7 +161,7 @@ export interface Shot {
   seen?: string;
   chars?: string[];
   /** placed by the story matcher: the sentence it illustrates, confidence, alternatives (shot ids) */
-  match?: { sentence: string; conf: number; alts: string[]; source: 'local' | 'google'; /** the AI that looked at the pages and chose (its name), what it saw, and the camera move it asks for */ by?: string; why?: string; move?: 'travel' | 'push' | 'open' | 'page' | 'tilt'; /** the voice repeats what the balloon of this panel says */ quote?: true; /** the panel first chosen, to see at the export whether it was kept (engine/trust) */ first?: { pageId: string; rect: Rect }; /** other candidate panels, kept as page + frame (the panel shots themselves may not be in the edit) */ altPanels?: { pageId: string; rect: Rect; why: string }[] };
+  match?: { sentence: string; conf: number; alts: string[]; source: 'local' | 'google'; /** the AI that looked at the pages and chose (its name), what it saw, and the camera move it asks for */ by?: string; why?: string; move?: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card'; /** the voice repeats what the balloon of this panel says */ quote?: true; /** the panel first chosen, to see at the export whether it was kept (engine/trust) */ first?: { pageId: string; rect: Rect }; /** other candidate panels, kept as page + frame (the panel shots themselves may not be in the edit) */ altPanels?: { pageId: string; rect: Rect; why: string }[] };
   /** speech balloons inside the panel (page px), for the pop-in animation */
   balloons?: Rect[];
   /** camera path in page pixels (engine/camerapath): when set, it drives the camera */
@@ -453,6 +453,8 @@ export interface Project {
   rhythm?: { name: string; mid: number; short: number; long: number; open: number };
   /** panels the user picked by hand for a sentence: kept by every later auto edit (engine/corrections) */
   fixes?: import('./engine/corrections').Fix[];
+  /** what the user's own Claude decided for each sentence (engine/directed) */
+  directed?: import('./engine/directed').Directed[];
   /** storyboard: the plan of the video sentence by sentence, edited before the auto edit (engine/storyboard) */
   storyboard?: import('./engine/storyboard').Board;
   /** production management (studio): where the video stands, its checklist, notes */

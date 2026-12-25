@@ -53,6 +53,10 @@ l'idee ou la methode, ecrite a neuf pour Forge :
    NoSleep.js (Copyright (c) Rich Tibbett), tinycon (Copyright (c) 2015 Tom Moor), node-progress (Copyright (c) 2017
    TJ Holowaychuk), vcsi (Copyright (c) 2015-2019 amietn), comicinfo (Copyright (c) 2021 anansi-project) ;
    browser-fs-access (Google) et web-vitals (Copyright 2020 Google LLC), licence Apache 2.0.
+18. Extension pour l'app Claude (forge-claude.mcpb) : Model Context Protocol TypeScript SDK
+   (https://github.com/modelcontextprotocol/typescript-sdk), Copyright (c) 2024-2025 Model Context Protocol a Series of
+   LF Projects, LLC, et OpenTelemetry API (The OpenTelemetry Authors), licence Apache 2.0 ; zod (Copyright (c) 2025
+   Colin McDonnell), licence MIT. Leurs textes de licence sont aussi dans l'extension.
 
 Forge sait aussi parler a OmniRoute (https://github.com/cheaper-inference/OmniRoute, licence MIT),
 programme a installer a part : aucun de ses fichiers n'est copie ici.

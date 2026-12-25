@@ -38,6 +38,8 @@
   },
   "devDependencies": {
     "@mlc-ai/web-xgrammar": "0.1.27",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@types/d3-geo": "^3.1.1",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^24.19.2",
@@ -51,7 +53,8 @@
     "playwright": "1.63.0",
     "typescript": "~7.0.2",
     "vite": "^8.3.6",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
   },
   "description": "Forge — studio de montage comics pour TikTok, Shorts et YouTube"
 }

@@ -3,6 +3,7 @@ import { CPU_THREADS } from './hardware';
 import { HF_FILE, hfUrl } from './hfModel';
 import { onRelease } from './jobs';
 import { QUIET_MS, watchWorker, withQuietLimit } from './modelWait';
+import { rest } from '../lib/rest';
 
 /**
  * DeepFilterNet3 (Hendrik Schröter and contributors, MIT or Apache-2.0, https://github.com/Rikorose/DeepFilterNet):
@@ -181,7 +182,6 @@ const run: Infer = (erb, spec, T) => withQuietLimit<{ mask: Float32Array; coefs:
  */
 export async function filterVoice(channels: Float32Array[], sr: number, limitDb: number): Promise<Float32Array[] | null> {
   if (typeof Worker === 'undefined' || !channels.length) return null;
-  const rest = () => new Promise<void>((r) => setTimeout(r, 0));
   try {
     const out: Float32Array[] = [];
     for (const [i, c] of channels.entries()) {

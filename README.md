@@ -53,6 +53,16 @@ Dans Réglages, colle une clé Gemini (gratuite sur aistudio.google.com). Forge 
 
 La clé est stockée dans ce navigateur et les appels partent directement vers Google.
 
+### Monter avec Claude (ton abonnement, sans clé)
+
+*Outils → Monter avec Claude.* L’app Claude de ton PC pilote Forge : elle regarde tes pages, choisit la case de chaque phrase, lance le montage, regarde le résultat plan par plan et corrige.
+
+1. Télécharge l’extension (`forge-claude.mcpb`) et double-clique dessus : l’app Claude s’ouvre, « Installer ».
+2. Dans Forge, « Relier ». Si le navigateur demande l’accès à cet ordinateur, accepte.
+3. Dépose ta voix et tes pages, puis écris à Claude : « Monte ma vidéo dans Forge ».
+
+Tout se fait dans ton Forge ouvert et s’annule avec Ctrl+Z ; ce que tu corriges à la main passe toujours avant le choix de Claude. Les pages et le texte que Claude regarde lui sont envoyés, comme une image que tu lui donnes. Rien n’est demandé tant que tu n’as pas relié. Il faut l’app Claude (pas le site ni le téléphone).
+
 ## 5. Import de comics : PDF, CBZ, CBR, images
 
 Glisse un ou plusieurs **PDF**, **CBZ/ZIP**, **CBR/RAR**, CB7, CBT ou images (lus dans ton navigateur, rien n'est envoyé). Chaque page est rendue en haute définition, puis découpée :

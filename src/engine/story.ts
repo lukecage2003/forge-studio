@@ -4,6 +4,7 @@ import { matchLocal, panelDocs, type Assignment, type Doc } from './understand';
 import { embed, meaningFor } from './embed';
 import { dot, embedImages } from './clip';
 import { ensureMedia, getImage } from './media';
+import { CLAUDE, directedPlan, panelsOf } from './directed';
 import { fitOf, inContext, linesOf, matchMeaning, phrasesOf, repeatsBalloon, type Clue, type Fit } from './storyMatch';
 import { geminiMatchStory, hasGoogle, type SchemaIdea } from './google';
 import { applySourceHints } from './sourceHints';
@@ -28,7 +29,7 @@ import type { AiTask, ProviderId } from '../ai/types';
  * the meaning of the balloons, the drawings and the order of the story (engine/storyMatch),
  * or shared words when no model can be loaded.
  */
-export interface StoryPlan { /** how well every panel answers every sentence (absent without the models): what a panel is replaced by */ fit?: Fit; /** what a model that could not be downloaded left undone */ missing?: string[]; assign: (Assignment & { more: string[]; seen?: { by: string; why?: string; move?: NonNullable<Shot['match']>['move'] }; /** picked by the user */ fixed?: boolean })[]; /** sentences the user had settled */ fixed?: number; schemas: SchemaIdea[]; engine: 'local' | 'google'; /** who looked at the pages, in words */ by?: string; /** why Google was not used when it was asked for (refused by the cost mode, quota, network…) */ fallback?: string; /** the balloons could not be read (reader not downloaded): the match used the script, the names and the order only */ unread?: boolean }
+export interface StoryPlan { /** how well every panel answers every sentence (absent without the models): what a panel is replaced by */ fit?: Fit; /** what a model that could not be downloaded left undone */ missing?: string[]; assign: (Assignment & { more: string[]; seen?: { by: string; why?: string; move?: NonNullable<Shot['match']>['move'] }; /** picked by the user */ fixed?: boolean; /** these panels and no other */ exact?: boolean })[]; /** sentences the user had settled */ fixed?: number; /** sentences the user's own Claude decided */ directed?: number; schemas: SchemaIdea[]; engine: 'local' | 'google'; /** who looked at the pages, in words */ by?: string; /** why Google was not used when it was asked for (refused by the cost mode, quota, network…) */ fallback?: string; /** the balloons could not be read (reader not downloaded): the match used the script, the names and the order only */ unread?: boolean }
 
 /** a picture reduced to the square the picture model looks at: the whole of it, nothing cut from a tall page */
 async function square(img: CanvasImageSource, r: Rect): Promise<Blob | null> {
@@ -157,7 +158,7 @@ export async function lessonWork(p: Project, signal?: AbortSignal): Promise<{ wo
   const sentences = ideasOf(narration(p).sentences), said = sentences.map((s) => s.text);
   const like = p.shots.find((s) => s.pageId);
   const shot = (pageId: string, rect: Rect): Shot => { const s = p.shots.find((x) => x.pageId === pageId && overlap(panelOf(x), rect) > 0.7); return { ...(s ?? like!), id: uid(), pageId, rect, stage: undefined, group: undefined, text: s?.text, desc: s?.desc }; };
-  const panels = like ? p.pages.filter((g) => !g.skip).flatMap((g) => (g.panels?.length ? g.panels : p.shots.filter((s) => s.pageId === g.id && !s.diagram).map(panelOf)).map((r) => shot(g.id, r))) : [];
+  const panels = like ? p.pages.filter((g) => !g.skip).flatMap((g) => panelsOf(p, g.id).map((r) => shot(g.id, r))) : [];
   // a frame drawn by hand may be none of the panels found: it is offered to the AI too
   for (const f of p.fixes ?? []) if (p.pages.some((g) => g.id === f.pageId && !g.skip) && !panels.some((s) => s.pageId === f.pageId && overlap(s.rect, f.rect) >= 0.5)) panels.push(shot(f.pageId, f.rect));
   const order = new Map(p.pages.map((g, i) => [g.id, i]));
@@ -196,12 +197,21 @@ const credits = (c: Choice[]) => [...new Set(c.map((x) => x.by))].map((b, i) => 
 
 /** what the user already settled by hand holds; the rest is matched around it */
 export async function planStory(p: Project, panels: Shot[], sentences: Sentence[], engine: 'auto' | 'local' | 'google', onProgress?: (l: string, p: number) => void): Promise<StoryPlan> {
-  const fixed = settled(p.fixes, sentences.map((s) => s.text), panels);
-  const plan = await matchStory(p, panels, sentences, engine, fixed, onProgress);
-  if (!fixed.size) return plan;
-  const rest = plan.assign.filter((a) => !fixed.has(a.sentence)), old = new Map(plan.assign.map((a) => [a.sentence, a]));
-  const mine = [...fixed].map(([sentence, j]) => ({ sentence, shotId: panels[j].id, conf: 1, ...(old.get(sentence)?.quote && old.get(sentence)!.shotId === panels[j].id ? { quote: true as const } : {}), alts: [...new Set([old.get(sentence)?.shotId, ...(old.get(sentence)?.alts ?? [])])].filter((x): x is string => !!x && x !== panels[j].id).slice(0, 3), more: [], fixed: true }));
-  return { ...plan, assign: [...rest, ...mine].sort((a, b) => a.sentence - b.sentence), schemas: plan.schemas.filter((s) => !fixed.has(s.sentence)), fixed: fixed.size };
+  const said = sentences.map((s) => s.text), fixed = settled(p.fixes, said, panels);
+  // then what the user's own Claude decided after looking at the pages (src/claude)
+  const directed = directedPlan(p.directed, said, panels);
+  for (const i of fixed.keys()) directed.delete(i);
+  const known = new Map([...[...directed].map(([i, d]) => [i, d.panels[0]] as [number, number]), ...fixed]);
+  // every sentence settled: nothing left to look for, no model to load
+  const plan: StoryPlan = known.size === sentences.length ? { assign: [], schemas: [], engine: 'local' } : await matchStory(p, panels, sentences, engine, known, onProgress);
+  if (!known.size) return plan;
+  const rest = plan.assign.filter((a) => !known.has(a.sentence)), old = new Map(plan.assign.map((a) => [a.sentence, a]));
+  const held = [...known].map(([sentence, j]) => {
+    const was = old.get(sentence), d = directed.get(sentence);
+    return { sentence, shotId: panels[j].id, conf: d?.sure ?? 1, ...(d?.quote || was?.quote && was.shotId === panels[j].id ? { quote: true as const } : {}), alts: [...new Set([was?.shotId, ...(was?.alts ?? [])])].filter((x): x is string => !!x && x !== panels[j].id).slice(0, 3),
+      more: d ? d.panels.slice(1).map((k) => panels[k].id) : [], fixed: true, ...(d ? { exact: true, seen: { by: CLAUDE, why: d.why, move: d.move } } : {}) };
+  });
+  return { ...plan, assign: [...rest, ...held].sort((a, b) => a.sentence - b.sentence), schemas: plan.schemas.filter((s) => !known.has(s.sentence)), ...(fixed.size ? { fixed: fixed.size } : {}), ...(directed.size ? { directed: directed.size } : {}) };
 }
 
 async function matchStory(p: Project, panels: Shot[], sentences: Sentence[], engine: 'auto' | 'local' | 'google', fixed: Map<number, number>, onProgress?: (l: string, p: number) => void): Promise<StoryPlan> {

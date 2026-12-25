@@ -36,6 +36,7 @@ script ou voix ──────► narration ──► understand (OCR, bulles
 | Parole | `speech`, `whisper`, `google`, `lexicon`, `faces`, `segment` | dérushage, transcription, correction des noms, suivi du visage, détourage |
 | Compréhension | `understand`, `narration`, `story`, `embed`, `narrative` | OCR des bulles, phrases, appariement phrase ↔ case (Viterbi), temps forts du récit |
 | Montage | `auto`, `direction`, `brain`, `beats`, `emphasis`, `brand` | montage auto, 8 profils créatifs, apprentissage des corrections, beat, zooms d'accent, identité de chaîne |
+| Choix par Claude | `directed`, `src/claude/`, `claude/` (extension MCP) | l'app Claude de la personne regarde les pages, choisit les cases et relit le montage dans Forge |
 | Rendu | `render`, `motion`, `effects`, `gl/`, `scene3d`, `layers`, `vision`, `timeline` | dessin d'une image, jetons de mouvement, catalogue d'effets, transitions GPU, scènes 3D, relief 2.5D |
 | Son | `audio`, `sfx`, `loudness` | mixage, voix prioritaire, bruitages budgétés, mesure BS.1770 et limiteur |
 | Sortie | `export`, `otio`, `report`, `qc`, `validate`, `bench` | MP4 1080p / 4K, DaVinci, rapport qualité, contrôle avant export, réparation, banc de mesure |

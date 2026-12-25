@@ -88,6 +88,7 @@ export function commands(): Cmd[] {
     { id: 'gemini', studios: ['audio'], label: 'Transcrire le rush (Google)', group: 'Rush', run: () => void transcribe('gemini'), when: hasFace },
     { id: 'ai-tr', studios: ['audio'], label: 'Transcrire le rush (IA auto : Groq, Gemini ou local)', group: 'Rush', run: () => void transcribe('ai'), when: hasFace },
     { id: 'ai-center', studios: ['production'], label: 'Centre de contrôle IA (fournisseurs, clés, coûts)', group: 'IA', run: () => setUI({ aiOpen: true }) },
+    { id: 'claude', studios: ['editing'], label: 'Monter avec Claude (ton abonnement, sans clé)', group: 'IA', run: () => setUI({ claudeOpen: true }) },
     { id: 'ai-assist', studios: ['editing','script'], label: 'Assistant de montage', group: 'IA', run: () => setUI({ assistantOpen: true }) },
     { id: 'classify', studios: ['visual'], label: 'Classer les pages avec Google', group: 'Planches', run: () => void classifyWithGoogle() },
     { id: 'see-panels', studios: ['visual'], label: 'Décrire les cases (IA locale, sur le processeur)', group: 'Planches', run: () => void import('../actions').then((m) => m.describePanels()) },

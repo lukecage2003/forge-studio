@@ -13,11 +13,21 @@ const versionFile = (): Plugin => ({
   generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build, at: new Date().toISOString() }) }) },
 })
 
+/** the extension « Forge » for Claude's app (claude/), offered by Outils → Monter avec Claude: made with each build, and on demand while developing */
+const claudeExtension = (): Plugin => {
+  const make = async () => (await import('./scripts/claude-extension.mjs')).claudeExtension()
+  return {
+    name: 'forge-claude',
+    async generateBundle() { this.emitFile({ type: 'asset', fileName: 'forge-claude.mcpb', source: (await make()).bytes }) },
+    configureServer(server) { server.middlewares.use('/forge-claude.mcpb', (_req, res, next) => { make().then(({ bytes }) => { res.setHeader('content-type', 'application/octet-stream'); res.end(bytes) }, next) }) },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ command }) => ({
   // relative paths: the same build works at / and under /forge-studio/ (GitHub Pages)
   base: './',
-  plugins: [react(), versionFile()],
+  plugins: [react(), versionFile(), claudeExtension()],
   // dev server only: libarchive finds its WebAssembly file next to itself, and a library discovered
   // late would reload the page in the middle of an import
   optimizeDeps: { exclude: ['libarchive.js'], include: ['signalsmith-stretch', 'ml-random-forest'] },

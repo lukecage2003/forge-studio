@@ -1,0 +1,21 @@
+{
+  "manifest_version": "0.3",
+  "name": "forge",
+  "display_name": "Forge",
+  "version": "1.0.0",
+  "description": "Claude monte tes vidéos comics dans Forge : il regarde tes pages, choisit la case de chaque phrase et vérifie le montage.",
+  "long_description": "Ouvre Forge, dépose ta voix et tes pages, puis demande à Claude : « Monte ma vidéo dans Forge ».\n\nClaude regarde les pages, choisit la case qui montre chaque phrase, lance le montage, regarde le résultat et corrige. Tout se passe dans ton Forge ouvert, et tout s’annule avec Ctrl+Z.\n\nL’extension relie Claude à Forge sur ton ordinateur seulement. Les pages et le texte que Claude regarde partent chez Claude, comme une image que tu lui envoies.",
+  "author": { "name": "Forge Studio", "url": "https://github.com/lukecage2003/forge-studio" },
+  "repository": { "type": "git", "url": "https://github.com/lukecage2003/forge-studio.git" },
+  "homepage": "https://lukecage2003.github.io/forge-studio/",
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.mjs",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/server/index.mjs"], "env": {} }
+  },
+  "tools": [],
+  "prompts": [],
+  "keywords": ["comics", "vidéo", "montage", "TikTok", "Shorts"],
+  "compatibility": { "platforms": ["win32", "darwin", "linux"], "runtimes": { "node": ">=20.0.0" } }
+}

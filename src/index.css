@@ -1205,6 +1205,16 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .script-box .row { display: flex; gap: 8px; }
 .link-btn.script-ok { color: #3fbf6f; display: inline-flex; align-items: center; gap: 4px; }
 .direct-panel.finishing { padding: 6px 10px; }
+.direct-panel.claude-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; font-size: 12.5px; }
+.claude-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.claude-steps li { display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r); }
+.claude-steps li > span { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--ember); color: #fff; font-size: 12.5px; font-weight: 700; }
+.claude-steps li.done > span { background: var(--ok); }
+.claude-steps li > div { flex: 1; min-width: 0; }
+.claude-steps b { display: block; font-size: 13px; }
+.claude-steps small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.claude-steps .btn, .claude-steps .spin { flex: none; }
+.claude-steps a.btn { color: inherit; text-decoration: none; }
 .finishing .alone { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: pointer; }
 .fin-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
 .fin-row > b { color: var(--accent, #FF5A1F); text-transform: uppercase; font-size: 11px; letter-spacing: .08em; }

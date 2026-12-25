@@ -118,6 +118,7 @@ export function TopBar() {
         <button className="icon-btn" disabled={!canRedo} onClick={redo} title="Rétablir (Ctrl+Maj+Z)"><Redo2 size={17} /></button>
         <button className="btn ghost sm menu-btn" aria-haspopup="menu" onClick={(e) => buttonMenu(e, [
           { label: 'Toutes les commandes', keys: 'Ctrl K', run: () => setUI({ paletteOpen: true }) },
+          { label: 'Monter avec Claude', title: 'Avec ton abonnement : Claude regarde tes pages et choisit les cases', run: () => setUI({ claudeOpen: true }) },
           { label: 'Assistant de montage', title: 'Tu demandes, il propose, tu valides', run: () => setUI({ assistantOpen: true }) },
           { label: 'Centre de contrôle IA', title: 'Fournisseurs, clés, coûts, confidentialité', run: () => setUI({ aiOpen: true }) },
           '-',

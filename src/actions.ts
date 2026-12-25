@@ -21,6 +21,7 @@ import { gutterAt, mergeShots, reframe, splitAxis, splitRect } from './engine/pa
 import type { PageCut } from './engine/detect';
 import { PAGE_KINDS, type PageKind } from './types';
 import { panelOf, withFix } from './engine/corrections';
+import { withPanel } from './engine/staging';
 import { alone } from './engine/mix';
 import { uid } from './lib/util';
 import { informative } from './lib/mediaLibrary';
@@ -662,7 +663,7 @@ export async function describePanels() {
 
 /** pick another panel for a placed shot (keeps its timing) */
 export function swapPanel(shotId: string, pageId: string, rect: Rect) {
-  update((p) => ({ ...withFix(p, shotId, pageId, rect), shots: p.shots.map((s) => (s.id === shotId ? { ...s, pageId, rect, focus: undefined, zone: undefined, match: s.match ? { ...s.match, conf: 1 } : undefined } : s)) }));
+  update((p) => { const x = withPanel(withFix(p, shotId, pageId, rect), shotId, pageId, rect); return { ...x, shots: x.shots.map((s) => (s.id === shotId ? { ...s, match: s.match ? { ...s.match, conf: 1 } : undefined } : s)) }; });
 }
 const confirmed = (p: Project, id: string) => { const s = p.shots.find((x) => x.id === id); return s?.pageId ? withFix(p, id, s.pageId, panelOf(s)) : p; };
 export const confirmMatch = (shotId: string) =>

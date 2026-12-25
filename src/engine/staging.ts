@@ -17,6 +17,7 @@ import { FORMATS } from '../types';
 import type { Format, FxItem, Motion, Overlay, Page, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
 import { alone, mixStyles, styled, together, type MixKind } from './mix';
 import { caseCamera, caseMove, caseMusic, coverCamera, CASE_FR, HITS, PUSH_EVERY, shapeOf, wayTo, type CaseHit, type CaseMove, type CaseSay } from './cases';
+import { CLAUDE, styledShots } from './directed';
 import { SUB_ANIMS, withBreaths, withOpening, withoutOpening } from './identity';
 import { leaning, type Theme } from './angle';
 import { glideTime, keepInside, withArcs, type CamKey } from './camerapath';
@@ -97,25 +98,41 @@ const LINK = /^(et|mais|puis|donc|car|ou|qui|que|qu|pour|quand|alors|sauf|parce|
 const bare = (w: string) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’'].*$/, '').replace(/[^a-z0-9]/g, '');
 
 export interface Idea { words: Word[]; text: string }
+const spanOf = (a: Word[]) => a[a.length - 1].e - a[0].s;
+/** the best place to cut these words in two, each part at least `min` seconds long (-1: none) */
+function joint(ws: Word[], min: number): { best: number; top: number } {
+  let best = -1, top = -Infinity;
+  for (let k = 1; k < ws.length; k++) {
+    const a = ws[k].s - ws[0].s, b = ws[ws.length - 1].e - ws[k].s;
+    if (a < min || b < min) continue;
+    const gap = Math.max(0, ws[k].s - ws[k - 1].e);
+    const q = (/[,;:—–]["”’)]?$/.test(ws[k - 1].w) ? 2.2 : 0) + Math.min(2, gap * 5) + (LINK.test(bare(ws[k].w)) ? 1 : 0)
+      - (LINK.test(bare(ws[k - 1].w)) || bare(ws[k - 1].w).length < 3 ? 1.2 : 0) - Math.abs(a - b) / (a + b) * 0.8;
+    if (q > top) { top = q; best = k; }
+  }
+  return { best, top };
+}
+/** at least `n` ideas, when the words last long enough for it: the longest one is cut again (several panels chosen for one sentence) */
+export function atLeast(list: Idea[], n: number, min = 0.7): Idea[] {
+  const out = [...list], idea = (ws: Word[]): Idea => ({ words: ws, text: ws.map((w) => w.w).join(' ') });
+  while (out.length < n) {
+    const cut = out.map((q, i) => ({ i, ...(q.words.length > 1 ? joint(q.words, min) : { best: -1 }), d: q.words.length ? spanOf(q.words) : 0 })).filter((x) => x.best > 0).sort((a, b) => b.d - a.d)[0];
+    if (!cut) break;
+    const ws = out[cut.i].words;
+    out.splice(cut.i, 1, idea(ws.slice(0, cut.best)), idea(ws.slice(cut.best)));
+  }
+  return out;
+}
 /** the sentence cut into its ideas: at the commas and the breaths first, then before a link word; each long enough to be seen */
 export function ideas(words: Word[], min: number, max: number): Idea[] {
   if (!words.length) return [];
-  const len = (a: Word[]) => a[a.length - 1].e - a[0].s;
   const split = (ws: Word[]): Word[][] => {
     // from the start of one idea to the start of the next is what the eye gets
-    if (ws.length < 4 || len(ws) < 2 * min) return [ws];
-    let best = -1, top = -Infinity;
-    for (let k = 1; k < ws.length; k++) {
-      const a = ws[k].s - ws[0].s, b = ws[ws.length - 1].e - ws[k].s;
-      if (a < min || b < min) continue;
-      const gap = Math.max(0, ws[k].s - ws[k - 1].e);
-      const q = (/[,;:—–]["”’)]?$/.test(ws[k - 1].w) ? 2.2 : 0) + Math.min(2, gap * 5) + (LINK.test(bare(ws[k].w)) ? 1 : 0)
-        - (LINK.test(bare(ws[k - 1].w)) || bare(ws[k - 1].w).length < 3 ? 1.2 : 0) - Math.abs(a - b) / (a + b) * 0.8;
-      if (q > top) { top = q; best = k; }
-    }
+    if (ws.length < 4 || spanOf(ws) < 2 * min) return [ws];
+    const { best, top } = joint(ws, min);
     if (best < 0) return [ws];
     // a clear articulation is a cut; without one, only an idea held too long is divided
-    if (top < 1 && len(ws) <= max) return [ws];
+    if (top < 1 && spanOf(ws) <= max) return [ws];
     return [...split(ws.slice(0, best)), ...split(ws.slice(best))];
   };
   return split(words).map((ws) => ({ words: ws, text: ws.map((w) => w.w).join(' ') }));
@@ -280,12 +297,16 @@ export function withStaging(p: Project, id: StagingId): Project {
   runs.forEach((run, ri) => {
     if (run.sen < 0) { beats.push(...run.shots); return; }
     const words = sentences.filter((_, k) => k === run.sen || (k > run.sen && sentences[k].s < run.end - 0.2 && !(runs[ri + 1]?.sen === k))).flatMap((s) => s.words).filter((w) => w.s > run.start - 0.3 && w.s < run.end);
-    const list: Idea[] = words.length ? ideas(words, V.min, V.max) : [{ words: [], text: run.shots[0].shot.match?.sentence ?? '' }];
+    // several panels chosen by the user's own Claude for this sentence: each one is shown, whatever the number of ideas
+    const several = run.shots.length > 1 && run.shots.every((t) => t.shot.match?.by === CLAUDE) ? run.shots.filter((t, i, l) => !i || t.shot.pageId !== l[i - 1].shot.pageId || !near(aimOf(t.shot), aimOf(l[i - 1].shot))) : [];
+    // (cut where the edit put them, on a word)
+    const parts = several.map((t, i) => words.filter((w) => (!i || w.s >= t.start - 0.05) && (i === several.length - 1 || w.s < several[i + 1].start - 0.05))), each = several.length > 1 && parts.every((q) => q.length);
+    const list: (Idea & { shot?: Shot })[] = each ? parts.flatMap((q, i) => ideas(q, V.min, V.max).map((x) => ({ ...x, shot: several[i].shot }))) : words.length ? ideas(words, V.min, V.max) : [{ words: [], text: run.shots[0].shot.match?.sentence ?? '' }];
     const nextAim = runs[ri + 1]?.sen >= 0 ? runs[ri + 1].shots[0].shot : null;
     let prev: { page: string; aim: Rect } | null = null;
     list.forEach((q, k) => {
       const at = k === 0 ? run.start : r3(q.words[0].s - LEAD), end = k === list.length - 1 ? run.end : r3(list[k + 1].words[0].s - LEAD);
-      const base = (run.shots.find((t) => (at + end) / 2 < t.end) ?? run.shots[run.shots.length - 1]).shot, pg = pages.get(base.pageId!)!;
+      const base = q.shot ?? (run.shots.find((t) => (at + end) / 2 < t.end) ?? run.shots[run.shots.length - 1]).shot, pg = pages.get(base.pageId!)!;
       let aim = aimOf(base);
       // the same panel for several ideas: the eye goes on reading the page, unless the next sentence is about that panel
       // (« Case par case »: the camera moves inside the panel instead, the next one was never checked against what is said)
@@ -465,7 +486,7 @@ export function withStaging(p: Project, id: StagingId): Project {
 }
 
 /** the camera an AI that looked at the panel asked for (engine/eye), as a move inside that panel */
-const ASKED: Partial<Record<Treat, CaseMove>> = { travel: 'glisse', tilt: 'glisse', push: 'avance', open: 'recule', page: 'recule' };
+const ASKED: Partial<Record<Treat, CaseMove>> = { travel: 'glisse', tilt: 'glisse', push: 'avance', open: 'recule', page: 'recule', card: 'tenu' };
 /** the treatment each move stands for: the report and the « is it like the last one » count them */
 const AS: Record<CaseMove, Treat> = { avance: 'push', recule: 'open', glisse: 'travel', tenu: 'card' };
 /** a new part of the story, said as such: « Pendant ce temps », « Le lendemain », « Trois ans plus tard » */
@@ -508,6 +529,44 @@ export function withStyle(p: Project, id: string, kind: MixKind | null): Project
 export const cutOut = (p: Project) => p.shots.filter((s) => s.stage?.plain).length * 2 > p.shots.length;
 /** the height of the words: under the panel on a vertical video, above the app's description; lower on a wide one */
 const wordsAt = (f: Format) => (FORMATS[f].w > FORMATS[f].h ? 0.86 : 0.72);
+/** the camera of a panel cut out, computed again: another shape of video, or another panel */
+function filmed(s: Shot, pg: Page, W: number, A: number): CamKey[] {
+  const r = s.rect, tight = tightOf(W)(pg), e = aimAt(pg, r), eye = { x: (e.x - r.x) / r.w, y: (e.y - r.y) / r.h };
+  const move = (Object.keys(AS) as CaseMove[]).find((m) => AS[m] === s.stage!.treat) ?? 'avance', look = { aspect: A, tight, d: s.duration, letters: pg.letters, faces: pg.faces };
+  const { from, to } = wayAcross(move, eye, shapeOf(r, A, tight).wide);
+  return (s.stage!.mix?.kind === 'plein' ? coverCamera(r, eye, look) : null) ?? caseCamera(r, move, from, to, look);
+}
+/**
+ * another panel for one shot, picked by hand or by an AI: its time and its words stay, the camera is made for the new
+ * drawing. In « Case par case » it is cut out like the others and keeps its style when the new panel lends itself to it.
+ */
+export function withPanel(p: Project, id: string, pageId: string, rect: Rect, o: { /** the camera move asked for */ treat?: Treat; /** changed by an AI: the shot stays Forge's, a new staging may film it again */ auto?: boolean } = {}): Project {
+  const was = p.shots.find((s) => s.id === id), pg = p.pages.find((g) => g.id === pageId), { w: W, h: H } = FORMATS[p.format];
+  if (!was || !pg) return p;
+  const kind = was.stage?.mix?.kind, plain = !!was.stage?.plain && !!pg.width;
+  // a board holds the panels of its neighbours: undone first, made again after
+  const x = plain && kind ? withStyle(p, id, null) ?? p : p, n = x.shots.findIndex((s) => s.id === id), r = { ...rect };
+  const shots = x.shots.map((s, i): Shot => {
+    // a glide or a slide went from one panel to the other: with a new one it is a plain cut
+    const loose = (i === n || i === n + 1) && !!s.stage?.plain && (s.transition === 'glide' || s.transition === 'slide') ? { transition: 'cut' as Transition, transitionDur: 0, sfx: s.sfx === 'auto' ? ('none' as const) : s.sfx } : {};
+    if (i !== n) return loose.transition && s.stage ? { ...s, ...loose, stage: { ...s.stage, way: undefined } } : s;
+    const fresh: Shot = { ...s, ...loose, pageId, rect: r, focus: undefined, zone: undefined, shape: undefined, balloons: undefined, group: undefined, relief: undefined, sound: undefined, inPage: undefined, shared: undefined, text: undefined, desc: undefined, seen: undefined, chars: undefined, auto: o.auto ? s.auto : undefined, cutout: s.stage ? undefined : s.cutout };
+    if (!plain) return { ...fresh, path: undefined, stage: undefined };
+    const cut: Shot = { ...fresh, stage: { ...s.stage!, treat: o.treat && ASKED[o.treat] ? AS[ASKED[o.treat]!] : s.stage!.treat, aim: r, way: undefined, paths: undefined } };
+    return { ...cut, path: filmed(cut, pg, W, W / H) };
+  });
+  const out = { ...x, shots };
+  return (plain && kind && withStyle(out, id, kind)) || out;
+}
+/** the styles the user's own Claude asked for (engine/directed), where the panel lends itself to them; the others stay as they were */
+export function withDirectedStyles(p: Project): Project {
+  let x = p;
+  for (const { id, style } of styledShots(p)) {
+    const s = x.shots.find((q) => q.id === id), kind = style === 'seule' ? null : style;
+    if (s && (s.stage?.mix?.kind ?? null) !== kind) x = withStyle(x, id, kind) ?? x;
+  }
+  return x;
+}
 /**
  * the same edit in another shape of video: each panel cut out is framed again for it (a tall one stands whole in a
  * wide video), its timing, order and sounds untouched. The framing of the first shape is kept and comes back with it.
@@ -520,12 +579,7 @@ export function withFormat(p: Project, format: Format): Project {
     if (!s.stage?.plain || !s.path?.length || !pg?.width) return s;
     const r = s.rect, kept = s.stage.paths?.[format], stage = { ...s.stage, paths: { ...s.stage.paths, [p.format]: { r, path: s.path } } };
     if (kept && near(kept.r, r)) return { ...s, stage, path: kept.path };
-    const tight = Math.min(W / (STAGE_UPSCALE * (pg.fine ? FINE_CLOSER : 1)), pg.width), e = aimAt(pg, r), eye = { x: (e.x - r.x) / r.w, y: (e.y - r.y) / r.h };
-    const move = (Object.keys(AS) as CaseMove[]).find((m) => AS[m] === s.stage!.treat) ?? 'avance';
-    const { from, to } = wayAcross(move, eye, shapeOf(r, A, tight).wide);
-    const cover = s.stage.mix?.kind === 'plein' ? coverCamera(r, eye, { aspect: A, tight, d: s.duration, letters: pg.letters, faces: pg.faces }) : null;
-    if (cover) return { ...s, stage, path: cover };
-    return { ...s, stage, path: caseCamera(r, move, from, to, { aspect: A, tight, d: s.duration, letters: pg.letters, faces: pg.faces }) };
+    return { ...s, stage, path: filmed(s, pg, W, A) };
   });
   if (p.staging === 'cases' && p.subtitleStyle.y === wordsAt(p.format)) x.subtitleStyle = { ...p.subtitleStyle, y: wordsAt(format) };
   return x;
@@ -612,6 +666,7 @@ export function withStagedFinish(p0: Project, id: StagingId): Project {
   let x = withStaging(p.staging ? p : withTaste(p).project, id);
   if (x === p || !x.staging) return p0;
   if (id === 'cases') {
+    if (x.directed?.length) x = withDirectedStyles(x);
     // nothing over the picture: the panels, the words, a few sounds, and the music silent before the strong moments
     const words = narration(x).sentences.flatMap((s) => s.words), hits: CaseHit[] = layoutShots(x).filter((t) => t.shot.stage && t.shot.sfx === 'impact').map((t) => ({ t: t.start, end: t.end, death: DEATH.test(plain(words.filter((w) => w.s >= t.start - 0.05 && w.s < t.end).map((w) => w.w).join(' '))) }));
     const curve = caseMusic(hits);

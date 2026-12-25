@@ -38,6 +38,7 @@ if (manifest) {
 } else if (!remote) problems.push('.vite/manifest.json absent : build.manifest doit rester activé');
 const version = await get('version.json');
 if (!version) problems.push('version.json absent');
+if (!(await get('forge-claude.mcpb'))) problems.push('forge-claude.mcpb absent (Outils → Monter avec Claude)');
 // older files kept for open tabs: they must be reachable too
 const ages = await get('assets-ages.json');
 let kept = 0;

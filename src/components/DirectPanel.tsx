@@ -2,7 +2,7 @@ import { pickFiles } from '../lib/util';
 import { PAGE_ACCEPT } from '../engine/importers';
 import { framingMode, withFramingMode, type FramingMode } from '../engine/pageMoves';
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { AudioLines, BookOpen, Check, Loader2, Mic, Wand2, AlertTriangle, FileText, Scissors, Play, X, ChevronDown, Clapperboard } from 'lucide-react';
+import { AudioLines, BookOpen, Check, Loader2, Mic, Wand2, AlertTriangle, FileText, Scissors, Play, X, ChevronDown, Clapperboard, Sparkles } from 'lucide-react';
 import { buttonMenu } from '../lib/menu';
 import { getState, setUI, update, useStore } from '../store';
 import { toast } from './Toast';
@@ -22,6 +22,8 @@ const heardOf = (p: Project) => (voicesMeasured(p) ? voiceCuts(p) : undefined);
 import { canRestore, directEdit, directState, importAudioAuto, maybeDirect, onDirect, restoreCleaned, STEPS } from '../lib/direct';
 import { importPages } from '../actions';
 import { NeuralOrb } from './NeuralOrb';
+import { claudeState, onClaude } from '../claude/link';
+import { ASK_CLAUDE, copyAsk } from '../claude/ask';
 import { installText, useInstall } from '../lib/autoInstall';
 
 /**
@@ -60,7 +62,11 @@ export function DirectPanel() {
   const d = useDirect();
   const hasVoice = useStore((s) => s.project.audio.some((a) => a.kind === 'voice') || !!s.project.aroll);
   const edited = useStore((s) => s.project.shots.some((x) => x.auto && x.match));
-  if (d.running || d.error) return <div className="direct-panel"><DirectSteps /></div>;
+  const claude = useSyncExternalStore(onClaude, claudeState);
+  const busy = claude.doing && <div className="direct-panel claude-line" role="status"><Sparkles size={14} /> Claude {claude.doing}…</div>;
+  if (d.running || d.error) return <><div className="direct-panel"><DirectSteps /></div>{busy}</>;
+  if (busy) return busy;
+  if (d.forClaude && !edited && claude.link === 'on') return <div className="direct-panel claude-line" role="status"><Sparkles size={14} /> Tout est prêt. Écris à Claude : « {ASK_CLAUDE} » <button className="btn sm" onClick={() => void copyAsk()}>Copier</button></div>;
   return edited && hasVoice ? <Finishing /> : null;
 }
 

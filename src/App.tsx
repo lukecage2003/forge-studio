@@ -28,6 +28,7 @@ const RecordModal = lazy(() => import('./components/RecordModal').then((m) => ({
 const StoryboardModal = lazy(() => import('./components/StoryboardModal').then((m) => ({ default: m.StoryboardModal })));
 const TasksPanel = lazy(() => import('./components/TasksPanel').then((m) => ({ default: m.TasksPanel })));
 const ProjectsModal = lazy(() => import('./components/ProjectsModal').then((m) => ({ default: m.ProjectsModal })));
+const ClaudeModal = lazy(() => import('./components/ClaudeModal').then((m) => ({ default: m.ClaudeModal })));
 const ReviewModal = lazy(() => import('./components/ReviewModal').then((m) => ({ default: m.ReviewModal })));
 const LiveLog = lazy(() => import('./components/LiveModal').then((m) => ({ default: m.LiveLog })));
 import { RushEditor } from './components/RushEditor';
@@ -50,6 +51,7 @@ import { installOneTab } from './lib/oneTab';
 import { opened, opening } from './lib/opening';
 import { Opening } from './components/Opening';
 import { installLiveness } from './lib/liveness';
+import { installClaude } from './claude/link';
 import { TwoTabs } from './components/TwoTabs';
 import { ShortcutSheet } from './components/Shortcuts';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -66,6 +68,7 @@ export default function App() {
   const scriptOpen = useStore((s) => !!s.ui.scriptOpen);
   const aiOpen = useStore((s) => !!s.ui.aiOpen);
   const assistantOpen = useStore((s) => !!s.ui.assistantOpen);
+  const claudeOpen = useStore((s) => !!s.ui.claudeOpen);
   const libraryOpen = useStore((s) => !!s.ui.libraryOpen);
   const sceneOpen = useStore((s) => !!s.ui.sceneOpen);
   const takesOpen = useStore((s) => !!s.ui.takesOpen);
@@ -122,7 +125,7 @@ export default function App() {
       // production orchestrator: resumes the tasks a previous session left unfinished
       try { const { startOrchestrator } = await import('./production/orchestrator'); await opening('tâches en attente', startOrchestrator, 10000); } catch (e) { console.warn('File de tâches indisponible :', e); }
       setBooted(true); opened();
-      installOneTab(); installLaunch(); installLiveness();
+      installOneTab(); installLaunch(); installLiveness(); installClaude();
       // opened by « Envoyer à Forge » in the Encyclopédie Comics: its script and pages come in
       // the tools install themselves in the background, a moment after the opening
       void Promise.all([import('./lib/autoInstall'), import('./production/orchestrator')]).then(([a, o]) => a.installSoon(o.forgeBusy, (t) => toast(t))).catch(() => {});
@@ -136,7 +139,7 @@ export default function App() {
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, select, [contenteditable]')) return;
       const { ui, project } = getState();
-      if (ui.exportOpen || ui.autoOpen || ui.settingsOpen || ui.paletteOpen || ui.keysOpen || ui.channelOpen || ui.scriptOpen || ui.aiOpen || ui.assistantOpen || ui.libraryOpen || ui.watchOpen || ui.sceneOpen || ui.takesOpen || ui.liveOpen || ui.reviewOpen || ui.projectsOpen || ui.storyboardOpen || ui.mediaOpen || ui.recordOpen || ui.batchOpen || ui.publishOpen) return;
+      if (ui.exportOpen || ui.autoOpen || ui.settingsOpen || ui.paletteOpen || ui.keysOpen || ui.channelOpen || ui.scriptOpen || ui.aiOpen || ui.assistantOpen || ui.claudeOpen || ui.libraryOpen || ui.watchOpen || ui.sceneOpen || ui.takesOpen || ui.liveOpen || ui.reviewOpen || ui.projectsOpen || ui.storyboardOpen || ui.mediaOpen || ui.recordOpen || ui.batchOpen || ui.publishOpen) return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setUI({ paletteOpen: true }); return; }
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
@@ -236,6 +239,7 @@ export default function App() {
       {scriptOpen && <ErrorBoundary area="fenêtre"><ScriptModal /></ErrorBoundary>}
       {aiOpen && <ErrorBoundary area="fenêtre"><AiCenter /></ErrorBoundary>}
       {assistantOpen && <ErrorBoundary area="fenêtre"><AssistantModal /></ErrorBoundary>}
+      {claudeOpen && <ErrorBoundary area="fenêtre"><ClaudeModal /></ErrorBoundary>}
       {takesOpen && <ErrorBoundary area="fenêtre"><TakesModal /></ErrorBoundary>}
       {sceneOpen && <ErrorBoundary area="fenêtre"><SceneModal /></ErrorBoundary>}
       {watchOpen && <ErrorBoundary area="fenêtre"><WatchModal /></ErrorBoundary>}

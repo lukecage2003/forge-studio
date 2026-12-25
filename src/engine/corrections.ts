@@ -9,7 +9,7 @@ export interface Fix { said: string; pageId: string; rect: Rect }
 const MAX = 400;
 
 const wordsOf = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9]+/g) ?? [];
-const plain = (t: string) => wordsOf(t).join(' ');
+export const plain = (t: string) => wordsOf(t).join(' ');
 /** shared surface of two frames, 0..1 */
 export function overlap(a: Rect, b: Rect): number {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);

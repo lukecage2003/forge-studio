@@ -15,7 +15,9 @@ import { segmentsOf } from './timeline';
 import { alignScript } from './align';
 import { isFiller, keptShare, toTimeline, segsDuration, type Seg } from './speech';
 import { validateProject } from './validate';
-import { ideasOf, narration } from './narration';
+import { holdsOn, narration, storySentences } from './narration';
+import { atLeast } from './staging';
+import { panelsBack } from './directed';
 import { allSeen, drawnBetween, jumpedPage, nextPage, outstayed, sameMoment } from './pageStay';
 import { planStory, type StoryPlan } from './story';
 import { applyCueMontage, cueLook, cueOf } from './sourceHints';
@@ -355,7 +357,9 @@ export function sentencesOf(words: Word[]) {
   words.forEach((w, i) => {
     cur.push(w);
     const next = words[i + 1];
-    if (/[.!?…]$/.test(w.w) || (next && next.s - w.e > 0.7) || cur.length > 24) flush();
+    // no full stop for a long time: cut all the same, never after a word that calls for the next one, nor a few words before the end
+    const goesOn = () => cur.length < 45 && (holdsOn(w.w) || words.slice(i + 1, i + 5).some((x) => /[.!?…]$/.test(x.w)));
+    if (/[.!?…]$/.test(w.w) || (next && next.s - w.e > 0.7) || (cur.length > 24 && !goesOn())) flush();
   });
   flush();
   return out;
@@ -423,7 +427,8 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     ...p.audio.map((a) => ensureMedia(a.mediaId, 'audio')),
   ]);
   const readingOrder = st.rtl ? 'rtl' : p.readingOrder;
-  let proj: Project = { ...p, readingOrder };
+  let proj: Project = { ...(o.redetect ? p : panelsBack(p)), readingOrder };
+  const given = proj.shots;
   const { w: FW, h: FH } = FORMATS[p.format];
   const aspect = FW / FH;
   const pace = paceMult(o.style);
@@ -537,7 +542,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
   if (o.story && narr.sentences.length && panels.length) {
     /* ============================ story mode: follow the narration ============================ */
     // one picture per idea, not per sentence; a storyboard, a twin video or the cues of a script count by sentence
-    const sents = o.board || proj.twin?.picks.length || proj.scriptCues?.length ? narr.sentences : ideasOf(narr.sentences).filter((s) => /[\p{L}\p{N}]/u.test(s.text));
+    const sents = storySentences(proj, !!o.board);
     const fromBoard = o.board ? boardToPlan(o.board, sents) : null;
     if (o.board && !fromBoard) notes.push('Le script a changé depuis le storyboard : nouvelle association phrase → case. Refais le storyboard pour garder tes choix.');
     else if (fromBoard) notes.push('Montage fait d’après ton storyboard');
@@ -621,21 +626,24 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
           ? nextPage(i, firstId, a.alts, plan.assign, order, pageOf, used, plan.fit) : null;
         if (other) { firstId = other; a.conf = Math.min(a.conf, 0.45); turned++; }
       }
-      let ids = [firstId, ...a.more].filter((id) => byId.has(id) && (id === firstId || (!used.has(id) && onCue(id))));
+      const exact = 'exact' in a && !!a.exact;
+      let ids = [firstId, ...a.more].filter((id) => byId.has(id) && (exact || id === firstId || (!used.has(id) && onCue(id))));
       // long sentence: an important image (revelation, splash, many details) is kept and
       // explored in stages; an ordinary one hands over to the next panels of the story
       const main = byId.get(ids[0])!;
       const hold = holdFor({ ...main.shot, balloons: Array.from({ length: Math.max(0, main.bubbles) }, () => ({ x: 0, y: 0, w: 1, h: 1 })) },
         { seq: seqTypeOf(se.text, i, sents.length), density: clamp((main.w - 0.65) / 0.9, 0, 1.5), ranges: proj.holds, pace: 0.6, narrated: true });
       const keepOne = important(hold) && len <= hold.max * 1.3;
-      const want = keepOne ? 1 : Math.max(1, model ? Math.min(6, Math.round(len / ((ws < 10 ? Math.max(0.7, model.open) : st.base) * pace))) : Math.min(3, Math.round(len / (st.base * pace * 1.1))));
+      const want = exact ? clamp(ids.length, 1, Math.max(1, Math.floor(len / 0.8))) : keepOne ? 1 : Math.max(1, model ? Math.min(6, Math.round(len / ((ws < 10 ? Math.max(0.7, model.open) : st.base) * pace))) : Math.min(3, Math.round(len / (st.base * pace * 1.1))));
       for (let k = order.indexOf(ids[ids.length - 1]) + 1; ids.length < want && k < order.length; k++) if (!used.has(order[k]) && samePage(order[k]) && onCue(order[k])) ids.push(order[k]);
       ids = ids.slice(0, want);
-      const per = len / ids.length;
+      // several panels chosen for this sentence: each begins on a word, where the sentence turns
+      const turns = exact && ids.length > 1 ? atLeast([{ words: se.words, text: se.text }], ids.length).map((q, k) => (k ? q.words[0].s : ws)) : [];
+      if (turns.length) ids = ids.slice(0, turns.length);
       ids.forEach((id, k) => {
         const pn = byId.get(id)!;
         used.add(id);
-        const start = ws + k * per;
+        const start = turns[k] ?? ws + (k * len) / ids.length, per = (turns.length ? turns[k + 1] ?? we : ws + ((k + 1) * len) / ids.length) - start;
         const prev = out[out.length - 1];
         // the same panel again: one shot while it stays short, then a new framing of it (never one still picture for long)
         if (prev && prev.id === id && prev.duration + per <= 4 && Math.abs((prev.start ?? 0) + prev.duration - start) < 0.05) { prev.duration += per; return; }
@@ -675,7 +683,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
             ...(k === 0 && id === a.shotId && !('fixed' in a && a.fixed) && !fromBoard && !fromTwin ? { first: { pageId: shot.pageId!, rect: shot.rect } } : {}),
             ...(k === 0 && id === a.shotId && 'quote' in a && a.quote ? { quote: true as const } : {}),
             // what the AI saw goes with the panel it chose, not with the one that replaced it
-            ...('seen' in a && a.seen && id === a.shotId ? { by: a.seen.by, why: a.seen.why, move: a.seen.move } : {}),
+            ...('seen' in a && a.seen && (exact || id === a.shotId) ? { by: a.seen.by, why: a.seen.why, move: a.seen.move } : {}),
             // what the user may want instead: the matcher's runners-up, then the panels just before / after in the story
             altPanels: [
               ...(k === 0 ? a.alts : []).map((aid) => byId.get(aid)).filter((x): x is Panel => !!x && !!x.shot.pageId).map((x) => ({ pageId: x.shot.pageId!, rect: x.shot.rect, why: 'autre candidate' })),
@@ -688,6 +696,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
       });
     });
     if (plan.fixed) notes.push(`${plan.fixed} phrase${plan.fixed > 1 ? 's' : ''} : la case que tu avais choisie est gardée`);
+    if (plan.directed) notes.push(`${plan.directed} phrase${plan.directed > 1 ? 's' : ''} : la case choisie par Claude`);
     if (swapped) notes.push(`${swapped} phrase${swapped > 1 ? 's' : ''} : case déjà montrée remplacée par une autre case de la même page`);
     if (found) notes.push(`${found} page${found > 1 ? 's' : ''} que le récit sautait, montrée${found > 1 ? 's' : ''} au moment où elle${found > 1 ? 's' : ''} se passe${found > 1 ? 'nt' : ''}.`);
     if (turned) notes.push(`${turned} page${turned > 1 ? 's' : ''} qui durai${turned > 1 ? 'en' : ''}t trop : l’histoire avance sur une autre case.`);
@@ -1150,7 +1159,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
   // so the pro finish skipped them and Forge Brain learned corrections the user never made
   proj = { ...proj, shots: proj.shots.map((s) => (s.auto ? { ...s, auto: { ...s.auto, duration: s.duration, layout: s.layout, motion: s.motion } } : s)),
     // every panel of each page, in reading order (the finish cuts between neighbours of a long shot)
-    pages: proj.pages.map((pg) => { const panels = p.shots.filter((s) => s.pageId === pg.id && !s.diagram).map((s) => s.rect); return panels.length ? { ...pg, panels } : pg; }) };
+    pages: proj.pages.map((pg) => { const panels = given.filter((s) => s.pageId === pg.id && !s.diagram).map((s) => s.rect); return panels.length ? { ...pg, panels } : pg; }) };
   // the edit the Encyclopédie decided for each passage wins over the director; the storyboard (the user's) wins over both
   if (proj.scriptCues?.length) proj = { ...proj, shots: applyCueMontage(proj.shots, proj.scriptCues, proj.pages) };
   // the copy in the other language: the same cut-out panels and framing as the original, sentence by sentence

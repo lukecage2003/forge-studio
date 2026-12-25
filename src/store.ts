@@ -26,6 +26,7 @@ export interface UIState {
   scriptOpen?: boolean;
   aiOpen?: boolean;
   assistantOpen?: boolean;
+  claudeOpen?: boolean;
   libraryOpen?: boolean;
   /** analysis of a video the user likes (engine/watch) */
   watchOpen?: boolean;
