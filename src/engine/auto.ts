@@ -16,7 +16,7 @@ import { alignScript } from './align';
 import { isFiller, keptShare, toTimeline, segsDuration, type Seg } from './speech';
 import { validateProject } from './validate';
 import { ideasOf, narration } from './narration';
-import { jumpedPage, nextPage, outstayed } from './pageStay';
+import { allSeen, drawnBetween, jumpedPage, nextPage, outstayed, sameMoment } from './pageStay';
 import { planStory, type StoryPlan } from './story';
 import { applyCueMontage, cueLook, cueOf } from './sourceHints';
 import { applyBoardChoices, boardToPlan, type Board } from './storyboard';
@@ -584,7 +584,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         return c ? proj.pages.find((pg) => pg.name.replace(/\.jpe?g$/i, '') === c.page.replace(/\.jpe?g$/i, ''))?.id : undefined;
       })();
       const onCue = (id: string) => !cuePage || byId.get(id)?.shot.pageId === cuePage;
-      // a panel already shown gives way to one not seen yet OF THE SAME PAGE (nearest first, forward first): the
+      // a panel already shown gives way to one not seen yet OF THE SAME PAGE (the one that answers best): the
       // moment told is there. Never another page's: a picture that does not show what is said is worse than one
       // seen twice, which the staging frames differently.
       const samePage = (id: string) => byId.get(id)?.shot.pageId === byId.get(a.shotId!)?.shot.pageId;
@@ -593,9 +593,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
       const now = out[out.length - 1];
       const goesOn = now?.id === firstId && Math.abs((now.start ?? 0) + now.duration - ws) < 0.05 && now.duration + len <= 3;
       if (used.has(firstId) && !goesOn && !('fixed' in a && a.fixed)) { // the panel the user picked is shown again if that is what he picked
-        const k0 = order.indexOf(firstId), free = (id: string | undefined) => !!id && !used.has(id) && samePage(id) && onCue(id);
-        let alt: string | null = null;
-        for (let d = 1; !alt && d < order.length; d++) alt = free(order[k0 + d]) ? order[k0 + d] : free(order[k0 - d]) ? order[k0 - d] : null;
+        const alt = sameMoment(i, firstId, order, (id) => byId.get(id)?.shot.pageId, (id) => !used.has(id) && onCue(id), plan.fit);
         if (alt) { firstId = alt; swapped++; } else if (!cuePage) repeated++;
       }
       // a page held for long gives way to another one (engine/pageStay); a picture chosen by the user never moves
@@ -605,13 +603,14 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         let till = i + 1;
         while (till < sents.length && pageOf(plan.assign.find((x) => x.sentence === till)?.shotId ?? '') === pageOf(firstId)) till++;
         const stays = (till < sents.length ? sents[till].s : Math.min(T, sents[sents.length - 1].e + 0.8)) - ws;
-        const jumped = jumpedPage(i, firstId, order.findLast((id) => pageOf(id) === out[out.length - 1]?.pageId) ?? null, stays, a.conf, plan.assign, order, pageOf, (id) => { const r = byId.get(id)!.shot.rect; return r.w * r.h; }, used);
+        const before = order.findLast((id) => pageOf(id) === out[out.length - 1]?.pageId) ?? null;
+        const jumped = drawnBetween(i, firstId, before, a.conf, plan.assign, order, pageOf, used, plan.fit) ?? jumpedPage(i, firstId, before, stays, a.conf, plan.assign, order, pageOf, (id) => { const r = byId.get(id)!.shot.rect; return r.w * r.h; }, used);
         if (jumped) { firstId = jumped; a.conf = Math.min(a.conf, 0.45); found++; }
         const pageNow = byId.get(firstId)?.shot.pageId;
         let since = ws;
         for (let k = out.length - 1; k >= 0 && out[k].pageId === pageNow; k--) since = out[k].start ?? since;
         const stay = we - since;
-        const other = stay > len + 0.1 && outstayed(stay, a.conf)
+        const other = stay > len + 0.1 && outstayed(stay, a.conf) && allSeen(firstId, order, pageOf, used)
           ? nextPage(i, firstId, a.alts, plan.assign, order, pageOf, used) : null;
         if (other) { firstId = other; a.conf = Math.min(a.conf, 0.45); turned++; }
       }
