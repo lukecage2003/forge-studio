@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { COLOURS, heardAs, wishFor } from '../src/engine/compose';
 import type { Mood } from '../src/engine/library';
 
-const { music, wish } = createRequire(import.meta.url)('../desktop/music.cjs');
+const { music, noises, noiseWish, wish } = createRequire(import.meta.url)('../desktop/music.cjs');
 const ask = (what: string, init: RequestInit = {}) => new Request(`http://forge/__musique/${what}`, init);
 const post = (body?: unknown): RequestInit => ({ method: 'POST', ...(body ? { body: JSON.stringify(body) } : {}) });
 const ok = wishFor('tension', 0, 40).wish;
@@ -90,5 +90,17 @@ describe.skipIf(process.platform === 'win32')('le moteur de musique de l’appli
     flag('lent', false);
     expect((await m.handle(ask('make', { ...post(ok), headers: { origin: 'https://ailleurs.example' } }))).status).toBe(403);
     expect((await m.handle(ask('make', post({ ...ok, seconds: 9999 })))).status).toBe(400); expect((await m.handle(ask('make'))).status).toBe(405);
+  });
+});
+
+describe('les bruitages sur mesure (même moteur, autre modèle)', () => {
+  it('n’accepte qu’une description et une durée raisonnables', () => {
+    expect(noiseWish({ text: 'Heavy rain.', seconds: 3.2, seed: 7 })).toMatchObject({ text: 'Heavy rain.', seconds: 3.2, seed: 7 });
+    for (const bad of [null, {}, { text: '', seconds: 3, seed: 1 }, { text: 'x'.repeat(401), seconds: 3, seed: 1 }, { text: 'rain', seconds: 90, seed: 1 }, { text: 'rain', seconds: 3, seed: -1 }, { text: 'rain\n--out /x', seconds: 3, seed: 1 }]) expect(noiseWish(bad), JSON.stringify(bad)).toBeNull();
+  });
+  it('répond sur sa propre adresse, et dit quand il n’est pas installé', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-bruitage-test-')), engine = path.join(dir, 'moteur'); fs.mkdirSync(engine); fs.writeFileSync(path.join(engine, 'audiocpp_cli'), '', { mode: 0o755 });
+    const n = noises({ dir: path.join(dir, 'modele'), engine, fetch }), r = await n.handle(new Request('http://forge/__bruitage/make', post({ text: 'Heavy rain.', seconds: 3, seed: 7 })));
+    expect(r.status).toBe(409); expect((await r.json()).error.message).toMatch(/bruitage.*install/i); n.close(); fs.rmSync(dir, { recursive: true, force: true });
   });
 });

@@ -19,7 +19,7 @@ describe('bruitages : des sons propres à chaque vidéo', () => {
   it('jamais deux fois le même son de suite, et trois au plus par type', () => {
     for (const kind of Object.keys(SOUNDS) as SfxKind[]) for (const id of ['a', 'b', 'c', 'd']) {
       const ids = dress(proj(id), hits(kind, 12)).map((e) => e.sound.id);
-      ids.slice(1).forEach((x, i) => expect(x).not.toBe(ids[i]));
+      if (SOUNDS[kind].length > 1) ids.slice(1).forEach((x, i) => expect(x).not.toBe(ids[i]));
       expect(new Set(ids).size).toBeLessThanOrEqual(3);
     }
   });

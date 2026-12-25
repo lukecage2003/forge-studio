@@ -7,7 +7,7 @@ import { hashSeed, rng } from './rng';
  * the same sound is never heard twice in a row; a word said at that moment (thunder, war, a fall) wins.
  * No event is added here: only its sound is chosen. No canvas, no audio: plain data.
  */
-export type SfxKind = 'whoosh' | 'impact' | 'swish' | 'punch' | 'boom' | 'stamp' | 'card';
+export type SfxKind = 'whoosh' | 'impact' | 'swish' | 'punch' | 'boom' | 'stamp' | 'card' | 'riser' | 'drop' | 'page' | 'glass';
 /** a file of public/sfx (without .mp3) and where its strongest moment is, in seconds */
 export interface Sound { id: string; at: number }
 
@@ -21,9 +21,14 @@ export const SOUNDS: Record<SfxKind, Sound[]> = {
   boom: [s('boom', 0), s('boom-hit-soft', 0.031), s('boom-hit-strong', 0.04), s('boom-drop-soft', 0.019), s('bass-sub-drop-medium', 0.021)],
   stamp: [s('impact-heavy-firm', 0.011), s('props-book-close', 0.05)],
   card: [s('foley-card-touch', 0.01), s('foley-paper-touch', 0.022)],
+  // the strong moments (engine/moments): it rises, everything stops, it falls very low; a page turns; something breaks
+  riser: [s('riser-2s-soft', 1.99), s('reverse-whoosh-medium-soft', 0.68)],
+  drop: [s('bass-sub-drop-medium', 0.021), s('boom-drop-soft', 0.019)],
+  page: [s('props-page-turn', 0.12), s('foley-paper-slide', 0.2)],
+  glass: [s('foley-glass-touch', 0.011)],
 };
 /** where the event's strongest moment is after its time (a whoosh is announced 0.18 s before the cut) */
-export const LEAD: Record<SfxKind, number> = { whoosh: 0.18, swish: 0.05, impact: 0, punch: 0, boom: 0, stamp: 0, card: 0 };
+export const LEAD: Record<SfxKind, number> = { whoosh: 0.18, swish: 0.05, impact: 0, punch: 0, boom: 0, stamp: 0, card: 0, riser: 0, drop: 0, page: 0, glass: 0 };
 
 /** what the voice says at that moment, for the heavy sounds only */
 const SAID: [RegExp, Sound][] = [

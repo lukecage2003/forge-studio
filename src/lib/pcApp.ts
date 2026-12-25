@@ -49,3 +49,18 @@ export async function makeMusic(wish: import('../engine/compose').Wish, signal?:
   if (!r.ok) throw new Error((await r.json().catch(() => null))?.error?.message ?? 'la musique n’a pas pu être créée');
   return r.blob();
 }
+
+/* ---------------------------------------------------- the sound of a panel (same program, another model) */
+export async function pcNoise(what: 'state' | 'install' | 'cancel' | 'remove' = 'state'): Promise<PcMusic | null> {
+  if (!inPcApp()) return null;
+  try {
+    const r = await fetch(`/__bruitage/${what}`, what === 'state' ? {} : { method: 'POST' });
+    return r.ok ? await r.json() as PcMusic : null;
+  } catch { return null; }
+}
+export const fetchPcNoise = (signal: AbortSignal, onMb: (mb: number) => void) => fetchAll(pcNoise, signal, onMb);
+export async function makeNoise(wish: { text: string; seconds: number; seed: number }, signal?: AbortSignal): Promise<Blob> {
+  const r = await fetch('/__bruitage/make', { method: 'POST', body: JSON.stringify(wish), signal });
+  if (!r.ok) throw new Error((await r.json().catch(() => null))?.error?.message ?? 'le bruitage n’a pas pu être créé');
+  return r.blob();
+}

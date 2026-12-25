@@ -12,7 +12,9 @@ type Ctx = CanvasRenderingContext2D;
 export const INK = '#15120f';
 export const PAPER = '#efe5cf';
 export const PAPER_CARD = '#fbf6ea';
-export const CAPTION = '#ffd94a';
+export let CAPTION = '#ffd94a';
+/** the captions of a video that plays on the shades of its colour take the lightest one; set by the renderer at each image */
+export const inkFor = (caption?: string) => { CAPTION = caption ?? '#ffd94a'; };
 export const LETTER = '"Comic Neue", "Comic Sans MS", cursive';
 export const TITLE = '"Bangers", "Comic Sans MS", cursive';
 

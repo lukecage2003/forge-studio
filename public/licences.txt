@@ -81,6 +81,9 @@ l'idee ou la methode, ecrite a neuf pour Forge :
    musique de l'application PC, version officielle v0.9.9 pour Windows (Vulkan), livree telle quelle avec sa licence.
    Le modele, ACE-Step 1.5 (https://github.com/ace-step/ACE-Step-1.5), Copyright (c) 2026 ACEStep, licence MIT, est
    telecharge quand l'utilisateur le demande (version GGUF de audio.cpp).
+28. MOSS-SoundEffect v2 (https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0), equipe OpenMOSS, licence
+   Apache 2.0 : les bruitages sur mesure de l'application PC. Le modele est telecharge quand l'utilisateur le demande
+   (version GGUF de audio.cpp) et tourne avec le meme programme que la musique.
 
 Forge sait aussi parler a OmniRoute (https://github.com/cheaper-inference/OmniRoute, licence MIT),
 programme a installer a part : aucun de ses fichiers n'est copie ici.

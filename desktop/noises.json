@@ -1,0 +1,7 @@
+{
+  "id": "moss-soundeffect-v2-q8",
+  "label": "MOSS-SoundEffect v2",
+  "files": [
+    { "name": "moss-soundeffect-v2-q8_0.gguf", "bytes": 4001175520, "sha256": "99feab80176e5fdd178aa005fa5e4079f8f6a8c45e576b8c4b48f26981ce63a1", "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/MOSS-SoundEffect-v2-GGUF/moss-soundeffect-v2-q8_0.gguf" }
+  ]
+}

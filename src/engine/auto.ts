@@ -28,6 +28,7 @@ import { brandOf } from './brand';
 import type { FxItem } from '../types';
 import { PROFILE, applyProfileLook, direct, type ProfileId } from './direction';
 import { BEAT_FR } from './narrative';
+import { BLUE } from './shades';
 import { faceMult, intensityMult, noteMontage, paceMult, pickLayout, preferredMotion } from './brain';
 
 /**
@@ -1135,15 +1136,15 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     if (br.outro && proj.format === '16:9') sh = [...sh, { ...card('outro', '', 10, end), transition: 'fade', transitionDur: 0.5 }];
   }
   // the accent colours the key words of the subtitles: it must stand out on the dark frame. The channel's colour
-  // when it is bright (yellow by default); a black channel background never: then the project's own bright accent
-  // (the Encyclopédie's violet) stays, else the channel's ink (a black-and-yellow channel: its yellow)
+  // when it is bright (blue by default); a black channel background never: then the project's own bright accent
+  // (the Encyclopédie's violet) stays, else the channel's ink (a blue-on-night channel: its blue)
   const lum = (c?: string) => {
     const m = /^#?([0-9a-f]{6})$/i.exec(c ?? '');
     if (!m) return -1;
     const n = parseInt(m[1], 16);
     return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
   };
-  const accent = lum(br.bg) >= 90 ? br.bg : lum(proj.accent) >= 90 ? proj.accent : lum(br.ink) >= 90 ? br.ink : '#FFD400';
+  const accent = lum(br.bg) >= 90 ? br.bg : lum(proj.accent) >= 90 ? proj.accent : lum(br.ink) >= 90 ? br.ink : BLUE.accent;
   proj = { ...proj, shots: sh, accent };
 
   // punch-ins on the stressed moments of the voice

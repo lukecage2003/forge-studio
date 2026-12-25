@@ -307,6 +307,7 @@ export function redo() {
 export function loadProject(p: Project) {
   const up = upgrade(p);
   if (up.newer) schemaNotice(newerMessage(up.from));
+  if (!up.newer && up.project.accent !== p.accent) schemaNotice('Ce projet passe du jaune au bleu, la nouvelle couleur de ta chaîne. Tu peux en choisir une autre dans les réglages du projet.', 'info');
   p = migrate(up.project);
   state = { ...state, project: p, past: [], future: [], ui: { ...state.ui, selection: null, playhead: 0, activePageId: p.pages[0]?.id ?? null } };
   emit();

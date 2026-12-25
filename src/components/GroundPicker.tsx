@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import { groundOf } from '../engine/brand';
 import { drawGround, GROUNDS, type GroundLook } from '../engine/ground';
 import { loadFonts } from '../engine/render';
-import { dropMyGround, setMyGround } from '../lib/myGround';
+import { dropMyGround, setGroundLife, setMyGround } from '../lib/myGround';
 
 function Thumb({ look }: { look: GroundLook }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -34,6 +34,8 @@ export function GroundPicker() {
         ))}
       </div>
       <label className="color-row"><input type="color" value={g.tint} onChange={(e) => setMyGround({ tint: e.target.value })} aria-label="Couleur du décor" /><span>Couleur · {g.tint}</span></label>
+      {on && <label className="check-row"><input type="checkbox" checked={!!p.brand?.follow} onChange={(e) => setGroundLife({ follow: e.target.checked })} />La lumière prend la couleur de la case</label>}
+      {on && p.audio.some((a) => a.kind === 'music') && <label className="check-row"><input type="checkbox" checked={!!p.brand?.pulse} onChange={(e) => setGroundLife({ pulse: e.target.checked })} />Le décor bat avec les basses</label>}
       {on && <button className="link-btn" onClick={dropMyGround}>Enlever le décor</button>}
     </div>
   );

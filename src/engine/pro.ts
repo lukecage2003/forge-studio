@@ -16,7 +16,7 @@ import { phrasesOf } from './lettering';
 /**
  * PRO FINISH — the touches of a professional edit, on top of the auto edit:
  * impacts on onomatopoeias, rhythm by emotion, a name banner when a character is
- * first named, black and yellow chapter cards, varied framing, music following
+ * first named, chapter cards in the channel's colours, varied framing, music following
  * the story, a looping ending, the TikTok cover chosen, the first second checked.
  * Pure and deterministic. Only shots the auto edit made and the user never
  * touched change (each says why); the drawing is never altered (views only).

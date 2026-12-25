@@ -3,9 +3,8 @@ import { Pause, Play, SkipBack, SkipForward, MoreHorizontal } from 'lucide-react
 import { FORMATS } from '../types';
 import { createRenderer, loadFonts, loadRare } from '../engine/render';
 import { useMediaVersion } from '../lib/hooks';
-import { ensure3D, has3D } from '../engine/scene3d';
+import { ensure3D, has3D, needs3D as wants3D } from '../engine/scene3d';
 import { advise, detectHardware } from '../engine/hardware';
-import { DIAGRAM_3D } from '../types';
 import { setUI, useStore } from '../store';
 import { pause, seek, toggle } from '../engine/transport';
 import { layoutShots, segmentsOf, videoDuration } from '../engine/timeline';
@@ -68,8 +67,11 @@ export function Preview() {
   const voiceIds = [project.aroll?.mediaId, ...project.audio.filter((a) => a.kind === 'voice').map((a) => a.mediaId)].filter(Boolean).join(',');
   const voiceMode = `${denoise}:${project.mix?.voice ?? ''}:${project.mix?.voiceClean}:${project.mix?.disguise ?? ''}`;
   useEffect(() => { if (voiceIds) void import('../engine/audio').then((m) => m.prepareVoices(project)); }, [voiceIds, voiceMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  // so are the passages where the drums stop: known only once the moments and the music are
+  const dry = useMemo(() => project.shots.map((s) => s.stage?.moment?.drums ?? '').join('|') + project.audio.filter((a) => a.kind === 'music').map((a) => `${a.mediaId}${a.start}${a.offset}`).join(), [project.shots, project.audio]);
+  useEffect(() => { void import('../engine/audio').then((m) => m.prepareBreaks(project)); }, [dry]); // eslint-disable-line react-hooks/exhaustive-deps
   // three.js is loaded only when the project has a 3D scene
-  const needs3D = project.shots.some((s) => s.diagram && DIAGRAM_3D.includes(s.diagram.kind));
+  const needs3D = useMemo(() => wants3D(project), [project.shots]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ready3D, setReady3D] = useState(has3D());
   useEffect(() => { if (needs3D && !ready3D) void ensure3D().then((m) => setReady3D(!!m)); }, [needs3D, ready3D]);
   const needsCutout = !!project.aroll && project.look?.cutout !== false && project.fx?.some((f) => f.kind !== 'callout' && f.kind !== 'cine');

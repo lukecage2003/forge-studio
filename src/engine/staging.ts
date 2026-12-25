@@ -15,7 +15,9 @@
  */
 import { FORMATS } from '../types';
 import type { Format, FxItem, Motion, Overlay, Page, Pointed, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
-import { alone, mixStyles, styled, together, type MixKind } from './mix';
+import { alone, isTogether, mixStyles, styled, together, type MixKind } from './mix';
+import { calm, matchLooks, planMoments, type MomentBy } from './moments';
+import { withBreaths as openSilences, type Breath } from './breaths';
 import { caseCamera, caseMove, caseMusic, coverCamera, CASE_FR, HITS, PUSH_EVERY, shapeOf, wayTo, type CaseHit, type CaseMove, type CaseSay } from './cases';
 import { CLAUDE, styledShots } from './directed';
 import { SUB_ANIMS, withBreaths, withOpening, withoutOpening } from './identity';
@@ -506,21 +508,52 @@ const tightOf = (W: number) => (pg: Page) => Math.min(W / (STAGE_UPSCALE * (pg.f
 /** « Case par case » with other styles here and there, chosen by the story (engine/mix); an edit already made keeps its cuts and its times */
 export function withStyles(p: Project): Project {
   const { w: W, h: H } = FORMATS[p.format], timed = layoutShots(p), words = narration(p).sentences.flatMap((s) => s.words);
-  return { ...p, shots: mixStyles(p, timed, { aspect: W / H, tight: tightOf(W), says: saysOf, said: (t) => words.filter((w) => w.s >= t.start - 0.06 && w.s < t.end - 0.06).map((w) => w.w).join(' ') }) };
+  // the moments sit on the shots as they are: taken off first, chosen again afterwards (`withMoments`)
+  const base = { ...p, shots: p.shots.map((s) => (s.stage?.moment && !s.stage.moment.own ? calm(s) : s)) };
+  return { ...p, shots: mixStyles(base, timed, { aspect: W / H, tight: tightOf(W), says: saysOf, said: (t) => words.filter((w) => w.s >= t.start - 0.06 && w.s < t.end - 0.06).map((w) => w.w).join(' ') }) };
+}
+/** the strong moments and the light touches of the story (engine/moments), then the eye led from one face to the next; `flat`: shots whose figure could not be cut out */
+export function withMoments(p: Project, flat?: ReadonlySet<string>): Project {
+  if (p.staging !== 'cases') return p;
+  const { w: W, h: H } = FORMATS[p.format], level = p.moments ?? 1, aspect = W / H;
+  const plan = (x: Project) => { const by: MomentBy = { words: narration(x).sentences.flatMap((s) => s.words), aspect, says: saysOf, level, flat }; return { ...x, shots: planMoments(x, layoutShots(x), by) }; };
+  let x = plan(p);
+  // the instant everything stops before a blow needs a silence: one is opened between two words, where the voice already leaves a little room
+  const holds = level ? silencesBefore(x) : [];
+  if (holds.length) x = plan(openSilences(p, holds));
+  return { ...x, shots: matchLooks(x, aspect) };
+}
+/** seconds everything stops before a blow */
+const HOLD = 0.34;
+function silencesBefore(p: Project): Breath[] {
+  const timed = layoutShots(p), words = narration(p).sentences.flatMap((s) => s.words), out: Breath[] = [];
+  timed.forEach((t, i) => {
+    const s = t.shot, a = timed[i - 1]?.shot, kind = s.transition;
+    if (!s.stage?.moment || s.stage.moment.own || !a?.stage?.plain || a.stage.mix || a.stage.moment?.kind || (s.sfx !== 'impact' && kind !== 'eclats' && kind !== 'tombe')) return;
+    const next = words.find((w) => w.s >= t.start - 0.06), last = [...words].reverse().find((w) => w.e <= t.start + 0.06);
+    if (!next || !last) return;
+    const quiet = next.s - last.e;
+    // only at a real break of the sentence, and never twice
+    if (quiet < 0.05 || quiet >= HOLD - 0.05 || !/[.!?…,;:]["”’)]?$/.test(last.w)) return;
+    out.push({ t: r3(Math.min(t.start - 0.005, last.e + quiet * 0.5)), d: r3(HOLD - quiet), text: last.w, why: 'tout s’arrête juste avant le choc' });
+  });
+  return out;
 }
 /** one shot put in a style by hand, or back to its panel alone (`null`); null when the panel does not lend itself to it */
 export function withStyle(p: Project, id: string, kind: MixKind | null): Project | null {
   const n = p.shots.findIndex((s) => s.id === id), { w: W, h: H } = FORMATS[p.format];
   if (n < 0 || !p.shots[n].stage?.plain) return null;
   const old = p.shots[n].stage?.mix, shots = [...p.shots];
+  // a style and a moment on the same panel would fight
+  if (kind) for (let k = n; k < Math.min(shots.length, n + 5); k++) if (k === n || isTogether(kind)) shots[k] = calm(shots[k]);
   // a board held over several shots goes as a whole
   let a = n, b = n;
-  if (old && (old.kind === 'duo' || old.kind === 'pile')) { a = n - (old.i ?? 0); b = a + (old.with?.length ?? 0); }
+  if (old && isTogether(old.kind)) { a = n - (old.i ?? 0); b = a + (old.with?.length ?? 0); }
   for (let k = Math.max(0, a); k <= Math.min(b, shots.length - 1); k++) if (shots[k].stage?.mix?.kind === old?.kind) shots[k] = alone(shots[k]);
   if (!kind) return { ...p, shots };
   const own = (s: Shot): Shot => ({ ...s, stage: { ...s.stage!, mix: { ...s.stage!.mix!, own: true } } }), fits = (k: number) => { const s = shots[k]; return !!s?.stage?.plain && !!s.pageId && !s.stage.mix; };
-  if (kind === 'duo' || kind === 'pile') {
-    let len = 1; while (len < (kind === 'duo' ? 2 : 4) && fits(n + len) && shots.slice(n, n + len).every((q) => q.pageId !== shots[n + len].pageId || !near(q.rect, shots[n + len].rect))) len++;
+  if (isTogether(kind)) {
+    let len = 1; while (len < (kind === 'duo' ? 2 : kind === 'suite' ? 5 : 4) && fits(n + len) && shots.slice(n, n + len).every((q) => q.pageId !== shots[n + len].pageId || !near(q.rect, shots[n + len].rect))) len++;
     if (len < (kind === 'duo' ? 2 : 3)) return null;
     shots.splice(n, len, ...together(shots, n, len, kind).map(own)); b = n + len - 1;
   } else { const s = styled({ ...p, shots }, shots, n, kind, { aspect: W / H, tight: tightOf(W) }); if (!s) return null; shots[n] = own(s); b = n; }
@@ -704,6 +737,7 @@ export function withStagedFinish(p0: Project, id: StagingId): Project {
   if (x === p || !x.staging) return p0;
   if (id === 'cases') {
     if (x.directed?.length) x = withDirectedStyles(x);
+    x = withMoments(x);
     // nothing over the picture: the panels, the words, a few sounds, and the music silent before the strong moments
     const words = narration(x).sentences.flatMap((s) => s.words), hits: CaseHit[] = layoutShots(x).filter((t) => t.shot.stage && t.shot.sfx === 'impact').map((t) => ({ t: t.start, end: t.end, death: DEATH.test(plain(words.filter((w) => w.s >= t.start - 0.05 && w.s < t.end).map((w) => w.w).join(' '))) }));
     const curve = caseMusic(hits);

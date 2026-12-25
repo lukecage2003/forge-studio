@@ -8,7 +8,7 @@
  * Without WebGL (or before three.js has loaded) the caller draws a 2D version.
  */
 import type * as THREE_NS from 'three';
-import type { Diagram, Project, Rect } from '../types';
+import { DIAGRAM_3D, type Diagram, type Project, type Rect } from '../types';
 import { getImage } from './media';
 import { EASE } from './motion';
 import { hashSeed, rng } from './rng';
@@ -24,6 +24,10 @@ export function ensure3D(): Promise<THREE | null> {
   return loading;
 }
 export const has3D = () => !!T;
+/** three.js when it is there */
+export const three = () => T;
+/** three.js is needed by this edit: a diagram in space, or the issue that opens */
+export const needs3D = (p: Pick<Project, 'shots'>) => p.shots.some((s) => (s.diagram && DIAGRAM_3D.includes(s.diagram.kind)) || s.stage?.moment?.kind === 'numero');
 
 interface Built { key: string; scene: THREE_NS.Scene; cam: THREE_NS.PerspectiveCamera; cards: THREE_NS.Object3D[]; stars: THREE_NS.Points; pillars: THREE_NS.Mesh[] }
 let renderer: THREE_NS.WebGLRenderer | null = null;
@@ -226,16 +230,31 @@ function animate(b: Built, d: Diagram, local: number, dur: number) {
   cam.updateProjectionMatrix();
 }
 
-/** draw a 3D diagram; false when three.js or WebGL is not available */
-export function draw3D(ctx: CanvasRenderingContext2D, project: Project, d: Diagram, W: number, H: number, local: number, dur: number): boolean {
+/** draw a scene over what the frame already holds; false when WebGL is not available */
+export function paint3D(ctx: CanvasRenderingContext2D, scene: THREE_NS.Scene, cam: THREE_NS.Camera, W: number, H: number): boolean {
   if (!T || failed) return false;
   try {
     if (!renderer) {
       canvas = document.createElement('canvas');
-      renderer = new T.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+      renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
       renderer.outputColorSpace = T.SRGBColorSpace;
     }
     if (canvas!.width !== W || canvas!.height !== H) renderer.setSize(W, H, false);
+    renderer.setClearColor(0x000000, 0);
+    renderer.render(scene, cam);
+    ctx.drawImage(canvas!, 0, 0, W, H);
+    return true;
+  } catch (e) {
+    console.warn('[forge] scène 3D indisponible', e);
+    failed = true;
+    return false;
+  }
+}
+
+/** draw a 3D diagram; false when three.js or WebGL is not available */
+export function draw3D(ctx: CanvasRenderingContext2D, project: Project, d: Diagram, W: number, H: number, local: number, dur: number): boolean {
+  if (!T || failed) return false;
+  try {
     const key = sceneKey(d, W, H, project.accent);
     if (!built || built.key !== key) {
       built?.scene.traverse((o) => { const m = o as THREE_NS.Mesh; m.geometry?.dispose?.(); });
@@ -243,9 +262,7 @@ export function draw3D(ctx: CanvasRenderingContext2D, project: Project, d: Diagr
       built.key = key;
     }
     animate(built, d, local, dur);
-    renderer.render(built.scene, built.cam);
-    ctx.drawImage(canvas!, 0, 0, W, H);
-    return true;
+    return paint3D(ctx, built.scene, built.cam, W, H);
   } catch (e) {
     console.warn('[forge] scène 3D indisponible', e);
     failed = true;

@@ -2,7 +2,8 @@ import { landsAt } from './mix';
 import { lowNote, tuneRate } from './tune';
 import { timeWall, WALL } from './viz/wall';
 import { isAlone } from './alone';
-import type { Project } from '../types';
+import type { Project, Shot } from '../types';
+import { DROP_HIT, TITLE_TIME } from './moments';
 import { layoutShots } from './timeline';
 import { hashSeed, rng } from './rng';
 import { TRANSITION } from './effects';
@@ -52,7 +53,7 @@ function biquadBP(x: Float32Array, sr: number, f0At: (i: number) => number, q: n
 }
 
 /** the hits whose low note is heard as a note */
-const TUNED = new Set<Kind>(['impact', 'boom', 'punch']);
+const TUNED = new Set<Kind>(['impact', 'boom', 'punch', 'drop']);
 const notes = new WeakMap<AudioBuffer, number | null>();
 const noteOf = (b: AudioBuffer) => { let n = notes.get(b); if (n === undefined) notes.set(b, (n = lowNote(b.getChannelData(0), b.sampleRate))); return n; };
 
@@ -66,8 +67,9 @@ function make(ctx: BaseAudioContext, kind: Kind, sound: Sound | null): { buf: Au
 }
 function synth(ctx: BaseAudioContext, kind: Kind): AudioBuffer {
   // the synth has no punch, boom nor stamp: its impact plays them; a card laid down is its short swish
-  if (kind === 'punch' || kind === 'boom' || kind === 'stamp') kind = 'impact';
-  if (kind === 'card') kind = 'swish';
+  if (kind === 'punch' || kind === 'boom' || kind === 'stamp' || kind === 'drop' || kind === 'glass') kind = 'impact';
+  if (kind === 'card' || kind === 'page') kind = 'swish';
+  if (kind === 'riser') kind = 'whoosh';
   const key = kind + ctx.sampleRate;
   const hit = cache.get(key);
   if (hit) return hit;
@@ -123,6 +125,22 @@ export function phraseStarts(p: Project): number[] {
   return ws.filter((w, i) => !i || w.s - ws[i - 1].e >= 0.12).map((w) => w.s);
 }
 
+/** the sounds of a strong moment (engine/moments), or null: what breaks, what falls, the page that turns; before a blow, what rises stops with the picture, then falls very low */
+function momentSounds(start: number, s: Shot): SfxEvent[] | null {
+  const m = s.stage?.moment, k = s.transition, hit = s.sfx === 'impact', td = Math.min(s.transitionDur, s.duration * 0.9), out: SfxEvent[] = [], add = (t: number, kind: Kind, gain: number) => out.push({ t: start + t, kind, gain, soft: true });
+  if (k === 'eclats') { add(0.02, 'glass', 0.8); add(0, hit ? 'impact' : 'punch', 0.75); }
+  if (k === 'tombe') add(td * DROP_HIT, 'boom', 0.75);
+  if (k === 'tourne') add(0.1, 'page', 0.9);
+  if (m?.kind === 'sort' || m?.kind === 'bruit') { if (hit) add(0, 'impact', 0.8); else add(m.at ?? 0, 'whoosh', 0.45); }
+  if (m?.kind === 'trainee') add(m.at ?? 0, 'whoosh', 0.6);
+  if (m?.kind === 'numero') { add(0.1, 'whoosh', 0.4); add(0.95, 'page', 0.9); }
+  if (m?.kind === 'titre') add(TITLE_TIME.read, 'whoosh', 0.5);
+  if (m?.still && s.duration > 1.2) add(s.duration - m.still, 'riser', 0.42);
+  if (!out.length) return null;
+  if (hit && !out.some((e) => e.kind === 'impact' || e.kind === 'boom')) add(0, 'impact', 0.8);
+  return out;
+}
+
 export function sfxEvents(p: Project): SfxEvent[] {
   if (!p.autoSfx?.on) return [];
   const ev: SfxEvent[] = [];
@@ -133,6 +151,9 @@ export function sfxEvents(p: Project): SfxEvent[] {
     // the sound the drawing itself makes, at the moment it is seen: it stands alone
     if (s.sound && p.autoSfx.pack !== 'synth') { ev.push({ t: ts.start + (s.sound.t ?? 0), kind: 'impact', gain: s.sound.gain ?? 0.7, sound: { id: s.sound.id, at: s.sound.at }, drawn: true }); continue; }
     if (s.sfx === 'none') continue;
+    // a strong moment brings its own sounds, at the instant it is seen
+    const own = momentSounds(ts.start, s);
+    if (own) { ev.push(...own); continue; }
     if (s.sfx === 'impact') { ev.push({ t: ts.start, kind: 'impact', gain: 0.8 }); continue; }
     if (s.sfx === 'whoosh') { ev.push({ t: ts.start - 0.18, kind: 'whoosh', gain: 0.7 }); continue; }
     const whoosh = TRANSITION[s.transition]?.sfx ?? 0;
@@ -150,6 +171,8 @@ export function sfxEvents(p: Project): SfxEvent[] {
     else if (s.stage?.mix?.kind === 'mur') ev.push({ t: ts.start + 0.3, kind: 'whoosh', gain: 0.35 });
     if (s.shake > 0.3 || s.transition === 'flash') ev.push({ t: ts.start, kind: 'impact', gain: 0.5 + 0.5 * Math.min(1, s.shake) });
   }
+  // everything stopped just before: what follows falls very low
+  timed.forEach((ts, i) => { if (timed[i - 1]?.shot.stage?.moment?.still) { const t = ts.start + (ts.shot.transition === 'tombe' ? Math.min(ts.shot.transitionDur, ts.shot.duration * 0.9) * DROP_HIT : 0); if (ts.shot.sfx !== 'none') ev.push({ t, kind: 'drop', gain: 0.6, soft: true }); } });
   for (const f of p.fx ?? []) if (f.kind === 'callout') ev.push({ t: f.start, kind: 'impact', gain: 0.6 });
   // the punches on shock words hit; a dark moment is announced by a rising whoosh just before
   for (const f of p.fx ?? []) if (f.kind === 'punch') ev.push({ t: f.start, kind: 'punch', gain: 0.55 }); else if (f.kind === 'duo') { ev.push({ t: Math.max(0, f.start - 0.5), kind: 'whoosh', gain: 0.5 }); ev.push({ t: f.start, kind: 'boom', gain: 0.45 }); }

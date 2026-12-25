@@ -9,6 +9,7 @@ export function voiceOf(p: Project): VoiceProcessing {
 import { segmentsOf } from './timeline';
 import { loadSfxPack, scheduleSfx } from './sfx';
 import { scheduleBeds } from './ambience';
+import { soundPlan, withoutDrums } from './soundMoments';
 
 type KF = [number, number];
 
@@ -82,6 +83,39 @@ function applyKfs(param: AudioParam, kfs: KF[], t0: number, T0: number) {
   for (const [t, v] of kfs) if (t > t0) param.linearRampToValueAtTime(v, T0 + (t - t0));
 }
 
+/** the music heard as through a wall: the high end closes in a third of a second, and opens again */
+function hushKfs(param: AudioParam, spans: [number, number][], t0: number, T0: number) {
+  const k: KF[] = [[0, 20000]];
+  for (const [a, b] of spans) k.push([Math.max(0, a - 0.12), 20000], [a + 0.22, 620], [Math.max(a + 0.23, b - 0.1), 620], [b + 0.3, 20000]);
+  // the ear hears pitch as ratios: each ramp is an exponential one
+  const at = valueAt(k, t0); param.setValueAtTime(Math.max(40, at), T0);
+  for (const [t, v] of k) if (t > t0) param.exponentialRampToValueAtTime(v, T0 + (t - t0));
+}
+
+/* ---- the drums that stop: the passage of the music without them is worked out once, before it is played */
+const SWAP = 0.03;
+interface Break { at: number; len: number; buf: AudioBuffer }
+const dryMusic = new Map<string, AudioBuffer>();
+function spansOf(p: Project, c: AudioClip): { at: number; len: number; key: string; from: number }[] {
+  return c.kind !== 'music' ? [] : soundPlan(p).drums.flatMap(([a, b]) => { const at = Math.max(a, c.start), z = Math.min(b, c.start + c.duration), from = c.offset + at - c.start; return z - at < 0.8 ? [] : [{ at, len: z - at, from, key: `${c.mediaId}:${from.toFixed(3)}:${(z - at).toFixed(3)}` }]; });
+}
+const breaksOf = (p: Project, c: AudioClip): Break[] => spansOf(p, c).flatMap((s) => { const buf = dryMusic.get(s.key); return buf ? [{ at: s.at, len: s.len, buf }] : []; });
+/** the passages without drums this edit asks for, made ready */
+export async function prepareBreaks(p: Project) {
+  for (const c of p.audio) for (const s of spansOf(p, c)) {
+    if (dryMusic.has(s.key)) continue;
+    const src = getAudio(c.mediaId); if (!src) continue;
+    // a little more on both sides: the edges of the picture of the sound are less sure
+    const sr = src.sampleRate, pad = Math.round(0.25 * sr), a = Math.round(s.from * sr), n = Math.round(s.len * sr), from = Math.max(0, a - pad), to = Math.min(src.length, a + n + pad);
+    if (to - from < sr / 2) continue;
+    const cut = Array.from({ length: Math.min(2, src.numberOfChannels) }, (_, i) => src.getChannelData(i).slice(from, to)), out = withoutDrums(cut, sr), buf = new AudioBuffer({ length: n, numberOfChannels: out.length, sampleRate: sr });
+    out.forEach((x, i) => buf.copyToChannel(new Float32Array(x.subarray(a - from, a - from + n)), i));
+    if (dryMusic.size > 40) dryMusic.delete(dryMusic.keys().next().value!);
+    dryMusic.set(s.key, buf);
+    await new Promise((r) => setTimeout(r));
+  }
+}
+
 /**
  * Schedule every clip of the project on `ctx`, as if timeline time `t0` happens at context time `T0`.
  * Returns the created source nodes so preview playback can stop them.
@@ -93,7 +127,7 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
   const radioReady = (id?: string) => !!id && voiceReady(id, voiceOf(p));
   const vpre = voiceOf(p).preset;
   const voiceIn = o.raw ? dest : vpre === 'natural' || (vpre === 'radio' && !radioReady(p.aroll?.mediaId ?? p.audio.find((c) => c.kind === 'voice')?.mediaId)) ? voiceChain(ctx, dest) : dest;
-  const vp = voiceOf(p);
+  const vp = voiceOf(p), plan = soundPlan(p);
   for (const c of p.audio) {
     const buf = c.kind === 'voice' ? (o.raw ? getAudio(c.repairedFrom ?? c.mediaId) ?? getAudio(c.mediaId) : voiceBuffer(c.mediaId, vp)) : getAudio(c.mediaId);
     if (!buf) continue;
@@ -118,9 +152,37 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
       tail.connect(dg);
       tail = dg;
     }
+    if (c.kind === 'music') {
+      if (plan.hush.length) { const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5; hushKfs(lp.frequency, plan.hush, t0, T0); tail.connect(lp); tail = lp; }
+      // a few seconds without the drums: the same music, passed from one to the other in a thirtieth of a second
+      const dry = breaksOf(p, c).filter((b) => b.at + b.len > t0 && b.at < until);
+      if (dry.length) {
+        const main = ctx.createGain(), into = g; src.disconnect(); src.connect(main); main.connect(into);
+        applyKfs(main.gain, dry.flatMap((b): KF[] => [[b.at, 1], [b.at + SWAP, 0], [b.at + b.len - 0.004, 0], [b.at + b.len, 1]]), t0, T0);
+        for (const b of dry) {
+          const s2 = ctx.createBufferSource(), g2 = ctx.createGain(), a = Math.max(b.at, t0), z = Math.min(b.at + b.len, until);
+          s2.buffer = b.buf; applyKfs(g2.gain, [[b.at, 0], [b.at + SWAP, 1], [b.at + b.len - 0.004, 1], [b.at + b.len, 0]], t0, T0);
+          s2.connect(g2); g2.connect(into); s2.start(T0 + (a - t0), a - b.at, z - a); nodes.push(s2);
+        }
+      }
+    }
     tail.connect(c.kind === 'voice' ? voiceIn : dest);
     src.start(T0 + (from - t0), c.offset + (from - c.start), end - from);
     nodes.push(src);
+  }
+  // the last word again, further and further, gone before the next one
+  if (!o.raw) for (const x of plan.echo) {
+    const buf = voiceBuffer(x.clip.mediaId, vp);
+    if (!buf || x.until <= t0 || x.s >= until) continue;
+    const hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), out = ctx.createGain(), len = x.e - x.s + 0.05;
+    hp.type = 'highpass'; hp.frequency.value = 260; lp.type = 'lowpass'; lp.frequency.value = 3400; hp.connect(lp); lp.connect(out); out.connect(voiceIn);
+    applyKfs(out.gain, [[0, 1], [x.until - 0.08, 1], [x.until, 0]], t0, T0);
+    for (let k = 1; k <= 5; k++) {
+      const at = x.s + k * x.step; if (at >= x.until || at < t0) continue;
+      // each repeat is heard after the word itself: what overlaps it comes in softly
+      const s2 = ctx.createBufferSource(), g2 = ctx.createGain(), dur = Math.min(len, x.until - at); s2.buffer = buf; g2.gain.value = x.clip.volume * 0.42 * Math.pow(0.62, k - 1);
+      s2.connect(g2); g2.connect(hp); s2.start(T0 + (at - t0), x.clip.offset + (x.s - x.clip.start), dur); nodes.push(s2);
+    }
   }
   // face-cam rush: each kept segment, with 6 ms micro-fades so jump cuts never click
   const ar = p.aroll;
@@ -195,6 +257,7 @@ export function stopPreviewAudio() {
 /** clean every voice of the project (rush and voice-overs) before mixing */
 export async function prepareVoices(p: Project, sampleRate = 48000) {
   if (p.autoSfx?.on) await loadSfxPack(sampleRate);
+  await prepareBreaks(p);
   const v = voiceOf(p);
   const ids = [...(p.aroll ? [p.aroll.mediaId] : []), ...p.audio.filter((c) => c.kind === 'voice').map((c) => c.mediaId)];
   return Promise.all(ids.map((id) => ensureClean(id, v)));

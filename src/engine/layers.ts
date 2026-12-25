@@ -54,7 +54,19 @@ export function softOf(L: Layers): HTMLCanvasElement {
   return (L.soft = c);
 }
 
+/** the depth of a whole panel (white = near), kept in the browser once worked out */
+export async function depthMap(p: Project, s: Shot, onLoad?: (pr: number) => void): Promise<HTMLCanvasElement | null> {
+  const pg = p.pages.find((x) => x.id === s.pageId), a = pg && getImage(pg.mediaId);
+  if (!pg || !a) return null;
+  const k = key(pg.fine ?? pg.mediaId, s.rect), had = await storedDepth(k);
+  if (had) return had;
+  const d = await depthOf(a.img, s.rect, onLoad);
+  if (d) void storeDepth(k, d);
+  return d;
+}
+
 export async function ensureLayers(p: Project, s: Shot, onLoad?: (pr: number) => void): Promise<void> {
+  if (s.stage?.moment?.kind === 'relief') return (await import('./deep')).ensureDeep(p, s, onLoad);
   const pg = oneImage(p, s);
   const a = pg && getImage(pg.mediaId);
   if (!pg || !a) return;
@@ -69,7 +81,7 @@ export async function ensureLayers(p: Project, s: Shot, onLoad?: (pr: number) =>
     if (s.relief) {
       // filmed inside the page: a real outline or nothing (a depth map cuts through heads and arms, and here it would show)
       const { figureOf } = await import('./figure'), id = 'fig1:' + k;
-      const fig = (await storedDepth(id)) ?? (await figureOf(k, a.img, r, pg.faces ?? (await (await import('./drawnFaces')).drawnFaces(a.img, a.width, a.height).catch(() => [])), s.relief.by));
+      const fig = (await storedDepth(id)) ?? (await figureOf(k, a.img, r, pg.faces ?? (await (await import('./drawnFaces')).drawnFaces(a.img, a.width, a.height).catch(() => [])), s.relief.by, pg.bodies));
       if (fig) void storeDepth(id, fig);
       const cut = fig ?? (await hasWebGPU() ? alphaToGrey(await cutoutOf(a.img, r, onLoad)) : null);
       const own = cut && await build(sharpest(pg, a), r, cut, s.balloons ?? [], true, (await lamaAllowed(p.look?.parallaxFill)) ? k : null, s.relief.by ? 0.01 : 0.04);

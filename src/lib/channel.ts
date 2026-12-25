@@ -1,11 +1,12 @@
 import type { VideoLang } from '../engine/lang';
+import { BLUE, wasYellow } from '../engine/shades';
 
 /**
  * THE CHANNEL'S HABITS — what every new project starts with: the language of the
  * videos and whether the channel shows a face. Kept in this browser; the user
  * changes them in the settings. Faceless hides the face camera, it removes nothing.
  */
-export interface Channel { lang: VideoLang; faceless: boolean; /** the speaker's mic and room, measured by the mic check: the same cleaning on every take */ mic?: { floor: number; speech: number; denoise: 'light' | 'auto' | 'strong'; at: string }; /** the speaker's own voice correction, measured on a real take (engine/voiceMatch) */ voiceEq?: { f: number; g: number }[];
+export interface Channel { lang: VideoLang; faceless: boolean; /** saved since the channel is blue */ blue?: boolean; /** the speaker's mic and room, measured by the mic check: the same cleaning on every take */ mic?: { floor: number; speech: number; denoise: 'light' | 'auto' | 'strong'; at: string }; /** the speaker's own voice correction, measured on a real take (engine/voiceMatch) */ voiceEq?: { f: number; g: number }[];
   /** the voice the speaker hides behind (engine/disguise), kept from one project to the next */ disguise?: 'naturelle' | 'masquee' | 'grave';
   /** the set drawn behind the panels (engine/ground), kept from one project to the next */ ground?: import('./myGround').MyGround;
   /** the hook A/B tests read from the statistics (engine/hookStats): wins per opening, tests already counted */ hooks?: { wins: { A: number; B: number; C: number }; seen: string[] };
@@ -15,11 +16,14 @@ const KEY = 'forge.channel';
 const DEFAULT: Channel = { lang: 'en', faceless: true };
 const subs = new Set<() => void>();
 
+/** the set kept from the yellow years, in the channel's blue; a yellow chosen since then stays */
+const blueGround = (c: Channel): Channel => (!c.blue && c.ground?.tint && wasYellow(c.ground.tint) ? { ...c, ground: { ...c.ground, tint: BLUE.accent } } : c);
+
 export function getChannel(): Channel {
-  try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return { ...DEFAULT, ...(v ?? {}) }; } catch { return DEFAULT; }
+  try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return blueGround({ ...DEFAULT, ...(v ?? {}) }); } catch { return DEFAULT; }
 }
 export function setChannel(c: Partial<Channel>) {
-  try { localStorage.setItem(KEY, JSON.stringify({ ...getChannel(), ...c })); } catch { /* storage blocked: this session only */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ ...getChannel(), ...c, blue: true })); } catch { /* storage blocked: this session only */ }
   subs.forEach((f) => f());
 }
 const onChannel = (f: () => void) => (subs.add(f), () => { subs.delete(f); });

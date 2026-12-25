@@ -1,4 +1,3 @@
-import { DIAGRAM_3D } from '../types';
 import {
   ALL_FORMATS, AudioBufferSource, EncodedPacketSink, EncodedVideoPacketSource, BufferSource, type WrappedCanvas, BlobSource, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output,
   Quality, getFirstEncodableAudioCodec, getFirstEncodableVideoCodec,
@@ -156,18 +155,18 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
     ...(project.overlays ?? []).flatMap((ov) => (ov.source.kind === 'image' ? [ensureMedia(ov.source.mediaId, 'image')] : [])),
   ]);
 
-  if (project.look?.parallax !== false) {
-    const { ensureLayers } = await import('./layers');
-    const full = project.shots.filter((s) => s.pageId && !s.zone && s.layout === 'full');
+  {
+    // the figure of a strong moment is always cut out; the parallax of the others only when it is on
+    const [{ ensureLayers }, { FIGURE }] = await Promise.all([import('./layers'), import('./moments')]), on = project.look?.parallax !== false;
+    const full = project.shots.filter((s) => { const m = s.stage?.moment?.kind; return s.pageId && !s.zone && s.layout === 'full' && (on || (!!m && (m === 'relief' || FIGURE.has(m)))); });
     for (let i = 0; i < full.length; i++) {
       o.onProgress(0, `Relief 2.5D ${i + 1}/${full.length}…`);
       await ensureLayers(project, full[i]);
     }
   }
-  if (project.shots.some((s) => s.diagram && DIAGRAM_3D.includes(s.diagram.kind))) {
-    o.onProgress(0, 'Chargement des scènes 3D…');
-    const { ensure3D } = await import('./scene3d');
-    await ensure3D();
+  {
+    const { ensure3D, needs3D } = await import('./scene3d');
+    if (needs3D(project)) { o.onProgress(0, 'Chargement des scènes 3D…'); await ensure3D(); }
   }
   if (project.shots.some((s) => s.diagram?.visual)) {
     const { ensureViz } = await import('./viz');

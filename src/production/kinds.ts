@@ -9,6 +9,8 @@ import { classifyError } from '../engine/queue';
 import { yieldToUI } from '../engine/resources';
 import { toast } from '../components/Toast';
 import { enqueue, startOrchestrator, queue } from './orchestrator';
+import { hashSeed } from '../engine/rng';
+import { uid } from '../lib/util';
 
 type NotComics = { kind: import('../types').PageKind; why: string };
 
@@ -236,10 +238,10 @@ export function registerKinds(q: TaskQueue) {
   });
 
   /* ---------------------------------------------------- a new piece of music (PC app, desktop/music.cjs) */
-  q.register<{ mood: import('../engine/library').Mood; n: number; seconds: number }, { name: string; /** the mood asked for, and the one it has instead */ not?: string; but?: string }>({
+  q.register<{ mood: import('../engine/library').Mood; n: number; seconds: number; /** the parts of the piece, when it follows the story of the edit */ plan?: string[] }, { name: string; /** the mood asked for, and the one it has instead */ not?: string; but?: string }>({
     kind: 'music.make', lane: 'heavy', family: 'brain', keepResult: true, priority: 15, maxAttempts: 1,
     label: () => 'Création d’une musique',
-    key: (p) => `${p.mood}|${p.n}|${p.seconds}`,
+    key: (p) => `${p.mood}|${p.n}|${p.seconds}|${p.plan?.join() ?? ''}`,
     guard: () => 'bibliotheque',
     run: async (ctx, p) => {
       const [{ wishFor, heardAs }, { makeMusic }, { addTrack }, { MOOD_FR, usefulPart }, { moodScores }] = await Promise.all([import('../engine/compose'), import('../lib/pcApp'), import('../lib/musicPack'), import('../engine/library'), import('../engine/mediaAI')]);
@@ -250,7 +252,7 @@ export function registerKinds(q: TaskQueue) {
         // closest one is kept, under the mood it really has
         let best: { sound: Blob; name: string; heard: ReturnType<typeof heardAs> } | null = null;
         for (let again = 0; again < 3 && !best?.heard.right; again++) {
-          const { wish, name } = wishFor(p.mood, p.n, p.seconds, again);
+          const { wish, name } = wishFor(p.mood, p.n, p.seconds, again, p.plan);
           step = again ? `nouvel essai (${again + 1} / 3)` : 'écriture';
           const sound = await makeMusic(wish, ctx.signal);
           step = 'écoute';
@@ -261,11 +263,45 @@ export function registerKinds(q: TaskQueue) {
           await ctx.checkpoint();
         }
         const { sound, name, heard } = best!;
-        const t = await addTrack(new File([sound], `${MOOD_FR[heard.mood]} · ${name} ${p.n + 1}.wav`, { type: 'audio/wav' }), { mood: heard.mood, tags: ['créée par Forge', `demandée : ${p.mood}`] });
+        const t = await addTrack(new File([sound], `${p.plan ? 'Sur ton histoire · ' : ''}${MOOD_FR[heard.mood]} · ${name} ${p.n + 1}.wav`, { type: 'audio/wav' }), { mood: heard.mood, tags: ['créée par Forge', `demandée : ${p.mood}`] });
         return { name: t.name, ...(heard.right ? {} : { not: MOOD_FR[p.mood], but: MOOD_FR[heard.mood] }) };
       } finally { clearInterval(tick); }
     },
     commit: (r) => { window.dispatchEvent(new Event('forge-library')); toast(r.not ? `« ${r.name} » est dans ta bibliothèque, mais elle sonne plutôt « ${r.but} » que « ${r.not} » : réessaie pour en avoir une autre.` : `« ${r.name} » est dans ta bibliothèque musicale.`); },
+  });
+
+  /* ---------------------------------------------------- the sound of a panel, made on purpose (PC app) */
+  q.register<{ list: import('../engine/soundWish').NoiseWish[]; again: number }, { shot: string; name: string; mediaId: string; length: number; offset: number; volume: number; hit: boolean }[]>({
+    kind: 'sound.make', lane: 'heavy', family: 'brain', keepResult: true, priority: 15, maxAttempts: 1,
+    label: (p) => (p.list.length > 1 ? `Bruitages sur mesure (${p.list.length})` : `Bruitage : ${p.list[0]?.name ?? ''}`),
+    key: (p) => `${pid()}|${p.again}|${p.list.map((w) => w.shot + w.text).join('|')}`,
+    guard: () => pid(),
+    run: async (ctx, p) => {
+      const [{ makeNoise }, { placeNoise }, { importAudio }] = await Promise.all([import('../lib/pcApp'), import('../lib/noises'), import('../engine/media')]), out = [];
+      for (const [i, w] of p.list.entries()) {
+        ctx.progress(i / p.list.length, `${w.name} · ${i + 1} / ${p.list.length}`);
+        const sound = await makeNoise({ text: w.text, seconds: w.seconds, seed: (hashSeed(w.shot + w.text) + p.again) % 2147483647 }, ctx.signal);
+        const { id, buffer } = await importAudio(new File([sound], `${w.name}.wav`, { type: 'audio/wav' }));
+        out.push({ shot: w.shot, name: w.name, mediaId: id, length: buffer.duration, hit: w.hit, ...placeNoise(buffer, w) });
+        await ctx.checkpoint();
+      }
+      return out;
+    },
+    commit: (r) => {
+      let n = 0;
+      void import('../engine/timeline').then(({ layoutShots }) => {
+        update((p) => {
+          const at = new Map(layoutShots(p).map((t) => [t.shot.id, t]));
+          const clips = r.flatMap((x) => {
+            const t = at.get(x.shot); if (!t) return [];
+            n++; const left = x.length - x.offset, duration = Math.min(left, x.hit ? left : t.end - t.start + 0.3);
+            return [{ id: uid('a_'), kind: 'sfx' as const, name: x.name, mediaId: x.mediaId, start: t.start, offset: x.offset, duration, sourceDuration: x.length, volume: x.volume, fadeIn: x.hit ? 0 : 0.2, fadeOut: Math.min(x.hit ? 0.4 : 0.35, duration / 3) }];
+          });
+          return { ...p, audio: [...p.audio, ...clips] };
+        });
+        toast(n > 1 ? `${n} bruitages posés sur leurs cases (piste « Bruitages »). Ctrl+Z pour annuler.` : n ? `« ${r[0].name} » posé sur sa case. Ctrl+Z pour annuler.` : 'La case de ce bruitage n’est plus dans le montage.');
+      });
+    },
   });
 
   /* ---------------------------------------------------- what each panel shows (a local model that sees) */

@@ -9,6 +9,7 @@ import {
 } from '../actions';
 import { TRANSITION } from '../engine/effects';
 import { MIX_FR, type MixKind } from '../engine/mix';
+import { AIR_FR, EDGE_FR, isBreaking, MOMENT_FR, type Air, type Breaking, type Edge, type MomentKind } from '../engine/moments';
 import { hasGoogle } from '../engine/google';
 import { layoutShots } from '../engine/timeline';
 import { play, seek } from '../engine/transport';
@@ -20,6 +21,7 @@ import { DISGUISES } from '../engine/disguise';
 import { setDisguise } from './disguise';
 import { withoutMarks } from './handPen';
 import { toast } from '../components/Toast';
+import { inPcApp } from './pcApp';
 import { tidy, type MenuEntry, type MenuItem } from './menu';
 
 /**
@@ -53,7 +55,26 @@ function styles(s: Shot): MenuItem[] {
   const put = (kind: MixKind | null) => void import('../engine/staging').then((m) => { const p = m.withStyle(getState().project, s.id, kind); if (p) update(() => p); else toast(`« ${MIX_FR[kind!]} » ne convient pas à cette case : ${WHY[kind!]}.`); });
   return [{ label: 'Style de la case', items: [{ label: 'Case seule', checked: !s.stage.mix, run: () => put(null) }, ...(Object.keys(MIX_FR) as MixKind[]).map((k) => ({ label: MIX_FR[k], checked: s.stage?.mix?.kind === k, run: () => put(k) }))] }];
 }
-const WHY: Record<MixKind, string> = { duo: 'il faut une autre case juste après', pile: 'il faut trois cases différentes à la suite', regard: 'il faut un visage assez grand', detail: 'il faut une case large avec un visage, et deux secondes', plein: 'trop de dessin serait coupé', mur: 'il faut six cases déjà montrées, et deux secondes' };
+const WHY: Record<MixKind, string> = { duo: 'il faut une autre case juste après', pile: 'il faut trois cases différentes à la suite', regard: 'il faut un visage assez grand', detail: 'il faut une case large avec un visage, et deux secondes', plein: 'trop de dessin serait coupé', mur: 'il faut six cases déjà montrées, et deux secondes', rafale: 'il faut quatre cases déjà montrées, et presque deux secondes', suite: 'il faut au moins trois cases différentes à la suite' };
+
+/** « Case par case »: the one strong moment of the panel, and the light touches around it (engine/moments) */
+function moments(s: Shot): MenuItem[] {
+  if (!s.stage?.plain || !s.pageId) return [];
+  const m = s.stage.moment, now: string | undefined = m?.kind ?? (isBreaking(s.transition) ? s.transition : undefined);
+  const put = (kind: MomentKind | Breaking | null) => void Promise.all([import('../engine/staging'), import('../engine/moments'), import('../engine/narration')]).then(([S, M, N]) => {
+    const p = getState().project, base = kind && s.stage?.mix ? S.withStyle(p, s.id, null) ?? p : p, x = M.withMoment(base, s.id, kind, N.narration(base).sentences.flatMap((q) => q.words));
+    if (x) { update(() => x); seekShot(s.id); } else toast(`« ${MOMENT_FR[kind!]} » ne convient pas à cette case : ${kind === 'bruit' ? 'aucun bruit dessiné n’y est écrit' : isBreaking(kind!) ? 'c’est la première' : 'aucun mot fort n’est dit à cet endroit'}.`);
+  });
+  const touch = (t: Parameters<typeof import('../engine/moments').withTouch>[2]) => () => void import('../engine/moments').then((M) => update((p) => M.withTouch(p, s.id, t)));
+  const one = <T extends string>(names: Record<T, string>, on: T | undefined, key: 'edge' | 'air'): MenuItem[] => (Object.keys(names) as T[]).map((k) => ({ label: names[k], checked: on === k, run: touch({ [key]: on === k ? null : k }) }));
+  return [
+    { label: 'Moment fort', title: 'Un seul par case : garde-les pour les grands instants', items: [{ label: 'Aucun', checked: !now, run: () => put(null) }, '-', ...(Object.keys(MOMENT_FR) as (MomentKind | Breaking)[]).map((k) => ({ label: MOMENT_FR[k], checked: now === k, run: () => put(k) }))] },
+    { label: 'Ambiance de la case', items: [...one<Edge>(EDGE_FR, m?.edge, 'edge'), '-', ...one<Air>(AIR_FR, m?.air, 'air'), '-',
+      { label: 'Musique étouffée', checked: !!m?.hush, run: touch({ hush: !m?.hush }) }, { label: 'Le dernier mot résonne', checked: !!m?.echo, run: touch({ echo: !m?.echo }) }, { label: 'La batterie s’arrête juste avant', checked: !!m?.drums, run: touch({ drums: !m?.drums }) },
+      ...(inPcApp() ? ['-' as const, { label: 'Créer le bruitage de cette case…', title: 'Un son fait exprès, sur ta carte graphique', run: () => void import('./noises').then((n) => n.noiseOfShot(s.id)) }] : [])] },
+  ];
+}
+const seekShot = (id: string) => { const t = layoutShots(getState().project).find((x) => x.shot.id === id); if (t) seek(t.start + 0.001); };
 
 /** a hand draws on the detail at the word being said (engine/pointing); a board of several panels has no single place for it */
 function drawing(s: Shot): MenuItem[] {
@@ -77,6 +98,7 @@ export function shotMenu(id: string): MenuItem[] {
       { label: 'Caméra', items: CAMERA.map(([v, label]) => ({ label, checked: s.motion === v, run: () => void setCameraMode(id, v) })) },
       ...framing(s),
       ...styles(s),
+      ...moments(s),
       ...drawing(s),
     ] : []),
     (i > 0 || !!p.aroll) && { label: 'Transition d’entrée', items: TRANS.map((v) => ({ label: TRANSITION[v].label, checked: s.transition === v, run: () => patchShot(id, { transition: v, tp: undefined, transitionDur: Math.min(s.duration * 0.45, Math.max(s.transitionDur, 0.35)) }) })) },

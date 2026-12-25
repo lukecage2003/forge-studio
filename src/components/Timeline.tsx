@@ -2,6 +2,7 @@ import { gripValues, setTimelineHeight } from '../lib/panes';
 import { useEffect, useRef, useState } from 'react';
 import { useChannel } from '../lib/channel';
 import { Film, Type, Music2, AudioLines, Volume2, ChevronDown, Maximize2, ScanFace, Sparkles, Layers } from 'lucide-react';
+import { EnergyLine } from './EnergyLine';
 import { FX_LABEL } from './FxDiagram';
 import { patchFx, patchOverlay, OVERLAY_TRACKS } from '../actions';
 import type { AudioClip, AudioKind, Project, Rect, Shot } from '../types';
@@ -210,6 +211,7 @@ export function Timeline() {
           <div className="tl-inner" style={{ width }} onContextMenu={(e) => { const t = Math.max(0, xToT(e.clientX)); contextMenu(e, timelineMenu(t, fitAll), fmtTime(t, project.fps)); }}>
             <div className="tl-ruler" onPointerDown={scrub} onPointerMove={(e) => setHover(xToT(e.clientX))} onPointerLeave={() => setHover(null)}>
               {hover != null && <div className="tl-hover" style={{ left: hover * pps }}><span>{fmtTime(hover, project.fps)}</span></div>}
+              {project.staging && <EnergyLine project={project} pps={pps} width={width} scroller={scrollRef} onGo={(t) => seek(t + 0.001)} />}
               {ticks.map((t) => (
                 <div key={t} className={`tick ${t % (step * 2) === 0 ? 'major' : ''}`} style={{ left: t * pps }}>
                   {t % (step * 2) === 0 && <span>{t < 60 ? `${t}s` : `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`}</span>}

@@ -92,7 +92,7 @@ export default function App() {
   const [dragging, setDragging] = useState(false);
   const [booted, setBooted] = useState(false);
 
-  useEffect(() => { installGlobalHandlers((m) => toast(m, 'error')); installStaleHandlers(); return onSchemaNotice((m) => toast(m, 'error')); }, []);
+  useEffect(() => { installGlobalHandlers((m) => toast(m, 'error')); installStaleHandlers(); return onSchemaNotice((m, k) => (k === 'info' ? toast(m) : toast(m, 'error'))); }, []);
 
   // restore last session
   useEffect(() => {

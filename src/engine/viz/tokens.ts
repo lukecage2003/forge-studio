@@ -1,4 +1,5 @@
 import type { Diagram, Project, VisualId, VisualStyle } from '../../types';
+import { hsl, shadesOf } from '../shades';
 import type { StyleId } from '../styles';
 import { cubicBezier } from '../motion';
 import { easeOutCubic } from '../../lib/util';
@@ -98,12 +99,17 @@ export function contrast(a: string, b: string) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
+const alike = (a: string, b: string) => { const x = hsl(a), y = hsl(b), d = Math.abs(x[0] - y[0]); return Math.min(d, 360 - d) < 28 && y[1] > 0.12; };
+
 /** the system of a scene with its own changes; a chosen colour keeps readable text on it */
 export function resolveVisual(id: VisualId, st: VisualStyle = {}): Visual {
   const v = VISUALS[id];
   if (!st.accent && !st.bg && !st.size) return v;
   const color = { ...v.color };
-  if (st.accent) { color.accent = st.accent; color.onAccent = contrast(st.accent, '#ffffff') > contrast(st.accent, '#101010') ? '#ffffff' : '#101010'; }
+  if (st.accent) { color.accent = st.accent; color.onAccent = contrast(st.accent, '#ffffff') > contrast(st.accent, '#101010') ? '#ffffff' : '#101010';
+    // two colours that tell two camps apart must not look alike
+    if (alike(st.accent, color.accent2)) color.accent2 = contrast(color.bg, '#ffffff') > 7 ? shadesOf(st.accent).ice : color.bg2;
+  }
   if (st.bg) {
     const dark = contrast(st.bg, '#ffffff') > contrast(st.bg, '#101010');
     color.bg = st.bg;

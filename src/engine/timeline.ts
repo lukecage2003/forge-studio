@@ -28,6 +28,16 @@ export function layoutShots(p: Project): TimedShot[] {
     .sort((a, b) => a.start - b.start);
 }
 
+const laid = new WeakMap<Shot[], { over: boolean; out: TimedShot[] }>();
+/** the same list, worked out once per edit: for what is asked at every image. Never change it, nor the shots of a project given here */
+export function laidOut(p: Project): TimedShot[] {
+  const had = laid.get(p.shots), over = overlayMode(p);
+  if (had && had.over === over) return had.out;
+  const out = layoutShots(p);
+  laid.set(p.shots, { over, out });
+  return out;
+}
+
 /** kept for compatibility with comics-only helpers */
 export function layout(shots: Shot[]): TimedShot[] {
   let t = 0;
@@ -53,6 +63,14 @@ export function videoDuration(p: Project) {
 export function shotAt(timed: TimedShot[], t: number, overlay = false): TimedShot | null {
   if (!timed.length) return null;
   let hit: TimedShot | null = null;
+  // one shot after the other: found by halves (an hour of video holds thousands of them)
+  if (!overlay && timed.length > 24) {
+    let a = 0, b = timed.length;
+    while (a < b) { const m = (a + b) >> 1; if (timed[m].end <= t) a = m + 1; else b = m; }
+    const one = timed[a];
+    if (one && t >= one.start) return one;
+    if (!one) return timed[timed.length - 1];
+  }
   for (const ts of timed) {
     if (t < ts.start || t >= ts.end) continue;
     // schemas and title cards placed over comic shots win

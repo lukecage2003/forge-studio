@@ -2,14 +2,15 @@ import type { Project } from '../types';
 import { clamp, easeOutBack, easeOutCubic, lerp } from '../lib/util';
 import { notifyMedia } from './media';
 import type { GroundLook } from './ground';
+import { BLUE } from './shades';
 
 /**
- * Channel identity: yellow + black, giant spaced condensed titles, the
+ * Channel identity: blue on night blue (engine/shades), giant spaced condensed titles, the
  * channel logo bottom-left — used for the intro, chapter cards, end screen
  * and thumbnails, so every video looks like the same channel.
  */
 export interface Brand { bg: string; ink: string; /** the user's own picture; empty: none, the name is written instead */ logo: string; name: string; intro: boolean; outro: boolean }
-const DEFAULT_BRAND: Brand = { bg: '#FFE500', ink: '#111111', logo: '', name: '', intro: false, outro: false };
+const DEFAULT_BRAND: Brand = { bg: BLUE.bright, ink: BLUE.dark, logo: '', name: '', intro: false, outro: false };
 /** the logo Forge used to put on every channel by default: nobody's, never drawn again */
 const NOT_THEIRS = 'channel-logo.svg';
 export const brandOf = (p: Project): Brand => {
@@ -22,7 +23,7 @@ const vivid = (hex: string) => { const n = parseInt(hex.replace('#', ''), 16) ||
 /** the set behind the panels: the account's name, in the channel's colour unless another was chosen */
 export const groundOf = (p: Project): GroundLook => {
   const b = brandOf(p);
-  return { id: p.brand?.ground ?? 'noms', name: b.name || p.watermark.replace(/^@/, ''), tint: p.brand?.tint ?? (vivid(b.ink) > vivid(b.bg) ? b.ink : b.bg) };
+  return { id: p.brand?.ground ?? 'noms', name: b.name || p.watermark.replace(/^@/, ''), tint: p.brand?.tint ?? (vivid(b.ink) > vivid(b.bg) ? b.ink : b.bg), ...(p.brand?.shades ? { shades: true } : {}) };
 };
 
 const logos = new Map<string, HTMLImageElement>();
@@ -153,8 +154,8 @@ export function sticker(cut: HTMLCanvasElement, outline: number): HTMLCanvasElem
 
 export type ThumbLayout = 'duo' | 'solo' | 'face' | 'right';
 
-/** the channel's colours: yellow on black (default) or black on yellow */
-export const THUMB_PALETTES = { 'noir-jaune': { bg: '#0B0B0B', ink: '#FFD400', label: 'Jaune sur noir' }, 'jaune-noir': { bg: '#FFD400', ink: '#111111', label: 'Noir sur jaune' } } as const;
+/** the channel's colours: blue on night (default) or night on blue; the yellow ones stay for the older videos */
+export const THUMB_PALETTES = { 'nuit-bleu': { bg: BLUE.bg, ink: BLUE.accent, label: 'Bleu sur nuit' }, 'bleu-nuit': { bg: BLUE.bright, ink: BLUE.dark, label: 'Nuit sur bleu' }, 'nuit-glace': { bg: BLUE.bg, ink: '#CDEBFF', label: 'Glace sur nuit' }, 'noir-jaune': { bg: '#0B0B0B', ink: '#FFD400', label: 'Jaune sur noir' }, 'jaune-noir': { bg: '#FFD400', ink: '#111111', label: 'Noir sur jaune' } } as const;
 export type ThumbPalette = keyof typeof THUMB_PALETTES;
 
 /**
