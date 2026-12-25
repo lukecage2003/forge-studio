@@ -25,8 +25,10 @@ describe('mise en scène', () => {
     expect(x.shots.length).toBeGreaterThanOrEqual(p.shots.length);
     for (const t of ts.slice(1)) { const gap = Math.min(...words.map((w) => Math.abs(w.s - t.start - (t.shot.sfx === 'impact' ? 0 : 0.05)))); expect(gap).toBeLessThan(0.02); }
     const T = x.shots.map((s) => s.stage!.treat).filter((t, i, a) => !(t === 'stack' && a[i - 1] === 'stack'));
-    expect(T.filter((t, i) => t === T[i - 1]).length).toBeLessThanOrEqual(1);
-    expect(new Set(T).size).toBeGreaterThanOrEqual(4);
+    // one panel after the other, the same move may come twice, never three times
+    if (id === 'cases') expect(T.some((t, i) => i > 1 && t === T[i - 1] && t === T[i - 2])).toBe(false);
+    else expect(T.filter((t, i) => t === T[i - 1]).length).toBeLessThanOrEqual(1);
+    expect(new Set(T).size).toBeGreaterThanOrEqual(id === 'cases' ? 3 : 4);
     expect(new Set(x.shots.map((s) => s.id)).size).toBe(x.shots.length);
     expect(x.shots.every((s) => s.why?.startsWith('Mise en scène'))).toBe(true);
   });
@@ -34,6 +36,8 @@ describe('mise en scène', () => {
     for (const id of STAGING_IDS) { const x = withStaging(edit(), id); for (const s of x.shots) if (s.path) for (const u of [0, 0.3, 0.7, 1]) {
       const v = fullView(x, s, u, 9 / 16);
       expect(1080 / v.vw).toBeLessThanOrEqual(STAGE_UPSCALE + 0.01);
+      // a panel cut out stands on its own ground: what matters is that the view stays on it, not on the page
+      if (s.stage?.plain) { const h = v.vw * 16 / 9; expect(v.cx).toBeGreaterThan(s.rect.x); expect(v.cx).toBeLessThan(s.rect.x + s.rect.w); expect(Math.abs(v.cy - s.rect.y - s.rect.h / 2)).toBeLessThan(Math.max(s.rect.h, h) / 2); continue; }
       expect(v.cx - v.vw / 2).toBeGreaterThan(-1); expect(v.cx + v.vw / 2).toBeLessThan(1501);
       expect(v.cy - v.vw * 16 / 18).toBeGreaterThan(-1); expect(v.cy + v.vw * 16 / 18).toBeLessThan(2261);
     } }
@@ -86,7 +90,9 @@ describe('les premiers mots sont ceux d’un personnage', () => {
   it('sa case, recadrée sur lui et sa bulle, sans effet', () => {
     for (const id of STAGING_IDS) {
       const s = withStaging(quote(edit()), id).shots[0], r = edit().shots[0].rect;
-      expect([s.stage?.treat, s.transition, s.shake, s.sfx, s.layout, s.framing]).toEqual(['card', 'cut', 0, 'none', 'full', 'fit']); expect([s.cutout, s.path, s.stage?.plain]).toEqual([undefined, undefined, true]);
+      expect([s.stage?.treat, s.transition, s.shake, s.sfx, s.layout, s.framing]).toEqual([id === 'cases' ? 'push' : 'card', 'cut', 0, 'none', 'full', 'fit']); expect([s.cutout, s.stage?.plain]).toEqual([undefined, true]);
+      // case par case: the balloon whole first, then nearer to the one who says it
+      if (id === 'cases') { expect(s.path!.length).toBe(2); expect(s.path![0].vw).toBeGreaterThanOrEqual(s.rect.w); expect(s.path![1].vw).toBeLessThanOrEqual(s.path![0].vw); } else expect(s.path).toBeUndefined();
       expect([s.rect.y, s.rect.h]).toEqual([r.y, r.h]); expect(s.rect.w).toBeLessThan(r.w * 0.6); expect(s.rect.x).toBeLessThanOrEqual(300); expect(s.rect.x + s.rect.w).toBeGreaterThanOrEqual(790);
     }
   });

@@ -8,12 +8,14 @@
  * a tall drawing swept from top to bottom, a panel held whole. Never the same treatment twice in a row, never
  * enlarged past what the scan can give, a cut always just before the word it illustrates.
  *
- * Three variants share the same reading of the story and differ in pace and taste. Pure and deterministic, made
+ * Four variants share the same reading of the story and differ in pace and taste; « Case par case » goes its own way
+ * (engine/cases): one phrase, one panel cut out, no effect. Pure and deterministic, made
  * from the voice and the matched panels only, so a variant can be swapped at any time (`aim` keeps the panel each
  * shot is about). Shots the user changed by hand, title cards and diagrams are never touched. Every choice says why.
  */
 import { FORMATS } from '../types';
 import type { FxItem, Motion, Overlay, Page, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
+import { caseCamera, caseMove, caseMusic, CASE_FR, HITS, shapeOf, type CaseHit, type CaseMove, type CaseSay } from './cases';
 import { SUB_ANIMS, withBreaths, withOpening, withoutOpening } from './identity';
 import { leaning, type Theme } from './angle';
 import { glideTime, keepInside, withArcs, type CamKey } from './camerapath';
@@ -24,13 +26,14 @@ import { darkMoments, musicCurve, spotlights, untouched, withSpotCamera } from '
 import { withRelief } from './relief';
 import { epicMoments } from './epic';
 import { subjectOf, suited } from './subject';
-import { cutoutBoxes, STAGE_UPSCALE } from './render';
+import { cutoutBoxes, FINE_CLOSER, STAGE_UPSCALE } from './render';
+import { drawnSound } from './sfxPack';
 import { chunksOf, leaves } from './simpleSubs';
 import { withTaste } from './taste';
 import { layoutShots, type TimedShot } from './timeline';
 import { sameness } from './filmed';
 
-export type StagingId = 'cinema' | 'percutant' | 'pose';
+export type StagingId = 'cases' | 'cinema' | 'percutant' | 'pose';
 export type Treat = 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack';
 export interface StageInfo { treat: Treat; aim: Rect }
 
@@ -52,6 +55,8 @@ interface Variant {
   epic: number;
 }
 export const STAGINGS: Record<StagingId, Variant> = {
+  cases: { label: 'Case par case', hint: 'Une phrase, une case découpée sur fond sombre : la caméra avance, parcourt, recule ou se tient, sans effet', min: 1, max: 4.4, likes: {},
+    enter: ['slide'], enterEvery: 16, hit: ['cut'], hitEvery: HITS.apart, push: 0.2, shake: 0, dark: false, epic: 0 },
   cinema: { label: 'Cinéma', hint: 'La caméra voyage dans les pages, quelques chocs bien placés', min: 1.5, max: 3.6, likes: { travel: 0.5, open: 0.3 },
     enter: ['fade', 'crosszoom', 'slide', 'defocus', 'iris', 'dip', 'zoom'], enterEvery: 5, hit: ['flash', 'impact', 'flash'], hitEvery: 13, push: 0.2, shake: 0.55, dark: true, epic: 3 },
   percutant: { label: 'Percutant', hint: 'Plans courts, écrans partagés, rythme TikTok', min: 1, max: 2.3, likes: { stack: 0.8, split: 0.8, push: 0.2 },
@@ -81,6 +86,8 @@ export function themesOf(p: Project): Record<Theme, number> {
   const { sentences } = narration(p), n = Math.max(1, sentences.length);
   return Object.fromEntries((Object.keys(SAYS) as Say[]).map((s) => [s, sentences.filter((q) => SAYS[s].test(plain(q.words.map((w) => w.w).join(' ')))).length / n])) as Record<Theme, number>;
 }
+/** what a phrase speaks of */
+export const saysOf = (text: string): Set<Say> => { const t = plain(text); return new Set((Object.keys(SAYS) as Say[]).filter((s) => SAYS[s].test(t))); };
 const LIST = /,[^,]+(,| et | and )/;
 
 /* ------------------------------------------------------------------ ideas */
@@ -285,7 +292,7 @@ export function withStaging(p: Project, id: StagingId): Project {
         const nx = i >= 0 ? order[i + 1] : undefined;
         if (nx && k % 2 === 1 && !(nextAim?.pageId === pg.id && near(aimOf(nextAim), nx)) && nx.w * nx.h > pg.width * pg.height * 0.03) aim = nx;
       }
-      const txt = plain(q.text), says = new Set((Object.keys(SAYS) as Say[]).filter((s) => SAYS[s].test(txt)));
+      const says = saysOf(q.text);
       beats.push({ at, end, text: q.text, words: q.words, base, pg, aim, says, hit: false, opens: k === 0, first: false, last: false });
       prev = { page: pg.id, aim };
     });
@@ -300,11 +307,13 @@ export function withStaging(p: Project, id: StagingId): Project {
   const strength = (b: Beat) => (b.says.has('shock') ? 3 : 0) + (b.says.has('reveal') ? 2 : 0) + (b.first ? 4 : 0) + (b.last ? 1.5 : 0) + (b.opens ? 0.6 : 0) + (b.pg.kind === 'splash' ? 0.8 : 0);
   const kept: number[] = [];
   for (const b of live.filter((x) => !spoken(x)).sort((a, c) => strength(c) - strength(a) || a.at - c.at)) {
-    if (strength(b) < 2 || kept.some((t) => Math.abs(t - b.at) < V.hitEvery)) continue;
+    if (strength(b) < 2 || kept.some((t) => Math.abs(t - b.at) < V.hitEvery) || (id === 'cases' && (b.at < HITS.from || kept.length >= HITS.max))) continue;
     b.hit = true; kept.push(b.at);
     // on the word itself, sound and picture together
     if (!b.first && b.words.length) { const i = beats.indexOf(b), at = r3(b.words[0].s), pv = beats[i - 1]; if (pv && 'says' in pv && at < b.end - 0.4 && Math.abs(pv.end - b.at) < 1e-6) { pv.end = at; b.at = at; } }
   }
+
+  if (id === 'cases') return { ...p, shots: filmCases(beats, g, V.enterEvery, { avance: (V.likes.push ?? 0) * 0.4, recule: (V.likes.open ?? 0) * 0.4, glisse: (V.likes.travel ?? 0) * 0.4, tenu: (V.likes.card ?? 0) * 0.4 }), overlays: (p.overlays ?? []).filter((o) => !o.auto), staging: id };
 
   /* 4. a treatment for each idea */
   const out: Shot[] = [], overlays: Overlay[] = [];
@@ -367,7 +376,7 @@ export function withStaging(p: Project, id: StagingId): Project {
       const n = count.get(key) ?? 0; count.set(key, n + 1);
       const duration = r3(end - start);
       out.push({
-        ...b.base, id: n ? `${key}_s${n}` : key, pageId: pg.id, layout: 'full', framing: 'fill', group: undefined, zone: undefined, shape: undefined, focus: undefined, balloons: undefined, path: undefined, relief: undefined, cutout: undefined,
+        ...b.base, id: n ? `${key}_s${n}` : key, pageId: pg.id, layout: 'full', framing: 'fill', group: undefined, zone: undefined, shape: undefined, focus: undefined, balloons: undefined, path: undefined, relief: undefined, cutout: undefined, sound: undefined,
         inPage: undefined, shared: true, linear: undefined, keepFrame: undefined, tp: undefined, rect: page, motion, intensity: 0.4, duration,
         transition: k ? 'cut' : transition, transitionDur: k ? 0 : r3(transitionDur), shake: !k && b.hit && !b.first ? V.shake : 0, sfx: !k && b.hit ? 'impact' : 'none',
         ...(n ? { caption: { ...b.base.caption, text: '' }, nameTag: undefined } : {}),
@@ -453,11 +462,81 @@ export function withStaging(p: Project, id: StagingId): Project {
   return withRelief({ ...p, shots: out, overlays: [...(p.overlays ?? []).filter((o) => !o.auto), ...overlays], staging: id });
 }
 
+/** the camera an AI that looked at the panel asked for (engine/eye), as a move inside that panel */
+const ASKED: Partial<Record<Treat, CaseMove>> = { travel: 'glisse', tilt: 'glisse', push: 'avance', open: 'recule', page: 'recule' };
+/** the treatment each move stands for: the report and the « is it like the last one » count them */
+const AS: Record<CaseMove, Treat> = { avance: 'push', recule: 'open', glisse: 'travel', tenu: 'card' };
+/** a new part of the story, said as such: « Pendant ce temps », « Le lendemain », « Trois ans plus tard » */
+const ELSEWHERE = /^ ?(pendant ce temps|au meme moment|le lendemain|plus tard|ailleurs|ce soir la|des annees|\w+ (ans|jours|mois|heures|annees) (plus tard|apres|avant)|meanwhile|elsewhere|the next day|later) /;
+
+/** « Case par case »: every idea on its panel cut out of the page, the camera inside it (engine/cases) */
+function filmCases(beats: (Beat | TimedShot)[], g: Geo, enterEvery: number, lean: Partial<Record<CaseMove, number>>): Shot[] {
+  const out: Shot[] = [], moves: CaseMove[] = [], count = new Map<string, number>();
+  let prev: { page: string; rect: Rect; to: { x: number; y: number } } | null = null, entered = 0, heard = -9;
+  for (const b of beats) {
+    if (!('says' in b)) { out.push(b.shot); prev = null; continue; }
+    const { pg, base } = b, d = b.end - b.at, own = near(b.aim, aimOf(base)), quote = b.first && !!base.match?.quote;
+    const r = quote ? speakerIn(g, pg, b.aim) : b.aim, tight = Math.min(g.W / (STAGE_UPSCALE * (pg.fine ? FINE_CLOSER : 1)), pg.width);
+    const part = (x: number, y: number) => ({ x: Math.min(1, Math.max(0, (x - r.x) / r.w)), y: Math.min(1, Math.max(0, (y - r.y) / r.h)) });
+    const e = aimAt(pg, r, own ? base.focus : undefined), eye = part(e.x, e.y), shape = shapeOf(r, g.A, tight), same = !!prev && prev.page === pg.id && near(prev.rect, r);
+    const heads = (pg.faces ?? []).filter((f) => covers(f, r) > 0.6).map((f) => part(f.x + f.w / 2, f.y + f.h / 2));
+    /* the way in: glide to the next panel of the page while the sentence goes on, slide to another part of the story, else a plain cut */
+    let transition: Transition = 'cut';
+    if (prev && !b.hit) {
+      if (prev.page === pg.id && (!b.opens || same)) transition = 'glide';
+      else if (prev.page !== pg.id && b.opens && b.at - entered > (ELSEWHERE.test(plain(b.text)) ? 6 : enterEvery)) { transition = 'slide'; entered = b.at; }
+    }
+    const asked = b.opens && base.match?.move ? ASKED[base.match.move] : undefined, n = moves.length, worn = moves[n - 1] === asked && moves[n - 2] === asked;
+    const move = asked && !worn && (asked !== 'glisse' || shape.wide || shape.tall) ? asked : caseMove({ says: b.says as Set<CaseSay>, words: b.words.length, d, ...shape, first: b.first, last: b.last, lean }, moves);
+    moves.push(move);
+    // from the other end of the panel, or from another face, to where the eye goes; the same panel again: from where the camera is
+    const other = heads.filter((h) => Math.hypot((h.x - eye.x) * r.w, (h.y - eye.y) * r.h) > tight * 0.4).sort((a, c) => Math.abs(c.x - eye.x) - Math.abs(a.x - eye.x))[0];
+    let from = eye, to = eye;
+    if (move === 'glisse') from = other ?? (shape.wide ? { x: eye.x > 0.5 ? 0.12 : 0.88, y: eye.y } : { x: eye.x, y: eye.y > 0.5 ? 0.12 : 0.88 });
+    else if (move === 'recule') to = { x: 0.5, y: 0.5 };
+    else if (move === 'avance') from = { x: (eye.x + 0.5) / 2, y: (eye.y + 0.5) / 2 };
+    if (same && prev) { from = prev.to; if (Math.hypot(to.x - from.x, to.y - from.y) < 0.15) to = other ?? { x: from.x > 0.5 ? 0.15 : 0.85, y: from.y }; }
+    const path = quote ? sayingIt(g, r, tight, e) : caseCamera(r, move, from, to, { aspect: g.A, tight, d, letters: pg.letters, faces: pg.faces });
+    // what the drawing itself makes heard, once in a while
+    const drawn = quote || b.at - heard < 5 || b.at < 1 ? null : soundOf(pg, r, own ? base.text : undefined);
+    if (drawn) heard = b.at;
+    const say = (['shock', 'reveal', 'oppose', 'place', 'move', 'look'] as Say[]).find((x) => b.says.has(x)), key = root(base.id), k = count.get(key) ?? 0; count.set(key, k + 1);
+    const duration = r3(d), motion: Motion = move === 'recule' ? 'zoom-out' : 'zoom-in', whole = own && !quote;
+    out.push({
+      ...base, id: k ? `${key}_s${k}` : key, pageId: pg.id, layout: 'full', framing: 'fit', group: undefined, zone: undefined, shape: whole ? base.shape : undefined, focus: undefined, balloons: undefined, relief: undefined, cutout: undefined,
+      inPage: undefined, shared: undefined, linear: undefined, keepFrame: undefined, tp: undefined, rect: r, motion, intensity: 0.2, duration, path, shake: 0,
+      transition, transitionDur: transition === 'cut' ? 0 : r3(Math.min(0.42, d * 0.3)), sfx: b.hit ? 'impact' : transition === 'slide' ? 'auto' : 'none', sound: drawn ? { id: drawn.sound.id, at: drawn.sound.at, t: r3(Math.min(0.35, d * 0.3)), gain: 0.6 } : undefined,
+      ...(k ? { caption: { ...base.caption, text: '' }, nameTag: undefined } : {}),
+      stage: { treat: AS[move], aim: { ...b.aim }, plain: true }, why: `Mise en scène : ${quote ? 'la case où c’est dit, puis son visage' : `la case seule, ${CASE_FR[move]}`}${say ? ` (${SAY_FR[say]})` : ''}${b.hit ? ' · temps fort' : ''}${drawn ? ` · « ${drawn.word} » s’entend` : ''}${b.opens && !k && base.match?.why ? ` · ${base.match.by ?? 'IA'} : ${base.match.why}` : ''}`,
+      auto: { duration, layout: 'full', motion, style: base.auto?.style ?? 'dynamic' },
+    });
+    prev = { page: pg.id, rect: r, to };
+  }
+  return out;
+}
+/** the panel where the first words are said: the balloon and the one who says it, then closer to the face */
+function sayingIt(g: Geo, r: Rect, tight: number, eye: { x: number; y: number }): CamKey[] {
+  const vw = Math.max(r.w, tight), z = Math.max(tight, Math.min(vw, Math.max(vw * 0.74, (r.h * g.A) / 0.6)));
+  const cx = z >= r.w ? mid(r).x : Math.min(r.x + r.w - z / 2, Math.max(r.x + z / 2, eye.x));
+  return [{ t: 0, cx: r3(mid(r).x), cy: r3(mid(r).y), vw: r3(vw), ease: 'smooth' }, { t: 1, cx: r3(cx), cy: r3(mid(r).y), vw: r3(z), ease: 'smooth' }];
+}
+/** a sound effect lettered in this panel: a word alone on its line, never one said in a balloon among others */
+function soundOf(pg: Page, r: Rect, text?: string): ReturnType<typeof drawnSound> {
+  const read = cachedLines(pg.mediaId)?.filter((l) => l.x + l.w / 2 > r.x && l.x + l.w / 2 < r.x + r.w && l.y + l.h / 2 > r.y && l.y + l.h / 2 < r.y + r.h).map((l) => l.text) ?? text?.split(/[.!?…\n«»"]+/) ?? [];
+  for (const l of read) { const w = l.trim().split(/\s+/); if (w.length <= 2) { const s = drawnSound(l); if (s) return s; } }
+  return null;
+}
+
 /** the subtitles cut on the meaning, a few words at a time, on the exact words of the voice */
 export function stagedSubtitles(subs: Subtitle[]): Subtitle[] {
   const ch = chunksOf(subs);
   return ch.map((c, i) => ({ s: c.s, e: r3(Math.max(c.e, leaves(c, ch[i + 1], 0.35))), text: c.words.map((w) => w.w).join(' '), words: c.words.map((w) => ({ w: w.w, s: w.s, e: w.e })) }));
 }
+
+/** the words of a staged edit; `again`: staged before, the look the user gave them stays */
+const withWords = (x: Project, again: boolean): Project => ({ ...x, subtitles: stagedSubtitles(x.subtitles), subtitleStyle: x.subtitleStyle.mode === 'lettreur' ? x.subtitleStyle : { ...x.subtitleStyle, mode: again ? x.subtitleStyle.mode : 'vivant', preset: 'tiktok', anim: again && SUB_ANIMS.includes(x.subtitleStyle.anim) ? x.subtitleStyle.anim : 'pop', size: 1.18, y: 0.72 } });
+/** someone dies: the music waits until it is told */
+const DEATH = / (meur\w*|mort|morte|morts|tue|tuee?s?|tuer|assassin\w*|dies|died|dead|killed|kills) /;
 
 /**
  * the whole finish of a staged edit, in place of `withProFinish`: staging, quoted balloons lit, the darkest
@@ -468,6 +547,14 @@ export function withStagedFinish(p0: Project, id: StagingId): Project {
   const p = withoutOpening(p0);
   let x = withStaging(p.staging ? p : withTaste(p).project, id);
   if (x === p || !x.staging) return p0;
+  if (id === 'cases') {
+    // nothing over the picture: the panels, the words, a few sounds, and the music silent before the strong moments
+    const words = narration(x).sentences.flatMap((s) => s.words), hits: CaseHit[] = layoutShots(x).filter((t) => t.shot.stage && t.shot.sfx === 'impact').map((t) => ({ t: t.start, end: t.end, death: DEATH.test(plain(words.filter((w) => w.s >= t.start - 0.05 && w.s < t.end).map((w) => w.w).join(' '))) }));
+    const curve = caseMusic(hits);
+    x = { ...x, fx: (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap|epic)_/.test(f.id)), autoSfx: { on: true, ...(x.autoSfx ?? {}), volume: 0.45, perMin: 3 }, ambience: x.ambience ?? { on: true }, musicCurve: curve.length ? curve : undefined, loopEnd: undefined };
+    if (x.subtitles.length) x = withWords(x, !!p0.staging);
+    return p0.opening && p0.opening !== 'direct' ? withOpening(x, p0.opening) : x;
+  }
   const V = suited(STAGINGS[id], subjectOf(p));
   const fx = (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap|epic)_/.test(f.id));
   // a balloon is lit only where the whole page is filmed: elsewhere it would light the wrong place
@@ -479,7 +566,7 @@ export function withStagedFinish(p0: Project, id: StagingId): Project {
   if (V.dark) for (const m of darkMoments(x).filter(deadly)) if (!duo.length || m.start - duo[duo.length - 1].start > 40) duo.push(m);
   const epic = epicMoments(x, V.epic).filter((e) => !duo.some((d) => e.start < d.start + d.duration && d.start < e.start + e.duration));
   x = { ...x, fx: [...fx, ...spots, ...duo, ...epic], autoSfx: { on: true, ...(x.autoSfx ?? {}), volume: 0.45 }, ambience: x.ambience ?? { on: true } };
-  if (x.subtitles.length) x = { ...x, subtitles: stagedSubtitles(x.subtitles), subtitleStyle: x.subtitleStyle.mode === 'lettreur' ? x.subtitleStyle : { ...x.subtitleStyle, mode: p0.staging ? x.subtitleStyle.mode : 'vivant', preset: 'tiktok', anim: p0.staging && SUB_ANIMS.includes(x.subtitleStyle.anim) ? x.subtitleStyle.anim : 'pop', size: 1.18, y: 0.72 } };
+  if (x.subtitles.length) x = withWords(x, !!p0.staging);
   const c = musicCurve(x);
   x = { ...x, musicCurve: c.length ? c : undefined, loopEnd: true };
   return p0.opening ? withBreaths(withOpening(x, p0.opening)) : x;
@@ -494,7 +581,7 @@ export function withoutStaging(p0: Project): Project {
     if (!s.stage) { shots.push(s); continue; }
     const last = shots[shots.length - 1], rect = s.stage.aim;
     if (last && root(last.id) === root(s.id) && last.pageId === s.pageId && near(last.rect, rect)) { last.duration = r3(last.duration + s.duration); last.auto = last.auto && { ...last.auto, duration: last.duration }; continue; }
-    shots.push({ ...s, rect, stage: undefined, path: undefined, relief: undefined, cutout: undefined, shared: undefined, inPage: undefined, framing: 'fit', sfx: 'auto', shake: 0, why: undefined });
+    shots.push({ ...s, rect, stage: undefined, path: undefined, relief: undefined, cutout: undefined, sound: undefined, shared: undefined, inPage: undefined, framing: 'fit', sfx: 'auto', shake: 0, why: undefined });
   }
   const st = p.subtitleStyle;
   return { ...p, shots, staging: undefined, overlays: (p.overlays ?? []).filter((o) => !o.auto), fx: p.fx.filter((f) => !/^(duo|spot|epic)_/.test(f.id)),

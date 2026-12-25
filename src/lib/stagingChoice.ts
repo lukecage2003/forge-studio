@@ -9,7 +9,8 @@ export type StagingChoice = StagingId | 'classique';
 const KEY = 'forge.staging';
 export function stagingChoice(): StagingChoice {
   try { const v = localStorage.getItem(KEY); if (v === 'classique' || isStagingId(v)) return v; } catch { /* storage off */ }
-  return 'cinema';
+  // « Case par case »: the one the user liked on a real issue
+  return 'cases';
 }
 export function rememberStaging(v: StagingChoice) { try { localStorage.setItem(KEY, v); } catch { /* storage off */ } }
 

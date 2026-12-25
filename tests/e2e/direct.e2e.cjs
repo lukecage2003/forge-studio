@@ -56,8 +56,8 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   if (off) check(await p.locator('.toast', { hasText: 'Bulles non lues' }).count() > 0, 'hors ligne : Forge dit que les bulles n’ont pas été lues');
   check(st.shots >= 4 && st.subs > 0 && st.mode === 'preview', `chaque phrase a sa case, sous-titres, aperçu ouvert (${st.shots} plans associés, ${st.subs} sous-titres)`);
   // the staging: each idea filmed in its page, in different ways; then « Classique » puts one panel per shot back, as one undo step
-  const staged = await p.evaluate(() => { const x = window.__forge.getState().project; return { id: x.staging, treats: x.shots.map((s) => s.stage?.treat), rich: x.mix?.rich, why: x.shots[0].why }; });
-  check(staged.id === 'cinema' && staged.treats.every(Boolean) && new Set(staged.treats).size >= 2 && /^(Mise en scène|Ouverture)/.test(staged.why), `mise en scène « Cinéma » variée et expliquée (${staged.treats.join(', ')})`);
+  const staged = await p.evaluate(() => { const x = window.__forge.getState().project; return { id: x.staging, treats: x.shots.map((s) => s.stage?.treat), rich: x.mix?.rich, why: x.shots[0].why, plain: x.shots.every((s) => s.stage?.plain && s.shake === 0), over: (x.overlays || []).filter((o) => o.auto).length }; });
+  check(staged.id === 'cases' && staged.treats.every(Boolean) && staged.plain && staged.over === 0 && /^(Mise en scène|Ouverture)/.test(staged.why), `mise en scène « Case par case » : chaque case découpée, rien par-dessus, expliquée (${staged.treats.join(', ')})`);
   check(staged.rich === true, 'voix d’antenne activée sur une prise donnée telle quelle');
   await p.locator('.finishing button', { hasText: 'Style' }).click();
   const pick = p.locator('label.alone', { hasText: 'Mise en scène' }).locator('select');
@@ -92,9 +92,14 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   await near.getByRole('button', { name: 'Rendre différent' }).click();
   await p.waitForFunction((sig) => JSON.stringify(window.__forge.getState().project.shots) !== sig, op0.sig, { timeout: 15000 });
   const op2 = await own();
-  check(op2.dur === op0.dur && op2.op !== op0.op, `« Rendre différent » : autre ouverture (${op2.op}), même durée`);
+  check(op2.dur === op0.dur && op2.sig !== op0.sig && op2.op === 'direct', `« Rendre différent » : autres mouvements, même durée, toujours ouvert sur sa première case (${op2.op})`);
   await p.evaluate(() => import('/src/store.ts').then((s) => { s.undo(); s.setUI({ exportOpen: false }); }));
   check((await own()).sig === op0.sig, '« Rendre différent » : une seule annulation rend tout');
+  // another staging from the menu: the ideas filmed in their pages, one undo step
+  await pick.selectOption('cinema');
+  const cine = await p.evaluate(() => { const x = window.__forge.getState().project; return { id: x.staging, treats: x.shots.map((s) => s.stage?.treat), dur: +x.shots.reduce((n, s) => n + s.duration, 0).toFixed(2) }; });
+  check(cine.id === 'cinema' && cine.treats.every(Boolean) && new Set(cine.treats).size >= 2 && cine.dur === op0.dur, `mise en scène « Cinéma » : variée, même durée (${cine.treats.join(', ')})`);
+  await p.keyboard.press('Control+z'); check((await own()).sig === op0.sig, 'mise en scène : Ctrl+Z rend « Case par case »');
   await pick.selectOption('classique');
   // the panel alone: in the middle of every shot, one panel colour only (each panel of a test page has its own)
   const seen = await p.evaluate(async () => {
@@ -113,7 +118,7 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   });
   check(seen.alone === true && seen.shots.length > 0 && seen.shots.every((n) => n === 1), `« Classique » : une seule case à l’écran, sauf quand la caméra voyage dans la page (cases visibles par plan : ${seen.shots.join(', ')} ; ${seen.moves} voyage(s))`);
   await p.keyboard.press('Control+z');
-  check(await p.evaluate(() => window.__forge.getState().project.staging) === 'cinema' && await pick.inputValue() === 'cinema', 'mise en scène : Ctrl+Z rend « Cinéma »');
+  check(await p.evaluate(() => window.__forge.getState().project.staging) === 'cases' && await pick.inputValue() === 'cases', 'mise en scène : après « Classique », Ctrl+Z la rend');
   await p.evaluate(() => localStorage.removeItem('forge.staging'));
   if (shot) await p.screenshot({ path: shot });
   // the voice cleaned by itself: the restart and the long blank are gone, and « Remettre » gives them back

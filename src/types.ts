@@ -184,6 +184,8 @@ export interface Shot {
   auto?: { duration: number; layout: Layout; motion: Motion; style: string };
   /** sound of this shot: automatic (transitions, impacts), none, or forced (storyboard / by hand) */
   sfx?: 'auto' | 'none' | 'impact' | 'whoosh';
+  /** a sound of the pack the drawing itself makes (engine/cases): its file, where its strongest moment is, when in the shot (s), how loud */
+  sound?: { id: string; at: number; t?: number; gain?: number };
   /** where the « lettreur » caption box sits on this shot (chosen by hand or by the optional AI look at the picture) */
   letterSpot?: 'tl' | 'tr' | 'bl' | 'br' | 'ml' | 'mr';
 }
@@ -420,7 +422,7 @@ export interface Project {
   /** the same video in the other language (engine/twin): the picture chosen for each sentence of the original */
   twin?: { from: string; fromName: string; picks: ({ pageId: string; rect: Rect } | null)[]; sentences: number };
   /** how the ideas are put on screen (engine/staging); absent: the classic finish */
-  staging?: 'cinema' | 'percutant' | 'pose';
+  staging?: 'cases' | 'cinema' | 'percutant' | 'pose';
   /** the staging written in plain French, as last played on this edit (engine/sceneScript) */
   scene?: { v: number; text: string };
   /** how the first seconds are shown (engine/identity) */

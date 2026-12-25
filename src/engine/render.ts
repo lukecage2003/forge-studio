@@ -1,4 +1,5 @@
 import { aloneRect, aloneView, isAlone } from './alone';
+import { plainLift } from './cases';
 import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
 import { holdTable, lookOf } from './attention';
 import { loadLetters } from './glyphs';
@@ -318,7 +319,7 @@ export function fullView(project: Project, shot: Shot, p: number, aspect: number
   const minVw = Math.min(outW / ((shot.stage ? STAGE_UPSCALE : MAX_UPSCALE) * (pg?.fine && shot.stage?.plain && shot.path?.length ? FINE_CLOSER : 1)), fitVw, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
   if (v.vw < minVw) v = { ...v, vw: minVw };
   // cut out on a plain ground: the page does not bound it, and on a vertical video it sits a little high, over its subtitles
-  if (shot.stage?.plain) return { ...v, cy: v.cy + (aspect < 1 && r.h < (v.vw / aspect) * 0.7 ? (v.vw / aspect) * 0.065 : 0) };
+  if (shot.stage?.plain) return { ...v, cy: v.cy + (aspect < 1 ? (v.vw / aspect) * plainLift((r.h * aspect) / v.vw) : 0) };
   return pg?.width && pg.height ? onPage(v, pg.width, pg.height, aspect) : v;
 }
 
@@ -2273,7 +2274,9 @@ export function captionPlaces(project: Project): CapPlaces {
       const map = (r: Rect, kind: Hazard['kind']): Hazard => ({ kind, x: W / 2 + (r.x - v.cx) * k - pad, y: H / 2 + (r.y - v.cy) * k - pad, w: r.w * k + 2 * pad, h: r.h * k + 2 * pad });
       // cut out of its page: what the neighbours hold is not on screen, and the words go under the panel when there is room
       const cut = shot.stage?.plain ? shot.rect : null, shows = (r: Rect) => !cut || (r.x + r.w / 2 > cut.x && r.x + r.w / 2 < cut.x + cut.w && r.y + r.h / 2 > cut.y && r.y + r.h / 2 < cut.y + cut.h);
-      if (cut && n === 1) { const under = (H / 2 + (cut.y + cut.h - v.cy) * k + u.h / 2 + U * 0.02) / H; if (under < 0.76) y0 = Math.max(y0, under); }
+      if (cut && n === 1) { const under = (H / 2 + (cut.y + cut.h - v.cy) * k + u.h / 2 + U * 0.02) / H; if (under < 0.76) y0 = Math.max(y0, under);
+        // …and never across its lower edge: over the drawing or under it
+        const edge = H / 2 + (cut.y + cut.h - v.cy) * k, slack = U * 0.006; if (edge < H) busy.push((b) => (b.y < edge - slack && b.y + b.h > edge + slack ? 1 : 0)); }
       const on = [...lettersOf(project, shot).filter(shows).map((r) => map(r, 'text')), ...(pg.faces ?? []).filter(shows).map((r) => map(r, 'face'))].filter((r) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H);
       // no face to keep clear: the words stay off what holds the eye in the panel
       const h = n === 1 && !on.some((r) => r.kind === 'face') ? holdFor(pg, shot.rect) : null;

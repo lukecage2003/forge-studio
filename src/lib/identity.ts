@@ -62,7 +62,7 @@ export function withIdentity(p: Project): Project {
   let x: Project = { ...p, subtitleStyle: p.subtitleStyle.mode === 'lettreur' ? p.subtitleStyle : { ...p.subtitleStyle, anim: animFor(p), type: p.subtitleStyle.type ?? voiceFor(storyMood(storyText(p)), hashSeed(p.id)) }, ...(accent ? { accent, autoAccent: accent } : {}) };
   const can = openingsFor(x);
   // an opening set by hand stays; one Forge chose for an earlier edit gives way to the panel where the first words are said
-  const mine = p.opening && can.includes(p.opening) && !(saidFirst(x) && (!p.autoOpening || p.opening === p.autoOpening)), o = mine ? p.opening! : openingFor(x);
+  const mine = p.opening && can.includes(p.opening) && !(saidFirst(x) && (!p.autoOpening || p.opening === p.autoOpening)), o = mine ? p.opening! : p.staging === 'cases' ? 'direct' : openingFor(x);
   return withBreaths({ ...withOpening(x, o), autoOpening: mine ? p.autoOpening : o });
 }
 
@@ -76,7 +76,8 @@ export async function makeDifferent(p: Project): Promise<Project> {
   const has = (t: Trait) => n.same.includes(t), q = n.like;
   let x = p;
   if (has('moves') || has('trans') || has('pace')) { const past = others(p).flatMap((o) => (isAngleId(o.angle) ? [o.angle] : [])); x = withAngle(x, rankAngles(themesOf(x), past).find((a) => a !== p.angle && a !== q.angle)); }
-  if (has('opening')) x = withOpening(x, openingFor(x, [p.opening ?? 'direct', q.opening ?? 'direct']));
+  // « Case par case » opens on its first panel, plainly: that is the style, not a recipe worn out
+  if (has('opening') && p.staging !== 'cases') x = withOpening(x, openingFor(x, [p.opening ?? 'direct', q.opening ?? 'direct']));
   if (has('subs')) {
     const accent = freeAccent(x) ? accentFrom(huesOf(x), [q.accent, ...others(p).map((o) => o.accent)]) : null;
     x = { ...x, ...(accent ? { accent, autoAccent: accent } : {}), subtitleStyle: x.subtitleStyle.mode === 'lettreur' ? x.subtitleStyle : { ...x.subtitleStyle, anim: animFor(x, [q.anim]), type: nextVoice(x.subtitleStyle.type) } };

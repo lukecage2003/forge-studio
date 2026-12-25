@@ -45,7 +45,7 @@ export function commands(): Cmd[] {
   const fmt = (f: Format) => () => update((p) => ({ ...p, format: f }));
   return [
     { id: 'auto', studios: ['editing'], label: 'Lancer le montage automatique', group: 'Montage', keys: 'A', run: () => setUI({ autoOpen: true }) },
-    ...([['cinema', 'Cinéma'], ['percutant', 'Percutant'], ['pose', 'Posé'], ['classique', 'Classique']] as const).map(([v, l]) => ({
+    ...([['cases', 'Case par case'], ['cinema', 'Cinéma'], ['percutant', 'Percutant'], ['pose', 'Posé'], ['classique', 'Classique']] as const).map(([v, l]) => ({
       id: `mise-en-scene-${v}`, studios: ['editing' as const, 'finishing' as const], label: `Mise en scène : ${l}`, group: 'Montage',
       run: () => void import('./stagingChoice').then((m) => { m.rememberStaging(v); update((p) => m.withStagingChoice(p, v)); }),
     })),
