@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextPage, outstayed } from '../src/engine/pageStay';
+import { jumpedPage, nextPage, outstayed } from '../src/engine/pageStay';
 import { hearNames, hearPeoples } from '../src/engine/lexicon';
 import { tightPoints } from '../src/engine/tighten';
 import { newProject } from '../src/store';
@@ -24,6 +24,17 @@ describe('une page ne dure pas trop', () => {
   it('une page de la suite de l’histoire n’est jamais montrée d’avance', () => {
     expect(nextPage(1, 'a2', ['d1'], [as(1, 'a2', 0.3), as(2, 'b1', 0.8)], order, pageOf, new Set(['a1', 'a2']))).toBeNull();
   });
+});
+
+describe('la page que le récit saute', () => {
+  const big = (id: string) => ({ b1: 1, b2: 9, c1: 3 })[id] ?? 2, o = ['a1', 'a2', 'b1', 'b2', 'c1', 'd1'];
+  const go = (over: { stays?: number; conf?: number; used?: string[]; next?: ReturnType<typeof as>[]; before?: string | null; now?: string } = {}) =>
+    jumpedPage(1, over.now ?? 'c1', over.before === undefined ? 'a2' : over.before, over.stays ?? 9, over.conf ?? 0.35, [as(0, 'a2', 0.9), as(1, 'c1', 0.35), ...(over.next ?? [as(2, 'c1', 0.4)])], o, pageOf, big, new Set(over.used ?? ['a2']));
+  it('prend la première idée quand la voix s’attarde sur la page suivante : sa plus grande case', () => { expect(go()).toBe('b2'); });
+  it('mais pas une idée sûre, ni une page déjà vue ou attendue plus tard, ni quand la page ne dure pas', () => {
+    expect([go({ conf: 0.7 }), go({ stays: 5 }), go({ used: ['a2', 'b1'] }), go({ next: [as(2, 'b1', 0.5)] }), go({ before: null })]).toEqual([null, null, null, null, null]);
+  });
+  it('jamais en revenant en arrière dans l’histoire', () => { expect(go({ before: 'd1' })).toBeNull(); expect(go({ now: 'b1' })).toBeNull(); });
 });
 
 describe('ce que Forge entend', () => {

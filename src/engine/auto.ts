@@ -16,7 +16,7 @@ import { alignScript } from './align';
 import { isFiller, keptShare, toTimeline, segsDuration, type Seg } from './speech';
 import { validateProject } from './validate';
 import { ideasOf, narration } from './narration';
-import { nextPage, outstayed } from './pageStay';
+import { jumpedPage, nextPage, outstayed } from './pageStay';
 import { planStory, type StoryPlan } from './story';
 import { applyCueMontage, cueLook, cueOf } from './sourceHints';
 import { applyBoardChoices, boardToPlan, type Board } from './storyboard';
@@ -557,7 +557,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     let flip = false, prevPage: string | null = null, lastLayout: Layout | null = null;
     const order = panels.map((x) => x.shot.id);
     const T = hasFace ? segsDuration(segmentsOf(proj.aroll!)) : Math.max(sents[sents.length - 1].e + 0.8, 1);
-    let reviewN = 0, swapped = 0, repeated = 0, turned = 0;
+    let reviewN = 0, swapped = 0, repeated = 0, turned = 0, found = 0;
     // on-screen words sent by the Encyclopédie with a passage: shown once, on the first shot of that passage
     const screenShown = new Set<string>();
     sents.forEach((se, i) => {
@@ -600,12 +600,19 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
       }
       // a page held for long gives way to another one (engine/pageStay); a picture chosen by the user never moves
       if (!cuePage && !fromBoard && !fromTwin && !hasFace && !('fixed' in a && a.fixed)) {
+        const pageOf = (id: string) => (byId.get(id)?.cover === undefined ? byId.get(id)?.shot.pageId : null);
+        // how long the next sentences stay on this page; a page never seen just before it takes the first idea
+        let till = i + 1;
+        while (till < sents.length && pageOf(plan.assign.find((x) => x.sentence === till)?.shotId ?? '') === pageOf(firstId)) till++;
+        const stays = (till < sents.length ? sents[till].s : Math.min(T, sents[sents.length - 1].e + 0.8)) - ws;
+        const jumped = jumpedPage(i, firstId, order.findLast((id) => pageOf(id) === out[out.length - 1]?.pageId) ?? null, stays, a.conf, plan.assign, order, pageOf, (id) => { const r = byId.get(id)!.shot.rect; return r.w * r.h; }, used);
+        if (jumped) { firstId = jumped; a.conf = Math.min(a.conf, 0.45); found++; }
         const pageNow = byId.get(firstId)?.shot.pageId;
         let since = ws;
         for (let k = out.length - 1; k >= 0 && out[k].pageId === pageNow; k--) since = out[k].start ?? since;
         const stay = we - since;
         const other = stay > len + 0.1 && outstayed(stay, a.conf)
-          ? nextPage(i, firstId, a.alts, plan.assign, order, (id) => (byId.get(id)?.cover === undefined ? byId.get(id)?.shot.pageId : null), used) : null;
+          ? nextPage(i, firstId, a.alts, plan.assign, order, pageOf, used) : null;
         if (other) { firstId = other; a.conf = Math.min(a.conf, 0.45); turned++; }
       }
       let ids = [firstId, ...a.more].filter((id) => byId.has(id) && (id === firstId || (!used.has(id) && onCue(id))));
@@ -675,6 +682,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
     });
     if (plan.fixed) notes.push(`${plan.fixed} phrase${plan.fixed > 1 ? 's' : ''} : la case que tu avais choisie est gardée`);
     if (swapped) notes.push(`${swapped} phrase${swapped > 1 ? 's' : ''} : case déjà montrée remplacée par une autre case de la même page`);
+    if (found) notes.push(`${found} page${found > 1 ? 's' : ''} que le récit sautait, montrée${found > 1 ? 's' : ''} au moment où elle${found > 1 ? 's' : ''} se passe${found > 1 ? 'nt' : ''}.`);
     if (turned) notes.push(`${turned} page${turned > 1 ? 's' : ''} qui durai${turned > 1 ? 'en' : ''}t trop : l’histoire avance sur une autre case.`);
     if (repeated) notes.push(`${repeated} case${repeated > 1 ? 's' : ''} montrée${repeated > 1 ? 's' : ''} à nouveau : c’est elle qui montre ce que tu dis à ce moment-là.`);
     // schemas proposed by Google replace the panels of their sentence
