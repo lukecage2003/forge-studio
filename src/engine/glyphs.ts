@@ -3,7 +3,7 @@
  * the right part of the font arrives. Idea of fontkit (Devon Govett, MIT: ask a font which characters it holds),
  * done here with the browser's own fonts: the parts needed are loaded first, then what is missing is told.
  */
-import type { Project } from '../types';
+import type { Project, Subtitle } from '../types';
 
 /** the words Forge draws: subtitles, texts on the shots, titles over the picture */
 export function drawnText(p: Project): string {
@@ -38,3 +38,8 @@ export function lostLetters(p: Project, family: string): string[] {
 }
 /** the same letter without the accent the font lacks: « ō » becomes « o »; null when there is none */
 export const plainLetter = (c: string): string | null => { const b = c.normalize('NFD').replace(/\p{M}/gu, ''); return b && b !== c ? b : ({ ł: 'l', Ł: 'L', đ: 'd', Đ: 'D', ı: 'i' } as Record<string, string>)[c] ?? null; };
+/** the subtitles with some letters replaced, in the words that are drawn as in the text that is exported */
+export function relettered(subs: Subtitle[], to: Map<string, string>): Subtitle[] {
+  const set = (t: string) => [...t.normalize('NFC')].map((c) => to.get(c) ?? c).join('');
+  return subs.map((x) => ({ ...x, text: set(x.text), words: x.words.map((w) => ({ ...w, w: set(w.w) })) }));
+}

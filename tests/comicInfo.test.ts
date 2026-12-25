@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { cardLabel, comicCard, creditLine } from '../src/engine/comicInfo';
-import { plainLetter, rareLetters } from '../src/engine/glyphs';
+import { plainLetter, rareLetters, relettered } from '../src/engine/glyphs';
 import { answerTime } from '../src/lib/liveness';
 import { filesToPages } from '../src/engine/importers';
 import { buildPost, seriesOf } from '../src/engine/publish';
@@ -35,6 +35,9 @@ describe('lettres rares', () => {
     expect(rareLetters('L’été, cœur « Œuvre » … 12 € — à Noël 🔥 ™')).toEqual([]);
     expect(rareLetters('Tōkyō, Š, Ж')).toEqual(['ō', 'Š', 'Ж']);
     expect([plainLetter('ō'), plainLetter('Š'), plainLetter('ł'), plainLetter('Ж')]).toEqual(['o', 'S', 'l', null]);
+    // the words drawn change with the text, their times stay
+    const [x] = relettered([{ s: 1, e: 2, text: 'Vers Tōkyō', words: [{ w: 'Vers', s: 1, e: 1.4 }, { w: 'To\u0304kyō', s: 1.4, e: 2 }] }], new Map([['ō', 'o']]));
+    expect([x.text, x.words.map((w) => w.w), x.words[1].s]).toEqual(['Vers Tokyo', ['Vers', 'Tokyo'], 1.4]);
   });
 });
 it('réactivité : la réponse la plus lente, une sur cinquante mise à part', () => {

@@ -17,8 +17,9 @@ export function timeLeft(t: Pick<TaskRecord, 'id' | 'state' | 'progress'>): stri
 }
 
 type Lock = { release(): Promise<void>; addEventListener(e: 'release', f: () => void): void };
-let lock: Lock | null = null, asking = false;
+let lock: Lock | null = null, asking = false, wanted = false;
 async function stayAwake(on: boolean) {
+  wanted = on;
   if (!on) { const l = lock; lock = null; await l?.release().catch(() => {}); return; }
   if (lock || asking || document.visibilityState !== 'visible') return;
   asking = true;
@@ -27,6 +28,7 @@ async function stayAwake(on: boolean) {
     lock = l; l?.addEventListener('release', () => { if (lock === l) lock = null; });
   } catch { /* low battery, not allowed: the export goes on anyway */ }
   asking = false;
+  if (!wanted) void stayAwake(false); // the work ended while the browser was answering
 }
 
 const badge = (n?: number) => { const nav = navigator as unknown as { setAppBadge?(n?: number): Promise<void>; clearAppBadge?(): Promise<void> }; void (n ? nav.setAppBadge?.(n) : nav.clearAppBadge?.())?.catch(() => {}); };
@@ -42,14 +44,21 @@ function tell(t: TaskRecord) {
   n.onclick = () => { window.focus(); n.close(); };
 }
 
-let base = '', on = false;
+let base = '', on = false, holds = 0, check = () => {};
+/** the screen stays on for a long work that is more than one task (a series of videos); call what it returns once done */
+export function keepAwake(): () => void {
+  holds++; check();
+  let held = true;
+  return () => { if (held) { held = false; holds--; check(); } };
+}
 export function installOnDuty() {
   if (on || typeof document === 'undefined') return;
   on = true;
   const state = new Map<string, string>();
   const look = () => {
     const run = queue.tasks.find((t) => LONG.has(t.kind) && t.state === 'running');
-    void stayAwake(!!run);
+    // reading pages and hearing the voice take minutes too: any task at work keeps the screen on
+    void stayAwake(holds > 0 || queue.tasks.some((t) => t.state === 'running'));
     const title = run ? `${Math.floor(run.progress * 100)} % · ` : '';
     if (title) { base ||= document.title; if (document.title !== title + base) document.title = title + base; }
     else if (base) { document.title = base; base = ''; }
@@ -58,6 +67,7 @@ export function installOnDuty() {
       if (was && was !== t.state && (t.state === 'done' || t.state === 'failed')) tell(t);
     }
   };
+  check = look;
   queue.subscribe(look);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { badge(); look(); } });
   look();

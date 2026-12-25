@@ -292,7 +292,7 @@ export function ExportModal() {
           </div>
         )}
         {had != null && !prog && <p className="help" role="status"><b>Export interrompu : {Math.max(1, Math.floor(had * 100))} % des images sont déjà prêtes.</b> Relance-le avec les mêmes réglages, il reprend à cet endroit. Si tu changes le montage ou un réglage, il repart du début.</p>}
-        {short && !prog && <p className="help" role="status"><b>Il reste peu de place sur ce disque</b> ({short} Mo) : libère-en avant d’exporter, sinon l’export ne pourra pas reprendre s’il est coupé.</p>}
+        {short > 0 && !prog && <p className="help" role="status"><b>Il reste peu de place sur ce disque</b> ({short} Mo) : libère-en avant d’exporter, sinon l’export ne pourra pas reprendre s’il est coupé.</p>}
         {err && <p className="error-box">{err}</p>}
 
         {result && (

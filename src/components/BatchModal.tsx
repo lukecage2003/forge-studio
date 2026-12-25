@@ -30,6 +30,7 @@ export function BatchModal() {
     const S = await import('../lib/studio');
     const K = await import('../production/kinds');
     const { queue } = await import('../production/orchestrator');
+    const rest = (await import('../production/onDuty')).keepAwake();
     const lines: string[] = [`FORGE — PRODUCTION EN SÉRIE — ${new Date().toLocaleString('fr-FR')}`, ''];
     for (const m of todo) {
       set(m.id, { state: 'run', note: 'ouverture…' });
@@ -67,6 +68,7 @@ export function BatchModal() {
       }
     }
     try { const ws = S.workspace(); if (ws) await ws.putExport(`rapport-serie-${new Date().toISOString().slice(0, 10)}.txt`, new Blob([lines.join('\n') + '\n'], { type: 'text/plain' })); } catch { /* the report stays on screen */ }
+    rest();
     setBusy(false);
     toast('Production en série terminée : rapport à l’écran et dans « exports ».');
   };

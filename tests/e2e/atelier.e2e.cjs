@@ -64,6 +64,9 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
 
   // a short export: the file is read back
   await p.evaluate(() => import('/src/store.ts').then((s) => { s.update((x) => ({ ...x, shots: x.shots.slice(0, 3).map((k) => ({ ...k, duration: 2.5 })) })); s.setUI({ exportOpen: true }); }));
+  await p.getByRole('button', { name: 'Exporter en MP4' }).waitFor(); await p.waitForTimeout(500);
+  const stray = await p.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.export-modal'), NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) if (/^(0|NaN|undefined|null)$/.test(w.currentNode.nodeValue.trim())) out.push(w.currentNode.parentElement.className); return out; });
+  check(stray.length === 0, `aucun « 0 » perdu dans la fenêtre d’export (${stray.join(', ')})`);
   await p.getByRole('button', { name: 'Exporter en MP4' }).click();
   const seen = { title: false, left: '' }, t1 = Date.now();
   while (Date.now() - t1 < 240000) {

@@ -35,7 +35,8 @@ l'idee ou la methode, ecrite a neuf pour Forge :
 11. d3-interpolate (https://github.com/d3/d3-interpolate), Copyright 2010-2026 Mike Bostock, licence ISC : le glissement
    de van Wijk et Nuij (src/vendor/d3-interpolate/zoom.ts, ses changements y sont notes).
 12. an-array-of-french-words (https://github.com/words/an-array-of-french-words), Copyright (c) 2016 Zeke Sikelianos :
-   la liste des mots francais, reduite aux mots accentues et aux verbes (public/data/francais.txt).
+   la liste des mots francais, reduite aux mots accentues et aux verbes (public/data/francais.txt). Elle vient de Words
+   (https://github.com/lorenbrichter/Words, Loren Brichter), dans le domaine public (CC0 1.0).
 13. smartcrop.js (https://github.com/jwagner/smartcrop.js), Copyright (c) 2016 Jonas Wagner : la partie du dessin a montrer,
    et celle que les sous-titres laissent libre.
 14. Textes : spaCy (Copyright (C) 2016-2024 ExplosionAI GmbH, 2016 spaCy GmbH, 2015 Matthew Honnibal), stable-ts
