@@ -68,7 +68,7 @@ describe.skipIf(process.platform === 'win32')('le moteur de musique de l’appli
     expect(await state()).toMatchObject({ ready: true, making: false, error: '' });
     const r = await m.handle(ask('make', post(ok))), args = await r.json() as string[];
     expect(r.headers.get('content-type')).toBe('audio/wav'); expect(r.headers.get('x-forge-card')).toBe('1'); expect(freed).toBe(1);
-    expect(args[args.indexOf('--text') + 1]).toBe(ok.text); expect(args[args.indexOf('--duration-seconds') + 1]).toBe('52'); expect(args).toContain('enable_thinking=false'); expect(args[args.indexOf('--lyrics') + 1]).toBe(ok.plan);
+    expect(args[args.indexOf('--text') + 1]).toBe(ok.text); expect(args[args.indexOf('--duration-seconds') + 1]).toBe('52'); expect(args).toContain('enable_thinking=false'); expect(args[args.indexOf('--output-gain-db') + 1]).toBe('-6'); expect(args[args.indexOf('--lyrics') + 1]).toBe(ok.plan);
     // the sound was handed over: nothing stays on the disk
     expect(fs.existsSync(args[args.indexOf('--out') + 1])).toBe(false); expect(calls()).toEqual(['vulkan']);
   });

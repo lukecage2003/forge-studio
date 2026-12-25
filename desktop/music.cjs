@@ -22,7 +22,9 @@ function wish(b) {
 const argsOf = (w, model, card, out) => ['--task', 'gen', '--family', 'ace_step', '--model', model, '--backend', card ? 'vulkan' : 'cpu', '--task-route', 'text2music',
   '--text', w.text, '--lyrics', w.plan, '--duration-seconds', String(w.seconds), '--seed', String(w.seed),
   ...['enable_thinking=false', 'use_cot_metas=false', 'use_cot_caption=false', 'use_cot_language=false', 'timesignature=4', 'shift=3', `bpm=${w.bpm}`, `keyscale=${w.key}`].flatMap((o) => ['--request-option', o]),
-  '--session-option', 'ace_step.mem_saver=true', '--threads', String(Math.max(2, Math.min(8, os.cpus().length >> 1))), '--out', out];
+  // the sound may go past full scale and would be cut flat there (measured: 1,200 samples of one piece): written lower, in
+  // 24 bits. Forge sets the level of a music itself.
+  '--output-gain-db', '-6', '--out-format', 'pcm24', '--session-option', 'ace_step.mem_saver=true', '--threads', String(Math.max(2, Math.min(8, os.cpus().length >> 1))), '--out', out];
 
 /** before: called just before the card is needed (the other AI gives it back) */
 function music({ dir, engine, fetch, model = MODEL, origin = 'app://forge', before = () => {} }) {
