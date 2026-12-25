@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { balloonsOf, findIn, findWords, heardAt, heardBox, lightOn, litAt, readTimes, withReading } from '../src/engine/readAlong';
+import { balloonsOf, findIn, findWords, heardAt, heardBox, lightOn, litAt, readTimes, readingFor } from '../src/engine/readAlong';
 import { newProject, newShot } from '../src/store';
 import type { Project, Word } from '../src/types';
 
@@ -53,10 +53,10 @@ describe('la bulle se lit avec la voix', () => {
     const words = say('Il a dit la nuit tombe .', 0), heard = { pageId: 'p', said: 'La nuit tombe.', words: [{ t: 'NIGHT', x: 100, y: 100, w: 80, h: 30 }, { t: 'FALLS', x: 200, y: 100, w: 80, h: 30 }] };
     const base = newProject(), shot = { ...newShot(base, {}), id: 'a', pageId: 'p', layout: 'full' as const, rect: { x: 0, y: 0, w: 500, h: 500 }, duration: 4, diagram: undefined, match: { sentence: 'x', conf: 1, alts: [], source: 'local' as const, quote: true as const, heard } };
     const p: Project = { ...base, shots: [shot], audio: [{ id: 'v', kind: 'voice', mediaId: 'm', name: 'v', start: 0, offset: 0, duration: 4, gain: 1, words } as unknown as Project['audio'][number]] };
-    const q = withReading(p).shots[0].read!;
+    const q = readingFor(p).get(p.shots[0].id)!;
     expect(q.map((w) => w.x)).toEqual([100, 200]); expect(q[0].s).toBeCloseTo(0.9); expect(q[1].e).toBeCloseTo(1.77);
-    expect(withReading({ ...p, shots: [{ ...shot, match: { ...shot.match, heard: { ...heard, off: true } } }] }).shots[0].read).toBeUndefined();
+    expect(readingFor({ ...p, shots: [{ ...shot, match: { ...shot.match, heard: { ...heard, off: true } } }] }).size).toBe(0);
     // the page is no longer there, or nothing is cited: nothing changes
-    expect(withReading({ ...p, shots: [{ ...shot, pageId: 'z' }] }).shots[0].read).toBeUndefined(); expect(withReading(base)).toBe(base);
+    expect(readingFor({ ...p, shots: [{ ...shot, pageId: 'z' }] }).size).toBe(0); expect(readingFor(base).size).toBe(0);
   });
 });

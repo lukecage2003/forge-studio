@@ -6,6 +6,12 @@ const LOOK = { readOnlyHint: true, destructiveHint: false, idempotentHint: true,
 const ACT = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 const CASE = z.string().describe('Nom d’une case tel qu’écrit sur l’étiquette jaune : P3.2 = page 3, case 2');
 const MOVE = z.enum(['glisser', 'approcher', 'reculer', 'descendre', 'tenir']).describe('glisser : la caméra traverse la case (le plus courant). approcher : un visage, une menace, un détail. reculer : révéler un lieu, une foule. descendre : case haute. tenir : presque immobile');
+const SHOW = z.object({
+  objet: z.string().max(60).describe('Le détail, nommé en anglais en un à quatre mots, ex. « red ring », « spear », « symbol on the wall » : Forge le retrouve dans la case'),
+  zone: z.array(z.number().min(0).max(100)).length(4).describe('Où il est dans la case, en pour cent : [gauche, haut, largeur, hauteur], ex. [62, 10, 12, 20]'),
+  forme: z.enum(['cercle', 'fleche', 'trait']).optional().describe('cercle : l’entoure ; fleche : pour une chose longue ou grande ; trait : souligne des mots écrits. Sans réponse, Forge choisit'),
+  mots: z.string().max(120).describe('Les mots de la phrase qui en parlent, recopiés ; le trait commence au dernier'),
+}).describe('Un détail à montrer à la main dans la première case');
 const STYLE = z.enum(['seule', 'duo', 'pile', 'regard', 'detail', 'plein', 'mur']).describe('seule : la case seule (la base). duo : deux cases face à face. pile : les cases s’empilent. regard : gros plan sur les yeux. detail : la case puis son détail agrandi. plein : la case remplit tout l’écran. mur : plusieurs cases d’un coup');
 
 export const TOOLS = [
@@ -28,6 +34,7 @@ export const TOOLS = [
       mouvement: MOVE.optional(), style: STYLE.optional(),
       citation: z.boolean().optional().describe('vrai si la phrase répète une bulle de cette case : Forge montre alors qui le dit'),
       bulle: z.string().max(300).optional().describe('Avec « citation » : les mots répétés, exactement comme ils sont écrits dans la bulle (langue de la page). Ils s’allument un à un quand la voix les dit'),
+      montrer: SHOW.optional(),
       mots: z.string().max(300).optional().describe('Avec « bulle » : la partie de la phrase qui la répète, si ce n’est pas toute la phrase'),
     })).min(1).max(120) }) },
   { name: 'forge_monter', title: 'Faire le montage', annotations: ACT,
@@ -38,7 +45,7 @@ export const TOOLS = [
     input: z.object({ plans: z.array(z.number().int().min(1)).max(16).optional().describe('Numéros des plans, ex. [1,2,3,4,5,6,7,8] ; 16 au plus par appel'), heures: z.array(z.number().min(0)).max(6).optional().describe('Instants en secondes') }) },
   { name: 'forge_corriger', title: 'Corriger des plans', annotations: ACT,
     description: 'Change un ou plusieurs plans du montage sans refaire le reste : une autre case, un autre style, un autre mouvement. Regarde ensuite le résultat avec forge_voir_montage.',
-    input: z.object({ corrections: z.array(z.object({ plan: z.number().int().min(1).describe('Numéro du plan donné par forge_voir_montage'), case: CASE.optional(), style: STYLE.optional(), mouvement: MOVE.optional(), raison: z.string().max(160).optional() })).min(1).max(40) }) },
+    input: z.object({ corrections: z.array(z.object({ plan: z.number().int().min(1).describe('Numéro du plan donné par forge_voir_montage'), case: CASE.optional(), style: STYLE.optional(), mouvement: MOVE.optional(), montrer: SHOW.optional(), raison: z.string().max(160).optional() })).min(1).max(40) }) },
   { name: 'forge_reglage', title: 'Un réglage de Forge', annotations: ACT,
     description: 'Une action de Forge : annuler la dernière étape, changer le format, la vitesse de la voix, mélanger les styles, ouvrir l’export pour la personne… Sans « action », donne la liste.',
     input: z.object({ action: z.string().optional().describe('Identifiant pris dans la liste') }) },
@@ -54,6 +61,7 @@ Méthode :
    - le personnage, le lieu, l’objet ou l’action nommés doivent être VISIBLES dans la case ; à défaut, la case où une bulle dit la même chose ;
    - lis les phrases voisines : elles disent où on en est. Le récit avance dans l’ordre des pages ; reviens en arrière seulement si la phrase le fait (un rappel, l’accroche du début) ;
    - quand la voix répète une réplique, montre la case où elle est dite (« citation ») et recopie les mots de la bulle (« bulle ») : ils s’allument avec la voix ;
+   - quand la phrase attire l’œil sur un détail (« regarde sa main », un indice, un symbole), ajoute « montrer » : un trait fait main l’entoure au mot dit. Rare : une phrase sur cinq au plus, plus souvent dans une théorie ;
    - deux phrases de suite prennent deux cases différentes, sauf si elles parlent de la même image ;
    - n’utilise pas une couverture, une page de crédits ou une publicité, sauf si la phrase en parle ;
    - varie les mouvements selon ce qui est raconté ; « seule » reste la base, un autre style toutes les 3 ou 4 phrases au plus, quand l’histoire le demande : duo pour une opposition, pile pour une montée, regard pour une décision, detail pour un indice, plein pour un choc, mur pour une foule ou un bilan ;

@@ -20,6 +20,8 @@ export interface UIState {
   autoOpen: boolean;
   settingsOpen: boolean;
   paletteOpen: boolean;
+  /** drawing on the preview: what the next frame dragged there becomes */
+  pen?: import('./types').Pointed['form'];
   /** the card of the keyboard shortcuts */
   keysOpen?: boolean;
   channelOpen: boolean;

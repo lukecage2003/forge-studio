@@ -11,6 +11,7 @@ import { pause, seek, toggle } from '../engine/transport';
 import { layoutShots, segmentsOf, videoDuration } from '../engine/timeline';
 import { arollPlayer, overlayVideos } from '../engine/video';
 import { OverlayHandle } from './OverlayHandle';
+import { HandPen } from './HandPen';
 import { toSource } from '../engine/speech';
 import { download, fmtTime } from '../lib/util';
 import { buttonMenu, contextMenu, tidy } from '../lib/menu';
@@ -177,6 +178,7 @@ export function Preview() {
         <div className="screen" ref={screenRef} style={{ width: size.w, height: size.h }}>
           <canvas ref={canvasRef} width={W} height={H} onClick={() => toggle()} onContextMenu={(e) => { pause(); contextMenu(e, previewMenu(), idx < 0 ? 'Aperçu' : `Plan ${idx + 1}`); }} />
           <OverlayHandle W={FORMATS[project.format].w} H={FORMATS[project.format].h} scale={size.w / FORMATS[project.format].w} />
+          <HandPen />
           {safe && project.format === '9:16' && (
             <div className="safe-zones" aria-hidden="true">
               <div className="sz top" /><div className="sz bottom" /><div className="sz right" />

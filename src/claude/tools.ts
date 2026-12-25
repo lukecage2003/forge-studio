@@ -5,7 +5,7 @@
  */
 import { amend, getState, redo, undo, update } from '../store';
 import { directEdit, directState, missing, cleanVoice, STEPS } from '../lib/direct';
-import { CLAUDE, panelsOf, timesSaid, withDirected, type CamMove, type Directed } from '../engine/directed';
+import { CLAUDE, panelsOf, timesSaid, withDirected, type CamMove, type Directed, type Show } from '../engine/directed';
 import { overlap, panelOf, plain } from '../engine/corrections';
 import { storySentences, type Sentence } from '../engine/narration';
 import { MIX_FR, type MixKind } from '../engine/mix';
@@ -122,6 +122,14 @@ async function seeEdit(a: Args): Promise<Answer> {
 }
 
 /* ---------------------------------------------------------------- choosing */
+/** a detail to draw on: Claude gives it in shares of the panel, the page keeps it in its own pixels */
+export function showOf(v: unknown, r: Rect): Show | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const a = v as Args, z = (Array.isArray(a.zone) ? a.zone : []).map(Number), thing = String(a.objet ?? '').replace(/[^\p{L}\p{N}' -]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).toLowerCase(), words = String(a.mots ?? '').replace(/\s+/g, ' ').trim().slice(0, 120), form = (['cercle', 'fleche', 'trait'] as const).find((f) => f === a.forme);
+  if (z.length !== 4 || z.some((n) => !Number.isFinite(n) || n < 0 || n > 100) || z[2] < 0.5 || z[3] < 0.5) return undefined;
+  const x = r.x + (r.w * z[0]) / 100, y = r.y + (r.h * z[1]) / 100;
+  return { ...(thing && form !== 'trait' ? { thing } : {}), box: { x: Math.round(x), y: Math.round(y), w: Math.round(Math.min(r.x + r.w - x, (r.w * z[2]) / 100)), h: Math.round(Math.min(r.y + r.h - y, (r.h * z[3]) / 100)) }, ...(form ? { form } : {}), ...(words ? { words } : {}) };
+}
 async function choose(a: Args): Promise<Answer> {
   const p = getState().project, panels = namedPanels(p), list = await sentencesOf(p), n = timesSaid(list.map((s) => s.text)), bad: string[] = [], kept: Directed[] = [];
   if (!list.length) return say('Il n’y a pas encore de phrases : appelle forge_preparer.', true);
@@ -134,7 +142,8 @@ async function choose(a: Args): Promise<Answer> {
     if (!good.length) continue;
     const move = MOVES[String(c.mouvement)], style = c.style === 'seule' || STYLES.includes(String(c.style)) ? (c.style as MixKind | 'seule') : undefined, why = String(c.raison ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
     const line = String(c.bulle ?? '').replace(/\s+/g, ' ').trim().slice(0, 300), spoken = String(c.mots ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
-    kept.push({ said: s.text, ...(n[i] ? { n: n[i] } : {}), spots: good.map((x) => ({ pageId: x.pageId, rect: { ...x.rect } })), sure: Math.max(0, Math.min(1, Number(c.sur) || 0)), ...(why ? { why } : {}), ...(move ? { move } : {}), ...(style ? { style } : {}), ...(c.citation === true || line ? { quote: true as const } : {}), ...(line ? { balloon: line } : {}), ...(line && spoken ? { words: spoken } : {}) });
+    const show = showOf(c.montrer, good[0].rect);
+    kept.push({ said: s.text, ...(show ? { show } : {}), ...(n[i] ? { n: n[i] } : {}), spots: good.map((x) => ({ pageId: x.pageId, rect: { ...x.rect } })), sure: Math.max(0, Math.min(1, Number(c.sur) || 0)), ...(why ? { why } : {}), ...(move ? { move } : {}), ...(style ? { style } : {}), ...(c.citation === true || line ? { quote: true as const } : {}), ...(line ? { balloon: line } : {}), ...(line && spoken ? { words: spoken } : {}) });
   }
   if (kept.length) amend((x) => withDirected(x, kept));
   return say([`${kept.length} choix enregistré${kept.length > 1 ? 's' : ''}.`, ...(bad.length ? ['', 'À REFAIRE :', ...bad.map((b) => `- ${b}`)] : []), ...review(getState().project, list, panels)].join('\n'), !kept.length);
@@ -175,10 +184,15 @@ async function correct(a: Args): Promise<Answer> {
       const y = withStyle(x, shot.id, c.style === 'seule' ? null : (c.style as MixKind));
       if (y) x = y; else notes.push(`plan ${no} : cette case ne se prête pas au style « ${String(c.style)} », il reste comme avant`);
     }
+    const show = showOf(c.montrer, at.rect);
+    if (show) {
+      const { settleShow } = await import('../engine/findThing'), mark = await settleShow(x, at.pageId, at.rect, show);
+      if (mark) x = { ...x, shots: x.shots.map((q) => (q.id === shot.id ? { ...q, point: [mark] } : q)) };
+    }
     if (x !== was) touched.push(no);
     // kept for the next edit too: the first shot of a sentence is the one that carries its choice
     const d = shot.match && s && !x.shots.slice(0, x.shots.findIndex((q) => q.id === shot.id)).some((q) => q.match?.sentence === shot.match!.sentence) ? p.directed?.find((q) => plain(q.said) === plain(shot.match!.sentence)) : undefined;
-    if (shot.match && (d || to)) x = withDirected(x, [{ ...(d ?? { said: shot.match.sentence, sure: 0.9 }), spots: to && d ? [{ pageId: to.pageId, rect: { ...to.rect } }, ...d.spots.slice(1)] : to ? [{ pageId: to.pageId, rect: { ...to.rect } }] : d!.spots, ...(move ? { move } : {}), ...(c.style ? { style: c.style as Directed['style'] } : {}), ...(why ? { why } : {}) }]);
+    if (shot.match && (d || to)) x = withDirected(x, [{ ...(d ?? { said: shot.match.sentence, sure: 0.9 }), spots: to && d ? [{ pageId: to.pageId, rect: { ...to.rect } }, ...d.spots.slice(1)] : to ? [{ pageId: to.pageId, rect: { ...to.rect } }] : d!.spots, ...(move ? { move } : {}), ...(show ? { show } : {}), ...(c.style ? { style: c.style as Directed['style'] } : {}), ...(why ? { why } : {}) }]);
   }
   if (touched.length) update(() => x);
   return say([`${touched.length} plan${touched.length > 1 ? 's' : ''} changé${touched.length > 1 ? 's' : ''}${touched.length ? ` (${touched.join(', ')})` : ''}.`, ...notes.map((n) => `- ${n}`), ...(touched.length ? ['Regarde-les avec forge_voir_montage.'] : [])].join('\n'), !touched.length);

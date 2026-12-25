@@ -10,7 +10,7 @@ import { wordsOf } from '../../src/engine/readAlong';
 import { createRenderer, loadFonts } from '../../src/engine/render';
 import { newProject, newShot } from '../../src/store';
 import { layoutShots } from '../../src/engine/timeline';
-import type { Project, Rect, Shot, Transition, Motion } from '../../src/types';
+import type { Pointed, Project, Rect, Shot, Transition, Motion } from '../../src/types';
 
 function page(seed: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -268,9 +268,22 @@ export async function renderViz(): Promise<Record<string, string>> {
     const { id } = await importImage(await toBlob(pg)), pages = [{ ...p.pages[0], id: 'pgl', mediaId: id }];
     for (const [name, h] of Object.entries(heard)) for (const at of [0.9, 2]) {
       const k = document.createElement('canvas'); k.width = 540; k.height = 960;
-      const shot = { ...put(h.rect, 'pgl', 'a', undefined, 3), read: h.words.map((w, i) => ({ x: w.x, y: w.y, w: w.w, h: w.h, s: 0.2 + i * 0.3, e: 0.45 + i * 0.3 })), match: { sentence: '', conf: 1, alts: [], source: 'local', heard: { pageId: 'pgl', said: '', words: [], light: h.light } } };
-      createRenderer(540, 960).draw(k.getContext('2d')!, { ...p, format: '9:16', pages, fx: [], shots: [shot] } as unknown as typeof p, at);
+      const text = h.words.map((w) => w.t).join(' ').toLowerCase(), shot = { ...put(h.rect, 'pgl', 'a', undefined, 3), match: { sentence: text, conf: 1, alts: [], source: 'local', heard: { pageId: 'pgl', said: text, words: h.words, light: h.light } } };
+      const audio = [{ id: 'v', kind: 'voice', mediaId: 'none', name: 'v', start: 0, offset: 0, duration: 3, gain: 1, words: text.split(' ').map((w, i) => ({ w, s: 0.2 + i * 0.3, e: 0.45 + i * 0.3 })) }];
+      createRenderer(540, 960).draw(k.getContext('2d')!, { ...p, format: '9:16', pages, fx: [], subtitles: [], audio, shots: [shot] } as unknown as typeof p, at);
       out[`lecture-${name}-${at < 1 ? 'pendant' : 'lue'}`] = k.toDataURL('image/png');
+    }
+  }
+  // a circle, an arrow and a line drawn by hand on a detail (engine/pointing): being drawn, then finished, on light, dark and coloured panels
+  {
+    const pg = page(4), g = pg.getContext('2d')!, spots: [string, string, Pointed['form'], Rect][] = [['cercle-clair', '#ffffff', 'cercle', { x: R4[0].x + 60, y: R4[0].y + 60, w: 90, h: 80 }], ['fleche-sombre', '#14141c', 'fleche', { x: R4[1].x + 160, y: R4[1].y + 50, w: 60, h: 150 }], ['trait-jaune', '#ffe860', 'trait', { x: R4[3].x + 70, y: R4[3].y + 90, w: 180, h: 34 }]];
+    for (const [i, [, paper, , b]] of spots.entries()) { const r = R4[[0, 1, 3][i]]; g.fillStyle = paper; g.fillRect(r.x, r.y, r.w, r.h); g.fillStyle = '#b3323a'; g.fillRect(b.x, b.y, b.w, b.h); }
+    const { id } = await importImage(await toBlob(pg)), pages = [{ ...p.pages[0], id: 'pgm', mediaId: id }];
+    for (const [i, [name, , form, rect]] of spots.entries()) for (const at of [0.55, 1.6]) {
+      const k = document.createElement('canvas'); k.width = 540; k.height = 960;
+      const shot = { ...put(R4[[0, 1, 3][i]], 'pgm', 'a', undefined, 3), point: [{ pageId: 'pgm', rect, form, own: true, at: 0.3 }] };
+      createRenderer(540, 960).draw(k.getContext('2d')!, { ...p, format: '9:16', pages, fx: [], shots: [shot] } as unknown as typeof p, at);
+      out[`main-${name}-${at < 1 ? 'pendant' : 'fini'}`] = k.toDataURL('image/png');
     }
   }
   for (const e of CINE) {

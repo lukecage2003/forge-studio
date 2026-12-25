@@ -6,7 +6,7 @@ import { holdTable, lookOf } from './attention';
 import { loadLetters } from './glyphs';
 import { drawLiving, heroFont, groupAt, groupsOf, layGroup, type Block, type Group } from './livingSubs';
 import { busyIn, detailOf, placeCaptions, type CapItem, type Detail, type Hazard, type Spot as CapSpot } from './capPlace';
-import { DIAGRAM_3D, FORMATS, type Caption, type Diagram, type FxItem, type Grade, type Layout, type Page, type Project, type Rect, type Shot, type Subtitle, type CutoutPlan } from '../types';
+import { DIAGRAM_3D, FORMATS, type Caption, type Diagram, type FxItem, type Grade, type Layout, type Marked, type Page, type Project, type Rect, type Shot, type Subtitle, type CutoutPlan } from '../types';
 import { toneFilter } from './color';
 import { drawOverlays, otherHalf, splitAt, type OverlayVideoSource } from './overlays';
 import { balloonTimes } from './polish';
@@ -29,7 +29,9 @@ import { TRANSITION, tp } from './effects';
 import { EASE, spring } from './motion';
 import { evalPath } from './camerapath';
 import { cachedLines } from './paddleOcr';
-import { lightOn, litAt, type Lit } from './readAlong';
+import { lightOn, litAt, readingFor, type Lit, type ReadWord } from './readAlong';
+import { marksFor } from './pointing';
+import { drawMark, roomOf } from './handMarks';
 import { drawLetterBox, layoutPhrase, phraseAt, phrasesOf, pickSpot, spotRect, stressWords, type Phrase, type Spot } from './lettering';
 import { arrowHead, balloon, benDay, boil, bowPath, brush, caption, feltCircle, inkBox, INK, LETTER, PAPER_CARD, CAPTION, paperBackground, PAPER, panelFrame, paperTexture, TITLE } from './ink';
 import { drawGlTransition, sharpenFrame } from './gl';
@@ -621,10 +623,17 @@ const PLAIN = '#0b0b0d';
 /** biggest enlargement of a scan in the current frame (screen px per page px), for the sharpening radius */
 let lastMag = 0;
 
+/** everything the words of the voice set off on the page: balloons read, marks drawn. Kept until the voice, the cuts or the format change */
+let onWords: { of: unknown[]; read: Map<string, ReadWord[]>; marks: Map<string, Marked[]> } | null = null;
+function onTheWords(p: Project) {
+  const of = [p.shots, p.audio, p.script, p.pages, p.format, p.alone, p.subtitles, p.id];
+  if (!onWords || of.some((v, i) => v !== onWords!.of[i])) { const F = FORMATS[p.format]; onWords = { of, read: readingFor(p), marks: marksFor(p, fullView, F.w / F.h) }; }
+  return onWords;
+}
 interface Reading { pageId: string; lit: Lit[]; color: string }
 /** what the voice has read of the cited balloon at this moment (engine/readAlong) */
 const readingAt = (project: Project, shot: Shot, local: number): Reading | undefined => {
-  const lit = shot.read && shot.pageId ? litAt(shot.read, local) : [];
+  const read = shot.pageId ? onTheWords(project).read.get(shot.id) : undefined, lit = read ? litAt(read, local) : [];
   return lit.length ? { pageId: shot.pageId!, lit, color: lightOn(project.accent || '#FFE500', shot.match?.heard?.light) } : undefined;
 };
 /** a marker over the letters: multiplied, so the ink stays black on the paper, and white letters take its colour */
@@ -2097,7 +2106,6 @@ function drawHookTitle(ctx: Ctx, W: number, H: number, f: FxItem, local: number,
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   const { lines, size, y0 } = hookLines(ctx, W, H, text);
   ctx.font = `900 ${size}px ${FONT_STACK.grotesk}`;
-  let shown = 0;
   lines.forEach((l, i) => {
     const pop = easeOutBack(clamp((local - i * 0.12) / 0.3, 0, 1));
     if (pop <= 0) return;
@@ -2106,7 +2114,7 @@ function drawHookTitle(ctx: Ctx, W: number, H: number, f: FxItem, local: number,
     ctx.lineWidth = size * 0.16; ctx.strokeStyle = '#000';
     ctx.fillStyle = '#000'; ctx.fillText(l, size * 0.07, size * 0.07);
     ctx.strokeText(l, 0, 0); ctx.fillStyle = i === lines.length - 1 ? ink : '#fff'; ctx.fillText(l, 0, 0);
-    ctx.restore(); shown++;
+    ctx.restore();
   });
   ctx.restore();
 }
@@ -2401,7 +2409,7 @@ export function captionPlaces(project: Project): CapPlaces {
       if (cut && n === 1) { const under = (H / 2 + (cut.y + cut.h - v.cy) * k + u.h / 2 + U * 0.02) / H; if (under < 0.76) y0 = Math.max(y0, under);
         // …and never across its lower edge: over the drawing or under it
         const edge = H / 2 + (cut.y + cut.h - v.cy) * k, slack = U * 0.006; if (edge < H) busy.push((b) => (b.y < edge - slack && b.y + b.h > edge + slack ? 1 : 0)); }
-      const on = [...lettersOf(project, shot).filter(shows).map((r) => map(r, 'text')), ...(pg.faces ?? []).filter(shows).map((r) => map(r, 'face')), ...(pg.bodies ?? []).filter(shows).map((r) => map(r, 'body'))].filter((r) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H);
+      const on = [...lettersOf(project, shot).filter(shows).map((r) => map(r, 'text')), ...(pg.faces ?? []).filter(shows).map((r) => map(r, 'face')), ...(pg.bodies ?? []).filter(shows).map((r) => map(r, 'body')), ...(onTheWords(project).marks.get(shot.id) ?? []).filter((m) => m.at < t - ts.start + 1).map((m) => map(roomOf(m, m.pen), 'text'))].filter((r) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H);
       // no face to keep clear: the words stay off what holds the eye in the panel
       const h = n === 1 && !on.some((r) => r.kind !== 'text') ? holdFor(pg, shot.rect) : null;
       if (h) holds = (b) => busyIn(h, { x: v.cx + (b.x - W / 2) / k - shot.rect.x, y: v.cy + (b.y - H / 2) / k - shot.rect.y, w: b.w / k, h: b.h / k });
@@ -2588,6 +2596,9 @@ export function createRenderer(W: number, H: number): Renderer {
         // the channel's ground already fills the frame, still, whatever the shot does over it
         drawPanelIn(ctx, ground, shot.pageId!, full, view, clipR, { read: override ? undefined : readingAt(project, shot, local), bg: !onChannel && far === 1, card: onChannel && shot.stage?.plain ? { tint: groundOf(project).tint, share: override ? CARD : cardOf(shot, p) } : undefined, hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
         if (far < 1) ctx.restore();
+        // the hand that shows what the voice points at, over the panel and its edge
+        const marks = override ? undefined : onTheWords(project).marks.get(shot.id);
+        if (marks) { const k = W / view.vw; ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-view.cx, -view.cy); for (const m of marks) { ctx.globalAlpha = m.out ? clamp((m.out - local) / 0.16, 0, 1) : 1; drawMark(ctx, m, local - m.at, m.pen, project.accent || '#FFE500'); } ctx.restore(); }
         break;
       }
       case 'pip': {

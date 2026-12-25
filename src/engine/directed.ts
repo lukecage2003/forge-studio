@@ -3,7 +3,7 @@
  * camera move, the style, and why. Kept in the project: an edit made again starts from it. What the user corrected
  * by hand (engine/corrections) always comes before it. Pure module.
  */
-import type { Project, Rect, Shot } from '../types';
+import type { Pointed, Project, Rect, Shot } from '../types';
 import { overlap, panelOf, plain, settled } from './corrections';
 import type { MixKind } from './mix';
 
@@ -33,7 +33,9 @@ export function panelsBack(p: Project): Project {
 export const CLAUDE = 'Claude';
 export type CamMove = NonNullable<NonNullable<Shot['match']>['move']>;
 export interface Spot { pageId: string; rect: Rect }
-export interface Directed { said: string; /** a sentence said several times: which one (0 = the first) */ n?: number; /** the first one is shown first, the others follow it when the sentence is long */ spots: Spot[]; sure: number; why?: string; move?: CamMove; /** the voice repeats what a balloon of this panel says */ quote?: true; /** … that line, as written in the balloon, and the words of the voice that repeat it (the whole sentence without them) */ balloon?: string; words?: string; /** a style of engine/mix, or the panel alone */ style?: MixKind | 'seule' }
+/** a detail of the first panel to draw on: its name in English for the finder, about where it is (page px), at which words */
+export interface Show { thing?: string; box?: Rect; form?: Pointed['form']; words?: string }
+export interface Directed { show?: Show; said: string; /** a sentence said several times: which one (0 = the first) */ n?: number; /** the first one is shown first, the others follow it when the sentence is long */ spots: Spot[]; sure: number; why?: string; move?: CamMove; /** the voice repeats what a balloon of this panel says */ quote?: true; /** … that line, as written in the balloon, and the words of the voice that repeat it (the whole sentence without them) */ balloon?: string; words?: string; /** a style of engine/mix, or the panel alone */ style?: MixKind | 'seule' }
 const MAX = 400;
 
 /** these decisions added to the project, each in place of the one its sentence had */

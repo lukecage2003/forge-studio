@@ -261,7 +261,7 @@ export function together(shots: Shot[], n: number, len: number, kind: 'duo' | 'p
 export function mixStyles(p: Project, timed: TimedShot[], by: MixBy): Shot[] {
   const shots = p.shots.map((s) => (s.stage?.mix && !s.stage.mix.own ? alone(s) : s)), T = timed.length, total = timed[T - 1]?.end ?? 0;
   const said = timed.map(by.said), says = said.map(by.says), text = said.map(plain), page = (s: Shot) => p.pages.find((g) => g.id === s.pageId);
-  const free = (i: number) => { const s = shots[i]; return !!s?.pageId && !!s.stage?.plain && !s.stage.full && !s.stage.mix && !(s.match?.heard && !s.match.heard.off) && !!s.path?.length && !s.diagram && i > 0 && i < T - 1 && timed[i].start > 2; };
+  const free = (i: number) => { const s = shots[i]; return !!s?.pageId && !!s.stage?.plain && !s.stage.full && !s.stage.mix && !(s.match?.heard && !s.match.heard.off) && !s.point?.length && !!s.path?.length && !s.diagram && i > 0 && i < T - 1 && timed[i].start > 2; };
   const other = (a: Shot, b: Shot) => a.pageId !== b.pageId || !near(a.rect, b.rect), taste = (k: string) => (hashSeed(`${p.id}${k}`) % 1000) / 1000;
   const list: Choice[] = [], add = (kind: MixKind, at: number, n: number, score: number) => list.push({ kind, at, n, score: score + 0.5 * taste(`${kind}${at}`) });
   for (let i = 1; i < T - 1; i++) {

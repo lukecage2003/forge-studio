@@ -9,7 +9,7 @@ import { narration } from './narration';
  *
  * 1. `findWords`: where the words of a line stand on the page (the text reader gives lines, with its own misreadings);
  * 2. `readTimes`: when each is said, also when the voice says it in another language (French over an English page);
- * 3. `withReading`: the shots that show it get their list, in page pixels and in seconds of the shot.
+ * 3. `readingFor`: the list of each shot that shows it, in page pixels and in seconds of the shot.
  */
 export interface Heard { pageId: string; /** the words of the voice that repeat the balloon */ said: string; words: ({ t: string } & Rect)[]; /** the lightest colour there (paper, or white letters on black): what the light must stand out on */ light?: string; /** switched off by hand */ off?: true }
 export interface ReadWord extends Rect { s: number; e: number }
@@ -82,7 +82,7 @@ export function findWords(lines: TextLine[], panel: Rect, text: string): ({ t: s
 }
 
 /** the words of the voice that say `said` */
-function spoken(words: Word[], said: string): Word[] {
+export function spoken(words: Word[], said: string): Word[] {
   const ends: number[] = []; let all = '';
   for (const w of words) { all += plain(w.w); ends.push(all.length); }
   const at = findIn(all, plain(said), 0.3);
@@ -125,20 +125,21 @@ export function readTimes(balloon: string[], words: Word[]): { s: number; e: num
   return B.map(([a, z]) => { const s = Math.max(last, time(across(a), true)), e = Math.max(s + 0.06, time(across(z), false)); last = s; return { s: r3(s), e: r3(e) }; });
 }
 
-/** the cited balloons of the edit, each on the shot that shows it while it is said; run again after any change of the cuts */
-export function withReading(p: Project): Project {
-  if (!p.shots.some((s) => s.read || s.match?.heard)) return p;
-  const { sentences } = narration(p), timed = new Map(layoutShots(p).map((t) => [t.shot.id, t]));
-  const shots = p.shots.map((s0) => {
-    const { read: _, ...s } = s0, h = s.match?.heard, t = timed.get(s.id);
-    if (!h || h.off || !t || h.pageId !== s.pageId || s.layout !== 'full' || s.diagram || s.cutout) return s0.read ? s : s0;
+/** the cited balloons of the edit, by shot: each word in page pixels and in seconds of the shot. Worked out from the voice and the cuts as they are, never stored */
+export function readingFor(p: Project): Map<string, ReadWord[]> {
+  const out = new Map<string, ReadWord[]>();
+  if (!p.shots.some((s) => s.match?.heard)) return out;
+  const { sentences } = narration(p);
+  for (const t of layoutShots(p)) {
+    const s = t.shot, h = s.match?.heard;
+    if (!h || h.off || h.pageId !== s.pageId || s.layout !== 'full' || s.diagram || s.cutout) continue;
     const near = sentences.filter((q) => q.s < t.end && q.e > t.start - 0.5), se = near.find((q) => q.text === s.match!.sentence), words = spoken(se?.words ?? near.flatMap((q) => q.words), h.said);
     const at = readTimes(h.words.map((w) => w.t), words), r = s.rect;
     const read = h.words.flatMap((w, i) => (at[i] && at[i].s < t.end - 0.1 && w.x + w.w / 2 > r.x && w.x + w.w / 2 < r.x + r.w && w.y + w.h / 2 > r.y && w.y + w.h / 2 < r.y + r.h ? [{ x: w.x, y: w.y, w: w.w, h: w.h, s: r3(at[i].s - t.start), e: r3(at[i].e - t.start) }] : []));
     // nothing left to say once this shot starts: the balloon is not lit again
-    return read.length && read[read.length - 1].e > 0.25 ? { ...s, read } : s0.read ? s : s0;
-  });
-  return shots.some((s, i) => s !== p.shots[i]) ? { ...p, shots } : p;
+    if (read.length && read[read.length - 1].e > 0.25) out.set(s.id, read);
+  }
+  return out;
 }
 
 /** a line of the balloon as the light covers it now: from its first word to where the voice is, and the word being said */

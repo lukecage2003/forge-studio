@@ -11,7 +11,6 @@ import {
 import { FORMATS } from '../types';
 import type { AudioClip, CaptionAnim, CaptionPreset, Layout, Motion, Shot, Transition, Background, ARoll } from '../types';
 import { getState, patchCaption, patchShot, setUI, update, useStore } from '../store';
-import { withReading } from '../engine/readAlong';
 import { LAYOUT_FR } from '../engine/brain';
 import { patchAroll, rebuildSubtitles, removeRush } from '../rush';
 import { Section } from './Section';
@@ -521,7 +520,7 @@ function MatchSection({ shot }: { shot: Shot }) {
       <blockquote className="said">« {m.sentence} »</blockquote>
       {m.heard && m.heard.pageId === shot.pageId && (
         <label className="toggle">
-          <input type="checkbox" checked={!m.heard.off} onChange={(e) => update((p) => withReading({ ...p, shots: p.shots.map((s) => (s.match?.heard && s.match.sentence === m.sentence ? { ...s, match: { ...s.match, heard: { ...s.match.heard, off: e.target.checked ? undefined : true } } } : s)) }))} />
+          <input type="checkbox" checked={!m.heard.off} onChange={(e) => update((p) => ({ ...p, shots: p.shots.map((s) => (s.match?.heard && s.match.sentence === m.sentence ? { ...s, match: { ...s.match, heard: { ...s.match.heard, off: e.target.checked ? undefined : true } } } : s)) }))} />
           <span className="switch" />
           <span>La bulle se lit avec ta voix<small>Ses mots s’allument un à un, au moment où tu les dis</small></span>
         </label>

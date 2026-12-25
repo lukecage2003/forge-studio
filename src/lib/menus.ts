@@ -12,12 +12,13 @@ import { MIX_FR, type MixKind } from '../engine/mix';
 import { hasGoogle } from '../engine/google';
 import { layoutShots } from '../engine/timeline';
 import { play, seek } from '../engine/transport';
-import { PAGE_KINDS, type AudioKind, type Motion, type OverlayPlace, type PageKind, type Shot, type Transition } from '../types';
+import { PAGE_KINDS, type AudioKind, type Motion, type OverlayPlace, type PageKind, type Pointed, type Shot, type Transition } from '../types';
 import { pick } from './commands';
 import { voiceSpeedOf } from '../engine/voiceSpeed';
 import { setVoiceSpeed } from './voiceSpeed';
 import { DISGUISES } from '../engine/disguise';
 import { setDisguise } from './disguise';
+import { withoutMarks } from './handPen';
 import { toast } from '../components/Toast';
 import { tidy, type MenuEntry, type MenuItem } from './menu';
 
@@ -54,6 +55,13 @@ function styles(s: Shot): MenuItem[] {
 }
 const WHY: Record<MixKind, string> = { duo: 'il faut une autre case juste après', pile: 'il faut trois cases différentes à la suite', regard: 'il faut un visage assez grand', detail: 'il faut une case large avec un visage, et deux secondes', plein: 'trop de dessin serait coupé', mur: 'il faut six cases déjà montrées, et deux secondes' };
 
+/** a hand draws on the detail at the word being said (engine/pointing); a board of several panels has no single place for it */
+function drawing(s: Shot): MenuItem[] {
+  if (s.layout !== 'full' || s.diagram || s.stage?.mix) return [];
+  const take = (pen: Pointed['form']) => () => setUI({ mode: 'preview', pen });
+  return [{ label: 'Dessiner sur l’image', title: 'Un trait fait main, au mot que tu dis à cet instant', items: [{ label: 'Entourer', run: take('cercle') }, { label: 'Montrer d’une flèche', run: take('fleche') }, { label: 'Souligner', run: take('trait') }, ...(s.point?.length ? [{ label: 'Effacer les traits de ce plan', run: () => update((p) => withoutMarks(p, s)) }] : [])] }];
+}
+
 export function shotMenu(id: string): MenuItem[] {
   const { project: p, ui } = getState();
   const i = p.shots.findIndex((s) => s.id === id), s = p.shots[i], at = layoutShots(p).find((t) => t.shot.id === id);
@@ -69,6 +77,7 @@ export function shotMenu(id: string): MenuItem[] {
       { label: 'Caméra', items: CAMERA.map(([v, label]) => ({ label, checked: s.motion === v, run: () => void setCameraMode(id, v) })) },
       ...framing(s),
       ...styles(s),
+      ...drawing(s),
     ] : []),
     (i > 0 || !!p.aroll) && { label: 'Transition d’entrée', items: TRANS.map((v) => ({ label: TRANSITION[v].label, checked: s.transition === v, run: () => patchShot(id, { transition: v, tp: undefined, transitionDur: Math.min(s.duration * 0.45, Math.max(s.transitionDur, 0.35)) }) })) },
     '-',

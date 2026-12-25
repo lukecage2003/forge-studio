@@ -14,7 +14,7 @@
  * shot is about). Shots the user changed by hand, title cards and diagrams are never touched. Every choice says why.
  */
 import { FORMATS } from '../types';
-import type { Format, FxItem, Motion, Overlay, Page, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
+import type { Format, FxItem, Motion, Overlay, Page, Pointed, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
 import { alone, mixStyles, styled, together, type MixKind } from './mix';
 import { caseCamera, caseMove, caseMusic, coverCamera, CASE_FR, HITS, PUSH_EVERY, shapeOf, wayTo, type CaseHit, type CaseMove, type CaseSay } from './cases';
 import { CLAUDE, styledShots } from './directed';
@@ -24,7 +24,8 @@ import { glideTime, keepInside, withArcs, type CamKey } from './camerapath';
 import { narration } from './narration';
 import { heroFocus } from './pageFaces';
 import { cachedLines } from './paddleOcr';
-import { heardAt, heardBox, withReading } from './readAlong';
+import { heardAt, heardBox } from './readAlong';
+import { calledAt, shownWith } from './pointing';
 import { darkMoments, musicCurve, spotlights, untouched, withSpotCamera } from './pro';
 import { withRelief } from './relief';
 import { epicMoments } from './epic';
@@ -351,7 +352,7 @@ export function withStaging(p: Project, id: StagingId): Project {
     if (!('says' in b)) { out.push(b.shot); view = null; used.push('card'); return; }
     if (bi <= skipTo) return;
     const { pg, aim: r } = b, page: Rect = { x: 0, y: 0, w: pg.width, h: pg.height }, fresh = !seen.has(pg.id);
-    const at = aimAt(pg, r, near(r, aimOf(b.base)) ? b.base.focus : undefined), d = b.end - b.at, ratio = r.w / r.h;
+    const hand = markOf(b, r), at = hand ? mid(hand.m.rect) : aimAt(pg, r, near(r, aimOf(b.base)) ? b.base.focus : undefined), d = b.end - b.at, ratio = r.w / r.h;
     const samePage: View | null = view && (view as { page: string; v: View }).page === pg.id ? (view as { page: string; v: View }).v : null;
     const following: Beat[] = [];
     for (let j = bi + 1; j < beats.length; j++) { const n = beats[j]; if (!('says' in n) || n.pg.id !== pg.id || n.hit) break; following.push(n); }
@@ -594,7 +595,7 @@ function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: str
     const { pg, base } = b, d = b.end - b.at, own = near(b.aim, aimOf(base)), box = own ? heardBox(base) : null, when = box && heardAt(base.match!.heard!, b.words), cited = when ? box : null, quote = !!cited || (b.first && !!base.match?.quote);
     const r = quote ? speakerIn(g, pg, b.aim, cited) : b.aim, tight = Math.min(g.W / (STAGE_UPSCALE * (pg.fine ? FINE_CLOSER : 1)), pg.width);
     const part = (x: number, y: number) => ({ x: Math.min(1, Math.max(0, (x - r.x) / r.w)), y: Math.min(1, Math.max(0, (y - r.y) / r.h)) });
-    const e = aimAt(pg, r, own ? base.focus : undefined), eye = part(e.x, e.y), shape = shapeOf(r, g.A, tight), same = !!prev && prev.page === pg.id && near(prev.rect, r);
+    const shown = quote || !own ? null : markOf(b, r), e = shown ? mid(shown.m.rect) : aimAt(pg, r, own ? base.focus : undefined), eye = part(e.x, e.y), shape = shapeOf(r, g.A, tight), same = !!prev && prev.page === pg.id && near(prev.rect, r);
     const heads = (pg.faces ?? []).filter((f) => covers(f, r) > 0.6).map((f) => part(f.x + f.w / 2, f.y + f.h / 2));
     // a masked hero, a figure from behind: no face, but someone to go to all the same
     for (const q of pg.bodies ?? []) if (covers(q, r) > 0.6 && !pg.faces?.some((f) => covers(f, q) > 0.6)) heads.push(part(q.x + q.w / 2, q.y + Math.min(q.h * 0.4, q.w * 0.3)));
@@ -613,7 +614,7 @@ function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: str
     const other = heads.filter((h) => Math.hypot((h.x - eye.x) * r.w, (h.y - eye.y) * r.h) > tight * 0.4).sort((a, c) => Math.abs(c.x - eye.x) - Math.abs(a.x - eye.x))[0];
     let { from, to } = wayAcross(move, eye, shape.wide, other);
     if (same && prev) { from = prev.to; if (Math.hypot(to.x - from.x, to.y - from.y) < 0.15) to = other ?? { x: from.x > 0.5 ? 0.15 : 0.85, y: from.y }; }
-    const path = quote ? sayingIt(g, r, tight, e, ...[cited ? [cited] : pg.letters ?? [], pg.faces ?? []].map((l) => l.filter((o) => covers(o, r) > 0.6)) as [Rect[], Rect[]], cited && when ? { line: Math.max(...base.match!.heard!.words.map((w) => w.h)), at: (when.s - b.at) / d, d } : undefined) : caseCamera(r, move, from, to, { aspect: g.A, tight, d, letters: pg.letters, faces: pg.faces, bodies: pg.bodies });
+    const path = quote ? sayingIt(g, r, tight, e, ...[cited ? [cited] : pg.letters ?? [], pg.faces ?? []].map((l) => l.filter((o) => covers(o, r) > 0.6)) as [Rect[], Rect[]], cited && when ? { line: Math.max(...base.match!.heard!.words.map((w) => w.h)), at: (when.s - b.at) / d, d } : undefined) : shown ? toDetail(g, r, tight, shown.m, (shown.s - b.at) / d, d) : caseCamera(r, move, from, to, { aspect: g.A, tight, d, letters: pg.letters, faces: pg.faces, bodies: pg.bodies });
     // what the drawing itself makes heard, once in a while
     const drawn = quote || b.at - heard < 5 || b.at < 1 ? null : soundOf(pg, r, own ? base.text : undefined);
     if (drawn) heard = b.at;
@@ -630,6 +631,18 @@ function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: str
     prev = { page: pg.id, rect: r, to };
   }
   return out;
+}
+/** the detail this idea points at, and when it is named */
+function markOf(b: Beat, r: Rect): { m: Pointed; s: number } | null {
+  for (const m of b.base.point ?? []) { const s = m.pageId === b.pg.id && covers(m.rect, r) > 0.6 ? (m.said ? calledAt(m, b.words) : m.own ? b.at + (m.at ?? 0.3) : null) : null; if (s !== null) return { m, s }; }
+  return null;
+}
+/** the whole panel, then the detail: the camera is there when it is named, and holds while the hand draws */
+function toDetail(g: Geo, r: Rect, tight: number, m: Pointed, at: number, d: number): CamKey[] {
+  const wide = Math.max(r.w, tight), room = shownWith(m, wide * 0.7, g.A), z = Math.max(tight, Math.min(wide, Math.max(m.rect.w * 2.2, m.rect.h * 2.2 * g.A, room.w * 1.12, room.h * 1.12 * g.A))), h = z / g.A, c = mid(room);
+  const cx = z >= r.w ? mid(r).x : Math.min(r.x + r.w - z / 2, Math.max(r.x + z / 2, c.x)), cy = r.h <= h ? mid(r).y : Math.min(r.y + r.h - h / 2, Math.max(r.y + h / 2, c.y)), go = at * d >= 0.6;
+  const from = go ? { cx: mid(r).x, cy: mid(r).y, vw: wide } : { cx, cy, vw: Math.min(wide, z * 1.06) };
+  return [{ t: 0, cx: r3(from.cx), cy: r3(from.cy), vw: r3(from.vw), ease: 'smooth' }, ...(go ? [{ t: r3(Math.min(0.85, at)), cx: r3(cx), cy: r3(cy), vw: r3(z), ease: 'smooth' as const }] : []), { t: 1, cx: r3(cx), cy: r3(cy), vw: r3(Math.max(tight, z * 0.97)), ease: 'smooth' }];
 }
 /** how tall a line of a balloon must be to be read on a phone, against the width of the frame */
 const READABLE = 0.036;
@@ -693,7 +706,6 @@ export function withStagedFinish(p0: Project, id: StagingId): Project {
     const curve = caseMusic(hits);
     x = { ...x, fx: (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap|epic)_/.test(f.id)), autoSfx: { on: true, ...(x.autoSfx ?? {}), volume: 0.45, perMin: 3 }, ambience: x.ambience ?? { on: true }, musicCurve: curve.length ? curve : undefined, loopEnd: undefined };
     if (x.subtitles.length) x = withWords(x, !!p0.staging);
-    x = withReading(x);
     return p0.opening ? withOpening(x, p0.opening) : x;
   }
   const V = suited(STAGINGS[id], subjectOf(p));
@@ -709,7 +721,7 @@ export function withStagedFinish(p0: Project, id: StagingId): Project {
   x = { ...x, fx: [...fx, ...spots, ...duo, ...epic], autoSfx: { on: true, ...(x.autoSfx ?? {}), volume: 0.45 }, ambience: x.ambience ?? { on: true } };
   if (x.subtitles.length) x = withWords(x, !!p0.staging);
   const c = musicCurve(x);
-  x = withReading({ ...x, musicCurve: c.length ? c : undefined, loopEnd: true });
+  x = { ...x, musicCurve: c.length ? c : undefined, loopEnd: true };
   return p0.opening ? withBreaths(withOpening(x, p0.opening)) : x;
 }
 
@@ -722,7 +734,7 @@ export function withoutStaging(p0: Project): Project {
     if (!s.stage) { shots.push(s); continue; }
     const last = shots[shots.length - 1], rect = aimOf(s);
     if (last && root(last.id) === root(s.id) && last.pageId === s.pageId && near(last.rect, rect)) { last.duration = r3(last.duration + s.duration); last.auto = last.auto && { ...last.auto, duration: last.duration }; continue; }
-    shots.push({ ...s, rect, stage: undefined, path: undefined, relief: undefined, cutout: undefined, sound: undefined, shared: undefined, inPage: undefined, read: undefined, framing: 'fit', sfx: 'auto', shake: 0, why: undefined });
+    shots.push({ ...s, rect, stage: undefined, path: undefined, relief: undefined, cutout: undefined, sound: undefined, shared: undefined, inPage: undefined, framing: 'fit', sfx: 'auto', shake: 0, why: undefined });
   }
   const st = p.subtitleStyle;
   return { ...p, shots, staging: undefined, overlays: (p.overlays ?? []).filter((o) => !o.auto), fx: p.fx.filter((f) => !/^(duo|spot|epic)_/.test(f.id)),

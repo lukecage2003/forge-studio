@@ -47,3 +47,6 @@ const engine = async (card = true) => {
   const [mjs, wasm] = card && await gpuPick() ? ${JSON.stringify(ENGINE(true))} : ${JSON.stringify(ENGINE(false))};
   env.backends.onnx.wasm.wasmPaths = { mjs, wasm };
 };`;
+
+/** the detector that finds a thing by its name (engine/findThing) */
+export const FINDER = { repo: 'onnx-community/grounding-dino-tiny-ONNX', rev: 'ff690b0a8050566c290287545bd059350f3e9096', files: ['config.json', 'preprocessor_config.json', 'tokenizer_config.json', 'tokenizer.json', 'onnx/model_quantized.onnx'], mb: 205 };

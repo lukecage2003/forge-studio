@@ -113,6 +113,10 @@ export interface Caption {
   size: number; // 0.5 – 2 multiplier
 }
 
+/** a circle, an arrow or a line drawn by hand on a detail of the page, when `said` is said (its last word) */
+export interface Pointed { pageId: string; rect: Rect; form: 'cercle' | 'fleche' | 'trait'; said?: string; /** drawn by the user */ own?: true; /** seconds of the shot, for a video without a voice */ at?: number; /** the side an arrow comes from (radians), chosen by the user */ a?: number }
+/** a mark as it is drawn: from `at` seconds of its shot, with this pen (page px); gone at `out` */
+export interface Marked { form: Pointed['form']; rect: Rect; at: number; pen: number; a?: number; out?: number }
 export interface CutoutPlan { kind: 'seule' | 'pile' | 'page'; rows: number[][][]; /** the row the voice talks about: the camera moves to it */ focus?: number;
   /** the panel or bubbles the voice talks about (x, y, w, h in page fractions): the camera moves to it */ box?: number[];
   /** a stack whose panels arrive one after another: rows past this one are not drawn yet */ upto?: number;
@@ -164,8 +168,8 @@ export interface Shot {
   chars?: string[];
   /** placed by the story matcher: the sentence it illustrates, confidence, alternatives (shot ids) */
   match?: { sentence: string; conf: number; alts: string[]; source: 'local' | 'google'; /** the AI that looked at the pages and chose (its name), what it saw, and the camera move it asks for */ by?: string; why?: string; move?: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card'; /** the voice repeats what the balloon of this panel says */ quote?: true; /** which words of the balloon, and where they stand on the page (engine/readAlong) */ heard?: import('./engine/readAlong').Heard; /** the panel first chosen, to see at the export whether it was kept (engine/trust) */ first?: { pageId: string; rect: Rect }; /** other candidate panels, kept as page + frame (the panel shots themselves may not be in the edit) */ altPanels?: { pageId: string; rect: Rect; why: string }[] };
-  /** the cited balloon read with the voice: its words (page px) and when each is said, in seconds of the shot (engine/readAlong) */
-  read?: import('./engine/readAlong').ReadWord[];
+  /** details of the page a hand draws on when the voice says their words (engine/pointing) */
+  point?: Pointed[];
   /** speech balloons inside the panel (page px), for the pop-in animation */
   balloons?: Rect[];
   /** camera path in page pixels (engine/camerapath): when set, it drives the camera */

@@ -83,6 +83,19 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   const png = require('fs').readFileSync(await dl.path());
   check(png.readUInt32BE(16) === 1080 && png.readUInt32BE(20) === 1920, 'image enregistrée en 1080 × 1920');
 
+  /* a circle drawn by hand on the picture */
+  const at = await p.evaluate(async () => { const { layoutShots } = await import('/src/engine/timeline.ts'), s = window.__forge.getState(), t = layoutShots(s.project).find((q) => q.shot.layout === 'full' && !q.shot.diagram && q.shot.duration > 1.4); (await import('/src/engine/transport.ts')).seek(t.start + 0.4); return { id: t.shot.id, end: t.end - 0.15 }; });
+  await p.locator('.screen canvas').click({ button: 'right' }); await item('Dessiner sur l’image').click(); await item('Entourer').click();
+  const sc = await p.locator('.hand-pen').boundingBox(), px = (fx, fy) => [sc.x + sc.width * fx, sc.y + sc.height * fy];
+  await p.mouse.move(...px(0.4, 0.45)); await p.mouse.down(); await p.mouse.move(...px(0.5, 0.5), { steps: 4 }); await shot('crayon'); await p.mouse.move(...px(0.6, 0.55), { steps: 4 }); await p.mouse.up();
+  const drawn = await p.evaluate((id) => window.__forge.getState().project.shots.find((s) => s.id === id).point, at.id);
+  check(drawn?.length === 1 && drawn[0].form === 'cercle' && drawn[0].own && !(await p.locator('.hand-pen').count()), 'dessiner sur l’image : le détail encadré est gardé, le crayon se range');
+  await p.evaluate(async (t) => (await import('/src/engine/transport.ts')).seek(t), at.end);
+  const ink = () => p.evaluate(() => { const c = document.querySelector('.screen canvas'), w = Math.round(c.width * 0.5), h = Math.round(c.height * 0.3), d = c.getContext('2d').getImageData(Math.round(c.width * 0.25), Math.round(c.height * 0.35), w, h).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 215 && d[i + 1] > 60 && d[i + 1] < 140 && d[i + 2] < 90) n++; return n; });
+  await p.waitForTimeout(500); const lit = await ink(); await shot('entoure');
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(500); const bare = await ink();
+  check(lit > bare + 60, `le cercle se voit dans l’aperçu, Ctrl+Z l’enlève (${lit} / ${bare})`);
+
   /* top bar */
   await p.getByRole('button', { name: 'Fichier' }).click(); await item('Format : 9:16').click(); await p.locator('.ctx-menu').getByRole('menuitemradio', { name: /^16:9/ }).click();
   check(await st('(p) => p.format') === '16:9', 'format changé depuis « Fichier »');

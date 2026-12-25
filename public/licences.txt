@@ -62,6 +62,13 @@ l'idee ou la methode, ecrite a neuf pour Forge :
    RF-DETR (https://github.com/roboflow/rf-detr, Roboflow), licence Apache 2.0. Poids ranges en 8 bits par Forge.
 20. Transcription : Cohere Transcribe 2 nano (https://huggingface.co/onnx-community/cohere-transcribe-2.0-nano-ONNX,
    Cohere), licence Apache 2.0, telecharge a la premiere utilisation.
+21. Details retrouves dans une case : Grounding DINO tiny (https://github.com/IDEA-Research/GroundingDINO, IDEA Research ;
+   version ONNX https://huggingface.co/onnx-community/grounding-dino-tiny-ONNX), licence Apache 2.0, telecharge a la
+   premiere utilisation.
+22. Rough.js (https://github.com/rough-stuff/rough), Copyright (c) 2019 Preet Shihn : le cercle fait a la main
+   (src/vendor/rough/ellipse.ts, reecrit en TypeScript sans son moteur de dessin).
+23. perfect-freehand (https://github.com/steveruizok/perfect-freehand), Copyright (c) 2021 Stephen Ruiz Ltd :
+   l'epaisseur du trait.
 
 Forge sait aussi parler a OmniRoute (https://github.com/cheaper-inference/OmniRoute, licence MIT),
 programme a installer a part : aucun de ses fichiers n'est copie ici.
