@@ -133,7 +133,8 @@ async function choose(a: Args): Promise<Answer> {
     const good = found.map((f) => f.n).filter((x): x is Named => !!x && !p.pages[x.page - 1].skip);
     if (!good.length) continue;
     const move = MOVES[String(c.mouvement)], style = c.style === 'seule' || STYLES.includes(String(c.style)) ? (c.style as MixKind | 'seule') : undefined, why = String(c.raison ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
-    kept.push({ said: s.text, ...(n[i] ? { n: n[i] } : {}), spots: good.map((x) => ({ pageId: x.pageId, rect: { ...x.rect } })), sure: Math.max(0, Math.min(1, Number(c.sur) || 0)), ...(why ? { why } : {}), ...(move ? { move } : {}), ...(style ? { style } : {}), ...(c.citation === true ? { quote: true as const } : {}) });
+    const line = String(c.bulle ?? '').replace(/\s+/g, ' ').trim().slice(0, 300), spoken = String(c.mots ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    kept.push({ said: s.text, ...(n[i] ? { n: n[i] } : {}), spots: good.map((x) => ({ pageId: x.pageId, rect: { ...x.rect } })), sure: Math.max(0, Math.min(1, Number(c.sur) || 0)), ...(why ? { why } : {}), ...(move ? { move } : {}), ...(style ? { style } : {}), ...(c.citation === true || line ? { quote: true as const } : {}), ...(line ? { balloon: line } : {}), ...(line && spoken ? { words: spoken } : {}) });
   }
   if (kept.length) amend((x) => withDirected(x, kept));
   return say([`${kept.length} choix enregistré${kept.length > 1 ? 's' : ''}.`, ...(bad.length ? ['', 'À REFAIRE :', ...bad.map((b) => `- ${b}`)] : []), ...review(getState().project, list, panels)].join('\n'), !kept.length);

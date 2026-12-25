@@ -111,6 +111,8 @@ describe('case par case : le montage entier', () => {
     expect(withStaging(p, 'cases').shots.find((s) => s.id === 's2')).toBe(p.shots[2]);
     const sig = (q: typeof x) => q.shots.map((s) => [s.pageId, s.stage?.treat, s.duration, s.transition, s.path?.[1].vw].join()).join('|');
     expect(sig(withStagedFinish(x, 'cases'))).toBe(sig(x)); expect(sig(withStagedFinish(withStagedFinish(x, 'cinema'), 'cases'))).toBe(sig(x));
+    // whatever the project, the other styles give the asked panels back: never the next one of the page
+    for (let i = 0; i < 40; i++) { const a = withStagedFinish({ ...edit(), id: `p${i}` }, 'cases'), at = (q: typeof x) => q.shots.map((s) => [s.id, s.stage?.mix?.kind, s.rect.x, s.rect.y].join()).join('|'); expect(at(withStagedFinish(withStagedFinish(a, 'cinema'), 'cases'))).toBe(at(a)); }
     // the plain opening is remembered too
     expect(withStagedFinish({ ...x, opening: 'direct' }, 'cases').opening).toBe('direct');
     const back = withoutStaging(x); expect(back.shots.some((s) => s.stage || s.path || s.sound)).toBe(false);

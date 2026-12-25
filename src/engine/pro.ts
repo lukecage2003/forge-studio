@@ -6,6 +6,7 @@ import { layoutShots } from './timeline';
 import { comicNames } from './lexicon';
 import { narrationWords } from './narration';
 import { cachedLines } from './paddleOcr';
+import { withReading } from './readAlong';
 import type { Issue } from './qc';
 import { CHAPTER, langOf } from './lang';
 import { evalPath, type CamKey } from './camerapath';
@@ -656,5 +657,5 @@ export function withProFinish(p: Project, o: ProOptions = PRO_ALL): Project {
   // the page moves come last: they need the final cuts and the strong moments (punches, dark, quoted balloons)
   if (x.alone === true) x = withStoryTravels(x);
   if (o.loop && x.format !== '16:9') x = { ...x, loopEnd: true };
-  return x;
+  return withReading(x);
 }

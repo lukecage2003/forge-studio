@@ -29,6 +29,7 @@ import { TRANSITION, tp } from './effects';
 import { EASE, spring } from './motion';
 import { evalPath } from './camerapath';
 import { cachedLines } from './paddleOcr';
+import { lightOn, litAt, type Lit } from './readAlong';
 import { drawLetterBox, layoutPhrase, phraseAt, phrasesOf, pickSpot, spotRect, stressWords, type Phrase, type Spot } from './lettering';
 import { arrowHead, balloon, benDay, boil, bowPath, brush, caption, feltCircle, inkBox, INK, LETTER, PAPER_CARD, CAPTION, paperBackground, PAPER, panelFrame, paperTexture, TITLE } from './ink';
 import { drawGlTransition, sharpenFrame } from './gl';
@@ -495,7 +496,7 @@ function wallAt(project: Project, t: number): { x: number; y: number } {
 }
 
 /** panels laid on the ground as cards (engine/mix), the one in front last */
-function drawCards(ctx: Ctx, project: Project, cards: Card[], U: number) {
+function drawCards(ctx: Ctx, project: Project, cards: Card[], U: number, read?: Reading) {
   const tint = project.background === 'chaine' ? groundOf(project).tint : 'rgba(255,255,255,0.78)';
   for (const c of cards) {
     const { box: b, view: v, piece } = c, share = 0.8, pg = project.pages.find((x) => x.id === piece.pageId), x = b.x + b.w / 2, y = b.y + b.h / 2;
@@ -504,7 +505,7 @@ function drawCards(ctx: Ctx, project: Project, cards: Card[], U: number) {
     ctx.translate(x, y); ctx.rotate((c.rot * Math.PI) / 180); ctx.translate(-x, -y);
     // room around the card for its edge and its shadow; the edge as thick on a small card as on a large one
     const box = { x: x - b.w / share / 2, y: y - b.h / share / 2, w: b.w / share, h: b.h / share };
-    drawPanelIn(ctx, project, piece.pageId, box, { cx: v.x + v.w / 2, cy: v.y + v.h / 2, vw: v.w / share }, piece.rect, { bg: false, card: { tint, share, edge: U * 0.0046 }, dim: c.dim, mark: c.mark, shape: piece.shape, hide: pg?.hide });
+    drawPanelIn(ctx, project, piece.pageId, box, { cx: v.x + v.w / 2, cy: v.y + v.h / 2, vw: v.w / share }, piece.rect, { bg: false, card: { tint, share, edge: U * 0.0046 }, dim: c.dim, mark: c.mark, shape: piece.shape, hide: pg?.hide, read: c.dim < 0.2 ? read : undefined });
     ctx.restore();
   }
 }
@@ -620,8 +621,26 @@ const PLAIN = '#0b0b0d';
 /** biggest enlargement of a scan in the current frame (screen px per page px), for the sharpening radius */
 let lastMag = 0;
 
+interface Reading { pageId: string; lit: Lit[]; color: string }
+/** what the voice has read of the cited balloon at this moment (engine/readAlong) */
+const readingAt = (project: Project, shot: Shot, local: number): Reading | undefined => {
+  const lit = shot.read && shot.pageId ? litAt(shot.read, local) : [];
+  return lit.length ? { pageId: shot.pageId!, lit, color: lightOn(project.accent || '#FFE500', shot.match?.heard?.light) } : undefined;
+};
+/** a marker over the letters: multiplied, so the ink stays black on the paper, and white letters take its colour */
+function drawReading(ctx: Ctx, r: Reading) {
+  ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = r.color;
+  for (const l of r.lit) {
+    const pad = l.h * 0.06, box = (x: number, w: number) => { ctx.beginPath(); ctx.roundRect(x - pad, l.y, w + pad * 2, l.h, l.h * 0.16); ctx.fill(); };
+    // what is read already stays lit, softer than the word being said
+    ctx.globalAlpha = l.a * 0.5; box(l.x, l.w);
+    if (l.now) { ctx.globalAlpha = l.a; box(l.now.x, l.now.w); }
+  }
+  ctx.restore();
+}
+
 /** Draw a panel of a page inside `box`, seen through `view`, clipped to `clip`. */
-function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; /** laid as a card on the channel's ground: the colour of its edge, the share of the frame it takes */ card?: { tint: string; share: number; edge?: number }; /** in the shade, 0..1: another panel has the light */ dim?: number; /** a line around a part of the drawing (page px) */ mark?: Rect; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; /** the figure of a panel moving in front of its page */ lifted?: { L: Layers; rect: Rect; dx: number; dy: number; s: number; blur: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
+function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { /** the cited balloon lights up with the voice */ read?: Reading; hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; /** laid as a card on the channel's ground: the colour of its edge, the share of the frame it takes */ card?: { tint: string; share: number; edge?: number }; /** in the shade, 0..1: another panel has the light */ dim?: number; /** a line around a part of the drawing (page px) */ mark?: Rect; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; /** the figure of a panel moving in front of its page */ lifted?: { L: Layers; rect: Rect; dx: number; dy: number; s: number; blur: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
   const page = project.pages.find((p) => p.id === pageId);
   const asset = page && getImage(page.mediaId);
   ctx.save();
@@ -711,6 +730,7 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
     ctx.filter = `blur(${Math.max(8, Math.min(r.w, r.h) * 0.12)}px)`; ctx.drawImage(art.img, 0, 0, asset.width, asset.height); ctx.restore();
   }
   if (opts.balloons) drawBalloons(ctx, { ...asset, ...art }, opts.balloons);
+  if (opts.read?.pageId === pageId) drawReading(ctx, opts.read);
   if (opts.dim) { ctx.fillStyle = `rgba(7,7,9,${opts.dim})`; ctx.fillRect(clip.x, clip.y, clip.w, clip.h); }
   if (opts.mark && opts.card) { ctx.strokeStyle = opts.card.tint; ctx.lineWidth = (opts.card.edge ?? 2) / s; ctx.strokeRect(opts.mark.x, opts.mark.y, opts.mark.w, opts.mark.h); }
   ctx.restore();
@@ -2562,11 +2582,11 @@ export function createRenderer(W: number, H: number): Renderer {
         const ground = shot.stage?.plain && !onChannel && project.background !== 'color' && project.background !== 'halftone' ? { ...project, background: 'color' as const, bgColor: PLAIN } : project;
         // several panels at once, a band on a look: cards on the same ground
         const mixed = !!shot.stage?.mix && !override, onGround = () => { if (!onChannel) drawBackground(ctx, ground, full, shot.pageId!, shot.rect); };
-        if (mixed && isBoard(shot)) { onGround(); drawCards(ctx, project, boardAt(project, shot, local, W, H), Math.min(W, H)); break; }
+        if (mixed && isBoard(shot)) { onGround(); drawCards(ctx, project, boardAt(project, shot, local, W, H), Math.min(W, H), readingAt(project, shot, local)); break; }
         const far = mixed ? wallZoom(shot, local) : 1;
         if (far < 1) { onGround(); ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(far, far); ctx.translate(-W / 2, -H / 2); drawCards(ctx, project, wallCards(project, shot, W, H).filter((c) => Math.abs(c.box.x + c.box.w / 2 - W / 2) - c.box.w * 0.6 < W / 2 / far && Math.abs(c.box.y + c.box.h / 2 - H / 2) - c.box.h * 0.6 < H / 2 / far), Math.min(W, H)); }
         // the channel's ground already fills the frame, still, whatever the shot does over it
-        drawPanelIn(ctx, ground, shot.pageId!, full, view, clipR, { bg: !onChannel && far === 1, card: onChannel && shot.stage?.plain ? { tint: groundOf(project).tint, share: override ? CARD : cardOf(shot, p) } : undefined, hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
+        drawPanelIn(ctx, ground, shot.pageId!, full, view, clipR, { read: override ? undefined : readingAt(project, shot, local), bg: !onChannel && far === 1, card: onChannel && shot.stage?.plain ? { tint: groundOf(project).tint, share: override ? CARD : cardOf(shot, p) } : undefined, hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
         if (far < 1) ctx.restore();
         break;
       }

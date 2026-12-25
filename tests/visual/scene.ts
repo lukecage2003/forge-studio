@@ -6,6 +6,7 @@
 import type { Mix } from '../../src/engine/mix';
 import { WALL } from '../../src/engine/viz/wall';
 import { importImage } from '../../src/engine/media';
+import { wordsOf } from '../../src/engine/readAlong';
 import { createRenderer, loadFonts } from '../../src/engine/render';
 import { newProject, newShot } from '../../src/store';
 import { layoutShots } from '../../src/engine/timeline';
@@ -254,6 +255,23 @@ export async function renderViz(): Promise<Record<string, string>> {
     const proj = { ...p, format, pages: faced, fx: [], ...(name.startsWith('pile') ? {} : { background: 'chaine', brand: { name: 'moncompte', ground: 'noms', tint: '#FFD400' } }), shots: [put(r, 'pg0', 'a', mix)] } as unknown as typeof p;
     createRenderer(f[0], f[1]).draw(k.getContext('2d')!, proj, at);
     out[`style-${name}-${format === '9:16' ? 'haut' : 'large'}`] = k.toDataURL('image/png');
+  }
+  // a cited balloon read with the voice (engine/readAlong): on white paper, on a black caption, on a yellow one
+  {
+    const pg = page(4), g = pg.getContext('2d')!, said: [string, string, string, number][] = [['bulle', '#ffffff', '#111111', 300], ['noire', '#111111', '#ffffff', 520], ['jaune', '#ffe860', '#111111', 940]], heard: Record<string, { rect: Rect; words: ReturnType<typeof wordsOf>; light: string }> = {};
+    g.font = 'bold 30px sans-serif'; g.textBaseline = 'top';
+    for (const [name, paper, ink, y] of said) {
+      g.fillStyle = paper; g.fillRect(90, y - 16, 330, 100); g.fillStyle = ink;
+      const words = ['LA NUIT TOMBE', 'SUR LA VILLE'].flatMap((text, i) => { g.fillText(text, 110, y + i * 36); return wordsOf({ text, conf: 1, x: 110, y: y - 3 + i * 36, w: g.measureText(text).width, h: 34 }); });
+      heard[name] = { rect: name === 'noire' ? R4[1] : name === 'jaune' ? R4[3] : R4[0], words, light: name === 'jaune' ? paper : '#ffffff' };
+    }
+    const { id } = await importImage(await toBlob(pg)), pages = [{ ...p.pages[0], id: 'pgl', mediaId: id }];
+    for (const [name, h] of Object.entries(heard)) for (const at of [0.9, 2]) {
+      const k = document.createElement('canvas'); k.width = 540; k.height = 960;
+      const shot = { ...put(h.rect, 'pgl', 'a', undefined, 3), read: h.words.map((w, i) => ({ x: w.x, y: w.y, w: w.w, h: w.h, s: 0.2 + i * 0.3, e: 0.45 + i * 0.3 })), match: { sentence: '', conf: 1, alts: [], source: 'local', heard: { pageId: 'pgl', said: '', words: [], light: h.light } } };
+      createRenderer(540, 960).draw(k.getContext('2d')!, { ...p, format: '9:16', pages, fx: [], shots: [shot] } as unknown as typeof p, at);
+      out[`lecture-${name}-${at < 1 ? 'pendant' : 'lue'}`] = k.toDataURL('image/png');
+    }
   }
   for (const e of CINE) {
     const proj = { ...p, shots: [{ ...p.shots[0], motion: 'static' as const, shake: 0 }], fx: [{ id: 'c', kind: 'cine', effect: e.id, start: 0, duration: 2, x: 0.5, y: 0.45, size: 1 }] } as unknown as typeof p;

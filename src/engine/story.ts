@@ -69,6 +69,7 @@ async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs
   const table = (q: ArrayLike<number>[], d: (ArrayLike<number> | null)[]) => q.map((a) => d.map((b) => (b?.length ? dot(a, b) : NaN)));
   /** sentences that repeat a balloon → its panel */
   let quoted = new Map<number, number>();
+  const says = new Map<number, { said: string; line: string }>();
 
   const panelText = docs.map((d) => (d.text.trim().length > 2 ? d.text.slice(0, 1000) : ''));
   const pageText = pageIds.map((id) => [p.pages.find((g) => g.id === id)?.summary, ...panels.filter((s) => (s.pageId ?? '') === id).map((s) => [s.text, s.desc ?? s.seen].filter(Boolean).join(' '))].filter(Boolean).join(' ').slice(0, 2000));
@@ -83,7 +84,11 @@ async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs
         if (m === 'large') await embed([...around, ...pageText, ...panelText, ...ph.map((o) => o.x), ...ln.map((o) => o.x)], m, 'query', onProgress);
         const q = await embed(around, m, 'query', onProgress), pg = await embed(pageText, m, 'passage', onProgress), pn = await embed(panelText, m, 'passage', onProgress);
         clues.push({ sim: table(q, pg), of: ofPage, weight: 1 }, { sim: table(q, pn), of: ofPanel, weight: 1 });
-        if (ph.length && ln.length) quoted = repeatsBalloon(table(await embed(ph.map((o) => o.x), m, 'query'), await embed(ln.map((o) => o.x), m, 'passage')), ph.map((o) => o.i), ln.map((o) => o.j));
+        if (ph.length && ln.length) {
+          const which = new Map<number, [number, number]>();
+          quoted = repeatsBalloon(table(await embed(ph.map((o) => o.x), m, 'query'), await embed(ln.map((o) => o.x), m, 'passage')), ph.map((o) => o.i), ln.map((o) => o.j), which);
+          for (const [i, [q, k]] of which) says.set(i, { said: ph[q].x, line: ln[k].x });
+        }
         break;
       } catch { /* too big for this computer, or not downloaded: the lighter one, else the drawings alone */ }
     }
@@ -102,7 +107,7 @@ async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs
   } catch { missing.push('regarder les dessins'); /* offline: the balloons alone */ }
   const list = panels.map((s) => ({ id: s.id, page: s.pageId ?? '' }));
   // what the user or an AI chose wins over a repeated balloon
-  const place = (known?: Map<number, number>) => matchMeaning(clues, list, new Map([...quoted, ...(known ?? [])])).map((a) => (quoted.has(a.sentence) && panels[quoted.get(a.sentence)!].id === a.shotId ? { ...a, conf: 0.95, quote: true as const } : a));
+  const place = (known?: Map<number, number>) => matchMeaning(clues, list, new Map([...quoted, ...(known ?? [])])).map((a) => (quoted.has(a.sentence) && panels[quoted.get(a.sentence)!].id === a.shotId ? { ...a, conf: 0.95, quote: true as const, says: says.get(a.sentence) } : a));
   return clues.length ? { place, fit: fitOf(clues, list) } : null;
 }
 
@@ -195,8 +200,39 @@ export async function lessonWork(p: Project, signal?: AbortSignal): Promise<{ wo
 /** « Google Gemini (41 phrases), puis Groq (6) » */
 const credits = (c: Choice[]) => [...new Set(c.map((x) => x.by))].map((b, i) => { const n = c.filter((x) => x.by === b).length; return `${INFO[b].label} (${n}${i ? '' : ` phrase${n > 1 ? 's' : ''}`})`; }).join(', puis ');
 
+/**
+ * Where the repeated balloon stands on its page, word by word: it is read with the voice (engine/readAlong). Without the
+ * line (an AI only said that the voice repeats this panel, or the small model runs here), the words themselves are looked
+ * for: enough when the voice speaks the language of the page.
+ */
+async function placeQuotes(p: Project, panels: Shot[], sentences: Sentence[], plan: StoryPlan): Promise<StoryPlan> {
+  if (!plan.assign.some((a) => a.quote && a.shotId)) return plan;
+  const { findWords, lightestIn } = await import('./readAlong'), { readLines } = await import('./paddleOcr'), { cachedAnalysis, pageSignature } = await import('../lib/analysisCache');
+  const pages = new Map<string, Awaited<ReturnType<typeof readLines>>>();
+  const assign: StoryPlan['assign'] = [];
+  for (const a of plan.assign) {
+    const s = a.quote ? panels.find((x) => x.id === a.shotId) : undefined, pg = s?.pageId ? p.pages.find((g) => g.id === s.pageId) : undefined, text = sentences[a.sentence]?.text;
+    if (!s || !pg || !text) { assign.push(a); continue; }
+    try {
+      if (!getImage(pg.mediaId)) await ensureMedia(pg.mediaId, 'image');
+      const img = getImage(pg.mediaId);
+      if (!img) { assign.push(a); continue; }
+      if (!pages.has(pg.id)) pages.set(pg.id, await cachedAnalysis('lines', pageSignature(img.img, img.width, img.height), '', () => readLines(pg.mediaId, img.img, img.width, img.height)));
+      const lines = (pages.get(pg.id) ?? []).filter((l) => l.conf >= 0.5);
+      // as it is written, else each phrase of the voice, the longest first
+      const tries = a.says?.line ? [{ said: a.says.said || text, line: a.says.line }] : phrasesOf(text).sort((x, y) => y.length - x.length).map((x) => ({ said: x, line: x }));
+      let heard: Assignment['heard'];
+      for (const t of tries) { const words = findWords(lines, s.rect, t.line); if (words) { heard = { pageId: pg.id, said: t.said, words, light: lightestIn(img.img, words) }; break; } }
+      assign.push(heard ? { ...a, heard } : a);
+    } catch { assign.push(a); /* the balloon is only shown */ }
+  }
+  return { ...plan, assign };
+}
+
 /** what the user already settled by hand holds; the rest is matched around it */
-export async function planStory(p: Project, panels: Shot[], sentences: Sentence[], engine: 'auto' | 'local' | 'google', onProgress?: (l: string, p: number) => void): Promise<StoryPlan> {
+export const planStory = async (p: Project, panels: Shot[], sentences: Sentence[], engine: 'auto' | 'local' | 'google', onProgress?: (l: string, p: number) => void): Promise<StoryPlan> =>
+  placeQuotes(p, panels, sentences, await settleStory(p, panels, sentences, engine, onProgress));
+async function settleStory(p: Project, panels: Shot[], sentences: Sentence[], engine: 'auto' | 'local' | 'google', onProgress?: (l: string, p: number) => void): Promise<StoryPlan> {
   const said = sentences.map((s) => s.text), fixed = settled(p.fixes, said, panels);
   // then what the user's own Claude decided after looking at the pages (src/claude)
   const directed = directedPlan(p.directed, said, panels);
@@ -208,7 +244,7 @@ export async function planStory(p: Project, panels: Shot[], sentences: Sentence[
   const rest = plan.assign.filter((a) => !known.has(a.sentence)), old = new Map(plan.assign.map((a) => [a.sentence, a]));
   const held = [...known].map(([sentence, j]) => {
     const was = old.get(sentence), d = directed.get(sentence);
-    return { sentence, shotId: panels[j].id, conf: d?.sure ?? 1, ...(d?.quote || was?.quote && was.shotId === panels[j].id ? { quote: true as const } : {}), alts: [...new Set([was?.shotId, ...(was?.alts ?? [])])].filter((x): x is string => !!x && x !== panels[j].id).slice(0, 3),
+    return { sentence, shotId: panels[j].id, conf: d?.sure ?? 1, ...(d?.quote || was?.quote && was.shotId === panels[j].id ? { quote: true as const, says: d?.balloon ? { said: d.words ?? '', line: d.balloon } : was?.shotId === panels[j].id ? was.says : undefined } : {}), alts: [...new Set([was?.shotId, ...(was?.alts ?? [])])].filter((x): x is string => !!x && x !== panels[j].id).slice(0, 3),
       more: d ? d.panels.slice(1).map((k) => panels[k].id) : [], fixed: true, ...(d ? { exact: true, seen: { by: CLAUDE, why: d.why, move: d.move } } : {}) };
   });
   return { ...plan, assign: [...rest, ...held].sort((a, b) => a.sentence - b.sentence), schemas: plan.schemas.filter((s) => !known.has(s.sentence)), ...(fixed.size ? { fixed: fixed.size } : {}), ...(directed.size ? { directed: directed.size } : {}) };
@@ -244,7 +280,7 @@ async function matchStory(p: Project, panels: Shot[], sentences: Sentence[], eng
         const c = seen.get(a.sentence);
         if (!c) return { ...a, more: [] };
         const ids = c.panels.map((k) => panels[k].id);
-        return { ...(a.quote && a.shotId === ids[0] ? { quote: true as const } : {}), sentence: a.sentence, shotId: ids[0], conf: c.conf, alts: [...new Set([local[a.sentence]?.shotId, ...a.alts])].filter((x): x is string => !!x && x !== ids[0]).slice(0, 3), more: ids.slice(1), seen: { by: INFO[c.by].label, why: c.why, move: c.move && TREAT[c.move] } };
+        return { ...(a.quote && a.shotId === ids[0] ? { quote: true as const, says: a.says } : {}), sentence: a.sentence, shotId: ids[0], conf: c.conf, alts: [...new Set([local[a.sentence]?.shotId, ...a.alts])].filter((x): x is string => !!x && x !== ids[0]).slice(0, 3), more: ids.slice(1), seen: { by: INFO[c.by].label, why: c.why, move: c.move && TREAT[c.move] } };
       });
       const left = sentences.length - choices.length - fixed.size;
       return applySourceHints({ assign, schemas: [], engine: 'google', by: credits(choices) + (left > 0 ? `, puis l’IA locale (${left})` : ''), fallback, unread: blind, missing, fit: meaning?.fit }, p, panels, sentences);

@@ -27,6 +27,8 @@ export const TOOLS = [
       sur: z.number().min(0).max(1).describe('Ta certitude, honnête : sous 0,5 si aucune case ne montre vraiment la phrase'),
       mouvement: MOVE.optional(), style: STYLE.optional(),
       citation: z.boolean().optional().describe('vrai si la phrase répète une bulle de cette case : Forge montre alors qui le dit'),
+      bulle: z.string().max(300).optional().describe('Avec « citation » : les mots répétés, exactement comme ils sont écrits dans la bulle (langue de la page). Ils s’allument un à un quand la voix les dit'),
+      mots: z.string().max(300).optional().describe('Avec « bulle » : la partie de la phrase qui la répète, si ce n’est pas toute la phrase'),
     })).min(1).max(120) }) },
   { name: 'forge_monter', title: 'Faire le montage', annotations: ACT,
     description: 'Fait le montage complet avec tes choix : cadrage, mouvements, rythme sur la voix, sous-titres, sons, musique, voix radio. Forge place lui-même les phrases sans choix. Rend la main tout de suite : suis avec forge_etat « attendre ». Refait le montage s’il existe déjà (annulable).',
@@ -51,7 +53,7 @@ Méthode :
 3. forge_choisir pour TOUTES les phrases. Règles :
    - le personnage, le lieu, l’objet ou l’action nommés doivent être VISIBLES dans la case ; à défaut, la case où une bulle dit la même chose ;
    - lis les phrases voisines : elles disent où on en est. Le récit avance dans l’ordre des pages ; reviens en arrière seulement si la phrase le fait (un rappel, l’accroche du début) ;
-   - quand la voix répète une réplique, montre la case où elle est dite (« citation ») ;
+   - quand la voix répète une réplique, montre la case où elle est dite (« citation ») et recopie les mots de la bulle (« bulle ») : ils s’allument avec la voix ;
    - deux phrases de suite prennent deux cases différentes, sauf si elles parlent de la même image ;
    - n’utilise pas une couverture, une page de crédits ou une publicité, sauf si la phrase en parle ;
    - varie les mouvements selon ce qui est raconté ; « seule » reste la base, un autre style toutes les 3 ou 4 phrases au plus, quand l’histoire le demande : duo pour une opposition, pile pour une montée, regard pour une décision, detail pour un indice, plein pour un choc, mur pour une foule ou un bilan ;

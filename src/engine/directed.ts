@@ -33,7 +33,7 @@ export function panelsBack(p: Project): Project {
 export const CLAUDE = 'Claude';
 export type CamMove = NonNullable<NonNullable<Shot['match']>['move']>;
 export interface Spot { pageId: string; rect: Rect }
-export interface Directed { said: string; /** a sentence said several times: which one (0 = the first) */ n?: number; /** the first one is shown first, the others follow it when the sentence is long */ spots: Spot[]; sure: number; why?: string; move?: CamMove; /** the voice repeats what a balloon of this panel says */ quote?: true; /** a style of engine/mix, or the panel alone */ style?: MixKind | 'seule' }
+export interface Directed { said: string; /** a sentence said several times: which one (0 = the first) */ n?: number; /** the first one is shown first, the others follow it when the sentence is long */ spots: Spot[]; sure: number; why?: string; move?: CamMove; /** the voice repeats what a balloon of this panel says */ quote?: true; /** … that line, as written in the balloon, and the words of the voice that repeat it (the whole sentence without them) */ balloon?: string; words?: string; /** a style of engine/mix, or the panel alone */ style?: MixKind | 'seule' }
 const MAX = 400;
 
 /** these decisions added to the project, each in place of the one its sentence had */
@@ -42,7 +42,7 @@ export function withDirected(p: Project, list: Directed[]): Project {
   return { ...p, directed: [...(p.directed ?? []).filter((d) => !keys.has(key(d))), ...list].slice(-MAX) };
 }
 
-export interface Direction { panels: number[]; sure: number; why?: string; move?: CamMove; quote?: true }
+export interface Direction { panels: number[]; sure: number; why?: string; move?: CamMove; quote?: true; balloon?: string; words?: string }
 /** sentence index → the panels decided for it (indexes in the list given); a panel that is no longer there is left out */
 export function directedPlan(directed: Directed[] | undefined, sentences: string[], panels: { pageId?: string | null; rect: Rect }[]): Map<number, Direction> {
   const out = new Map<number, Direction>();
@@ -55,7 +55,7 @@ export function directedPlan(directed: Directed[] | undefined, sentences: string
     const same = text.flatMap((t, i) => (t === plain(d.said) ? [i] : []));
     // a new transcription changes a word or two: the sentence is then found as the user's own corrections are
     const at = same[d.n ?? 0] ?? [...settled([{ said: d.said, pageId: d.spots[0].pageId, rect: d.spots[0].rect }], sentences, panels).keys()][0];
-    if (at !== undefined && !out.has(at)) out.set(at, { panels: [...new Set(list)], sure: d.sure, ...(d.why ? { why: d.why } : {}), ...(d.move ? { move: d.move } : {}), ...(d.quote ? { quote: d.quote } : {}) });
+    if (at !== undefined && !out.has(at)) out.set(at, { panels: [...new Set(list)], sure: d.sure, ...(d.why ? { why: d.why } : {}), ...(d.move ? { move: d.move } : {}), ...(d.quote ? { quote: d.quote } : {}), ...(d.balloon ? { balloon: d.balloon } : {}), ...(d.words ? { words: d.words } : {}) });
   }
   return out;
 }

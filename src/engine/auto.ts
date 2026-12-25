@@ -681,7 +681,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
             sentence: se.text, conf, alts: k === 0 ? a.alts : [], source: 'seen' in a && a.seen ? 'google' : 'by' in plan && plan.by ? 'local' : plan.engine,
             // judged at the export: a panel put there by the repeat rule or by the user is nobody's choice
             ...(k === 0 && id === a.shotId && !('fixed' in a && a.fixed) && !fromBoard && !fromTwin ? { first: { pageId: shot.pageId!, rect: shot.rect } } : {}),
-            ...(k === 0 && id === a.shotId && 'quote' in a && a.quote ? { quote: true as const } : {}),
+            ...(k === 0 && id === a.shotId && 'quote' in a && a.quote ? { quote: true as const, ...('heard' in a && a.heard ? { heard: a.heard } : {}) } : {}),
             // what the AI saw goes with the panel it chose, not with the one that replaced it
             ...('seen' in a && a.seen && (exact || id === a.shotId) ? { by: a.seen.by, why: a.seen.why, move: a.seen.move } : {}),
             // what the user may want instead: the matcher's runners-up, then the panels just before / after in the story
