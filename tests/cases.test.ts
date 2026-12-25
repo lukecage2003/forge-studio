@@ -3,7 +3,7 @@ import { CASE_FR, caseCamera, caseLift, caseMove, caseMusic, caseWidth, HITS, is
 import { fullView } from '../src/engine/render';
 import { drawnSound, SFX_FILES } from '../src/engine/sfxPack';
 import { sfxEvents } from '../src/engine/sfx';
-import { withFormat, withoutStaging, withStagedFinish, withStaging } from '../src/engine/staging';
+import { cutOut, withFormat, withoutStaging, withStagedFinish, withStaging } from '../src/engine/staging';
 import { layoutShots } from '../src/engine/timeline';
 import { stagingChoice } from '../src/lib/stagingChoice';
 import { upgrade } from '../src/lib/schema';
@@ -147,7 +147,7 @@ describe('le même montage en vertical et en 16:9', () => {
   it('ne change que le cadrage : ni la durée, ni l’ordre, ni les sons', () => {
     const rest = (x: typeof p) => x.shots.map(({ path: _p, stage: _s, ...s }) => s);
     expect(wide.format).toBe('16:9'); expect(rest(wide)).toEqual(rest(p)); expect(wide.subtitleStyle.y).toBe(0.86);
-    expect(withFormat(p, p.format)).toBe(p);
+    expect(withFormat(p, p.format)).toBe(p); expect(cutOut(p)).toBe(true); expect(cutOut(withStaging(edit(), 'cinema'))).toBe(false);
   });
   it('une grande case tient debout dans une vidéo large', () => {
     const r = { x: 0, y: 0, w: 900, h: 1400 }, A = 16 / 9;

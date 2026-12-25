@@ -477,6 +477,8 @@ function wayAcross(move: CaseMove, eye: { x: number; y: number }, wide: boolean,
   if (move === 'recule') return { from: eye, to: { x: 0.5, y: 0.5 } };
   return { from: move === 'avance' ? { x: (eye.x + 0.5) / 2, y: (eye.y + 0.5) / 2 } : eye, to: eye };
 }
+/** an edit whose panels are cut out one by one (« Case par case ») */
+export const cutOut = (p: Project) => p.shots.filter((s) => s.stage?.plain).length * 2 > p.shots.length;
 /** the height of the words: under the panel on a vertical video, above the app's description; lower on a wide one */
 const wordsAt = (f: Format) => (FORMATS[f].w > FORMATS[f].h ? 0.86 : 0.72);
 /**

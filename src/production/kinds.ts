@@ -478,7 +478,8 @@ export function registerKinds(q: TaskQueue) {
       if (snapshot.id !== ctx.task.projectId) throw Object.assign(new Error('Cet export est celui d’un autre projet : ouvre ce projet, puis relance l’export.'), { kind: 'input' });
       if (ctx.task.interrupted) toast(`Export « ${p.name} » relancé : il reprend là où il s’était arrêté.`);
       let picture: import('../engine/export').PictureCheck | undefined;
-      const blob = await exportMp4({ ...snapshot, format: p.format }, {
+      const { withFormat } = await import('../engine/staging');
+      const blob = await exportMp4(withFormat(snapshot, p.format), {
         quality: p.quality, fps: p.fps, scale: p.scale, burnSubtitles: p.burn, codec: p.codec, resume: true, signal: ctx.signal, ...renderHooks.get(ctx.task.id), onPicture: (c) => { picture = c; },
         onProgress: (x, label) => ctx.progress(x, label),
         // between frames: pause point, then a turn for the interface

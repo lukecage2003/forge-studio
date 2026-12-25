@@ -1083,7 +1083,8 @@ export async function makeShortVersion(target = 45, o: { p?: Project; ranges?: {
   if (music) audio.push({ ...music, id: uid('a_'), start: 0, duration: Math.min(at, music.sourceDuration - music.offset), fadeOut: 1.5 });
   const { openAsNewProject } = await import('./lib/studio');
   // a Short loops on itself (engine/pro)
-  await openAsNewProject({ ...p, name: o.name ?? `${p.name} (version courte)`, shots, audio, subtitles, overlays, fx: [], storyboard: undefined, format: '9:16', loopEnd: true });
+  const { withFormat } = await import('./engine/staging');
+  await openAsNewProject(withFormat({ ...p, name: o.name ?? `${p.name} (version courte)`, shots, audio, subtitles, overlays, fx: [], storyboard: undefined, loopEnd: true }, '9:16'));
   if (!o.quiet) toast(`Version courte : ${at.toFixed(0)} s, ${ranges.length} passages (${[...new Set(ranges.map((r) => r.why))].join(', ')}). La version longue n’est pas modifiée.`);
   return true;
 }
@@ -1134,6 +1135,14 @@ export async function hookVariants() {
 export async function makeLongVersion() {
   const p = getState().project;
   if (!p.shots.length) { toast('Version 16:9 : fais d’abord le montage.', 'error'); return; }
+  // panels cut out one by one: the same edit, each panel framed for the wide video
+  const { cutOut, withFormat } = await import('./engine/staging');
+  if (cutOut(p)) {
+    const { openAsNewProject } = await import('./lib/studio');
+    await openAsNewProject({ ...withFormat(p, '16:9'), name: `${p.name} (YouTube 16:9)`, loopEnd: false });
+    toast('Version YouTube 16:9 créée : le même montage, chaque case recadrée. Le projet vertical n’a pas changé.');
+    return;
+  }
   const { autoMontage } = await import('./engine/auto');
   const { withProFinish } = await import('./engine/pro');
   const hasVoice = !!p.aroll || p.audio.some((c) => c.kind === 'voice');
