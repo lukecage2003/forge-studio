@@ -107,14 +107,14 @@ function ranking(p: Project, all: Sentence[], K: string[][]): SpokenVisual | nul
 }
 
 /** what the voice calls for, the strongest first kept: one per forty seconds, ten seconds apart, none over the opening */
-export function spokenVisuals(p: Project): SpokenVisual[] {
+export function spokenVisuals(p: Project, only: (v: SpokenVisual) => boolean = () => true): SpokenVisual[] {
   const { sentences, source } = narration(p), timed = layoutShots(p), total = timed[timed.length - 1]?.end ?? 0;
   if (source === 'none' || p.aroll || total < 12) return [];
   const K = sentences.map((s) => s.words.map((w: Word) => bare(w.w))), found: SpokenVisual[] = [];
   sentences.forEach((s, i) => { if (!s.words.length) return; const v = worlds(p, s, K[i]) ?? duel(p, s, K[i]) ?? journey(p, s, K[i]); if (v) found.push(v); });
   const r = ranking(p, sentences, K); if (r) found.push(r);
   const out: SpokenVisual[] = [], most = Math.max(1, Math.round(total / 40));
-  for (const v of found.sort((a, b) => b.weight - a.weight || a.at - b.at)) {
+  for (const v of found.filter(only).sort((a, b) => b.weight - a.weight || a.at - b.at)) {
     v.end = Math.min(v.end, v.at + 6, total);
     if (out.length < most && v.at >= 3 && v.end - v.at >= 1.5 && out.every((o) => Math.abs(o.at - v.at) >= 10)) out.push(v);
   }
@@ -122,9 +122,9 @@ export function spokenVisuals(p: Project): SpokenVisual[] {
 }
 
 /** the scenes laid over the automatic panels of their moment: the voice and every other cut stay where they are */
-export function withSpokenVisuals(p: Project): { project: Project; placed: SpokenVisual[] } {
+export function withSpokenVisuals(p: Project, only?: (v: SpokenVisual) => boolean): { project: Project; placed: SpokenVisual[] } {
   const placed: SpokenVisual[] = []; let cur = p;
-  for (const v of spokenVisuals(p)) {
+  for (const v of spokenVisuals(p, only)) {
     const timed = layoutShots(cur); let { at, end } = v;
     // a sliver of panel before or after would only flicker: the scene takes it
     for (const t of timed) { if (at > t.start && at - t.start < 1) at = t.start; if (end < t.end && t.end - end < 1) end = t.end; }
@@ -141,5 +141,8 @@ export function withSpokenVisuals(p: Project): { project: Project; placed: Spoke
   return { project: cur, placed };
 }
 
-/** what Forge lays by itself: a story stays on its drawings, every other subject gets its scenes */
-export const ownVisuals = (p: Project) => (subjectOf(p) === 'recit' ? { project: p, placed: [] as SpokenVisual[] } : withSpokenVisuals(p));
+/**
+ * what Forge lays by itself: every scene on an explanation, a theory, a portrait. A story stays on its drawings, but for two
+ * worlds that collide or where one must go: an idea the voice explains, which a page rarely shows whole.
+ */
+export const ownVisuals = (p: Project) => withSpokenVisuals(p, subjectOf(p) === 'recit' ? (v) => v.diagram.comp === 'collision' : undefined);

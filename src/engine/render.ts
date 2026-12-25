@@ -315,6 +315,8 @@ export function fullView(project: Project, shot: Shot, p: number, aspect: number
   const r = shot.rect, fitVw = Math.max(r.w, r.h * aspect) * 1.08;
   const minVw = Math.min(outW / (shot.stage ? STAGE_UPSCALE : MAX_UPSCALE), fitVw, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
   if (v.vw < minVw) v = { ...v, vw: minVw };
+  // cut out on a plain ground: the page does not bound it, and on a vertical video it sits a little high, over its subtitles
+  if (shot.stage?.plain) return { ...v, cy: v.cy + (aspect < 1 && r.h < (v.vw / aspect) * 0.7 ? (v.vw / aspect) * 0.065 : 0) };
   return pg?.width && pg.height ? onPage(v, pg.width, pg.height, aspect) : v;
 }
 
@@ -543,6 +545,8 @@ export function justifiedBoxes(aspects: number[], area: { x: number; y: number; 
   return best!.boxes;
 }
 
+/** behind a panel cut out of its page */
+const PLAIN = '#0b0b0d';
 /** biggest enlargement of a scan in the current frame (screen px per page px), for the sharpening radius */
 let lastMag = 0;
 
@@ -2265,12 +2269,15 @@ export function captionPlaces(project: Project): CapPlaces {
       if (!pg) return;
       const v = fullView(project, shot, clamp((t - ts.start) / Math.max(0.01, shot.duration), 0, 1), W / H), k = W / v.vw, pad = U * 0.012;
       const map = (r: Rect, kind: Hazard['kind']): Hazard => ({ kind, x: W / 2 + (r.x - v.cx) * k - pad, y: H / 2 + (r.y - v.cy) * k - pad, w: r.w * k + 2 * pad, h: r.h * k + 2 * pad });
-      const on = [...lettersOf(project, shot).map((r) => map(r, 'text')), ...(pg.faces ?? []).map((r) => map(r, 'face'))].filter((r) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H);
+      // cut out of its page: what the neighbours hold is not on screen, and the words go under the panel when there is room
+      const cut = shot.stage?.plain ? shot.rect : null, shows = (r: Rect) => !cut || (r.x + r.w / 2 > cut.x && r.x + r.w / 2 < cut.x + cut.w && r.y + r.h / 2 > cut.y && r.y + r.h / 2 < cut.y + cut.h);
+      if (cut && n === 1) { const under = (H / 2 + (cut.y + cut.h - v.cy) * k + u.h / 2 + U * 0.02) / H; if (under < 0.76) y0 = Math.max(y0, under); }
+      const on = [...lettersOf(project, shot).filter(shows).map((r) => map(r, 'text')), ...(pg.faces ?? []).filter(shows).map((r) => map(r, 'face'))].filter((r) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H);
       // no face to keep clear: the words stay off what holds the eye in the panel
       const h = n === 1 && !on.some((r) => r.kind === 'face') ? holdFor(pg, shot.rect) : null;
       if (h) holds = (b) => busyIn(h, { x: v.cx + (b.x - W / 2) / k - shot.rect.x, y: v.cy + (b.y - H / 2) / k - shot.rect.y, w: b.w / k, h: b.h / k });
       seen.push(on);
-      const d = st.mode === 'vivant' && n === 1 ? detailFor(pg.mediaId, pg.width, pg.height) : null;
+      const d = st.mode === 'vivant' && n === 1 && !cut ? detailFor(pg.mediaId, pg.width, pg.height) : null;
       if (d) busy.push((b) => busyIn(d, { x: v.cx + (b.x - W / 2) / k, y: v.cy + (b.y - H / 2) / k, w: b.w / k, h: b.h / k }));
     });
     // the opening title fills the width: the words go above or below it, whatever is filmed
@@ -2437,7 +2444,9 @@ export function createRenderer(W: number, H: number): Renderer {
         const alone = alone0;
         const pg = shot.shared && !alone ? project.pages.find((x) => x.id === shot.pageId) : null;
         const clipR = override?.clip ?? (alone ? aloneRect(project, shot) : pg ? { x: 0, y: 0, w: pg.width, h: pg.height } : shot.rect);
-        drawPanelIn(ctx, project, shot.pageId!, full, view, clipR, { hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
+        // a panel simply cut out (engine/staging): a plain dark ground, unless the user chose his own
+        const ground = shot.stage?.plain && project.background !== 'color' && project.background !== 'halftone' ? { ...project, background: 'color' as const, bgColor: PLAIN } : project;
+        drawPanelIn(ctx, ground, shot.pageId!, full, view, clipR, { hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
         break;
       }
       case 'pip': {

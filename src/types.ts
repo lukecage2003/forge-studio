@@ -161,7 +161,7 @@ export interface Shot {
   seen?: string;
   chars?: string[];
   /** placed by the story matcher: the sentence it illustrates, confidence, alternatives (shot ids) */
-  match?: { sentence: string; conf: number; alts: string[]; source: 'local' | 'google'; /** the AI that looked at the pages and chose (its name), what it saw, and the camera move it asks for */ by?: string; why?: string; move?: 'travel' | 'push' | 'open' | 'page' | 'tilt'; /** the panel first chosen, to see at the export whether it was kept (engine/trust) */ first?: { pageId: string; rect: Rect }; /** other candidate panels, kept as page + frame (the panel shots themselves may not be in the edit) */ altPanels?: { pageId: string; rect: Rect; why: string }[] };
+  match?: { sentence: string; conf: number; alts: string[]; source: 'local' | 'google'; /** the AI that looked at the pages and chose (its name), what it saw, and the camera move it asks for */ by?: string; why?: string; move?: 'travel' | 'push' | 'open' | 'page' | 'tilt'; /** the voice repeats what the balloon of this panel says */ quote?: true; /** the panel first chosen, to see at the export whether it was kept (engine/trust) */ first?: { pageId: string; rect: Rect }; /** other candidate panels, kept as page + frame (the panel shots themselves may not be in the edit) */ altPanels?: { pageId: string; rect: Rect; why: string }[] };
   /** speech balloons inside the panel (page px), for the pop-in animation */
   balloons?: Rect[];
   /** camera path in page pixels (engine/camerapath): when set, it drives the camera */
@@ -175,7 +175,7 @@ export interface Shot {
   /** point of interest inside the panel (0..1 of rect): zooms aim here instead of the centre */
   focus?: { x: number; y: number };
   /** put on stage by engine/staging: the treatment, and the panel the shot is about (kept when the frame shows the whole page) */
-  stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect };
+  stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect; /** the panel cut out on a plain dark ground: nothing of its page around it, the subtitles under it */ plain?: true };
   /** the figure of a panel stands out while the camera travels in the page (engine/relief); null: flat, chosen by hand */
   relief?: import('./engine/relief').Relief | null;
   /** why the auto editor made this shot like this (shown in the live view) */
@@ -427,6 +427,8 @@ export interface Project {
   opening?: 'direct' | 'image' | 'detail' | 'fin' | 'question';
   /** a first shot too short to share its time: kept here while the opening stands in its place */
   openingUnder?: Shot;
+  /** the opening Forge chose by itself; another `opening` was set by hand */
+  autoOpening?: Project['opening'];
   /** the accent colour Forge took from the comic; another `accent` was set by hand */
   autoAccent?: string;
   /** what the staging leans towards for the whole video (engine/angle); absent: the staging alone */

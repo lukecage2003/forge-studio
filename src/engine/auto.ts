@@ -592,12 +592,13 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
       // the same picture asked again right away: the idea goes on, the picture stays (3 s at most: beyond, another panel of the page keeps it alive)
       const now = out[out.length - 1];
       const goesOn = now?.id === firstId && Math.abs((now.start ?? 0) + now.duration - ws) < 0.05 && now.duration + len <= 3;
-      if (used.has(firstId) && !goesOn && !('fixed' in a && a.fixed)) { // the panel the user picked is shown again if that is what he picked
+      const holds = ('fixed' in a && a.fixed) || ('quote' in a && a.quote); // the panel the user picked, or whose balloon the voice repeats, is shown again if it was already
+      if (used.has(firstId) && !goesOn && !holds) {
         const alt = sameMoment(i, firstId, order, (id) => byId.get(id)?.shot.pageId, (id) => !used.has(id) && onCue(id), plan.fit);
         if (alt) { firstId = alt; swapped++; } else if (!cuePage) repeated++;
       }
       // a page held for long gives way to another one (engine/pageStay); a picture chosen by the user never moves
-      if (!cuePage && !fromBoard && !fromTwin && !hasFace && !('fixed' in a && a.fixed)) {
+      if (!cuePage && !fromBoard && !fromTwin && !hasFace && !holds) {
         const pageOf = (id: string) => (byId.get(id)?.cover === undefined ? byId.get(id)?.shot.pageId : null);
         // how long the next sentences stay on this page; a page never seen just before it takes the first idea
         let till = i + 1;
@@ -611,7 +612,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         for (let k = out.length - 1; k >= 0 && out[k].pageId === pageNow; k--) since = out[k].start ?? since;
         const stay = we - since;
         const other = stay > len + 0.1 && outstayed(stay, a.conf) && allSeen(firstId, order, pageOf, used)
-          ? nextPage(i, firstId, a.alts, plan.assign, order, pageOf, used) : null;
+          ? nextPage(i, firstId, a.alts, plan.assign, order, pageOf, used, plan.fit) : null;
         if (other) { firstId = other; a.conf = Math.min(a.conf, 0.45); turned++; }
       }
       let ids = [firstId, ...a.more].filter((id) => byId.has(id) && (id === firstId || (!used.has(id) && onCue(id))));
@@ -666,6 +667,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
             sentence: se.text, conf, alts: k === 0 ? a.alts : [], source: 'seen' in a && a.seen ? 'google' : 'by' in plan && plan.by ? 'local' : plan.engine,
             // judged at the export: a panel put there by the repeat rule or by the user is nobody's choice
             ...(k === 0 && id === a.shotId && !('fixed' in a && a.fixed) && !fromBoard && !fromTwin ? { first: { pageId: shot.pageId!, rect: shot.rect } } : {}),
+            ...(k === 0 && id === a.shotId && 'quote' in a && a.quote ? { quote: true as const } : {}),
             // what the AI saw goes with the panel it chose, not with the one that replaced it
             ...('seen' in a && a.seen && id === a.shotId ? { by: a.seen.by, why: a.seen.why, move: a.seen.move } : {}),
             // what the user may want instead: the matcher's runners-up, then the panels just before / after in the story

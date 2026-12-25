@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { canStage, ideas, rowsOf, stagedSubtitles, stagingSummary, STAGING_IDS, themesOf, STAGINGS, withoutStaging, withStagedFinish, withStaging } from '../src/engine/staging';
+import { canStage, ideas, rowsOf, speakerIn, stagedSubtitles, stagingSummary, STAGING_IDS, themesOf, STAGINGS, withoutStaging, withStagedFinish, withStaging } from '../src/engine/staging';
 import { ANGLE_IDS, ANGLES, leaning, rankAngles } from '../src/engine/angle';
 import { angleFor, noteAngle, withAngle } from '../src/lib/stagingChoice';
-import { fullView, STAGE_UPSCALE } from '../src/engine/render';
+import { captionPlaces, fullView, STAGE_UPSCALE } from '../src/engine/render';
 import { layoutShots } from '../src/engine/timeline';
 import { phraseStarts, sfxEvents } from '../src/engine/sfx';
 import { draftPoints, removeSpan } from '../src/engine/tighten';
@@ -78,6 +78,29 @@ describe('mise en scène', () => {
     const p = edit(), s = stagedSubtitles(p.subtitles);
     expect(s.flatMap((x) => x.words.map((w) => w.w)).join(' ')).toBe(STORY.join(' '));
     s.slice(1).forEach((x, i) => expect(s[i].e).toBeLessThanOrEqual(x.s + 1e-6));
+  });
+});
+
+describe('les premiers mots sont ceux d’un personnage', () => {
+  const quote = (p: Project): Project => ({ ...p, pages: p.pages.map((g, i) => (i ? g : { ...g, letters: [{ x: 300, y: 100, w: 170, h: 80 }], faces: [{ x: 640, y: 60, w: 150, h: 200, n: 1, s: 0.8 }] })), shots: p.shots.map((s, i) => (i ? s : { ...s, match: { ...s.match!, quote: true as const } })) });
+  it('sa case, recadrée sur lui et sa bulle, sans effet', () => {
+    for (const id of STAGING_IDS) {
+      const s = withStaging(quote(edit()), id).shots[0], r = edit().shots[0].rect;
+      expect([s.stage?.treat, s.transition, s.shake, s.sfx, s.layout, s.framing]).toEqual(['card', 'cut', 0, 'none', 'full', 'fit']); expect([s.cutout, s.path, s.stage?.plain]).toEqual([undefined, undefined, true]);
+      expect([s.rect.y, s.rect.h]).toEqual([r.y, r.h]); expect(s.rect.w).toBeLessThan(r.w * 0.6); expect(s.rect.x).toBeLessThanOrEqual(300); expect(s.rect.x + s.rect.w).toBeGreaterThanOrEqual(790);
+    }
+  });
+  it('un peu haute sur une vidéo verticale, ses sous-titres dessous', () => {
+    const p = withStaging(quote(edit()), 'cinema'), s = p.shots[0], A = 9 / 16, v = fullView(p, s, 0, A), H = v.vw / A, bottom = 0.5 + (s.rect.y + s.rect.h - v.cy) / H;
+    expect(v.cy).toBeGreaterThan(s.rect.y + s.rect.h / 2); expect(bottom).toBeGreaterThan(0.5); expect(bottom).toBeLessThan(0.7);
+    const c = captionPlaces(p).at(1)!; expect(c.y).toBeGreaterThan(bottom);
+  });
+  it('la case entière sans bulle connue, sans visage, ou quand elle n’est pas large', () => {
+    const g = { W: 1080, H: 1920, A: 1080 / 1920 }, pg = quote(edit()).pages[0], r = strips[0];
+    expect(speakerIn(g, { ...pg, letters: [] }, r)).toBe(r); expect(speakerIn(g, { ...pg, faces: [] }, r)).toBe(r);
+    const tall = { x: 40, y: 40, w: 600, h: 900 }; expect(speakerIn(g, pg, tall)).toBe(tall);
+    // never out of the panel, even with the balloon on its edge
+    const e = speakerIn(g, { ...pg, letters: [{ x: 45, y: 100, w: 100, h: 60 }], faces: [{ x: 200, y: 60, w: 150, h: 200, n: 1, s: 0.8 }] }, r); expect(e.x).toBeGreaterThanOrEqual(r.x);
   });
 });
 

@@ -57,6 +57,9 @@ function strongest(p: Project, first: Shot): Shot | null {
   return best && area(best) > 0.12 ? best : null;
 }
 
+/** the voice opens on what a character says in the panel shown: « La nuit tombe. » over his balloon */
+export const saidFirst = (p: Project): boolean => !!layoutShots(withoutOpening(p))[0]?.shot.match?.quote;
+
 /** the openings this edit can really have (each needs its material and a first shot long enough) */
 export function openingsFor(p0: Project): OpeningId[] {
   const p = withoutOpening(p0), t = layoutShots(p), first = t[0]?.shot, last = t[t.length - 1]?.shot;

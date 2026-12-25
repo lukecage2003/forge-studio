@@ -154,6 +154,19 @@ function onPanel(g: Geo, pg: Page, r: Rect, at: { x: number; y: number }, k = 1)
   const hold = (c: number, a: number, size: number, v: number) => (size <= v ? a + size / 2 : Math.min(a + size - v / 2, Math.max(a + v / 2, c)));
   return inside(g, pg, { cx: hold(at.x, r.x, r.w, vw), cy: hold(at.y, r.y, r.h, vh), vw });
 }
+/**
+ * the panel as it is, cut out on the one who speaks and what is said: a strip wider than high is cropped on its balloons and
+ * the face nearest to them, over its whole height; without both, or when they fill it, the whole panel
+ */
+export function speakerIn(g: Geo, pg: Page, r: Rect): Rect {
+  const own = (q: Rect) => { const m = mid(q); return m.x > r.x && m.x < r.x + r.w && m.y > r.y && m.y < r.y + r.h; };
+  const said = (pg.letters ?? []).filter(own), faces = (pg.faces ?? []).filter(own);
+  if (!said.length || !faces.length || r.w <= r.h * 1.2) return r;
+  const far = (f: Rect) => Math.min(...said.map((q) => Math.hypot(mid(q).x - mid(f).x, mid(q).y - mid(f).y))), who = faces.reduce((a, f) => (far(f) < far(a) ? f : a));
+  const all = [...said, who], pad = r.h * 0.22, x0 = Math.min(...all.map((q) => q.x)) - pad, x1 = Math.max(...all.map((q) => q.x + q.w)) + pad;
+  const w = Math.min(r.w, Math.max(x1 - x0, r.h, tightest(g, pg)));
+  return w > r.w * 0.85 ? r : { ...r, x: Math.round(Math.min(r.x + r.w - w, Math.max(r.x, (x0 + x1 - w) / 2))), w: Math.round(w) };
+}
 /** panels of a page in rows, top to bottom, each row left to right (or right to left) */
 export function rowsOf(panels: Rect[], rtl = false): Rect[][] {
   const rows: Rect[][] = [];
@@ -280,11 +293,13 @@ export function withStaging(p: Project, id: StagingId): Project {
   const live = beats.filter((b): b is Beat => 'says' in b);
   if (!live.length) return p;
   live[0].first = live[0].at < 0.1; live[live.length - 1].last = true;
+  // the first words are what a character says: his panel, cut out, and nothing else over it
+  const spoken = (b: Beat) => b.first && !!b.base.match?.quote;
 
   /* 3. the strong moments: the best ones, with room between them so each one counts */
   const strength = (b: Beat) => (b.says.has('shock') ? 3 : 0) + (b.says.has('reveal') ? 2 : 0) + (b.first ? 4 : 0) + (b.last ? 1.5 : 0) + (b.opens ? 0.6 : 0) + (b.pg.kind === 'splash' ? 0.8 : 0);
   const kept: number[] = [];
-  for (const b of [...live].sort((a, c) => strength(c) - strength(a) || a.at - c.at)) {
+  for (const b of live.filter((x) => !spoken(x)).sort((a, c) => strength(c) - strength(a) || a.at - c.at)) {
     if (strength(b) < 2 || kept.some((t) => Math.abs(t - b.at) < V.hitEvery)) continue;
     b.hit = true; kept.push(b.at);
     // on the word itself, sound and picture together
@@ -339,7 +354,7 @@ export function withStaging(p: Project, id: StagingId): Project {
       if (t === 'travel' && samePage) return s - recent(t) * 0.2;
       return s - (used[used.length - 1] === t ? 3 : used[used.length - 2] === t ? 1.1 : 0) - recent(t) * 0.45;
     };
-    const treat = (Object.keys(can) as Treat[]).filter((t) => can[t]).reduce((a, t) => (score(t) > score(a) + 1e-9 ? t : a), 'push');
+    const treat = spoken(b) ? 'card' : (Object.keys(can) as Treat[]).filter((t) => can[t]).reduce((a, t) => (score(t) > score(a) + 1e-9 ? t : a), 'push');
 
     /* the way in: a strong moment, a new part of the story, else a plain cut */
     const newPage = !samePage && !!out.length;
@@ -378,7 +393,11 @@ export function withStaging(p: Project, id: StagingId): Project {
       emit({ path: path(a, z, ease), balloons: b.base.balloons }, b.at, b.end, 0, motion); view = { page: pg.id, v: z };
     };
 
-    if (treat === 'travel') {
+    if (treat === 'card' && spoken(b)) {
+      const say = speakerIn(g, pg, r);
+      emit({ rect: say, shared: undefined, framing: 'fit', motion: 'zoom-in', intensity: 0.12, transition: 'cut', transitionDur: 0, shake: 0, sfx: 'none', stage: { treat, aim: { ...r }, plain: true }, why: 'Mise en scène : la case où c’est dit, montrée telle quelle' }, b.at, b.end);
+      view = null;
+    } else if (treat === 'travel') {
       const vw = Math.min(wideV, Math.max(closeV.vw, Math.min(wideV * 0.8, r.w * 0.62)));
       const wide = ratio > g.A * 1.5 && r.w > vw * 1.25, z = inside(g, pg, { cx: wide && !samePage ? (at.x >= mid(r).x ? r.x + r.w : r.x) : at.x, cy: mid(r).y, vw });
       const a = samePage ?? inside(g, pg, { cx: at.x >= mid(r).x ? r.x : r.x + r.w, cy: mid(r).y, vw });

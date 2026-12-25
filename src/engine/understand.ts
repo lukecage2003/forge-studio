@@ -257,7 +257,7 @@ function tokens(text: string) {
     .map((t) => ({ ...t, n: ocrCanon(t.o) }));
 }
 
-export interface Assignment { sentence: number; shotId: string | null; conf: number; alts: string[] }
+export interface Assignment { sentence: number; shotId: string | null; conf: number; alts: string[]; /** the voice repeats what this panel's balloon says */ quote?: true }
 
 /**
  * Local matcher. Scores shared words (names and numbers count most, since

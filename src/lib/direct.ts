@@ -215,10 +215,13 @@ export async function directEdit(): Promise<boolean> {
     const { project, report } = await autoMontage(ready, { style: 'dynamic', profile, length: 'voice', hook: '', redetect: false, beatSync: true, captionStyle: true, subtitles: true, story: 'auto', visuals: SUBJECTS[subjectOf(ready)].visuals, onProgress: (l, x) => set({ detail: `${l} ${Math.round(x * 100)} %` }) });
     try { const { takeVersion } = await import('./studio'); await takeVersion('Avant le montage direct', true); } catch { /* no workspace: undo still works */ }
     // what the voice describes and no panel shows (two worlds, a journey, a duel): the scene laid on the very words
-    // In a story told over its own pages the drawings show it: a scene there would hide the comic
+    // In a story told over its own pages the drawings show it: only two worlds that collide get their scene there
     const { ownVisuals } = await import('../engine/spokenVisuals');
     const seen = ownVisuals(project);
-    const dressed = await withAutoOverlays(seen.project);
+    // where the pages have lettering, read before the staging: a panel is cropped on its balloon, the subtitles keep off it (engine/capPlace)
+    const { withLetters } = await import('./letters');
+    const reading = (i: number, n: number) => set({ detail: `Bulles et textes des pages ${i + 1} / ${n}…` });
+    const dressed = await withAutoOverlays(await withLetters(seen.project, reading).catch(() => seen.project));
     const { withStagedFinish } = await import('../engine/staging');
     const { angleFor, noteAngle, stagingChoice } = await import('./stagingChoice');
     // how the ideas are put on screen: the variant the user chose last (« Cinéma » at first), else the classic finish
@@ -230,9 +233,8 @@ export async function directEdit(): Promise<boolean> {
     const { withIdentity, noteVideo } = await import('./identity');
     // the music laid on the story (engine/musicMap); a track too even for that is moved so that a bar falls on the revelation
     const { musicOnStory } = await import('./musicStory');
-    const { withLetters } = await import('./letters');
-    // where the pages have lettering: the subtitles keep off it (engine/capPlace)
-    const own = withIdentity(await withLetters(finished, (i, n) => set({ detail: `Bulles et textes des pages ${i + 1} / ${n}…` })).catch(() => finished)), aligned = (await musicOnStory(own).catch(() => null)) ?? await alignMusicOnReveal(own);
+    // (a page the staging or an overlay brought in is read too)
+    const own = withIdentity(await withLetters(finished, reading).catch(() => finished)), aligned = (await musicOnStory(own).catch(() => null)) ?? await alignMusicOnReveal(own);
     // the edit read again before it is shown: time to read the silent panels, then what can be put right without a doubt
     set({ detail: 'Relecture du montage…' });
     const { correctByItself, withReadingTime } = await import('../engine/selfCheck'), made = aligned?.project ?? own;
