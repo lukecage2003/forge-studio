@@ -235,6 +235,26 @@ export function registerKinds(q: TaskQueue) {
     },
   });
 
+  /* ---------------------------------------------------- a new piece of music (PC app, desktop/music.cjs) */
+  q.register<{ mood: import('../engine/library').Mood; n: number; seconds: number }, { name: string }>({
+    kind: 'music.make', lane: 'heavy', family: 'brain', keepResult: true, priority: 15, maxAttempts: 1,
+    label: () => 'Création d’une musique',
+    key: (p) => `${p.mood}|${p.n}|${p.seconds}`,
+    guard: () => 'bibliotheque',
+    run: async (ctx, p) => {
+      const [{ wishFor }, { makeMusic }, { addTrack }, { MOOD_FR }] = await Promise.all([import('../engine/compose'), import('../lib/pcApp'), import('../lib/musicPack'), import('../engine/library')]);
+      const { wish, name } = wishFor(p.mood, p.n, p.seconds), t0 = Date.now();
+      const tick = setInterval(() => ctx.progress(0, `${Math.round((Date.now() - t0) / 1000)} s`), 1000);
+      try {
+        const sound = await makeMusic(wish, ctx.signal);
+        // the user asked for this mood: it stays, whatever is heard in it
+        const t = await addTrack(new File([sound], `${MOOD_FR[p.mood]} · ${name} ${p.n + 1}.wav`, { type: 'audio/wav' }), { mood: p.mood, tags: ['créée par Forge'] });
+        return { name: t.name };
+      } finally { clearInterval(tick); }
+    },
+    commit: (r) => { window.dispatchEvent(new Event('forge-library')); toast(`« ${r.name} » est dans ta bibliothèque musicale.`); },
+  });
+
   /* ---------------------------------------------------- what each panel shows (a local model that sees) */
   q.register<{ n: number; /** by the PC app's own AI */ pc?: boolean }, [string, import('../engine/seePanels').Seen][]>({
     kind: 'comics.see', lane: 'heavy', family: 'llama', keepResult: true, priority: 18, maxAttempts: 2,

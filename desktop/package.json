@@ -17,8 +17,8 @@
     "appId": "io.github.lukecage2003.forge",
     "productName": "Forge",
     "electronLanguages": ["fr", "en-US"],
-    "files": ["main.cjs", "web.cjs", "brain.cjs", "model.json", "package.json"],
-    "extraResources": [{ "from": "../dist", "to": "web" }, { "from": "engine", "to": "ia" }],
+    "files": ["main.cjs", "web.cjs", "depot.cjs", "brain.cjs", "model.json", "music.cjs", "music.json", "package.json"],
+    "extraResources": [{ "from": "../dist", "to": "web" }, { "from": "engine", "to": "ia" }, { "from": "engine-musique", "to": "musique" }],
     "publish": [{ "provider": "generic", "url": "https://github.com/lukecage2003/forge-studio/releases/download/pc/" }],
     "win": { "target": "nsis", "icon": "../public/icons/icon-512.png" },
     "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Forge-Installation.exe", "shortcutName": "Forge", "deleteAppDataOnUninstall": false }

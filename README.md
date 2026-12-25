@@ -291,6 +291,7 @@ Au-dessus de la piste principale, trois pistes de calques reçoivent une case, u
 - Ses projets sont séparés de ceux du navigateur. Pour en déplacer un : *Fichier → Enregistrer le projet (.forge)* d'un côté, *Ouvrir* de l'autre.
 - Quand une nouvelle version existe, elle le propose ; rien ne se télécharge sans accord.
 - **Son IA à elle** : l'application a une IA qui regarde les pages, choisit les cases, décrit les dessins et répond à l'assistant, sur ta carte graphique (NVIDIA, AMD ou Intel), gratuite, sans limite et sans internet. Avec une carte de 4 Go ou plus, son modèle (Qwen3.5 4B, 3,4 Go) s'installe avec les autres outils ; sinon, *Centre de contrôle IA → Fournisseurs → IA de ton PC*. Les IA en ligne que tu as branchées passent d'abord ; elle prend la suite dès qu'elles s'arrêtent.
+- **Ses musiques à elle** : *Bibliothèque musicale → Créer une musique* écrit un morceau nouveau, sans paroles, dans l'ambiance choisie et à la durée de la vidéo (ACE-Step 1.5, licence MIT). Le morceau n'est dans aucun catalogue. Le modèle (6,2 Go) ne se télécharge que si tu le demandes ; si la carte graphique n'a pas la place, le processeur prend le relais, plus lentement.
 - Le code est dans `desktop/` ; `.github/workflows/pc.yml` construit et essaie l'installateur sur Windows après chaque publication du site.
 
 ## Qualité d'abord, sur n'importe quelle machine

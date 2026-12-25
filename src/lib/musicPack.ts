@@ -23,10 +23,10 @@ async function soundOf(f: File): Promise<Blob> {
 }
 
 /** one file (sound or video) into the library, listened to once */
-export async function addTrack(f: File): Promise<Track> {
+export async function addTrack(f: File, known: Partial<Pick<Track, 'mood' | 'tags'>> = {}): Promise<Track> {
   const video = f.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name);
   const { id, buffer } = await importAudio(video ? await soundOf(f) : f, true);
-  const t: Track = { id: uid('t_'), name: f.name.replace(/\.[^.]+$/, ''), mediaId: id, tags: [], added: new Date().toISOString(), ...(await listenTrack(buffer)) };
+  const t: Track = { id: uid('t_'), name: f.name.replace(/\.[^.]+$/, ''), mediaId: id, tags: [], added: new Date().toISOString(), ...(await listenTrack(buffer)), ...known };
   await saveTrack(t);
   return t;
 }

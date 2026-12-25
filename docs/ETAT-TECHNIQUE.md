@@ -124,6 +124,9 @@ Aucun trouvé. La recherche de « TODO », « bientôt », « simulé » et « m
 | llama.cpp (llama-server, Vulkan) | MIT | IA de l'application PC ; version officielle figée, vérifiée par son empreinte (`desktop/engine.cjs`) |
 | Qwen3.5 4B (GGUF) | Apache-2.0 | modèle de l'application PC ; version figée (`desktop/model.json`) |
 | node-llama-cpp | MIT | **écarté** : ne lit pas les images |
+| audio.cpp (Vulkan) | Apache-2.0 | création de musique dans l'application PC ; version officielle figée |
+| ACE-Step 1.5 turbo (GGUF 8 bits) | MIT | modèle de musique, 6,2 Go, téléchargé à la demande (`desktop/music.json`) |
+| ACE-Step 1.5 en ONNX (navigateur) | MIT, Apache-2.0 | **écarté** : environ 10 Go, et les petits formats abîment le son d'après leur auteur |
 | TRL, PEFT | Apache-2.0 | outil séparé (`outils/entrainement`), pas dans l'application |
 | PySceneDetect, ReelMimic | BSD-3, MIT | règle et idée reprises, aucun code |
 | AutoShot | MIT (code) | **écarté** : modèle seulement sur Baidu ou Google Drive, impossible à figer ; TransNetV2 fait le même travail |

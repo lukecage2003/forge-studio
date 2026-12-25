@@ -9,6 +9,7 @@ const { pathToFileURL } = require('node:url');
 const fs = require('node:fs');
 const { fileFor } = require('./web.cjs');
 const { brain } = require('./brain.cjs');
+const { music } = require('./music.cjs');
 
 const HOME = 'app://forge/index.html';
 const ROOT = path.resolve(app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '..', 'dist'));
@@ -22,7 +23,11 @@ const ia = brain({
   dir: path.join(app.getPath('userData'), 'ia'), engine: app.isPackaged ? path.join(process.resourcesPath, 'ia') : path.join(__dirname, 'engine'), fetch: (u, o) => net.fetch(u, o),
   ...(process.env.FORGE_DATA && process.env.FORGE_IA_MODEL ? { model: JSON.parse(process.env.FORGE_IA_MODEL) } : {}),
 });
-app.on('will-quit', () => ia.close());
+// its music engine: the card is given back first, both don't fit on a small one
+const song = music({
+  dir: path.join(app.getPath('userData'), 'musique'), engine: app.isPackaged ? path.join(process.resourcesPath, 'musique') : path.join(__dirname, 'engine-musique'), fetch: (u, o) => net.fetch(u, o), before: () => ia.rest(),
+});
+app.on('will-quit', () => { ia.close(); song.close(); });
 
 const stateFile = () => path.join(app.getPath('userData'), 'window.json');
 const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { return {}; } };
@@ -90,6 +95,7 @@ else {
     Menu.setApplicationMenu(null);
     protocol.handle('app', async (req) => {
       if (ours(req.url) && new URL(req.url).pathname.startsWith('/__ia/')) return ia.handle(req);
+      if (ours(req.url) && new URL(req.url).pathname.startsWith('/__musique/')) return song.handle(req);
       const f = ours(req.url) ? fileFor(ROOT, req.url) : null;
       if (!f || !fs.existsSync(f)) return new Response('introuvable', { status: 404 });
       const r = await net.fetch(pathToFileURL(f).href, { headers: req.headers });

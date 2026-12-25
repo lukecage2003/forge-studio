@@ -77,6 +77,10 @@ l'idee ou la methode, ecrite a neuf pour Forge :
    PC, version officielle b13712 pour Windows (Vulkan), livree telle quelle dans l'installateur avec ses licences, dont
    celle de LLVM OpenMP (Apache 2.0 avec exception LLVM). Le modele, Qwen3.5 4B (https://huggingface.co/Qwen/Qwen3.5-4B,
    Qwen Team, Alibaba Cloud ; version GGUF de ggml-org), licence Apache 2.0, est telecharge a la premiere utilisation.
+27. audio.cpp (https://github.com/0xShug0/audio.cpp), Copyright 2026 ShugoAI LLC, licence Apache 2.0 : la creation de
+   musique de l'application PC, version officielle v0.9.9 pour Windows (Vulkan), livree telle quelle avec sa licence.
+   Le modele, ACE-Step 1.5 (https://github.com/ace-step/ACE-Step-1.5), Copyright (c) 2026 ACEStep, licence MIT, est
+   telecharge quand l'utilisateur le demande (version GGUF de audio.cpp).
 
 Forge sait aussi parler a OmniRoute (https://github.com/cheaper-inference/OmniRoute, licence MIT),
 programme a installer a part : aucun de ses fichiers n'est copie ici.
