@@ -179,7 +179,7 @@ Mise en scène proposée d'office (`src/engine/cases.ts`, `filmCases` dans `src/
 ### Décor de la chaîne
 Arrière-plan « Ma chaîne » (`src/engine/ground.ts`) : le nom du compte, une couleur et un des trois dessins (mur de noms, planche vide, rayons), dessinés par le code, sans image. Le décor suit le temps de la vidéo : il ne saute pas aux coupes, et seules les cases bougent pendant un glissement.
 
-- **Cadrage** : la même image, réduite à 87 % et posée comme une carte. Le nom se lit entre 7 et 12 % de la hauteur, sous les onglets de TikTok.
+- **Cadrage** : la même image, au même endroit, réduite à 87 % et posée comme une carte. Le nom fait partie du dessin et passe derrière les cases : il n'est jamais mis à part au-dessus d'elles.
 - **Mémoire** : le nom, le dessin et la couleur sont gardés dans le navigateur pour les prochains projets. Un ancien projet garde son fond.
 - **Logo** : Forge ne met plus de logo par défaut. Sans logo, l'intro écrit le nom ; sans nom non plus, elle n'est pas ajoutée.
 - **Non testé** : l'affichage dans les vraies applications TikTok et YouTube.

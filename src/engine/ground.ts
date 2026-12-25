@@ -2,7 +2,8 @@
  * THE CHANNEL'S GROUND — the set behind the panels, the same from one video to the next (« Arrière-plan → Ma chaîne »).
  *
  * Drawn by code from the account's name and colour, never from a picture. It stays dark and slow: the panel is what
- * is looked at, the words are read over it. It moves with the time of the video, not of the shot, so it runs on
+ * is looked at, the words are read over it. The name belongs to the drawing and passes behind the panels: it is never
+ * set apart above them. It moves with the time of the video, not of the shot, so it runs on
  * unbroken when the panels change. Pure function of (size, look, t): the preview is the export.
  */
 type Ctx = CanvasRenderingContext2D;
@@ -10,16 +11,12 @@ export type GroundId = 'noms' | 'planche' | 'rayons';
 export const GROUNDS: { id: GroundId; label: string; desc: string }[] = [
   { id: 'noms', label: 'Mur de noms', desc: 'Ton nom en grandes lettres, des lignes qui glissent lentement' },
   { id: 'planche', label: 'Planche vide', desc: 'Des cases de comics vides qui défilent, ton nom dans certaines' },
-  { id: 'rayons', label: 'Rayons', desc: 'Trame de points et rayons, ton nom en haut et en bas' },
+  { id: 'rayons', label: 'Rayons', desc: 'Trame de points et rayons, ton nom en grand derrière' },
 ];
 export interface GroundLook { id: GroundId; /** the account's name, as written on the networks */ name: string; /** hex */ tint: string }
 
 /** the share of the frame given to the picture: the same framing, a margin of ground around it */
 export const CARD = 0.87;
-/** the middle of the card, down the frame: it leaves a band above it, where the name is read whole */
-export const cardAt = (aspect: number) => (aspect < 1 ? 0.557 : 0.55);
-/** the middle of that band: under the tabs that TikTok, Shorts and Reels lay on the top 8 % of a vertical picture */
-const band = (W: number, H: number) => H * (H > W ? 0.095 : 0.06);
 interface Pt { x: number; y: number }
 /** a panel's outline kept inside a rectangle (its straight edges stay straight) */
 export function cutToCard(poly: Pt[], r: { x: number; y: number; w: number; h: number }): Pt[] {
@@ -71,32 +68,18 @@ function wall(ctx: Ctx, W: number, H: number, U: number, k: string, g: GroundLoo
     x.font = `${fs}px ${FONT}`; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = 2.6 * U;
     for (let i = 0; i < n; i++) {
       if (kind === 1) { x.strokeStyle = white(0.2); x.strokeText(name, i * unit, row * 0.52); }
-      else { x.fillStyle = kind === 3 ? rgba(g.tint, 0.85) : kind === 2 ? rgba(g.tint, 0.34) : white(0.085); x.fillText(name, i * unit, row * 0.52); }
+      else { x.fillStyle = kind === 2 ? rgba(g.tint, 0.36) : white(0.1); x.fillText(name, i * unit, row * 0.52); }
     }
   });
   ctx.save();
-  // the brightest row runs along the band, above the card
-  ctx.translate(W / 2, band(W, H)); ctx.rotate(tilt);
-  const rows = Math.ceil(D / row) + 1;
-  for (let r = -3; r <= rows; r++) {
-    const kind = r === 0 ? 3 : r % 6 === 0 ? 2 : r % 2 ? 1 : 0, dir = r % 2 ? 1 : -1;
+  ctx.translate(W / 2, H / 2); ctx.rotate(tilt);
+  const rows = Math.ceil(D / row / 2) + 1;
+  for (let r = -rows; r <= rows; r++) {
+    const kind = r % 4 === 0 ? 2 : r % 2 ? 1 : 0, dir = r % 2 ? 1 : -1;
     const off = (((dir * t * SPEED * U + r * unit * 0.37) % unit) + unit) % unit;
     ctx.drawImage(strip(kind), -D / 2 - unit + off, r * row - row / 2);
   }
   ctx.restore();
-}
-
-/** the name written once, whole, in the band above the card */
-function sign(x: Ctx, W: number, H: number, U: number, g: GroundLook, name: string, plate = false) {
-  const fs = fit(x, name, W * 0.8, H * (H > W ? 0.051 : 0.08)), y = band(W, H);
-  x.font = `${fs}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle';
-  if (plate) {
-    // a caption box: what scrolls behind never runs into the letters
-    const w = x.measureText(name).width + fs * 0.5, h = fs * 1.2;
-    x.fillStyle = BASE; x.fillRect(W / 2 - w / 2, y - h / 2 - fs * 0.07, w, h);
-    x.strokeStyle = g.tint; x.lineWidth = 5 * U; x.strokeRect(W / 2 - w / 2, y - h / 2 - fs * 0.07, w, h);
-  } else { x.fillStyle = BASE; x.fillText(name, W / 2 + 6 * U, y + 6 * U); }
-  x.fillStyle = rgba(g.tint, 0.9); x.fillText(name, W / 2, y);
 }
 
 /** the rows of the empty page: height, then the width of each panel (shares) */
@@ -142,7 +125,6 @@ function emptyPage(ctx: Ctx, W: number, H: number, U: number, k: string, g: Grou
   ctx.translate(W / 2, H / 2); ctx.rotate(-0.09);
   for (let y = -h * 1.5 - off; y < H; y += h) if (y + h > -H) ctx.drawImage(tile, -w / 2, y);
   ctx.restore();
-  sign(ctx, W, H, U, g, name, true);
 }
 
 function rays(ctx: Ctx, W: number, H: number, U: number, k: string, g: GroundLook, name: string, t: number) {
@@ -158,8 +140,8 @@ function rays(ctx: Ctx, W: number, H: number, U: number, k: string, g: GroundLoo
       if (r > 0.7 * U) { x.fillStyle = rgba(g.tint, Math.min(0.5, 0.12 + d * 0.25)); x.beginPath(); x.arc(xx, y, r, 0, 7); x.fill(); }
     }
     x.font = `${fit(x, name, W * 0.9, H * 0.2)}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-    x.strokeStyle = rgba(g.tint, 0.4); x.lineWidth = 3 * U; x.strokeText(name, cx, H * 0.86);
-    sign(x, W, H, U, g, name);
+    x.strokeStyle = rgba(g.tint, 0.4); x.lineWidth = 3 * U; x.fillStyle = rgba(g.tint, 0.08);
+    for (const y of [0.12, 0.43, 0.86]) { x.fillText(name, cx, H * y); x.strokeText(name, cx, H * y); }
   }), 0, 0);
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { brandOf, groundOf } from '../src/engine/brand';
-import { CARD, cardAt, cutToCard, GROUNDS } from '../src/engine/ground';
+import { CARD, cutToCard, GROUNDS } from '../src/engine/ground';
 import { fullView } from '../src/engine/render';
 import { applyArt } from '../src/engine/styles';
 import { withMyGround } from '../src/lib/myGround';
@@ -38,21 +38,12 @@ describe('décor de la chaîne : le nom et la couleur', () => {
 describe('décor de la chaîne : les cases posées dessus', () => {
   const p = withStaging(edit(), 'cases'), q = withMyGround(p, mine);
   const plain = layoutShots(p).filter((t) => t.shot.stage?.plain);
-  it('même cadrage, un peu plus petit : rien du dessin n’est perdu, le haut reste sous le nom', () => {
+  it('même cadrage, un peu plus petit, au même endroit : rien du dessin n’est perdu', () => {
     expect(plain.length).toBeGreaterThan(4);
     for (const { shot } of plain) for (const at of [0, 0.5, 1]) {
-      const a = fullView(p, shot, at, A), b = fullView(q, shot, at, A), top = (v: typeof a) => 0.5 + (shot.rect.y - v.cy) / (v.vw / A);
-      expect(b.cx).toBe(a.cx); expect(b.vw).toBeCloseTo(a.vw / CARD, 6);
-      const edge = cardAt(A) - CARD / 2;
-      // a panel whose top is in view starts under the band of the name; a taller one is cut there by the card
-      if (top(a) >= 0) expect(top(b)).toBeGreaterThanOrEqual(edge - 1e-6);
-      // lowered only as much as the name asks for
-      expect(top(b) - (0.5 + (top(a) - 0.5) * CARD)).toBeLessThanOrEqual(cardAt(A) - 0.5 + 1e-6);
+      const a = fullView(p, shot, at, A), b = fullView(q, shot, at, A);
+      expect(b.cx).toBe(a.cx); expect(b.cy).toBe(a.cy); expect(b.vw).toBeCloseTo(a.vw / CARD, 6);
     }
-  });
-  it('la carte finit dans l’image et laisse la bande du nom sous les onglets de TikTok', () => {
-    expect(cardAt(A) + CARD / 2).toBeLessThanOrEqual(1);
-    expect(cardAt(A) - CARD / 2).toBeGreaterThan(0.12);
   });
   it('coupe une case penchée au bord de la carte sans la déformer', () => {
     const lean = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 60, y: 200 }, { x: 0, y: 200 }];

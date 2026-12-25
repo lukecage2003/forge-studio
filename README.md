@@ -174,7 +174,7 @@ Les temps forts de ta voix (mot appuyé, montée d’énergie) sont repérés su
 ## 16. Ma chaîne
 
 Bouton couronne (ou Ctrl+K → « Ma chaîne ») :
-- **Décor derrière les cases** : ton nom sur les réseaux, une couleur, et un des trois dessins (mur de noms, planche vide, rayons). Les cases se posent dessus comme des cartes ; ton nom reste lisible au-dessus, sous les onglets de TikTok. Tes prochains projets le gardent. Même réglage dans Réglages du projet → Arrière-plan → Ma chaîne.
+- **Décor derrière les cases** : ton nom sur les réseaux, une couleur, et un des trois dessins (mur de noms, planche vide, rayons). Ton nom est écrit dans le décor ; les cases se posent dessus comme des cartes. Tes prochains projets le gardent. Même réglage dans Réglages du projet → Arrière-plan → Ma chaîne.
 - **Identité** : fond jaune, titres noirs, ton logo si tu en ajoutes un.
 - **Intro** (1,2 s, ton logo ou ton nom), **carton de chapitre** aux couleurs de la chaîne avant chaque numéro, **écran de fin YouTube** (10 s, deux emplacements pour tes vidéos, en 16:9).
 - **Miniatures YouTube, en 3 gestes**, sur fond jaune avec aperçu en direct :

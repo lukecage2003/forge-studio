@@ -17,7 +17,7 @@ import { layersFor, softOf, type Layers } from './layers';
 import { pinsOf, reliefAt } from './relief';
 import { emphasisAt } from './emphasis';
 import { brandOf, drawChapter, drawEndScreen, drawIntro, groundOf } from './brand';
-import { CARD, cardAt, cutToCard, drawGround } from './ground';
+import { CARD, cutToCard, drawGround } from './ground';
 import { tr } from './lang';
 import { sourceLabel } from './channelPro';
 import { clamp, easeInOutCubic, easeInOutSine, easeOutBack, easeOutCubic, lerp } from '../lib/util';
@@ -323,10 +323,8 @@ export function fullView(project: Project, shot: Shot, p: number, aspect: number
   if (shot.stage?.plain) {
     const cy = v.cy + (aspect < 1 ? (v.vw / aspect) * plainLift((r.h * aspect) / v.vw) : 0);
     if (project.background !== 'chaine') return { ...v, cy };
-    // on the channel's ground the same picture is laid as a card, a little smaller, so that the ground is seen; lowered
-    // only by what keeps the panel under the name
-    const vw = v.vw / CARD, vh = vw / aspect, mid = cardAt(aspect);
-    return { cx: v.cx, cy: cy - vh * clamp(mid - CARD / 2 - (0.5 + (r.y - cy) / vh), 0, mid - 0.5), vw };
+    // on the channel's ground the same picture is laid as a card, a little smaller, so that the ground is seen
+    return { cx: v.cx, cy, vw: v.vw / CARD };
   }
   return pg?.width && pg.height ? onPage(v, pg.width, pg.height, aspect) : v;
 }
@@ -607,8 +605,8 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
   }
   // the part of the panel that the card holds, in its real shape
   if (opts.card) {
-    const w = (box.w / s) * CARD, h = (box.h / s) * CARD, mid = cardAt(box.w / box.h);
-    opts = { ...opts, shape: cutToCard(opts.shape?.length ? opts.shape : [{ x: clip.x, y: clip.y }, { x: clip.x + clip.w, y: clip.y }, { x: clip.x + clip.w, y: clip.y + clip.h }, { x: clip.x, y: clip.y + clip.h }], { x: view.cx - w / 2, y: view.cy + (box.h / s) * (mid - 0.5) - h / 2, w, h }) };
+    const w = (box.w / s) * CARD, h = (box.h / s) * CARD;
+    opts = { ...opts, shape: cutToCard(opts.shape?.length ? opts.shape : [{ x: clip.x, y: clip.y }, { x: clip.x + clip.w, y: clip.y }, { x: clip.x + clip.w, y: clip.y + clip.h }, { x: clip.x, y: clip.y + clip.h }], { x: view.cx - w / 2, y: view.cy - h / 2, w, h }) };
     if (!opts.shape!.length) { ctx.restore(); return; }
   }
   // outline of what is shown: the panel's real shape, or its box

@@ -29,7 +29,7 @@ export function ChannelModal() {
         <section className="set-section">
           <h3><Layers size={15} /> Décor derrière les cases</h3>
           <GroundPicker />
-          <p className="hint">Clique sur un décor pour l’utiliser. Tes prochains projets le garderont ; pour l’enlever : Réglages du projet → Arrière-plan.</p>
+          <p className="hint">Clique sur un décor pour l’utiliser. Tes prochains projets le garderont.</p>
         </section>
 
         <section className="set-section">

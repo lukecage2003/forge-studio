@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import { groundOf } from '../engine/brand';
 import { drawGround, GROUNDS, type GroundLook } from '../engine/ground';
 import { loadFonts } from '../engine/render';
-import { setMyGround } from '../lib/myGround';
+import { dropMyGround, setMyGround } from '../lib/myGround';
 
 function Thumb({ look }: { look: GroundLook }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -15,7 +15,7 @@ function Thumb({ look }: { look: GroundLook }) {
     drawGround(x, c.width, c.height, look, 0);
     // a panel's place, so that what stays visible is understood
     x.fillStyle = '#2a2a31'; x.strokeStyle = look.tint; x.lineWidth = 1.5;
-    x.beginPath(); x.rect(c.width * 0.065, c.height * 0.125, c.width * 0.87, c.height * 0.5); x.fill(); x.stroke();
+    x.beginPath(); x.rect(c.width * 0.065, c.height * 0.19, c.width * 0.87, c.height * 0.5); x.fill(); x.stroke();
   }, [look.id, look.name, look.tint, ready]);
   return <canvas ref={ref} width={162} height={288} aria-hidden="true" />;
 }
@@ -34,6 +34,7 @@ export function GroundPicker() {
         ))}
       </div>
       <label className="color-row"><input type="color" value={g.tint} onChange={(e) => setMyGround({ tint: e.target.value })} aria-label="Couleur du décor" /><span>Couleur · {g.tint}</span></label>
+      {on && <button className="link-btn" onClick={dropMyGround}>Enlever le décor</button>}
     </div>
   );
 }

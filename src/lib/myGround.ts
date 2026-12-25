@@ -1,5 +1,6 @@
 import type { Project } from '../types';
 import { getState, update } from '../store';
+import { groundOf } from '../engine/brand';
 import type { GroundId } from '../engine/ground';
 import { getChannel, setChannel } from './channel';
 
@@ -16,7 +17,7 @@ export function withMyGround(p: Project, g: MyGround | undefined): Project {
 /** a change of the set: on this project, and on the next ones. A name or a colour alone does not put it behind the panels */
 export function setMyGround(patch: { name?: string; id?: GroundId; tint?: string; on?: true }): void {
   const was = getState().project.brand ?? {}, kept = getChannel().ground;
-  const g: MyGround = { name: patch.name ?? was.name ?? kept?.name ?? '', id: patch.id ?? was.ground ?? kept?.id ?? 'noms', tint: patch.tint ?? was.tint ?? kept?.tint, on: !!(patch.id || patch.on) || getState().project.background === 'chaine' };
+  const g: MyGround = { name: patch.name ?? was.name ?? kept?.name ?? '', id: patch.id ?? was.ground ?? kept?.id ?? 'noms', tint: patch.tint ?? was.tint ?? kept?.tint ?? groundOf(getState().project).tint, on: !!(patch.id || patch.on) || getState().project.background === 'chaine' };
   update((p) => withMyGround(p, g), 'ground');
   setChannel({ ground: g });
 }
@@ -25,4 +26,10 @@ export function setMyGround(patch: { name?: string; id?: GroundId; tint?: string
 export function leaveMyGround(): void {
   const g = getChannel().ground;
   if (g?.on) setChannel({ ground: { ...g, on: false } });
+}
+
+/** no set any more: the printed paper of a new project */
+export function dropMyGround(): void {
+  update((p) => ({ ...p, background: 'paper' }), 'ground');
+  leaveMyGround();
 }
