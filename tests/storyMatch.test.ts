@@ -76,6 +76,9 @@ describe('images d’après le sens', () => {
 describe('la voix répète une bulle', () => {
   it('phrases de la voix et lignes des bulles, écrites pareil', () => {
     expect(phrasesOf('Plus tard, elle donne l’ordre, ouvrez-les.')).toEqual(['Plus tard, elle donne l’ordre, ouvrez-les.', 'Plus tard.', 'Elle donne l’ordre.', 'Ouvrez-les.']);
+    // a script without commas: the words that turn the sentence cut it as well
+    expect(phrasesOf('La nuit tombe oui je sais mais on reste')).toEqual(['La nuit tombe oui je sais mais on reste.', 'La nuit tombe.', 'Oui je sais.', 'Mais on reste.']);
+    expect(phrasesOf('Jamais il ne ment.')).toEqual(['Jamais il ne ment.']);
     expect(phrasesOf('« Bienvenue au port ! »')).toEqual(['Bienvenue au port !']); expect(phrasesOf('Non.')).toEqual([]);
     expect(linesOf('THE NIGHT FALLS. RUN! SO WE LEAVE-- TOGETHER NOW...')).toEqual(['The night falls.', 'So we leave', 'Together now']); expect(linesOf('')).toEqual([]);
   });

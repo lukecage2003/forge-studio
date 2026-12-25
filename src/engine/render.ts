@@ -302,6 +302,8 @@ function drawCutout(ctx: Ctx, project: Project, shot: Shot, W: number, H: number
 export const MAX_UPSCALE = 1.6;
 /** a staged shot (engine/staging) may go closer: a short, moving view of a printed page stays pleasant up to here */
 export const STAGE_UPSCALE = 2.2;
+/** a page drawn twice as large (engine/upscale) has the pixels for a closer view: a narrow panel cut out is not left small or still */
+export const FINE_CLOSER = 1.4;
 export function fullView(project: Project, shot: Shot, p: number, aspect: number): View {
   const rtl = project.readingOrder === 'rtl';
   let v = cameraAt(shot, p, aspect, rtl);
@@ -313,7 +315,7 @@ export function fullView(project: Project, shot: Shot, p: number, aspect: number
   const outW = FORMATS[project.format]?.w ?? 1080;
   // …but never wider than the whole panel (a low-resolution page shows its panel entire, not a tiny panel in its page)
   const r = shot.rect, fitVw = Math.max(r.w, r.h * aspect) * 1.08;
-  const minVw = Math.min(outW / (shot.stage ? STAGE_UPSCALE : MAX_UPSCALE), fitVw, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
+  const minVw = Math.min(outW / ((shot.stage ? STAGE_UPSCALE : MAX_UPSCALE) * (pg?.fine ? FINE_CLOSER : 1)), fitVw, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
   if (v.vw < minVw) v = { ...v, vw: minVw };
   // cut out on a plain ground: the page does not bound it, and on a vertical video it sits a little high, over its subtitles
   if (shot.stage?.plain) return { ...v, cy: v.cy + (aspect < 1 && r.h < (v.vw / aspect) * 0.7 ? (v.vw / aspect) * 0.065 : 0) };

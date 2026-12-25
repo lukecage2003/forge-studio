@@ -61,8 +61,10 @@ const wordsIn = (t: string) => t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test
 const once = (list: string[]) => [...new Set(list)];
 /** what is said word for word is short (12 words at most in the four narrations); the rest would only take time */
 const short = (t: string) => { const n = wordsIn(t).length; return n > 1 && n <= 14; };
-/** a sentence of the voice and each of its phrases, written alike: whole, then cut at its punctuation */
-export const phrasesOf = (t: string): string[] => once([t, ...t.split(/(?<=[,:;.!?…])\s+/)].map((c) => c.replace(/^[\s«»"“”']+|[\s«»"“”']+$/g, ''))
+/** a word that starts something new, where a script often has no comma: « La nuit tombe oui je sais mais… » */
+const TURN = /\s+(?=(?:oui|non|mais|parce que|et puis|alors|yes|but|because|and then)\s)/i;
+/** a sentence of the voice and each of its phrases, written alike: whole, then cut at its punctuation and at the words that turn it */
+export const phrasesOf = (t: string): string[] => once([t, ...t.split(/(?<=[,:;.!?…])\s+/).flatMap((c) => [c, ...c.split(TURN)])].map((c) => c.replace(/^[\s«»"“”']+|[\s«»"“”']+$/g, ''))
   .filter((c) => short(c) || /^\p{L}+-\p{L}+[^\p{L}]*$/u.test(c)).map((c) => { const s = (c[0].toUpperCase() + c.slice(1)).replace(/[\s.,;:]+$/, ''); return /[!?]$/.test(s) ? s : `${s}.`; }));
 /** what the balloons of a panel say, line by line; their capitals say nothing to a language model */
 export const linesOf = (t: string): string[] => once(t.split(/(?<=[.!?])\s+|--|\.\.+/).map((c) => c.replace(/^[\s<>-]+|[\s<>-]+$/g, '')).filter(short).map((c) => c[0].toUpperCase() + c.slice(1).toLowerCase()));
