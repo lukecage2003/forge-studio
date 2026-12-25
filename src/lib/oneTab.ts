@@ -1,6 +1,6 @@
 /**
  * ONE TAB AT A TIME — Forge keeps the open project in this browser; two tabs would each write over the other's work.
- * After broadcast-channel (pubkey, MIT: tabs that elect one of them), reduced to what Forge needs and written anew:
+ * After broadcast-channel (Daniel Meyer, MIT: tabs that elect one of them), reduced to what Forge needs and written anew:
  * a tab that opens asks who is there; the user picks the one that goes on, the other stops writing. The work changed
  * last is the one kept, and when both tabs changed it, the other work is kept as a version: nothing is lost.
  */

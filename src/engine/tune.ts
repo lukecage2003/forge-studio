@@ -1,7 +1,7 @@
 /**
  * NOTES OF A MUSIC — its key, so that the impacts of the edit fall in tune, and the best place to loop it, so that no
- * join is heard. Written for Forge after librosa (chroma of a sound and key profiles, ISC) and PyMusicLooper (Aaron
- * Kwok, MIT: a loop joins two moments with the same notes at the same loudness). Pure functions, no randomness.
+ * join is heard. Written for Forge after librosa (chroma of a sound and key profiles, ISC) and PyMusicLooper (Hazem
+ * Nabil, MIT: a loop joins two moments with the same notes at the same loudness). Pure functions, no randomness.
  */
 import { fft } from './denoise';
 

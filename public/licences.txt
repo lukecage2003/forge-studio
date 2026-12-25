@@ -30,6 +30,29 @@ Bibliotheques et donnees des cartes et des schemas, reprises telles quelles :
 10. Polices Newsreader (The Newsreader Project Authors) et IBM Plex Mono (Copyright 2017 IBM Corp., nom reserve "Plex"),
    licence SIL Open Font License 1.1 (https://openfontlicense.org).
 
+Ajoutes pour les quarante outils de decembre 2026. Un seul code repris (11) et une liste de mots (12) ; pour les autres,
+l'idee ou la methode, ecrite a neuf pour Forge :
+11. d3-interpolate (https://github.com/d3/d3-interpolate), Copyright 2010-2026 Mike Bostock, licence ISC : le glissement
+   de van Wijk et Nuij (src/vendor/d3-interpolate/zoom.ts, ses changements y sont notes).
+12. an-array-of-french-words (https://github.com/words/an-array-of-french-words), Copyright (c) 2016 Zeke Sikelianos :
+   la liste des mots francais, reduite aux mots accentues et aux verbes (public/data/francais.txt).
+13. smartcrop.js (https://github.com/jwagner/smartcrop.js), Copyright (c) 2016 Jonas Wagner : la partie du dessin a montrer,
+   et celle que les sous-titres laissent libre.
+14. Textes : spaCy (Copyright (C) 2016-2024 ExplosionAI GmbH, 2016 spaCy GmbH, 2015 Matthew Honnibal), stable-ts
+   (Copyright (c) 2022 jian), write-good (Copyright (c) 2014-2019 Brian Ford), retext (Copyright (c) Titus Wormer),
+   textstat (Copyright (c) 2016 Shivam Bansal), richtypo.js (Copyright 2018 Artem Sapegin, contributors),
+   fontkit (Copyright (c) 2014-present Devon Govett).
+15. Son : PyMusicLooper (Copyright (c) 2025 Hazem Nabil), pyloudnorm (Copyright (c) 2018 Christian Steinmetz),
+   librosa (Copyright (c) 2013--2026, librosa development team, licence ISC).
+16. Controle du fichier : IRIS (Copyright (c) 2023-2026 Electronic Arts Inc. All rights reserved, licence BSD 3 clauses),
+   PySceneDetect (Copyright (C) 2014, Brandon Castellano. All rights reserved, licence BSD 3 clauses),
+   ssim (Copyright (c) 2017-2020 Oscar Bartra Carreras), Katna (Copyright (c) 2019 keplerlab).
+17. Atelier : uFuzzy (Copyright (c) 2022 Leon Sorokin), cmdk (Copyright (c) 2022 Paco Coursey), tinykeys (Copyright (c) 2020
+   Jamie Kyle), Excalidraw (Copyright (c) 2020 Excalidraw), broadcast-channel (Copyright (c) 2018 Daniel Meyer),
+   NoSleep.js (Copyright (c) Rich Tibbett), tinycon (Copyright (c) 2015 Tom Moor), node-progress (Copyright (c) 2017
+   TJ Holowaychuk), vcsi (Copyright (c) 2015-2019 amietn), comicinfo (Copyright (c) 2021 anansi-project) ;
+   browser-fs-access (Google) et web-vitals (Copyright 2020 Google LLC), licence Apache 2.0.
+
 Forge sait aussi parler a OmniRoute (https://github.com/cheaper-inference/OmniRoute, licence MIT),
 programme a installer a part : aucun de ses fichiers n'est copie ici.
 
@@ -228,7 +251,7 @@ Forge est un projet independant : il n'est ni affilie a ces projets, ni approuve
    limitations under the License.
 
 -------------------------------------------------------------------------------
-Licence MIT (projets 3 a 7, chacun avec sa mention de copyright ci-dessus)
+Licence MIT (projets 3 a 7 et 12 a 17 sauf mention contraire, chacun avec sa mention de copyright ci-dessus)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
 documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
@@ -244,7 +267,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER I
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 -------------------------------------------------------------------------------
-ISC License (d3-geo, topojson-client, world-atlas)
+ISC License (d3-geo, topojson-client, world-atlas, d3-interpolate, librosa)
 
 Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
 granted, provided that the above copyright notice and this permission notice appear in all copies.
@@ -254,3 +277,24 @@ IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR 
 INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
+
+-------------------------------------------------------------------------------
+Licence BSD 3 clauses (IRIS : Copyright (c) 2023-2026 Electronic Arts Inc. ; PySceneDetect : Copyright (C) 2014, Brandon Castellano)
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following
+   disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following
+   disclaimer in the documentation and/or other materials provided with the distribution.
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products
+   derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
