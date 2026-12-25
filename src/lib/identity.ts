@@ -6,7 +6,7 @@ import { TYPE_VOICES, voiceFor, type TypeVoice } from '../engine/livingSubs';
 import { storyMood, storyText } from '../engine/library';
 import { hashSeed } from '../engine/rng';
 import { isAngleId, rankAngles } from '../engine/angle';
-import { accentFrom, closest, comicHues, fingerprint, openingsFor, SUB_ANIMS, TOO_CLOSE, withBreaths, withOpening, type Fingerprint, type OpeningId, type Trait } from '../engine/identity';
+import { accentFrom, closest, comicHues, fingerprint, openingsFor, saidFirst, SUB_ANIMS, TOO_CLOSE, withBreaths, withOpening, type Fingerprint, type OpeningId, type Trait } from '../engine/identity';
 import { getImage } from '../engine/media';
 import { themesOf } from '../engine/staging';
 import { videoDuration } from '../engine/timeline';
@@ -31,6 +31,8 @@ export const recentMusic = (p: Project): string[] => others(p).slice(0, 4).flatM
 /** the most telling opening this edit can have among those not seen lately: one never used first, else the oldest */
 const ORDER: OpeningId[] = ['question', 'image', 'detail', 'fin', 'direct'];
 export function openingFor(p: Project, avoid: string[] = []): OpeningId {
+  // the first words are a character's own: the panel where they are said opens the video, nothing laid before or over it
+  if (saidFirst(p) && !avoid.includes('direct')) return 'direct';
   const can = openingsFor(p), used = others(p).slice(0, 6).map((q) => q.opening ?? 'direct'), list = ORDER.filter((o) => can.includes(o) && !avoid.includes(o));
   const age = (o: OpeningId) => { const i = used.indexOf(o); return i < 0 ? 99 : i; };
   return list.length ? list.reduce((a, o) => (age(o) > age(a) ? o : a)) : 'direct';
@@ -59,8 +61,9 @@ export function withIdentity(p: Project): Project {
   const accent = freeAccent(p) ? accentFrom(huesOf(p), others(p).map((q) => q.accent)) : null;
   let x: Project = { ...p, subtitleStyle: p.subtitleStyle.mode === 'lettreur' ? p.subtitleStyle : { ...p.subtitleStyle, anim: animFor(p), type: p.subtitleStyle.type ?? voiceFor(storyMood(storyText(p)), hashSeed(p.id)) }, ...(accent ? { accent, autoAccent: accent } : {}) };
   const can = openingsFor(x);
-  x = withOpening(x, p.opening && can.includes(p.opening) ? p.opening : openingFor(x));
-  return withBreaths(x);
+  // an opening set by hand stays; one Forge chose for an earlier edit gives way to the panel where the first words are said
+  const mine = p.opening && can.includes(p.opening) && !(saidFirst(x) && (!p.autoOpening || p.opening === p.autoOpening)), o = mine ? p.opening! : openingFor(x);
+  return withBreaths({ ...withOpening(x, o), autoOpening: mine ? p.autoOpening : o });
 }
 
 /** how close this edit is to the last ones; null while there is nothing to compare */

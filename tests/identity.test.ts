@@ -59,6 +59,17 @@ describe('ouverture', () => {
   });
 });
 
+describe('les premiers mots sont ceux d’un personnage', () => {
+  it('la vidéo s’ouvre sur sa case ; une ouverture choisie à la main reste', () => {
+    const p = staged(), said: Project = { ...p, shots: p.shots.map((s, i) => (i ? s : { ...s, match: { ...s.match!, quote: true as const } })) };
+    expect(openingFor(p)).not.toBe('direct'); expect(openingFor(said)).toBe('direct'); expect(openingFor(said, ['direct'])).not.toBe('direct');
+    const x = withIdentity(said); expect([x.opening, x.autoOpening]).toEqual(['direct', 'direct']); expect(x.shots[0].id).toBe(said.shots[0].id);
+    // the one Forge had chosen for an earlier edit gives way, not the user's
+    expect(withIdentity({ ...said, opening: 'fin', autoOpening: 'fin' }).opening).toBe('direct'); expect(withIdentity({ ...said, opening: 'fin', autoOpening: 'direct' }).opening).toBe('fin');
+    expect(withIdentity({ ...p, opening: 'fin' }).opening).toBe('fin');
+  });
+});
+
 describe('couleur du comics', () => {
   const px = (list: [number, number, number, number][]) => { const a: number[] = []; for (const [n, r, g, b] of list) for (let i = 0; i < n; i++) a.push(r, g, b, 255); return a; };
   it('la couleur vive la plus présente, lisible ; rien pour un manga en noir et blanc', () => {

@@ -63,9 +63,11 @@ describe('schémas posés par la voix', () => {
     const moving = { ...p, shots: p.shots.map((x) => ({ ...x, path: [{ t: 0, cx: 100, cy: 100, vw: 300 }, { t: 1, cx: 200, cy: 100, vw: 300 }] })) }; expect(withSpokenVisuals(moving).placed).toHaveLength(1);
     const byHand = { ...p, shots: p.shots.map((x) => ({ ...x, auto: undefined })) }; expect(withSpokenVisuals(byHand).project).toBe(byHand);
   });
-  it('posées toute seules sur une explication, jamais sur un récit', () => {
-    const p = edit('Le vent se lève. Ce soir les deux planètes se heurtent dans le noir.');
-    expect(ownVisuals({ ...p, subject: 'recit' }).project.shots.some((x) => x.diagram)).toBe(false); expect(ownVisuals({ ...p, subject: 'explication' }).placed).toHaveLength(1);
+  it('posées toute seules sur une explication ; sur un récit, seulement deux mondes qui se percutent', () => {
+    const p = edit('Le vent se lève. Ce soir les deux planètes se heurtent dans le noir.'), seven = edit('Elle ouvre le livre. Sept planètes tournent autour du soleil.');
+    expect(ownVisuals({ ...p, subject: 'recit' }).placed.map((v) => v.diagram.comp)).toEqual(['collision']); expect(ownVisuals({ ...p, subject: 'explication' }).placed).toHaveLength(1);
+    expect(ownVisuals({ ...seven, subject: 'recit' }).project.shots.some((x) => x.diagram)).toBe(false); expect(ownVisuals({ ...seven, subject: 'explication' }).placed).toHaveLength(1);
+    expect(ownVisuals({ ...edit('Le vent se lève. Imagine deux univers qui se percutent, terre contre terre.'), subject: 'recit' }).placed[0].diagram.items.map((i) => i.label)).toEqual(['Terre', 'Terre']);
   });
 });
 

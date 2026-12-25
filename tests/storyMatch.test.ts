@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitOf, inContext, matchMeaning, standOut, type Clue } from '../src/engine/storyMatch';
+import { fitOf, inContext, linesOf, matchMeaning, phrasesOf, repeatsBalloon, standOut, type Clue } from '../src/engine/storyMatch';
 import { balloonNames, hearNames } from '../src/engine/lexicon';
 import { project, meaningFor } from '../src/engine/embed';
 import { ideasOf } from '../src/engine/narration';
@@ -70,6 +70,26 @@ describe('images d’après le sens', () => {
     const v = project(Float32Array.from([1, 0, 0, 1, 1, 1]), Float32Array.from([3, 4]));
     expect(v.length).toBe(3);
     expect(Math.hypot(...v)).toBeCloseTo(1, 5);
+  });
+});
+
+describe('la voix répète une bulle', () => {
+  it('phrases de la voix et lignes des bulles, écrites pareil', () => {
+    expect(phrasesOf('Plus tard, elle donne l’ordre, ouvrez-les.')).toEqual(['Plus tard, elle donne l’ordre, ouvrez-les.', 'Plus tard.', 'Elle donne l’ordre.', 'Ouvrez-les.']);
+    // a script without commas: the words that turn the sentence cut it as well
+    expect(phrasesOf('La nuit tombe oui je sais mais on reste')).toEqual(['La nuit tombe oui je sais mais on reste.', 'La nuit tombe.', 'Oui je sais.', 'Mais on reste.']);
+    expect(phrasesOf('Jamais il ne ment.')).toEqual(['Jamais il ne ment.']);
+    expect(phrasesOf('« Bienvenue au port ! »')).toEqual(['Bienvenue au port !']); expect(phrasesOf('Non.')).toEqual([]);
+    expect(linesOf('THE NIGHT FALLS. RUN! SO WE LEAVE-- TOGETHER NOW...')).toEqual(['The night falls.', 'So we leave', 'Together now']); expect(linesOf('')).toEqual([]);
+  });
+  it('même sens et aucune autre bulle proche : cette case ; sinon rien', () => {
+    const far = Array.from({ length: 40 }, (_, k) => 0.4 + (k % 5) * 0.02), row = (at: Record<number, number>) => far.map((v, k) => at[k] ?? v), of = far.map((_, k) => 100 + k);
+    const got = (at: Record<number, number>) => repeatsBalloon([row(at)], [7], of).get(7);
+    expect([got({ 3: 0.91 }), got({ 3: 0.82 }), got({ 3: 0.75 }), got({ 3: 0.91, 9: 0.88 })]).toEqual([103, 103, undefined, undefined]);
+    // over 0.8 but not far above the others: it only talks about the same thing
+    expect(repeatsBalloon([[0.82, 0.68, 0.6, 0.5]], [0], [0, 1, 2, 3]).size).toBe(0); expect(repeatsBalloon([[0.9, 0.68, 0.6, 0.5]], [0], [0, 1, 2, 3]).get(0)).toBe(0);
+    // two phrases of one sentence: the closest one
+    expect(repeatsBalloon([row({ 3: 0.86 }), row({ 5: 0.95 })], [7, 7], of).get(7)).toBe(105); expect(repeatsBalloon([[]], [0], []).size).toBe(0);
   });
 });
 

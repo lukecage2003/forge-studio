@@ -35,9 +35,10 @@ export function sameMoment(i: number, now: string, order: string[], pageOf: Page
 
 /**
  * the panel that takes over from `now` for sentence `i`: a panel of the story not seen yet, between this page and the
- * next sure one; else the matcher's other choices on another page (unseen first); null when there is none
+ * next sure one; else the matcher's other choices on another page (unseen first, an earlier page only on clear evidence);
+ * null when there is none
  */
-export function nextPage(i: number, now: string, alts: string[], assign: Assignment[], order: string[], pageOf: PageOf, used: Set<string>): string | null {
+export function nextPage(i: number, now: string, alts: string[], assign: Assignment[], order: string[], pageOf: PageOf, used: Set<string>, fit?: Fit): string | null {
   const page = pageOf(now), elsewhere = (id: string) => pageOf(id) != null && pageOf(id) !== page;
   const planned = new Set(assign.filter((x) => x.sentence > i).map((x) => x.shotId));
   const fresh = (id: string) => elsewhere(id) && !used.has(id) && !planned.has(id);
@@ -45,7 +46,10 @@ export function nextPage(i: number, now: string, alts: string[], assign: Assignm
   const here = order.indexOf(now), to = sure ? order.indexOf(sure.shotId!) : -1;
   // never a page from further on in the story: it would tell what comes next
   const told = alts.filter((id) => to < 0 || order.indexOf(id) < to);
-  return (to > here ? order.slice(here + 1, to).find(fresh) : undefined) ?? told.find(fresh) ?? told.find(elsewhere) ?? null;
+  const best = (to > here ? order.slice(here + 1, to).find(fresh) : undefined) ?? told.find(fresh) ?? told.find(elsewhere) ?? null;
+  const row = fit?.all[i];
+  // a story goes forward: back to an earlier page only where it shows clearly better what is said
+  return best && row && order.indexOf(best) < here && row[fit.ids.indexOf(best)] < row[fit.ids.indexOf(now)] + 1 ? null : best;
 }
 
 /** the panels of the pages between `before` and `now` that were never shown and that no later sentence asks for */

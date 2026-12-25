@@ -4,7 +4,7 @@ import { matchLocal, panelDocs, type Assignment, type Doc } from './understand';
 import { embed, meaningFor } from './embed';
 import { dot, embedImages } from './clip';
 import { ensureMedia, getImage } from './media';
-import { fitOf, inContext, matchMeaning, type Clue, type Fit } from './storyMatch';
+import { fitOf, inContext, linesOf, matchMeaning, phrasesOf, repeatsBalloon, type Clue, type Fit } from './storyMatch';
 import { geminiMatchStory, hasGoogle, type SchemaIdea } from './google';
 import { applySourceHints } from './sourceHints';
 import { look as lookAtPages, type Choice, type EyePanel, type Move } from './eye';
@@ -66,6 +66,8 @@ async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs
   const ofPage = panels.map((s) => pageIds.indexOf(s.pageId ?? '')), ofPanel = panels.map((_, j) => j);
   const clues: Clue[] = [];
   const table = (q: ArrayLike<number>[], d: (ArrayLike<number> | null)[]) => q.map((a) => d.map((b) => (b?.length ? dot(a, b) : NaN)));
+  /** sentences that repeat a balloon → its panel */
+  let quoted = new Map<number, number>();
 
   const panelText = docs.map((d) => (d.text.trim().length > 2 ? d.text.slice(0, 1000) : ''));
   const pageText = pageIds.map((id) => [p.pages.find((g) => g.id === id)?.summary, ...panels.filter((s) => (s.pageId ?? '') === id).map((s) => [s.text, s.desc ?? s.seen].filter(Boolean).join(' '))].filter(Boolean).join(' ').slice(0, 2000));
@@ -74,8 +76,13 @@ async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs
     const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
     for (const m of meaningFor(mem) === 'large' ? (['large', 'small'] as const) : (['small'] as const)) {
       try {
+        // a sentence that repeats a balloon: only the large model tells
+        const ph = m === 'large' ? said.flatMap((t, i) => phrasesOf(t).map((x) => ({ x, i }))) : [], ln = m === 'large' ? docs.flatMap((d, j) => linesOf(d.text).map((x) => ({ x, j }))) : [];
+        // read in one go (it has a single way of reading): the model is not put away and loaded again between two lists
+        if (m === 'large') await embed([...around, ...pageText, ...panelText, ...ph.map((o) => o.x), ...ln.map((o) => o.x)], m, 'query', onProgress);
         const q = await embed(around, m, 'query', onProgress), pg = await embed(pageText, m, 'passage', onProgress), pn = await embed(panelText, m, 'passage', onProgress);
         clues.push({ sim: table(q, pg), of: ofPage, weight: 1 }, { sim: table(q, pn), of: ofPanel, weight: 1 });
+        if (ph.length && ln.length) quoted = repeatsBalloon(table(await embed(ph.map((o) => o.x), m, 'query'), await embed(ln.map((o) => o.x), m, 'passage')), ph.map((o) => o.i), ln.map((o) => o.j));
         break;
       } catch { /* too big for this computer, or not downloaded: the lighter one, else the drawings alone */ }
     }
@@ -93,7 +100,9 @@ async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs
     else missing.push('regarder les dessins');
   } catch { missing.push('regarder les dessins'); /* offline: the balloons alone */ }
   const list = panels.map((s) => ({ id: s.id, page: s.pageId ?? '' }));
-  return clues.length ? { place: (known) => matchMeaning(clues, list, known), fit: fitOf(clues, list) } : null;
+  // what the user or an AI chose wins over a repeated balloon
+  const place = (known?: Map<number, number>) => matchMeaning(clues, list, new Map([...quoted, ...(known ?? [])])).map((a) => (quoted.has(a.sentence) && panels[quoted.get(a.sentence)!].id === a.shotId ? { ...a, conf: 0.95, quote: true as const } : a));
+  return clues.length ? { place, fit: fitOf(clues, list) } : null;
 }
 
 const eyeTask = (over: Partial<AiTask> = {}): AiTask => ({ kind: 'edit.choose', needs: ['text', 'json', 'vision'], data: ['texte', 'images'], json: true, ...over });
@@ -191,7 +200,7 @@ export async function planStory(p: Project, panels: Shot[], sentences: Sentence[
   const plan = await matchStory(p, panels, sentences, engine, fixed, onProgress);
   if (!fixed.size) return plan;
   const rest = plan.assign.filter((a) => !fixed.has(a.sentence)), old = new Map(plan.assign.map((a) => [a.sentence, a]));
-  const mine = [...fixed].map(([sentence, j]) => ({ sentence, shotId: panels[j].id, conf: 1, alts: [...new Set([old.get(sentence)?.shotId, ...(old.get(sentence)?.alts ?? [])])].filter((x): x is string => !!x && x !== panels[j].id).slice(0, 3), more: [], fixed: true }));
+  const mine = [...fixed].map(([sentence, j]) => ({ sentence, shotId: panels[j].id, conf: 1, ...(old.get(sentence)?.quote && old.get(sentence)!.shotId === panels[j].id ? { quote: true as const } : {}), alts: [...new Set([old.get(sentence)?.shotId, ...(old.get(sentence)?.alts ?? [])])].filter((x): x is string => !!x && x !== panels[j].id).slice(0, 3), more: [], fixed: true }));
   return { ...plan, assign: [...rest, ...mine].sort((a, b) => a.sentence - b.sentence), schemas: plan.schemas.filter((s) => !fixed.has(s.sentence)), fixed: fixed.size };
 }
 
@@ -225,7 +234,7 @@ async function matchStory(p: Project, panels: Shot[], sentences: Sentence[], eng
         const c = seen.get(a.sentence);
         if (!c) return { ...a, more: [] };
         const ids = c.panels.map((k) => panels[k].id);
-        return { sentence: a.sentence, shotId: ids[0], conf: c.conf, alts: [...new Set([local[a.sentence]?.shotId, ...a.alts])].filter((x): x is string => !!x && x !== ids[0]).slice(0, 3), more: ids.slice(1), seen: { by: INFO[c.by].label, why: c.why, move: c.move && TREAT[c.move] } };
+        return { ...(a.quote && a.shotId === ids[0] ? { quote: true as const } : {}), sentence: a.sentence, shotId: ids[0], conf: c.conf, alts: [...new Set([local[a.sentence]?.shotId, ...a.alts])].filter((x): x is string => !!x && x !== ids[0]).slice(0, 3), more: ids.slice(1), seen: { by: INFO[c.by].label, why: c.why, move: c.move && TREAT[c.move] } };
       });
       const left = sentences.length - choices.length - fixed.size;
       return applySourceHints({ assign, schemas: [], engine: 'google', by: credits(choices) + (left > 0 ? `, puis l’IA locale (${left})` : ''), fallback, unread: blind, missing, fit: meaning?.fit }, p, panels, sentences);
