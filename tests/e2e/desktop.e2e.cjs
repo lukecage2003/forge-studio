@@ -73,6 +73,13 @@ check(['app://forge/%2e%2e/%2e%2e/etc/passwd', 'app://forge/..%5c..%5cx', 'app:/
   check(/"red"/.test(own.says) && own.running && own.on === true, `l’IA de l’application regarde une image et répond (${own.says}, ${own.s.toFixed(1)} s)`);
   if (process.env.SHOT_IA) await p.screenshot({ path: process.env.SHOT_IA });
   await p.locator('.ai-center .modal-head button').last().click();
+  // its music: the engine is in the application, the model (6 GB) only comes when asked, so nothing is made here
+  await p.keyboard.press('Control+k'); await p.keyboard.type('Bibliothèque musicale'); await p.waitForTimeout(300); await p.keyboard.press('Enter');
+  const song = p.locator('.library-modal').getByRole('button', { name: /créer une musique/i }); await song.waitFor({ timeout: 10000 }).catch(() => {});
+  const label = await song.innerText().catch(() => 'absent');
+  check(/^Installer \(6,2 Go\)/.test(label.trim()) && await song.isEnabled(), `la création de musique est proposée, son moteur est là (${label.trim()})`);
+  if (process.env.SHOT_MUSIQUE) await p.screenshot({ path: process.env.SHOT_MUSIQUE });
+  await p.locator('.library-modal .modal-head button').last().click();
   await p.fill('.project-name', 'Essai PC'); await p.waitForTimeout(2500);
   await p.evaluate(() => { window.open('https://example.com/a'); location.href = 'https://example.com/b'; }); await p.waitForTimeout(1200);
   const out = fs.readFileSync(links, 'utf8').split('\n').filter(Boolean);

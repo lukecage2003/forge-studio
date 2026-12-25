@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Music2, X, Play, Square, Trash2, Plus, Loader2, Wand2, Package } from 'lucide-react';
+import { Music2, X, Play, Square, Trash2, Plus, Loader2, Wand2, Package, Sparkles } from 'lucide-react';
 import { amend, getState, setUI, update, useStore } from '../store';
 import { deleteTrack, listTracks, MOOD_FR, pickTrack, saveTrack, storyMood, storyText, withMusic, type Mood, type Track } from '../engine/library';
 import { recentMusic } from '../lib/identity';
@@ -7,6 +7,8 @@ import { addTrack, isPack, packMusic, unpackMusic } from '../lib/musicPack';
 import { download } from '../lib/util';
 import { ensureMedia, mediaBlob } from '../engine/media';
 import { videoDuration } from '../engine/timeline';
+import { fetchPcMusic, pcMusic, type PcMusic } from '../lib/pcApp';
+import { enqueue } from '../production/orchestrator';
 import { toast } from './Toast';
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
@@ -21,7 +23,15 @@ export function LibraryModal() {
   const profile = useStore((s) => s.project.direction?.profile);
   const current = useStore((s) => s.project.audio.find((c) => c.kind === 'music')?.mediaId);
   const reload = () => listTracks().then(setTracks).catch(() => setTracks([]));
-  useEffect(() => { void reload(); return () => audio.current?.pause(); }, []);
+  /** the PC app's own music engine; null in a browser, where nothing of it is shown */
+  const [maker, setMaker] = useState<PcMusic | null>(null);
+  const [wanted, setWanted] = useState<Mood>(() => storyMood(storyText(getState().project)) ?? 'tension');
+  useEffect(() => {
+    const again = () => void reload();
+    again(); void pcMusic().then(setMaker);
+    window.addEventListener('forge-library', again);
+    return () => { audio.current?.pause(); window.removeEventListener('forge-library', again); };
+  }, []);
   const close = () => { audio.current?.pause(); setUI({ libraryOpen: false }); };
 
   const add = async (files: File[]) => {
@@ -36,6 +46,20 @@ export function LibraryModal() {
     }
     setBusy(null);
     void reload();
+  };
+  const make = async () => {
+    try {
+      if (!maker?.ready) {
+        setBusy('Installation de la musique…');
+        await fetchPcMusic(new AbortController().signal, (mb) => setBusy(`Installation de la musique : ${(mb / 1000).toFixed(1).replace('.', ',')} / ${(maker!.bytes / 1e9).toFixed(1).replace('.', ',')} Go`));
+        setMaker(await pcMusic());
+      }
+      // another colour each time: the pieces of this mood already made are counted, removed ones may come back
+      const n = (await listTracks()).filter((t) => t.tags.includes(`demandée : ${wanted}`)).length;
+      enqueue('music.make', { mood: wanted, n, seconds: videoDuration(getState().project) || 60 }, { force: true });
+      toast('Musique en cours de création : elle arrive dans cette liste.');
+    } catch (e) { toast((e as Error).message, 'error'); }
+    setBusy(null);
   };
   const listen = async (t: Track) => {
     audio.current?.pause();
@@ -75,6 +99,13 @@ export function LibraryModal() {
           <button className="btn sm ghost" disabled={!tracks?.length || !!busy} title="Un seul fichier avec toutes tes musiques, à garder ou à ajouter sur un autre ordinateur" onClick={() => { setBusy('Préparation du pack…'); void packMusic().then((b) => download(b, 'mes-musiques.forgemusic')).catch((e) => toast((e as Error).message, 'error')).finally(() => setBusy(null)); }}><Package size={14} /> Sauver le pack</button>
           {busy && <span className="muted"><Loader2 size={13} className="spin" /> {busy}</span>}
         </div>
+        {maker && (
+          <div className="row-btns gap">
+            <select className="input sm" style={{ width: 'auto' }} aria-label="Ambiance de la musique à créer" value={wanted} onChange={(e) => setWanted(e.target.value as Mood)}>{(Object.keys(MOOD_FR) as Mood[]).map((m) => <option key={m} value={m}>{MOOD_FR[m]}</option>)}</select>
+            <button className="btn sm" disabled={!!busy || !!maker.error} title="Une musique nouvelle, sans paroles, faite sur ton PC : elle n’est dans aucun catalogue" onClick={() => void make()}><Sparkles size={14} /> {maker.ready ? 'Créer une musique' : `Installer (${(maker.bytes / 1e9).toFixed(1).replace('.', ',')} Go) et créer une musique`}</button>
+            {maker.error && <span className="muted">{maker.error}</span>}
+          </div>
+        )}
         {!tracks ? <p className="muted">Chargement…</p> : !tracks.length ? <p className="muted">Aucune musique : ajoute tes fichiers (MP3, WAV, M4A, OGG), une vidéo dont tu veux le son, ou un pack .forgemusic. Utilise des musiques dont tu as les droits (bibliothèque de la plateforme, libres de droits).</p> : (
           <table className="ai-table">
             <thead><tr><th></th><th>Titre</th><th>Ambiance</th><th>Tempo</th><th>Volume</th><th>Durée</th><th></th></tr></thead>

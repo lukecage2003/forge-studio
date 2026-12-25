@@ -181,14 +181,25 @@ export async function musicMood(buf: AudioBuffer, on: MediaProgress = () => {}):
   const { vector } = await ask<{ vector: Float32Array }>('mood', { pcm }, [pcm.buffer as ArrayBuffer], on);
   return closest(vector, MOOD_VECTORS);
 }
+/** how close the whole piece is to each mood (10 s at its start, its middle and its end, averaged): the highest is what is heard */
+export async function moodScores(buf: AudioBuffer, from = 0, to = buf.duration): Promise<Record<string, number>> {
+  const len = Math.min(10.02, to - from), at = to - from > 14 ? [from, (from + to - len) / 2, to - len] : [from], sum: Record<string, number> = {};
+  for (const t of at) {
+    const pcm = await monoAt(buf, 48000, t, t + len), { vector } = await ask<{ vector: Float32Array }>('mood', { pcm }, [pcm.buffer as ArrayBuffer], () => {});
+    for (const [k, v] of Object.entries(likeness(vector, MOOD_VECTORS))) sum[k] = (sum[k] ?? 0) + v / at.length;
+  }
+  return sum;
+}
 /** pure: the label of the nearest direction */
 export function closest(v: ArrayLike<number>, labels: Record<string, string>): string {
-  let best = '', top = -Infinity;
-  for (const [k, b64] of Object.entries(labels)) {
+  return Object.entries(likeness(v, labels)).reduce((a, b) => (b[1] > a[1] ? b : a), ['', -Infinity])[0];
+}
+/** pure: how much this direction points to each label's */
+export function likeness(v: ArrayLike<number>, labels: Record<string, string>): Record<string, number> {
+  return Object.fromEntries(Object.entries(labels).map(([k, b64]) => {
     const q = Int8Array.from(atob(b64), (c) => c.charCodeAt(0));
     let d = 0, n = 0;
     for (let i = 0; i < q.length; i++) { d += q[i] * v[i]; n += q[i] * q[i]; }
-    if (d / Math.sqrt(n) > top) { top = d / Math.sqrt(n); best = k; }
-  }
-  return best;
+    return [k, d / Math.sqrt(n)];
+  }));
 }
