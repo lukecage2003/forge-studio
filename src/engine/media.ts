@@ -1,6 +1,7 @@
 import type { Disguise } from './disguise';
 import { idb } from '../lib/db';
 import { uid } from '../lib/util';
+import { rest } from '../lib/rest';
 
 /** Runtime caches for decoded media. Blobs live in IndexedDB, decoded forms live here. */
 export interface ImageAsset {
@@ -306,7 +307,7 @@ export function ensureClean(id: string, v: VoiceProcessing): Promise<NoiseReport
   const job = heavy('audio', async () => {
     const src = audios.get(id) ?? (await ensureMedia(id, 'audio').catch(() => null), audios.get(id));
     if (!src) return null;
-    await new Promise((r) => setTimeout(r, 0));
+    await rest();
     const { polishVoice } = await import('./voicepro');
     let ch: Float32Array[] = Array.from({ length: src.numberOfChannels }, (_, i) => src.getChannelData(i) as Float32Array);
     let report: NoiseReport | null = null;

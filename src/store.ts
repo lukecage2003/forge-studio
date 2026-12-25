@@ -20,12 +20,17 @@ export interface UIState {
   autoOpen: boolean;
   settingsOpen: boolean;
   paletteOpen: boolean;
+  /** drawing on the preview: what the next frame dragged there becomes */
+  pen?: import('./types').Pointed['form'];
   /** the card of the keyboard shortcuts */
   keysOpen?: boolean;
   channelOpen: boolean;
   scriptOpen?: boolean;
   aiOpen?: boolean;
   assistantOpen?: boolean;
+  claudeOpen?: boolean;
+  /** the code that shows the film on the phone (lib/phone) */
+  phoneOpen?: boolean;
   libraryOpen?: boolean;
   /** analysis of a video the user likes (engine/watch) */
   watchOpen?: boolean;

@@ -3,7 +3,8 @@ import { comicNames } from './lexicon';
 import { getImage } from './media';
 
 /**
- * What each panel SHOWS, told by a local model that looks at pictures (Qwen3-VL, on the processor). The
+ * What each panel SHOWS, told by a local model that looks at pictures (the PC app's own on its graphics card, else
+ * Qwen3-VL on the processor). The
  * balloons say what is spoken; this says who is drawn and what happens, which is what a narration talks about.
  * Measured on thirteen panels of recent Marvel pages: left free, the model invents names (Black Panther became
  * « Batman »); choosing among the names of the episode, 14 of its 21 names were right, and 13 of 15
@@ -47,26 +48,37 @@ export const panelsToSee = (p: Project): Shot[] =>
 
 const kept = new Map<string, Seen>();
 
-/** look at the panels one by one; what is done stays done if the task is stopped and started again */
-export async function seePanels(p: Project, model: string, onStep: (i: number, n: number, ms: number) => Promise<void>): Promise<[string, Seen][]> {
+/** the model that looks: how large a picture it is shown, and one question to it (picture as a data: address) */
+export interface Looker { size: number; ask: (q: { prompt: string; picture: Blob; schema: Record<string, unknown>; maxTokens: number }) => Promise<{ text: string }> }
+export async function lookerOf(pc: boolean): Promise<Looker> {
+  if (pc) {
+    const { askPc } = await import('../ai/providers/pc');
+    const url = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = () => no(r.error); r.readAsDataURL(b); });
+    return { size: 896, ask: async ({ picture, ...q }) => askPc({ ...q, images: [await url(picture)] }) };
+  }
   const { askLocal } = await import('../ai/providers/wllama');
+  return { size: 512, ask: async ({ picture, ...q }) => askLocal('qwen3-vl-2b', { ...q, images: [await picture.arrayBuffer()] }) };
+}
+
+/** look at the panels one by one; what is done stays done if the task is stopped and started again */
+export async function seePanels(p: Project, { size, ask }: Looker, onStep: (i: number, n: number, ms: number) => Promise<void>): Promise<[string, Seen][]> {
   const list = panelsToSee(p), names = namesFor(p), out: [string, Seen][] = [];
   let t0 = performance.now(), asked = 0;
   for (let i = 0; i < list.length; i++) {
     await onStep(i, list.length, asked ? (performance.now() - t0) / asked : 0);
     const s = list[i], pg = p.pages.find((x) => x.id === s.pageId)!, a = getImage(pg.mediaId);
     if (!a) continue;
-    const key = [pg.mediaId, s.rect.x, s.rect.y, s.rect.w, s.rect.h, names.join()].join('|');
+    const key = [pg.mediaId, s.rect.x, s.rect.y, s.rect.w, s.rect.h, size, names.join()].join('|');
     let r = kept.get(key) ?? null;
     if (!r) {
-      const c = document.createElement('canvas'), k = Math.min(1, 512 / Math.max(s.rect.w, s.rect.h));
+      const c = document.createElement('canvas'), k = Math.min(1, size / Math.max(s.rect.w, s.rect.h));
       c.width = Math.max(28, Math.round(s.rect.w * k)); c.height = Math.max(28, Math.round(s.rect.h * k));
       const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high';
       x.drawImage(a.img, s.rect.x, s.rect.y, s.rect.w, s.rect.h, 0, 0, c.width, c.height);
       const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.9));
       if (!blob) continue;
       if (!asked) t0 = performance.now();
-      r = readSeen((await askLocal(model, { prompt: seenPrompt(names), images: [await blob.arrayBuffer()], schema: seenSchema(names), maxTokens: 160 })).text, names);
+      r = readSeen((await ask({ prompt: seenPrompt(names), picture: blob, schema: seenSchema(names), maxTokens: 160 })).text, names);
       asked++;
       if (r) kept.set(key, r);
     }

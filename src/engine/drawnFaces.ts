@@ -1,4 +1,5 @@
-import { CPU_THREADS, GPU_PICK, noteDevice, STRONG_CARD } from './hardware';
+import { ORT_CARD } from './aiLibs';
+import { noteDevice } from './hardware';
 import { HF_FILE, hfUrl } from './hfModel';
 import { heavy, onRelease } from './jobs';
 import { QUIET_MS, watchWorker, withQuietLimit } from './modelWait';
@@ -12,7 +13,6 @@ import type { Rect } from '../types';
  * as published). Measured on seven pages of a recent Marvel issue: 32 faces, all right, where MediaPipe gave 7
  * right and 2 wrong. Runs on this computer, about 0.3 s a page.
  */
-const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 const URL_ = hfUrl('deepghs/anime_face_detection', '784dc4c0bb692351ddcdbe6131a050b17d3025d5', 'face_detect_v1.4_n/model.onnx');
 const SIDE = 1216;
 /** below, the shapes of a costume or a tree start to look like faces */
@@ -44,18 +44,14 @@ export function readBoxes(d: ArrayLike<number>, n: number, kx: number, ky: numbe
 }
 
 const code = `
-import * as ort from '${ORT}ort.webgpu.min.mjs';
-ort.env.wasm.wasmPaths = '${ORT}';
-ort.env.wasm.numThreads = ${CPU_THREADS};
-${STRONG_CARD}
+${ORT_CARD}
 ${HF_FILE}
-${GPU_PICK}
 let sess = null, device = '';
 self.onmessage = async (ev) => {
   const { id, rgba, w, h } = ev.data, P = w * h;
   try {
     const open = async (on) => { const s = await ort.InferenceSession.create(await (await hfFile('${URL_}', () => self.postMessage({ alive: true }))).arrayBuffer(), { executionProviders: [on] }); device = on; return s; };
-    if (!sess) { if (await gpuPick()) { try { sess = await open('webgpu'); } catch {} } sess ??= await open('wasm'); }
+    if (!sess) { await engine(); if (await gpuPick()) { try { sess = await open('webgpu'); } catch {} } sess ??= await open('wasm'); }
     const t = new Float32Array(3 * P);
     for (let i = 0; i < P; i++) for (let c = 0; c < 3; c++) t[c * P + i] = rgba[i * 4 + c] / 255;
     const feed = () => ({ [sess.inputNames[0]]: new ort.Tensor('float32', t, [1, 3, h, w]) });

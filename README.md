@@ -20,7 +20,7 @@ Forge est une application web de montage pour les vidéos qui expliquent des com
 
 Tout est révisable : liste des coupes avec écoute, waveform zoomable (glisser = couper), transcription cliquable au mot près (clic = couper/garder, Maj+clic = plage). Les cas douteux sont proposés « à vérifier » au lieu d’être coupés d’office.
 
-Transcription au choix : **Whisper en local** (gratuit, hors ligne après le premier téléchargement du modèle) ou **Google Gemini** (verbatim, garde les « euh »).
+Transcription au choix : **sur ton ordinateur** (Cohere Transcribe, ou Whisper sur une petite machine : gratuit, hors ligne après le premier téléchargement) ou **Google Gemini** (verbatim, garde les « euh »).
 
 ## 2. Montage automatique (touche A)
 
@@ -53,6 +53,16 @@ Dans Réglages, colle une clé Gemini (gratuite sur aistudio.google.com). Forge 
 
 La clé est stockée dans ce navigateur et les appels partent directement vers Google.
 
+### Monter avec Claude (ton abonnement, sans clé)
+
+*Outils → Monter avec Claude.* L’app Claude de ton PC pilote Forge : elle regarde tes pages, choisit la case de chaque phrase, lance le montage, regarde le résultat plan par plan et corrige.
+
+1. Télécharge l’extension (`forge-claude.mcpb`) et double-clique dessus : l’app Claude s’ouvre, « Installer ».
+2. Dans Forge, « Relier ». Si le navigateur demande l’accès à cet ordinateur, accepte.
+3. Dépose ta voix et tes pages, puis écris à Claude : « Monte ma vidéo dans Forge ».
+
+Tout se fait dans ton Forge ouvert et s’annule avec Ctrl+Z ; ce que tu corriges à la main passe toujours avant le choix de Claude. Les pages et le texte que Claude regarde lui sont envoyés, comme une image que tu lui donnes. Rien n’est demandé tant que tu n’as pas relié. Il faut l’app Claude (pas le site ni le téléphone).
+
 ## 5. Import de comics : PDF, CBZ, CBR, images
 
 Glisse un ou plusieurs **PDF**, **CBZ/ZIP**, **CBR/RAR**, CB7, CBT ou images (lus dans ton navigateur, rien n'est envoyé). Chaque page est rendue en haute définition, puis découpée :
@@ -62,6 +72,7 @@ Glisse un ou plusieurs **PDF**, **CBZ/ZIP**, **CBR/RAR**, CB7, CBT ou images (lu
 - **Si la détection n’est pas fiable** (art sans gouttières, peinture, couverture, page texte), la page est animée **par zones** dans l’ordre de lecture avec un projecteur. Une page est donc toujours animée, jamais sautée ni mal découpée.
 - **Pleine page** (splash) : recul et secousse d’impact.
 - Un clic sur l’œil d’une page l’**exclut** du montage (pub, crédits…).
+- **Webtoons et manhwas** : rien à régler. Les tranches (coupées n’importe où, souvent en plein dessin) sont remises bout à bout, puis la bande est recoupée là où rien n’est dessiné. Chaque dessin devient une case, avec les bulles qui flottent à côté. Au montage, la bande défile avec ta voix : la case suivante monte d’en dessous, une case haute se parcourt de haut en bas.
 
 ### Comment la découpe fonctionne
 
@@ -133,6 +144,7 @@ Après chaque montage auto et avant chaque export, Forge vérifie et répare le 
 - **Styles visuels en un clic** : Naturel, Cinéma, Pop TikTok, Noir comics, Papier rétro.
 - **Appliquer à tous** : même transition ou même mouvement de caméra sur tous les plans.
 - **Aperçu** plein écran et en boucle ; heure exacte au survol de la timeline.
+- **Voir sur mon téléphone** (menu Fichier, ou clic droit sur l’aperçu) : scanne le code avec l’appareil photo, la vidéo joue sur ton téléphone avec les boutons de TikTok ou de Shorts posés dessus. Tu vois ce qu’ils cachent, sur le vrai écran. Mets la vidéo en pause pour changer d’application ou tout enlever. Tu retouches et tu rouvres le code : la nouvelle version arrive toute seule sur le même téléphone. La vidéo passe directement de l’ordinateur au téléphone, elle n’est jamais mise en ligne ; le même Wi-Fi des deux côtés est conseillé.
 - **Effets en plus** : brûlure de pellicule (transition), aberration chromatique sur les impacts, texture papier BD, sous-titres « glissé ».
 
 ## 12. Montage qui suit ta narration
@@ -278,6 +290,7 @@ Au-dessus de la piste principale, trois pistes de calques reçoivent une case, u
 - L'application n'est pas signée : Windows peut afficher « Windows a protégé votre ordinateur ». Clique « Informations complémentaires », puis « Exécuter quand même ».
 - Ses projets sont séparés de ceux du navigateur. Pour en déplacer un : *Fichier → Enregistrer le projet (.forge)* d'un côté, *Ouvrir* de l'autre.
 - Quand une nouvelle version existe, elle le propose ; rien ne se télécharge sans accord.
+- **Son IA à elle** : l'application a une IA qui regarde les pages, choisit les cases, décrit les dessins et répond à l'assistant, sur ta carte graphique (NVIDIA, AMD ou Intel), gratuite, sans limite et sans internet. Avec une carte de 4 Go ou plus, son modèle (Qwen3.5 4B, 3,4 Go) s'installe avec les autres outils ; sinon, *Centre de contrôle IA → Fournisseurs → IA de ton PC*. Les IA en ligne que tu as branchées passent d'abord ; elle prend la suite dès qu'elles s'arrêtent.
 - Le code est dans `desktop/` ; `.github/workflows/pc.yml` construit et essaie l'installateur sur Windows après chaque publication du site.
 
 ## Qualité d'abord, sur n'importe quelle machine
@@ -327,7 +340,8 @@ src/
     auto.ts       montage automatique
     detect.ts     détection des cases (découpe XY récursive sur les gouttières)
     speech.ts     analyse de la voix : silences, hésitations, « euh », reprises
-    whisper.ts    transcription locale (Whisper, Web Worker)
+    whisper.ts    transcription locale (Cohere Transcribe ou Whisper, Web Worker)
+    aiLibs.ts     versions des deux bibliothèques d'IA, à un seul endroit
     google.ts     Google Gemini : transcription verbatim, placement des cases, accroches
     brain.ts      apprentissage des préférences à partir des corrections
     video.ts      lecture du face caméra à travers les coupes
@@ -579,7 +593,13 @@ Une légende apparaît dès que les degrés sont mélangés. Un nouveau schéma 
 4. L'aperçu entend la même voix nettoyée que l'export.
 5. Le rapport qualité indique le bruit avant et après.
 
-**Mots calés sur la voix** (`src/engine/wordAlign.ts`) : après la transcription, un second modèle (wav2vec 2.0, méthode de WhisperX) replace chaque mot sur l'instant où il est dit. Un mot dont il n'est pas sûr garde son temps d'origine, et rien ne change si le modèle ne peut pas tourner. Mesuré sur 6 phrases françaises (FLEURS), aux 9 débuts de mots nets après une pause : 110 ms d'écart moyen avant, 45 ms après. Un seul téléchargement : 355 Mo en français, 95 Mo en anglais. Sur le site, compter environ deux fois la durée de la voix ; il faut 4 Go de mémoire.
+**Personnages entiers** (`src/engine/bodies.ts`) : un réseau (RF-DETR, Apache-2.0, 38 Mo, livré avec Forge) repère chaque personnage de la tête aux pieds, aussi quand son visage est masqué, de dos ou trop petit. La caméra vise le héros, ne coupe personne en deux quand il tient dans l'image, et les sous-titres s'écrivent ailleurs. Sur un vrai montage de 71 plans, 37 cadrages changent nettement.
+
+**La bulle se lit avec la voix** (`src/engine/readAlong.ts`) : quand ta voix répète une réplique, même en français sur une page anglaise, les mots de la vraie bulle s'allument un à un au moment où tu les dis, et la caméra s'approche assez pour qu'on les lise sur un téléphone. Une lumière posée par-dessus : le dessin n'est jamais modifié. Elle se coupe dans le panneau du plan (« La bulle se lit avec ta voix »). Sur un vrai montage : 9 répliques reconnues, toutes au bon endroit.
+
+**Un trait à la main sur le détail dont tu parles** (`src/engine/pointing.ts`, `src/engine/handMarks.ts`) : dis « regarde sa main », « tu vois ce symbole », « fais attention à la date », et un cercle, une flèche ou un trait se dessine dessus à ce mot, la caméra s'en approche. Dans une théorie, « cette bague » suffit. Le détail est cherché dans la case par un modèle local (Grounding DINO, 205 Mo, 8 Go de mémoire et plus) ; s'il n'en est pas sûr, rien n'est dessiné. À la main : clic droit sur l'image, « Dessiner sur l'image », puis encadre le détail. Le dessin de la planche n'est jamais modifié.
+
+**Mots calés sur la voix** (`src/engine/wordAlign.ts`) : après une transcription par Whisper, Gemini ou Groq, un second modèle (wav2vec 2.0, méthode de WhisperX) replace chaque mot sur l'instant où il est dit. Un mot dont il n'est pas sûr garde son temps d'origine, et rien ne change si le modèle ne peut pas tourner. Mesuré sur 6 phrases françaises (FLEURS), aux 9 débuts de mots nets après une pause : 110 ms d'écart moyen avant, 45 ms après. Un seul téléchargement : 355 Mo en français, 95 Mo en anglais. Sur le site, compter environ deux fois la durée de la voix ; il faut 4 Go de mémoire. Cohere Transcribe donne déjà des temps exacts : cette étape est alors sautée.
 
 **Analyser une vidéo modèle** (`src/engine/watch.ts`, Ctrl+K « Analyser une vidéo modèle ») : donne une vidéo que tu aimes, Forge mesure ses coupes (TransNetV2), la durée des plans, l'ouverture, les mouvements de caméra, le tempo et les coupes sur le temps, et les compare à ton montage. « Suivre ce rythme » règle le montage auto dessus. Seules les mesures sont gardées : ni image, ni son, ni texte. Sans le modèle, une mesure simple (règle de PySceneDetect) trouve les coupes franches.
 
@@ -593,7 +613,9 @@ Une légende apparaît dès que les degrés sont mélangés. Un nouveau schéma 
 
 **Description des cases** (`src/engine/seePanels.ts`, menu de lecture des planches) : un modèle local regarde chaque case (Qwen3-VL 2B, 1,6 Go, 8 Go de mémoire) et le montage auto s'en sert pour choisir les images. Mesuré sur une page récente de 7 cases, 3 phrases à placer parmi les 7 (35 combinaisons) : bonne case 39 fois sur 105 avec les bulles seules, 91 fois avec les descriptions. C'est long (environ 55 s par case sur un seul cœur, comme sur le site), et c'est un indice : il se trompe parfois de personnage, donc aucun nom n'est inscrit sur la case.
 
-**Rien d'oublié dans la voix** (`src/engine/whisper.ts`) : Whisper lisse une voix, et une phrase dite trois fois n'est écrite qu'une fois. Un passage parlé sans aucun mot est donc réécouté seul (six passages au plus). Un faux départ peut aussi se cacher sous un mot étiré : quand la voix s'arrête puis repart à l'intérieur d'un mot trop long, la suite est réécoutée. Puis les reprises sont coupées. Avec ton script collé, une phrase écrite une seule fois garde sa dernière prise.
+**Transcription exacte** (`src/engine/whisper.ts`) : Cohere Transcribe 2 nano (Apache-2.0, 545 Mo) à partir de 8 Go de mémoire. Mesuré sur deux vraies voix off en français : 91 % des débuts de mots et 89 % des fins à moins de 0,05 s du son (8 % et 43 % avec Whisper turbo), 31 mots du script manqués ou changés contre 38, trois fois plus rapide sur un processeur. Vérifié aussi sur une carte graphique simulée : mêmes mots, mêmes temps.
+
+**Rien d'oublié dans la voix** (`src/engine/whisper.ts`) : ces modèles lissent une voix, et une phrase dite trois fois n'est écrite qu'une fois. Un passage parlé sans aucun mot est donc réécouté seul (six passages au plus ; avec les temps exacts de Cohere, chaque trou de 0,4 s de voix se voit et il est réécouté). Un faux départ peut aussi se cacher sous un mot étiré : quand la voix s'arrête puis repart à l'intérieur d'un mot trop long, la suite est réécoutée. Puis les reprises sont coupées. Avec ton script collé, une phrase écrite une seule fois garde sa dernière prise.
 
 **Transcription vérifiée** (`src/engine/transcriptCheck.ts`) : une transcription qui tourne en boucle (hallucination de Whisper) ou au débit impossible n'est jamais utilisée pour couper. Les sous-titres prennent alors ton script, calé sur les passages de voix.
 
@@ -635,7 +657,7 @@ Une légende apparaît dès que les degrés sont mélangés. Un nouveau schéma 
 **Fournisseurs** (`src/ai/providers`) :
 - **Appel direct depuis le navigateur :** Gemini, Groq, OpenRouter, Agnes AI.
 - **Via Forge Bridge :** Cloudflare Workers AI, NVIDIA NIM.
-- **Local :** Ollama, LM Studio, le moteur local de Forge, WebLLM (carte graphique) et wllama (processeur, sans carte graphique : 1,1 ou 1,6 Go, éteint tant que tu ne l'as pas téléchargé).
+- **Local :** l'IA de l'application PC (carte graphique), Ollama, LM Studio, le moteur local de Forge, WebLLM (carte graphique) et wllama (processeur, sans carte graphique : 1,1 ou 1,6 Go, éteint tant que tu ne l'as pas téléchargé).
 - **Payants, éteints par défaut :** OpenAI, Anthropic. Les abonnements ChatGPT, Gemini et Claude ne donnent pas d'accès API et ne sont jamais utilisés.
 
 **Règles de l'orchestrateur** (`src/ai/orchestrator.ts`) :
@@ -716,7 +738,7 @@ Les schémas sans image affichent des monogrammes, et la carte des relations ne 
 
 **Adaptation au PC** (`src/engine/hardware.ts`) :
 - profil processeurs, mémoire et carte graphique ;
-- Whisper Turbo à partir de 8 Go de mémoire, small à partir de 4 Go, base en dessous ;
+- Cohere Transcribe à partir de 8 Go de mémoire, Whisper small à partir de 4 Go, base en dessous ;
 - aperçu de 50 à 100 % de la définition, baissé automatiquement pendant la lecture s'il saccade.
 
 **Code** :

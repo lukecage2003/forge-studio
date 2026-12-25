@@ -2,12 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { Bot, X, KeyRound, Trash2, Loader2, CheckCircle2, XCircle, ExternalLink, ShieldCheck, ArrowUp, ArrowDown, Eraser } from 'lucide-react';
 import { setUI, useProject } from '../store';
 import { DEFAULT_ROUTES, getConfig, onConfig, setConfig } from '../ai/config';
-import { INFO, PROVIDERS } from '../ai/providers';
+import { INFO, PROVIDERS as ALL } from '../ai/providers';
+import { fetchPcBrain, inPcApp, pcBrain, type PcBrain } from '../lib/pcApp';
 import { refreshModels, catalogueDate, isZero, modelsOf } from '../ai/models';
 import { masked, setKey, removeKey, hasKey } from '../ai/vault';
 import { clearCache, clearHistory, cooling, getHistory, onHistory, usageNow } from '../ai/ledger';
 import { plan, testProvider } from '../ai/orchestrator';
 import type { Mode, ProviderId, TaskKind } from '../ai/types';
+
+// the PC app's own AI is only shown where it exists
+const PROVIDERS = ALL.filter((p) => p.id !== 'pc' || inPcApp());
 
 const TASK_FR: Record<TaskKind, string> = {
   'script.analyse': 'Analyse du script', 'script.review': 'Deuxième lecture éditoriale', 'script.translate': 'Traduction du script', 'audio.transcribe': 'Transcription',
@@ -131,6 +135,39 @@ function LessonBox() {
         : <p className="muted">L’IA refait les phrases que tu as corrigées, comprend ses erreurs et écrit une consigne. Forge la garde seulement si elle fait mieux, y compris sur des phrases mises de côté.</p>}
       <p className="muted" aria-live="polite">{msg || (n < 6 ? `Change ou confirme la case d’au moins 6 phrases dans ce projet (${n} pour l’instant).` : `${n} phrases réglées par toi · 3 à 8 demandes environ avec Gemini, plus avec les autres IA, pages envoyées.`)}</p>
     </div>
+  );
+}
+
+/** the PC app's own AI: installed with the other tools where the card has room, here for the other computers and to try it */
+function PcTry() {
+  const [b, setB] = useState<PcBrain | null>(null);
+  const [msg, setMsg] = useState('');
+  const [stop, setStop] = useState<AbortController | null>(null);
+  useEffect(() => { void pcBrain().then(setB); }, []);
+  const go = async () => {
+    const c = new AbortController(); setStop(c);
+    try {
+      if (!b?.ready) {
+        await fetchPcBrain(c.signal, (mb) => setMsg(`Téléchargement ${Math.round((mb * 1e8) / b!.bytes)} %`));
+        await (await import('../lib/autoInstall')).adoptPcBrain();
+      }
+      setMsg('Démarrage du modèle…');
+      const { askPc } = await import('../ai/providers/pc'), t0 = performance.now();
+      const r = await askPc({ prompt: 'Réponds en une phrase : qui est Thor chez Marvel ?', maxTokens: 80 }, c.signal);
+      setMsg(`Prêt (${((performance.now() - t0) / 1000).toFixed(1).replace('.', ',')} s) : « ${r.text.trim().slice(0, 160)} »`);
+    } catch (e) { setMsg(c.signal.aborted ? 'Arrêté : le téléchargement reprendra où il en est.' : (e as Error).message); }
+    setB(await pcBrain()); setStop(null);
+  };
+  if (!b) return null;
+  return (
+    <>
+      <p className="help">{b.error || (b.cards.length ? `Carte : ${b.cards.map((c) => `${c.name} (${c.gb.toLocaleString('fr-FR')} Go)`).join(', ')}.` : 'Aucune carte graphique utilisable : le processeur fera le travail, bien plus lentement.')}</p>
+      <div className="row-btns gap">
+        {stop ? <button className="btn sm" onClick={() => stop.abort()}><Loader2 size={13} className="spin" /> Arrêter</button>
+          : <button className="btn sm primary" disabled={!!b.error && !b.ready && !/Téléchargement/.test(b.error)} onClick={() => void go()}>{b.ready ? 'Essayer' : `Installer (${(b.bytes / 1e9).toFixed(1).replace('.', ',')} Go) et essayer`}</button>}
+        {msg && <span className="muted" aria-live="polite">{msg}</span>}
+      </div>
+    </>
   );
 }
 
@@ -289,31 +326,35 @@ function Providers({ onChange }: { onChange: () => void }) {
             )}
             {p.id === 'omniroute' && <OmnirouteHelp />}
             {!p.direct && <p className="help">Nécessite Forge Bridge (onglet Coûts et confidentialité).</p>}
+            {p.id === 'pc' && <PcTry />}
             {p.id === 'webllm' && <WebllmTry />}
             {p.id === 'wllama' && <WllamaTry />}
-            <div className="row-btns gap">
-              <button className="btn sm" onClick={() => void runTest(p.id)} disabled={t?.busy}>{t?.busy ? <Loader2 size={13} className="spin" /> : null} Tester la connexion</button>
-              {t && !t.busy && <span className={t.ok ? 'ok-text' : 'err-text'}>{t.ok ? <CheckCircle2 size={13} /> : <XCircle size={13} />} {t.msg}</span>}
-            </div>
-            <div className="two-col">
-              <div className="field">
-                <label>Compte</label>
-                <select className="input sm" value={s.billing} onChange={(e) => setP(p.id, { billing: e.target.value as typeof s.billing })}>
-                  <option value="free-tier">Offre gratuite, sans facturation</option>
-                  <option value="free-model">Modèles gratuits seulement</option>
-                  <option value="trial">Crédits d’essai</option>
-                  <option value="paid">Payant (facturation activée)</option>
-                  <option value="local">Local</option>
-                </select>
+            {/* nothing to choose for the PC's own: one model, no account, and « Essayer » already tests it */}
+            {p.id !== 'pc' && <>
+              <div className="row-btns gap">
+                <button className="btn sm" onClick={() => void runTest(p.id)} disabled={t?.busy}>{t?.busy ? <Loader2 size={13} className="spin" /> : null} Tester la connexion</button>
+                {t && !t.busy && <span className={t.ok ? 'ok-text' : 'err-text'}>{t.ok ? <CheckCircle2 size={13} /> : <XCircle size={13} />} {t.msg}</span>}
               </div>
-              <div className="field">
-                <label>Modèle{catalogueDate(p.id) ? ` · catalogue du ${new Date(catalogueDate(p.id)!).toLocaleDateString('fr-FR')}` : ''}</label>
-                <select className="input sm" value={s.model ?? ''} onChange={(e) => setP(p.id, { model: e.target.value || undefined })}>
-                  <option value="">Automatique{p.hint ? ` (${p.hint})` : ''}</option>
-                  {models.filter((m) => !m.caps.includes('transcribe')).map((m) => <option key={m.id} value={m.id}>{m.id}{isZero(m) ? ' · gratuit' : m.price ? ' · payant' : ''}</option>)}
-                </select>
+              <div className="two-col">
+                <div className="field">
+                  <label>Compte</label>
+                  <select className="input sm" value={s.billing} onChange={(e) => setP(p.id, { billing: e.target.value as typeof s.billing })}>
+                    <option value="free-tier">Offre gratuite, sans facturation</option>
+                    <option value="free-model">Modèles gratuits seulement</option>
+                    <option value="trial">Crédits d’essai</option>
+                    <option value="paid">Payant (facturation activée)</option>
+                    <option value="local">Local</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Modèle{catalogueDate(p.id) ? ` · catalogue du ${new Date(catalogueDate(p.id)!).toLocaleDateString('fr-FR')}` : ''}</label>
+                  <select className="input sm" value={s.model ?? ''} onChange={(e) => setP(p.id, { model: e.target.value || undefined })}>
+                    <option value="">Automatique{p.hint ? ` (${p.hint})` : ''}</option>
+                    {models.filter((m) => !m.caps.includes('transcribe')).map((m) => <option key={m.id} value={m.id}>{m.id}{isZero(m) ? ' · gratuit' : m.price ? ' · payant' : ''}</option>)}
+                  </select>
+                </div>
               </div>
-            </div>
+            </>}
             {models.some((m) => m.caps.includes('transcribe')) && (
               <div className="field">
                 <label>Modèle de transcription</label>

@@ -1,5 +1,6 @@
 import { WALL } from '../engine/viz/wall';
 import { pickFiles } from './util';
+import { inPcApp } from './pcApp';
 import { getState, redo, setUI, undo, update } from '../store';
 import { CINE } from '../engine/cine';
 import { canTake } from '../engine/cuts';
@@ -33,8 +34,6 @@ async function installApp() {
 
 /** the Windows app (desktop/), built and put online after each publication of the site */
 const PC_APP = 'https://github.com/lukecage2003/forge-studio/releases/download/pc/Forge-Installation.exe';
-/** true inside that app */
-export const inPcApp = () => typeof location !== 'undefined' && location.protocol === 'app:';
 export function downloadPcApp() { window.open(PC_APP, '_blank', 'noopener'); }
 
 export const pick = pickFiles;
@@ -88,13 +87,15 @@ export function commands(): Cmd[] {
     { id: 'gemini', studios: ['audio'], label: 'Transcrire le rush (Google)', group: 'Rush', run: () => void transcribe('gemini'), when: hasFace },
     { id: 'ai-tr', studios: ['audio'], label: 'Transcrire le rush (IA auto : Groq, Gemini ou local)', group: 'Rush', run: () => void transcribe('ai'), when: hasFace },
     { id: 'ai-center', studios: ['production'], label: 'Centre de contrôle IA (fournisseurs, clés, coûts)', group: 'IA', run: () => setUI({ aiOpen: true }) },
+    { id: 'claude', studios: ['editing'], label: 'Monter avec Claude (ton abonnement, sans clé)', group: 'IA', run: () => setUI({ claudeOpen: true }) },
     { id: 'ai-assist', studios: ['editing','script'], label: 'Assistant de montage', group: 'IA', run: () => setUI({ assistantOpen: true }) },
     { id: 'classify', studios: ['visual'], label: 'Classer les pages avec Google', group: 'Planches', run: () => void classifyWithGoogle() },
-    { id: 'see-panels', studios: ['visual'], label: 'Décrire les cases (IA locale, sur le processeur)', group: 'Planches', run: () => void import('../actions').then((m) => m.describePanels()) },
+    { id: 'see-panels', studios: ['visual'], label: 'Décrire les cases (IA locale)', group: 'Planches', run: () => void import('../actions').then((m) => m.describePanels()) },
     { id: 'f916', label: 'Format 9:16 (TikTok, Shorts)', group: 'Format', run: fmt('9:16') },
     { id: 'f169', label: 'Format 16:9 (YouTube)', group: 'Format', run: fmt('16:9') },
     { id: 'f11', label: 'Format 1:1', group: 'Format', run: fmt('1:1') },
     { id: 'f45', label: 'Format 4:5', group: 'Format', run: fmt('4:5') },
+    { id: 'phone', studios: ['production'], label: 'Voir sur mon téléphone (code à scanner)', group: 'Affichage', run: () => setUI({ phoneOpen: true }), when: () => { const p = getState().project; return !!(p.shots.length || p.aroll); } },
     { id: 'safe', label: 'Afficher / masquer les zones de sécurité', group: 'Affichage', run: () => setUI({ safeZones: !getState().ui.safeZones }) },
     { id: 'loop', label: 'Lecture en boucle', group: 'Affichage', run: () => setUI({ loop: !getState().ui.loop }) },
     { id: 'keys', label: 'Raccourcis clavier', group: 'Affichage', keys: '?', run: () => setUI({ keysOpen: true }) },

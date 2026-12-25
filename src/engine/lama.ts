@@ -1,5 +1,6 @@
+import { ORT_CARD } from './aiLibs';
 import type { Rect } from '../types';
-import { CPU_THREADS, noteDevice, GPU_PICK, STRONG_CARD } from './hardware';
+import { noteDevice } from './hardware';
 import { heavy, onRelease } from './jobs';
 import { LOAD_LIMIT_MS } from './modelWait';
 import { hasWebGPU } from './vision';
@@ -14,21 +15,17 @@ import { hasWebGPU } from './vision';
  * Without a graphics card it takes tens of seconds per panel, so it stays off
  * unless asked for (« Décor derrière le personnage »); the blur is used then.
  */
-const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 const N = 512;
 
 const code = `
-import * as ort from '${ORT}ort.webgpu.min.mjs';
-ort.env.wasm.wasmPaths = '${ORT}';
-ort.env.wasm.numThreads = ${CPU_THREADS};
-${STRONG_CARD}
-${GPU_PICK}
+${ORT_CARD}
 let sess = null, device = 'wasm';
 async function load(url) {
   if (sess) return sess;
   const res = await fetch(url);
   if (!res.ok) throw new Error('modèle introuvable (' + res.status + ')');
   const buf = await res.arrayBuffer();
+  await engine();
   const gpu = await gpuPick();
   if (gpu) { try { sess = await ort.InferenceSession.create(buf, { executionProviders: ['webgpu'] }); device = 'webgpu'; return sess; } catch {} }
   sess = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });

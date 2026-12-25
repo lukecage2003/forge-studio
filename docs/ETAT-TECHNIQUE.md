@@ -10,8 +10,8 @@ Audit fait dans le code (commit `523d313`) et par l'exécution des contrôles du
   - WebGL pour les transitions (`gl/`).
 - **Export** : MP4 par WebCodecs avec mediabunny. **Pas de FFmpeg** : il n'y en a nulle part dans le code. Dans un navigateur, WebCodecs encode sur le GPU sans les 30 Mo de FFmpeg.wasm, et ce choix est gardé.
 - **Modèles locaux** :
-  - dans le navigateur, par transformers.js 3.5.1 depuis un CDN, version fixée : Whisper tiny/base/small/turbo, CLIP, MiniLM, depth-anything, BiRefNet ;
-  - livrés avec Forge : YOLO pour les cases et les bulles, PaddleOCR détection et lecture ;
+  - dans le navigateur, par transformers.js 4 depuis un CDN, version fixée (`engine/aiLibs.ts`) : Cohere Transcribe 2 nano, Whisper tiny/base/small/turbo, CLIP, MiniLM, depth-anything, BiRefNet ;
+  - livrés avec Forge : YOLO pour les cases et les bulles, RF-DETR pour les personnages, PaddleOCR détection et lecture ;
   - WebLLM ;
   - whisper.cpp par Forge Bridge (`bridge/`, facultatif).
 - **Stockage** : dossier sur disque (File System Access) ou espace privé du navigateur (OPFS) ; journal et cache dans IndexedDB.
@@ -39,13 +39,18 @@ Audit fait dans le code (commit `523d313`) et par l'exécution des contrôles du
 - **Mise en scène écrite** (`engine/sceneScript`, `scene.e2e`) : un texte en français devient caméra, relief, titre, effets, silences et reprises de la musique. Lexique fixe, sans IA ni réseau, même texte = même résultat. Ce qui n'est pas compris, ou pas dit dans la voix, est affiché.
 - **Relief dans la page** (`engine/relief`, `engine/figure`) : le personnage se détache pendant que la caméra se déplace dans la page, avec un fond doux en option. Contour réel (SAM 2.1) à partir du visage dessiné, ou montré à la main. Sans contour sûr, le plan reste à plat. **Limites** : un héros masqué n'est pas toujours trouvé, il faut alors le montrer ; le détourage par la carte graphique (BiRefNet) n'est **pas testé** ici.
 - **Musique posée sur l'histoire** (`engine/musicMap`, `lib/musicStory`) : les mesures du morceau sont écoutées une fois (environ une minute de calcul sans carte graphique pour neuf minutes de musique), puis le morceau repart sur une mesure qui monte à chaque moment fort. Il n'est coupé que dans un silence. Un morceau trop régulier est laissé tel quel.
-- **Transcription** Whisper locale par fenêtres, sous-titres alignés sur le script.
+- **Transcription** locale par fenêtres, sous-titres alignés sur le script.
 - **Choix des cases en regardant les pages** : une IA qui voit (Gemini, puis les autres, puis Ollama ou LM Studio) choisit la case et le mouvement de chaque phrase, le relais passe au suivant à la limite et l'IA locale finit (`eye.test`, `eye.e2e` avec des services simulés ; **non testé avec une vraie clé Gemini**).
 - **Corrections gardées** : la case choisie ou confirmée à la main pour une phrase reste au montage suivant (`corrections.test`, `eye.e2e`).
 - **IA notées sur les vidéos finies** : part des cases gardées à l'export, l'ordre ne suit qu'avec assez de preuves (`corrections.test` ; **pas encore éprouvé sur de vraies vidéos**).
 - **Consigne tirée des corrections** (`engine/lessons`) : gardée seulement si elle fait mieux, y compris sur des phrases mises de côté (`six.test`, `six.e2e`, service simulé). **Non testé** avec une vraie clé Gemini.
 - **Bruit de la voix par DeepFilterNet** (`engine/deepfilter`), secours : l'ancien filtre. Sur 30 s de voix et un bruit ajouté, fidélité en dB (avant / ancien filtre / DeepFilterNet) : ventilateur 5 / 9,6 / 11,7 ; rue 5 / 5,1 / 11,6 ; clavier 5 / 5 / 17,3.
 - **Petites pages agrandies ×2** (`engine/upscale`) : original et cadrages gardés. Fidélité sur 3 pages réduites puis agrandies : 32,5 / 29,3 / 32,3 dB, contre 28,6 / 23,9 / 27,2 pour l'agrandissement ordinaire. Sans carte graphique : plusieurs secondes par morceau de 220 px. **Non testé** sur une vraie carte graphique.
+- **Voir sur mon téléphone** (`lib/phone`, `engine/phoneLink`, page `tel.html` et `src/tel`) : rendu en 720p, puis envoi direct (WebRTC) au téléphone qui a scanné le code. Des relais publics (Nostr, par Trystero) mettent les deux appareils en relation : ils voient leurs adresses internet et des messages chiffrés, jamais la vidéo ni la clé, qui reste après le « # » du lien. Essai complet entre deux navigateurs séparés, avec un relais local : vidéo reçue et lue, nouvelle version reçue sans rescanner, 90 Mo en 2 s sur la même machine (`phone.e2e`, `phone.test`). **Non testé** : un vrai téléphone, un vrai Wi-Fi, les relais publics. Pas de serveur de secours : si les deux réseaux refusent la liaison directe (4G d'un côté, réseau d'entreprise de l'autre), l'envoi ne passe pas.
+- **Webtoons et manhwas** (`engine/strip`) : la bande est reconnue (images très hautes, ou dessin qui continue d'une tranche à la suivante), recollée puis recoupée entre les dessins, sans perte. Essai sur un chapitre fabriqué avec de vrais dessins (29 tranches, 21 coupées en plein dessin) : 34 cases sur 34 retrouvées, aucune coupée, 4 s sans carte graphique. 175 planches de vrais comics importées : aucune prise pour une bande. Pas encore essayé sur un vrai chapitre du commerce. Seul « Case par case » défile ; les autres mises en scène traitent ces pages comme des pages de BD. `strip.test`, `cases.test`, `archives.e2e`.
+- **Un trait à la main sur le détail dont la voix parle** (`engine/pointing`, `findThing`, `handMarks`) : « regarde sa main », « tu vois ce symbole ». Le détail est cherché dans la case (Grounding DINO, 8 Go et plus), puis un second modèle (CLIP) vérifie. Sur un vrai numéro : 12 choses absentes, aucun trait ; 5 présentes, 3 entourées au bon endroit. Lent sans carte graphique : 4 à 14 s par détail, 8 au plus par vidéo. À la main : clic droit sur l'image (`menus.e2e`). `pointing.test`.
+- **La bulle se lit avec la voix** (`engine/readAlong`) : la réplique citée (grand modèle de sens, 8 Go et plus, ou la même langue, ou Claude) est retrouvée mot par mot sur la page ; ses mots s'allument au moment exact où ils sont dits, et la caméra tient la bulle. 9 répliques sur 38 phrases d'un vrai récit, aucune fausse.
+- **Personnages entiers** (`engine/bodies`) : chaque personnage de la tête aux pieds, même masqué, de dos ou tout petit (113 des 116 trouvés par le modèle d'origine sur 22 pages, pour 38 Mo au lieu de 121). La caméra vise le héros sans visage visible, ne coupe personne en deux quand il tient dans l'image, et les sous-titres l'évitent.
 - **Visages dessinés** (`engine/drawnFaces`) : 32 trouvés sur 7 pages, contre 9 (dont 2 faux) avant.
 - **Schémas posés par la voix** (`engine/spokenVisuals`) : règles strictes, sans IA. Sur une vraie voix de 2 min 06, les trois moments trouvés sont ceux qui avaient été choisis à la main, aucun en trop (`autoTools.test`, `autotools.e2e`). Sur un récit, seule la scène de deux mondes qui se percutent (ou dont l'un doit disparaître) est posée : les pages montrent le reste.
 - **Relecture du montage** (`engine/selfCheck`) : une correction ne reste que si sa remarque disparaît, sans nouvelle erreur ni coupe déplacée.
@@ -115,6 +120,10 @@ Aucun trouvé. La recherche de « TODO », « bientôt », « simulé » et « m
 | TransNetV2, Beat This! | MIT | coupes et temps ; versions figées dans le code |
 | CLAP (laion/clap-htsat-unfused) | Apache-2.0 | ambiance ; seule la partie son est téléchargée |
 | ml-random-forest | MIT | |
+| Trystero, noble-secp256k1, uqr | MIT | aperçu sur le téléphone |
+| llama.cpp (llama-server, Vulkan) | MIT | IA de l'application PC ; version officielle figée, vérifiée par son empreinte (`desktop/engine.cjs`) |
+| Qwen3.5 4B (GGUF) | Apache-2.0 | modèle de l'application PC ; version figée (`desktop/model.json`) |
+| node-llama-cpp | MIT | **écarté** : ne lit pas les images |
 | TRL, PEFT | Apache-2.0 | outil séparé (`outils/entrainement`), pas dans l'application |
 | PySceneDetect, ReelMimic | BSD-3, MIT | règle et idée reprises, aucun code |
 | AutoShot | MIT (code) | **écarté** : modèle seulement sur Baidu ou Google Drive, impossible à figer ; TransNetV2 fait le même travail |

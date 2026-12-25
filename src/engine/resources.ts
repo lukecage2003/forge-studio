@@ -1,4 +1,5 @@
 import type { Lane } from './queue';
+import { rest } from '../lib/rest';
 
 /**
  * RESOURCE GOVERNOR — how much background work this computer can take now.
@@ -102,7 +103,7 @@ export async function yieldToUI() {
   // a real turn for the page's timers at least every 100 ms (scheduler.yield alone lets input through
   // but makes timers wait: progress, notifications, autosave)
   if (wait > 0 || now - lastMacro > 100) {
-    await new Promise((r) => setTimeout(r, wait));
+    await rest(wait);
     lastMacro = performance.now();
     return;
   }

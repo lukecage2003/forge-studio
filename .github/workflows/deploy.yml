@@ -90,6 +90,7 @@ jobs:
           FORGE_OFFLINE=1 node tests/e2e/direct.e2e.cjs
           node tests/e2e/orchestrator.e2e.cjs
           node tests/e2e/eye.e2e.cjs
+          node tests/e2e/claude.e2e.cjs
           node tests/e2e/six.e2e.cjs
           node tests/e2e/delivery.e2e.cjs
           FORGE_OFFLINE=1 node tests/e2e/resume.e2e.cjs
@@ -107,6 +108,7 @@ jobs:
           node tests/e2e/publish.e2e.cjs
           node tests/e2e/atelier.e2e.cjs
           node tests/e2e/menus.e2e.cjs
+          node tests/e2e/phone.e2e.cjs
           FORGE_OFFLINE=1 node tests/e2e/visuals.e2e.cjs
           FORGE_OFFLINE=1 node tests/e2e/grading.e2e.cjs
           node tests/e2e/archives.e2e.cjs

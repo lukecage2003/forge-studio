@@ -35,18 +35,18 @@ const P = (enabled: boolean, billing: Billing, extra: Partial<ProviderSettings> 
 // « wllama » (processor) only takes short work: measured on the assistant, 200 s on one core for an empty
 // proposal, when Forge's own offline rules answer at once
 export const DEFAULT_ROUTES: Record<TaskKind, ProviderId[]> = {
-  'script.analyse': ['gemini', 'agnes', 'openrouter', 'groq', 'omniroute', 'webllm', 'ollama', 'lmstudio', 'local'],
-  'script.review': ['agnes', 'openrouter', 'gemini', 'groq', 'omniroute', 'webllm', 'ollama', 'lmstudio', 'local'],
-  'script.translate': ['gemini', 'agnes', 'openrouter', 'groq', 'omniroute', 'webllm', 'wllama', 'ollama', 'lmstudio'],
+  'script.analyse': ['gemini', 'agnes', 'openrouter', 'groq', 'omniroute', 'pc', 'webllm', 'ollama', 'lmstudio', 'local'],
+  'script.review': ['agnes', 'openrouter', 'gemini', 'groq', 'omniroute', 'pc', 'webllm', 'ollama', 'lmstudio', 'local'],
+  'script.translate': ['gemini', 'agnes', 'openrouter', 'groq', 'omniroute', 'pc', 'webllm', 'wllama', 'ollama', 'lmstudio'],
   'audio.transcribe': ['groq', 'gemini', 'local'],
-  'captions.punctuate': ['groq', 'openrouter', 'gemini', 'omniroute', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
+  'captions.punctuate': ['groq', 'openrouter', 'gemini', 'omniroute', 'pc', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
   // lettering: which words of a caption box are stressed (text), where the box sits on the frame (vision)
-  'captions.stress': ['groq', 'openrouter', 'gemini', 'agnes', 'omniroute', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
-  'captions.place': ['gemini', 'openrouter', 'omniroute', 'ollama', 'lmstudio', 'local'],
+  'captions.stress': ['groq', 'openrouter', 'gemini', 'agnes', 'omniroute', 'pc', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
+  'captions.place': ['gemini', 'openrouter', 'omniroute', 'pc', 'ollama', 'lmstudio', 'local'],
   // the panel and the camera move of each sentence, chosen by looking at the pages (engine/eye): vision only, Forge's own match stands behind
-  'edit.choose': ['gemini', 'openrouter', 'agnes', 'groq', 'omniroute', 'ollama', 'lmstudio'],
-  assistant: ['gemini', 'agnes', 'openrouter', 'groq', 'omniroute', 'webllm', 'ollama', 'lmstudio', 'local'],
-  classify: ['cloudflare', 'groq', 'openrouter', 'omniroute', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
+  'edit.choose': ['gemini', 'openrouter', 'agnes', 'groq', 'omniroute', 'pc', 'ollama', 'lmstudio'],
+  assistant: ['gemini', 'agnes', 'openrouter', 'groq', 'omniroute', 'pc', 'webllm', 'ollama', 'lmstudio', 'local'],
+  classify: ['cloudflare', 'groq', 'openrouter', 'omniroute', 'pc', 'webllm', 'wllama', 'ollama', 'lmstudio', 'local'],
   'connection.test': ['local'],
   'gemini.feature': ['gemini'],
 };
@@ -57,6 +57,8 @@ export function defaultConfig(): AiConfig {
     budget: 0,
     providers: {
       local: P(true, 'local'),
+      // turned on when its model is there (lib/autoInstall)
+      pc: P(false, 'local'),
       // off until the user chooses to download a model (hundreds of MB to a few GB)
       webllm: P(false, 'local'),
       wllama: P(false, 'local'),

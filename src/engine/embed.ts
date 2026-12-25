@@ -7,10 +7,10 @@
  *    compared with the drawings (engine/clip gives the picture side), no translation in between.
  * Always the compact version on the processor: the same answer on every machine, the one that was measured.
  */
-const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 
+import { TR } from './aiLibs';
 import { heavy, onRelease } from './jobs';
-import { hfFile, hfUrl, PATIENT_WORKER } from './hfModel';
+import { hfFile, hfUrl } from './hfModel';
 import { QUIET_MS, watchWorker } from './modelWait';
 
 export type Meaning = 'large' | 'small' | 'picture';
@@ -29,14 +29,13 @@ export const meaningFor = (memoryGb: number | null | undefined): 'large' | 'smal
 export const MODELS_ON_DISK = (memoryGb?: number) => [MODELS[meaningFor(memoryGb)], MODELS.picture];
 
 const code = `
-import { pipeline, env } from '${LIB}';
-env.allowLocalModels = false;
-${PATIENT_WORKER}
+${TR('pipeline')}
 let fe = null, loaded = '';
 self.onmessage = async (ev) => {
   const { id, texts, model } = ev.data;
   try {
     if (loaded !== model.repo) {
+      await engine(false);
       if (fe) await fe.dispose();
       fe = null; loaded = '';
       const progress_callback = (p) => { if (p.status === 'progress') self.postMessage({ id, type: 'load', p: (p.progress || 0) / 100 }); };

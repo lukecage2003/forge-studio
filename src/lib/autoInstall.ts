@@ -6,7 +6,8 @@
  */
 import { useSyncExternalStore } from 'react';
 import { detectHardware } from '../engine/hardware';
-import { cacheOf, toolPacks, type ToolPack } from './toolFiles';
+import { fetchPcBrain, pcBrain, roomyCard } from './pcApp';
+import { cacheOf, keyOf, toolPacks, type ToolPack } from './toolFiles';
 
 export type InstallState = 'idle' | 'checking' | 'installing' | 'waiting' | 'done' | 'off' | 'offline' | 'metered' | 'full' | 'private' | 'failed';
 export interface Install { state: InstallState; label: string; /** tools ready / all */ ready: number; total: number; /** MB already here / needed */ mb: number; mbTotal: number; failed: string[] }
@@ -39,7 +40,7 @@ export function installText(i: Install): string {
   }
 }
 
-const has = async (url: string) => { try { return !!(await (await caches.open(cacheOf(url))).match(url, { ignoreVary: true })); } catch { return false; } };
+const has = async (url: string) => { try { return !!(await (await caches.open(cacheOf(url))).match(keyOf(url), { ignoreVary: true })); } catch { return false; } };
 class NoRoom extends Error {}
 
 /** one file straight to the cache its engine reads: written as it arrives, never held whole in memory */
@@ -57,7 +58,7 @@ async function fetchInto(url: string, signal: AbortSignal, onMb: (mb: number) =>
   }));
   const headers: Record<string, string> = { 'content-type': r.headers.get('content-type') ?? 'application/octet-stream' };
   if (total && !zipped) headers['content-length'] = String(total);
-  try { await (await caches.open(cacheOf(url))).put(url, new Response(body, { headers })); } catch (e) {
+  try { await (await caches.open(cacheOf(url))).put(keyOf(url), new Response(body, { headers })); } catch (e) {
     if (signal.aborted || !navigator.onLine) throw e;
     if (/quota/i.test(`${(e as Error).name} ${(e as Error).message}`)) throw new NoRoom();
     throw e;
@@ -71,7 +72,18 @@ export const stopInstall = () => { ctl?.abort(); };
 export async function installed(): Promise<(ToolPack & { ready: boolean })[]> {
   const h = await detectHardware(), base = new URL((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/', location.href).href;
   const packs = toolPacks({ gpu: h.webgpu, f16: h.f16, memoryGb: h.memoryGb }, base);
-  return Promise.all(packs.map(async (p) => ({ ...p, ready: (await Promise.all(p.files.map(has))).every(Boolean) })));
+  const out = await Promise.all(packs.map(async (p) => ({ ...p, ready: (await Promise.all(p.files.map(has))).every(Boolean) })));
+  // the PC app keeps this one itself, out of the browser's caches
+  const b = await pcBrain();
+  if (b && (b.ready || (!b.error && roomyCard(b)))) out.push({ id: BRAIN, label: 'IA qui regarde les pages (carte graphique)', mb: Math.round(b.bytes / 1e6), files: [], ready: b.ready });
+  return out;
+}
+const BRAIN = 'brain';
+/** its model is there: Forge uses it from now on (the user can still turn it off) */
+export async function adoptPcBrain() {
+  const [{ setConfig }, { refreshModels }] = await Promise.all([import('../ai/config'), import('../ai/models')]);
+  await refreshModels('pc');
+  setConfig((c) => ({ ...c, providers: { ...c.providers, pc: { ...c.providers.pc, enabled: true } } }));
 }
 
 /** `busy`: Forge is working, the download waits. `asked`: the user pressed the button (limited connection allowed), for one tool or all of them. */
@@ -97,6 +109,7 @@ export async function install(busy: () => boolean, asked = false, only?: string)
       set({ state: 'installing', label: p.label, mb });
       let got = 0;
       try {
+        if (p.id === BRAIN) { await fetchPcBrain(mine.signal, (m) => set({ mb: mb + m })); await adoptPcBrain(); }
         for (const f of p.files) {
           while (busy()) { if (now.state !== 'waiting') set({ state: 'waiting' }); await new Promise((r) => setTimeout(r, 2000)); mine.signal.throwIfAborted(); }
           if (now.state !== 'installing') set({ state: 'installing' });
@@ -104,6 +117,7 @@ export async function install(busy: () => boolean, asked = false, only?: string)
         }
         // nothing kept although nothing failed: a private window
         if (!(await Promise.all(p.files.map(has))).every(Boolean)) throw new Error('non gardé');
+        if (p.old) { const c = await caches.open(cacheOf(p.files[p.files.length - 1])); for (const k of await c.keys()) if (p.old.test(k.url)) await c.delete(k); }
         ready++; mb += p.mb; set({ ready, mb });
       } catch (e) {
         if (mine.signal.aborted) return set({ state: 'off' });

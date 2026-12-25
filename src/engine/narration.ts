@@ -64,7 +64,8 @@ const OPENS = new Set('et mais puis car donc quand alors sauf pour or parce pend
 /** words that begin a group: where to cut when nothing else shows (a transcription without punctuation) */
 const BEGINS = new Set('le la les un une il elle ils elles je tu on nous vous ce cest son sa ses the a an he she they it we you his her their'.split(' '));
 /** words that call for what follows: a hesitation after one of them is not the end of an idea */
-const HOLDS = new Set('le la les un une des de du d l au aux et ou que qui pour par sur dans en a ce cette ces son sa ses notre votre leur autre the of to in on and or that for with his her their our this'.split(' '));
+const HOLDS = new Set('le la les un une des de du d l au aux et ou où que qui pour par sur dans en a à ce cet cette ces cest son sa ses notre votre leur autre il ils je tu on ne se me te y si comme dont très trop plus the of to in on and or that for with his her their our this he she they we i'.split(' '));
+export const holdsOn = (w: string) => HOLDS.has(plainWord(w));
 const plainWord = (w: string) => w.toLowerCase().replace(/[^\p{L}]/gu, '');
 /** what one picture tells: about 2.6 s, never under 1.1 s, and no more than 5 s when the sentence offers a place to cut */
 const IDEA = { aim: 2.6, min: 1.1, max: 5 };
@@ -83,7 +84,7 @@ export function ideasOf(sentences: Sentence[]): Sentence[] {
       if (!k) return 0;
       const before = w[k - 1].w;
       if (/[,;:.…!?»”"—–)]$/.test(before) || /^[«“"(]/.test(x.w)) return 0;
-      if (HOLDS.has(plainWord(before))) return Infinity;
+      if (holdsOn(before)) return Infinity;
       // some transcriptions stretch a word over the silence after it: far longer than its letters take, it holds a pause
       if (x.s - w[k - 1].e >= 0.25 || x.s - w[k - 1].s >= 0.45 + 0.075 * before.length) return 0.2;
       return OPENS.has(plainWord(x.w)) ? 0.5 : BEGINS.has(plainWord(x.w)) ? 1 : Infinity;
@@ -107,4 +108,10 @@ export function ideasOf(sentences: Sentence[]): Sentence[] {
       return { ...se, text: part.map((x) => x.w).join(' '), s: start(a), e: b < n ? part[part.length - 1].e : se.e, words: part };
     });
   });
+}
+
+/** what gets a picture of its own in the edit: an idea; a storyboard, a twin video or the cues of a script count by sentence */
+export function storySentences(p: Project, board = false): Sentence[] {
+  const { sentences } = narration(p);
+  return board || p.twin?.picks.length || p.scriptCues?.length ? sentences : ideasOf(sentences).filter((s) => /[\p{L}\p{N}]/u.test(s.text));
 }

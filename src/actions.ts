@@ -21,6 +21,7 @@ import { gutterAt, mergeShots, reframe, splitAxis, splitRect } from './engine/pa
 import type { PageCut } from './engine/detect';
 import { PAGE_KINDS, type PageKind } from './types';
 import { panelOf, withFix } from './engine/corrections';
+import { withPanel } from './engine/staging';
 import { alone } from './engine/mix';
 import { uid } from './lib/util';
 import { informative } from './lib/mediaLibrary';
@@ -34,15 +35,18 @@ export async function importPages(files: File[], opts: { autoCut?: boolean } = {
   if (!files.length) return;
   setUI({ busy: 'Lecture des fichiers…' });
   try {
-    const { pages: imgs, errors } = await filesToPages(files, (label) => setUI({ busy: label }));
+    const read = await filesToPages(files, (label) => setUI({ busy: label })), { errors } = read, { joinStrips } = await import('./engine/strip');
+    // a webtoon comes in slices cut anywhere: put back end to end, then cut where nothing is drawn
+    const imgs = opts.autoCut === false ? read.pages : await joinStrips(read.pages, (label) => setUI({ busy: label }));
     errors.forEach((e) => toast(e, 'error'));
     if (!imgs.length) return;
+    if (imgs.some((x) => x.strip)) toast('Webtoon reconnu : la bande est recoupée entre les dessins, et défilera avec ta voix.');
     const pages: Page[] = [];
     for (let i = 0; i < imgs.length; i++) {
       setUI({ busy: `Préparation des pages ${i + 1}/${imgs.length}…` });
       try {
         const { id, asset } = await importImage(imgs[i].blob);
-        pages.push({ id: uid('pg_'), name: imgs[i].name, mediaId: id, width: asset.width, height: asset.height, source: imgs[i].source, srcIndex: imgs[i].srcIndex, srcCount: imgs[i].srcCount, kindWhy: imgs[i].hint });
+        pages.push({ id: uid('pg_'), name: imgs[i].name, mediaId: id, width: asset.width, height: asset.height, source: imgs[i].source, srcIndex: imgs[i].srcIndex, srcCount: imgs[i].srcCount, kindWhy: imgs[i].hint, ...(imgs[i].strip ? { strip: true as const } : {}) });
       } catch {
         toast(`${imgs[i].name} : image illisible, ignorée.`, 'error');
       }
@@ -99,7 +103,7 @@ export function applyPageAnalysis(pageIds: string[], cuts: Map<string, PageCut &
       if (cut.by === 'ia') byAI++;
       const cls = classifyPage(a.img, a.width, a.height, cut, {
         srcIndex: pg.srcIndex ?? 0, srcCount: pg.srcCount ?? 1, medianAspect: aspects.get(pg.source ?? '') ?? 0.65,
-        hint: pg.kindWhy, prevKind: prev.source === pg.source ? prev.kind : undefined, bubbles: cut.bubbles,
+        hint: pg.kindWhy, strip: pg.strip, prevKind: prev.source === pg.source ? prev.kind : undefined, bubbles: cut.bubbles,
       });
       const pt = texts.get(pg.id);
       const byText = pt && !(pg.kindWhy && cls.why === 'ComicInfo.xml') ? kindFromText(pt, cut.bubbles, cut.diag?.biggest ?? (cut.kind === 'splash' ? 1 : 0), cut.kind === 'panels' ? cut.rects.length : 0) : null;
@@ -168,7 +172,7 @@ export async function redetect(pageId: string) {
   if (!pg || !a) return;
   if (pg.locked) { toast('Page verrouillée : déverrouille-la pour relancer la détection.', 'error'); return; }
   setUI({ busy: 'Lecture des cases…' });
-  const cut = await cutPageSmart(pg.mediaId, a.img, a.width, a.height, project.readingOrder === 'rtl').finally(() => setUI({ busy: null }));
+  const cut = await cutPageSmart(pg.mediaId, a.img, a.width, a.height, project.readingOrder === 'rtl', pg.strip).finally(() => setUI({ busy: null }));
   update((p) => ({ ...p, pages: p.pages.map((x) => (x.id === pageId ? { ...x, cut: cut.kind, cutBy: cut.by, bubbles: cut.bubbles } : x)) }));
   replacePageShots(pageId, cut.rects, cut.kind === 'panels' ? undefined : cut.kind);
   const who = cut.by === 'ia' ? ' (IA locale)' : '';
@@ -645,24 +649,25 @@ export async function analyzeComics(engine: 'local' | 'google', wait = false) {
   }
 }
 
-/** describe the panels with the local model that sees pictures (a task, on the processor) */
+/** describe the panels with the local model that sees pictures (a task: on the graphics card in the PC app, else on the processor) */
 export async function describePanels() {
   const { panelsToSee } = await import('./engine/seePanels');
   const { WLLAMA, wllamaFor } = await import('./ai/providers/wllama');
   const n = panelsToSee(getState().project).length;
   if (!n) { toast('Description des cases : toutes les cases sont déjà décrites, ou aucune planche n’est importée.'); return; }
+  const { runTask } = await import('./production/kinds'), { pcBrain } = await import('./lib/pcApp');
+  if ((await pcBrain())?.ready) { toast('Description des cases ajoutée à la file de tâches'); void runTask('comics.see', { n, pc: true }); return; }
   if (wllamaFor((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? null) !== 'qwen3-vl-2b') { toast('Description des cases : il faut un ordinateur avec 8 Go de mémoire.', 'error'); return; }
   const { hfKept } = await import('./engine/hfModel');
   const M = WLLAMA['qwen3-vl-2b'], have = (await Promise.all(M.files.map(hfKept))).every(Boolean);
   if (!window.confirm(`Décrire ${n} case${n > 1 ? 's' : ''} sur ton ordinateur ?\n\n${have ? '' : `Un modèle de ${(M.mb / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go sera téléchargé une seule fois. `}C’est long : de 15 secondes (application PC) à plus d’une minute par case (site). Tu peux continuer à monter, mettre en pause ou arrêter depuis la file de tâches.`)) return;
-  const { runTask } = await import('./production/kinds');
   toast('Description des cases ajoutée à la file de tâches');
   void runTask('comics.see', { n });
 }
 
 /** pick another panel for a placed shot (keeps its timing) */
 export function swapPanel(shotId: string, pageId: string, rect: Rect) {
-  update((p) => ({ ...withFix(p, shotId, pageId, rect), shots: p.shots.map((s) => (s.id === shotId ? { ...s, pageId, rect, focus: undefined, zone: undefined, match: s.match ? { ...s.match, conf: 1 } : undefined } : s)) }));
+  update((p) => { const x = withPanel(withFix(p, shotId, pageId, rect), shotId, pageId, rect); return { ...x, shots: x.shots.map((s) => (s.id === shotId ? { ...s, match: s.match ? { ...s.match, conf: 1 } : undefined } : s)) }; });
 }
 const confirmed = (p: Project, id: string) => { const s = p.shots.find((x) => x.id === id); return s?.pageId ? withFix(p, id, s.pageId, panelOf(s)) : p; };
 export const confirmMatch = (shotId: string) =>
@@ -1342,7 +1347,7 @@ export async function measureMyVoice(): Promise<string | null> {
 export async function skipNonComics(onProgress?: (i: number, n: number) => void): Promise<string[]> {
   const { readLines } = await import('./engine/paddleOcr');
   const { notComics, pageStats } = await import('./engine/classify');
-  const pages = getState().project.pages.filter((g) => !g.skip && g.kind !== 'cover' && g.kindWhy !== 'choisi à la main' && g.kindWhy !== 'ComicInfo.xml');
+  const pages = getState().project.pages.filter((g) => !g.skip && !(g.strip && (g.srcIndex ?? 0) < (g.srcCount ?? 1) - 2) && g.kind !== 'cover' && g.kindWhy !== 'choisi à la main' && g.kindWhy !== 'ComicInfo.xml');
   const found = new Map<string, { kind: PageKind; why: string }>();
   for (const [i, g] of pages.entries()) {
     onProgress?.(i, pages.length);

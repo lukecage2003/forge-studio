@@ -36,10 +36,10 @@ export const toWatch = new Map<string, Blob>();
 
 export function registerKinds(q: TaskQueue) {
   /* ---------------------------------------------------- comics pages */
-  q.register<{ pageId: string; mediaId: string; name: string; rtl: boolean }, { pageId: string; cut: Cut }>({
+  q.register<{ pageId: string; mediaId: string; name: string; rtl: boolean; strip?: true }, { pageId: string; cut: Cut }>({
     kind: 'pages.detect', lane: 'heavy', family: 'panels', keepResult: true, priority: 60,
     label: (p) => `Lecture des cases · ${p.name}`,
-    key: (p) => `${p.mediaId}|${p.rtl}`,
+    key: (p) => `${p.mediaId}|${p.rtl}${p.strip ? '|bande' : ''}`,
     guard: (p) => `${pid()}|${p.pageId}`,
     run: async (ctx, p) => {
       await ensureMedia(p.mediaId, 'image');
@@ -48,17 +48,19 @@ export function registerKinds(q: TaskQueue) {
       ctx.progress(0.2);
       // the same page seen before (another project, a re-import): its panels come back at once
       const { cachedAnalysis, pageSignature } = await import('../lib/analysisCache');
-      return { pageId: p.pageId, cut: await cachedAnalysis('detect', pageSignature(a.img, a.width, a.height), p.rtl ? 'rtl' : '', () => cutPageSmart(p.mediaId, a.img, a.width, a.height, p.rtl)) };
+      return { pageId: p.pageId, cut: await cachedAnalysis('detect', pageSignature(a.img, a.width, a.height), p.strip ? 'bande' : p.rtl ? 'rtl' : '', () => cutPageSmart(p.mediaId, a.img, a.width, a.height, p.rtl, p.strip)) };
     },
   });
 
   // pages that may not be story pages (few balloons, first or last pages of a file): their text says what they are
-  q.register<{ pageId: string; mediaId: string; srcIndex: number; srcCount: number }, { pageId: string; text: PageText | null; not?: NotComics; note?: string }>({
+  q.register<{ pageId: string; mediaId: string; srcIndex: number; srcCount: number; strip?: true }, { pageId: string; text: PageText | null; not?: NotComics; note?: string }>({
     kind: 'pages.text', lane: 'heavy', family: 'tesseract', keepResult: true, priority: 55, maxAttempts: 2,
     label: () => 'Lecture du texte de la page',
     key: (p) => p.mediaId,
     guard: (p) => `${pid()}|${p.pageId}`,
     run: async (ctx, p) => {
+      // a stretch of a webtoon is always story: a few words on an empty stretch are its narration
+      if (p.strip) return { pageId: p.pageId, text: null, note: 'bande verticale' };
       const det = ctx.input<{ cut: Cut }>('pages.detect')[0];
       const suspect = (det?.cut.bubbles ?? -1) <= 2 || p.srcIndex < 6 || p.srcIndex >= p.srcCount - 4;
       await ensureMedia(p.mediaId, 'image');
@@ -161,7 +163,7 @@ export function registerKinds(q: TaskQueue) {
 
   q.register<{ mediaId: string; engine: 'whisper' | 'gemini' | 'ai'; model: string }, { words: Word[]; via: string }>({
     kind: 'rush.transcribe', lane: 'heavy', family: 'whisper', keepResult: true, priority: 75, maxAttempts: 4,
-    label: (p) => `Transcription du rush (${p.engine === 'gemini' ? 'Google' : p.engine === 'ai' ? 'IA' : `Whisper ${p.model}`})`,
+    label: (p) => `Transcription du rush (${p.engine === 'gemini' ? 'Google' : p.engine === 'ai' ? 'IA' : 'sur ton ordinateur'})`,
     key: (p) => `${p.mediaId}|${p.engine}|${p.model}`,
     // words corrected by hand during the transcription are never overwritten silently
     guard: (p) => { const a = aroll(p.mediaId); return `${pid()}|${p.mediaId}|${a ? wordsPrint(a.words) : 'x'}`; },
@@ -234,16 +236,16 @@ export function registerKinds(q: TaskQueue) {
   });
 
   /* ---------------------------------------------------- what each panel shows (a local model that sees) */
-  q.register<{ n: number }, [string, import('../engine/seePanels').Seen][]>({
+  q.register<{ n: number; /** by the PC app's own AI */ pc?: boolean }, [string, import('../engine/seePanels').Seen][]>({
     kind: 'comics.see', lane: 'heavy', family: 'llama', keepResult: true, priority: 18, maxAttempts: 2,
-    label: (p) => `Description des cases (${p.n}, sur le processeur)`,
+    label: (p) => `Description des cases (${p.n}, sur ${p.pc ? 'ta carte graphique' : 'le processeur'})`,
     key: (p) => `${pid()}|${p.n}|${Date.now()}`,
     guard: () => pid(),
-    run: async (ctx) => {
-      const { seePanels } = await import('../engine/seePanels');
+    run: async (ctx, { pc }) => {
+      const { lookerOf, seePanels } = await import('../engine/seePanels');
       const { onWllamaProgress } = await import('../ai/providers/wllama');
       const off = onWllamaProgress((x) => ctx.progress(0, x < 1 ? `Téléchargement du modèle : ${Math.round(x * 100)} %` : 'Démarrage du modèle'));
-      return seePanels(getState().project, 'qwen3-vl-2b', async (i, n, ms) => {
+      return seePanels(getState().project, await lookerOf(!!pc), async (i, n, ms) => {
         ctx.progress(i / Math.max(1, n), `Case ${i + 1} / ${n}${ms ? ` · encore ${Math.max(1, Math.round((ms * (n - i)) / 60000))} min` : ''}`);
         await ctx.checkpoint();
       }).finally(off);
@@ -408,14 +410,14 @@ export function registerKinds(q: TaskQueue) {
   });
 
   /* ---------------------------------------------------- drawn faces (the camera aims at them) */
-  q.register<{ pageIds: string[] }, { pageId: string; faces: NonNullable<Project['pages'][number]['faces']> }[]>({
+  q.register<{ pageIds: string[] }, { pageId: string; faces: NonNullable<Project['pages'][number]['faces']>; bodies?: Project['pages'][number]['bodies'] }[]>({
     kind: 'pages.faces', lane: 'heavy', family: 'faces', keepResult: true, priority: 22, maxAttempts: 2,
-    label: (p) => `Visages dessinés (${p.pageIds.length} page${p.pageIds.length > 1 ? 's' : ''}, détecteur de dessins local)`,
+    label: (p) => `Personnages et visages (${p.pageIds.length} page${p.pageIds.length > 1 ? 's' : ''}, sur ton ordinateur)`,
     key: (p) => `${pid()}|${p.pageIds.join(',')}`,
     guard: (p) => `${pid()}|${p.pageIds.join(',')}`,
     run: async (ctx, p) => {
       const { detectPageFaces } = await import('../engine/pageFaces');
-      const out: { pageId: string; faces: NonNullable<Project['pages'][number]['faces']> }[] = [];
+      const out: { pageId: string; faces: NonNullable<Project['pages'][number]['faces']>; bodies?: Project['pages'][number]['bodies'] }[] = [];
       for (const [i, id] of p.pageIds.entries()) {
         const pg = getState().project.pages.find((x) => x.id === id);
         if (!pg) continue;
@@ -423,7 +425,13 @@ export function registerKinds(q: TaskQueue) {
         const a = getImage(pg.mediaId);
         // no model here (offline, blocked): the camera simply keeps its usual aim
         try {
-          if (a) { const { cachedAnalysis, pageSignature } = await import('../lib/analysisCache'); out.push({ pageId: id, faces: await cachedAnalysis('faces', pageSignature(a.img, a.width, a.height), 'near1:' + (pg.panels ?? []).map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join()).join(';'), () => detectPageFaces(a.img as HTMLImageElement, pg.panels)) }); }
+          if (a) {
+            const { cachedAnalysis, pageSignature } = await import('../lib/analysisCache'), sig = pageSignature(a.img, a.width, a.height), cut = (pg.panels ?? []).map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join()).join(';');
+            const faces = await cachedAnalysis('faces', sig, 'near1:' + cut, () => detectPageFaces(a.img as HTMLImageElement, pg.panels));
+            // whole characters: a page without them (the model can't run here) keeps its faces
+            const bodies = await cachedAnalysis('bodies', sig, cut, async () => (await import('../engine/bodies')).pageBodies(a.img, a.width, a.height, pg.panels, yieldToUI)).catch((e) => { console.warn('Personnages entiers :', (e as Error).message); return undefined; });
+            out.push({ pageId: id, faces, bodies });
+          }
         } catch { return out; }
         ctx.progress((i + 1) / p.pageIds.length, `Page ${i + 1} / ${p.pageIds.length}`);
         await ctx.checkpoint();
@@ -433,8 +441,9 @@ export function registerKinds(q: TaskQueue) {
     commit: (res) => {
       const n = res.reduce((k, r) => k + r.faces.length, 0);
       void import('../engine/pro').then((P) => {
-        update((pr) => P.withFaceAim({ ...pr, pages: pr.pages.map((pg) => { const r = res.find((x) => x.pageId === pg.id); return r ? { ...pg, faces: r.faces } : pg; }) }));
-        if (n) toast(`Caméra : ${n} visage${n > 1 ? 's' : ''} dessiné${n > 1 ? 's' : ''} repéré${n > 1 ? 's' : ''}, les zooms visent les yeux (Ctrl+Z pour annuler).`);
+        update((pr) => P.withFaceAim({ ...pr, pages: pr.pages.map((pg) => { const r = res.find((x) => x.pageId === pg.id); return r ? { ...pg, faces: r.faces, ...(r.bodies ? { bodies: r.bodies } : {}) } : pg; }) }));
+        const m = res.reduce((k, r) => k + (r.bodies?.length ?? 0), 0);
+        if (n || m) toast(`Caméra : ${Math.max(n, m)} personnage${Math.max(n, m) > 1 ? 's' : ''} repéré${Math.max(n, m) > 1 ? 's' : ''}, la caméra les vise et les garde entiers (Ctrl+Z pour annuler).`);
       });
     },
   });
@@ -497,6 +506,23 @@ export function registerKinds(q: TaskQueue) {
       try { const { workspace } = await import('../lib/studio'); const ws = workspace(); if (ws) { await ws.putExport(p.name, blob); saved = true; } } catch { /* download stays possible */ }
       if (report) ctx.progress(1, `${report.width}×${report.height} · ${report.fps.toFixed(0)} i/s · ${report.lufs != null ? report.lufs.toFixed(1) + ' LUFS' : 'pas de son'}${report.black.length ? ` · ${report.black.length} passage(s) noir(s)` : ''}`);
       return { file: p.name, size: blob.size, sec, saved, report };
+    },
+  });
+
+  /* ---------------------------------------------------- the film for the phone (lib/phone) */
+  q.register<{ at: number }, { size: number }>({
+    kind: 'phone', lane: 'render', keepResult: true, priority: 60, maxAttempts: 1,
+    label: () => 'Aperçu pour le téléphone',
+    key: (p) => `${pid()}|${p.at}`,
+    run: async (ctx) => {
+      // after a closed tab nobody waits for it any more
+      if (ctx.task.interrupted) return { size: 0 };
+      const { exportMp4, PHONE_SCALE } = await import('../engine/export');
+      const blob = await exportMp4(structuredClone(getState().project), {
+        quality: 'publish', fps: 30, scale: PHONE_SCALE, signal: ctx.signal, onProgress: (x, label) => ctx.progress(x, label), step: async () => { await ctx.checkpoint(); await yieldToUI(); },
+      });
+      renders.set(ctx.task.id, blob);
+      return { size: blob.size };
     },
   });
 
@@ -584,8 +610,8 @@ export async function analysePages(pageIds: string[]) {
   for (const id of pageIds) {
     const pg = p.pages.find((x) => x.id === id);
     if (!pg) continue;
-    const d = enqueue('pages.detect', { pageId: pg.id, mediaId: pg.mediaId, name: pg.name, rtl }, { group: 'import' });
-    const t = enqueue('pages.text', { pageId: pg.id, mediaId: pg.mediaId, srcIndex: pg.srcIndex ?? 0, srcCount: pg.srcCount ?? 1 }, { after: [d.id], group: 'import' });
+    const d = enqueue('pages.detect', { pageId: pg.id, mediaId: pg.mediaId, name: pg.name, rtl, ...(pg.strip ? { strip: true as const } : {}) }, { group: 'import' });
+    const t = enqueue('pages.text', { pageId: pg.id, mediaId: pg.mediaId, srcIndex: pg.srcIndex ?? 0, srcCount: pg.srcCount ?? 1, ...(pg.strip ? { strip: true as const } : {}) }, { after: [d.id], group: 'import' });
     ids.push(d.id, t.id);
   }
   // drawn faces after the panels, in the background (local, free): the camera will aim at them
@@ -634,6 +660,26 @@ export async function renderVideo(o: { name: string; quality: 'publish' | 'high'
   // the quality review of the project as it is rendered, kept with the render in the queue
   const qc = enqueue('qc', { at: Date.now() }, { group: 'render', priority: 90 });
   return enqueue('render', { ...o, format: o.format ?? getState().project.format }, { group: 'render', after: [qc.id] });
+}
+
+/** the film at the phone's size, once made; stopped with its signal */
+export async function phoneFilm(signal: AbortSignal, tell: (x: number, note?: string) => void): Promise<Blob> {
+  await startOrchestrator();
+  const t = enqueue('phone', { at: Date.now() }, { group: 'render', force: true });
+  return new Promise((ok, no) => {
+    const end = (f: () => void) => { off(); signal.removeEventListener('abort', stop); f(); renders.delete(t.id); };
+    const stop = () => { queue.cancel(t.id); end(() => no(new DOMException('Arrêté', 'AbortError'))); };
+    const look = () => {
+      const x = queue.get(t.id);
+      if (!x) return;
+      const blob = renders.get(t.id);
+      if (x.state === 'done' && blob) end(() => ok(blob));
+      else if (x.state === 'done' || x.state === 'failed' || x.state === 'cancelled') end(() => no(new Error(x.error?.message ?? 'La préparation de la vidéo s’est arrêtée.')));
+      else tell(x.state === 'running' || x.state === 'paused' ? x.progress : 0, x.state === 'running' ? x.note : x.state === 'paused' ? 'En pause' : 'Attend la fin des autres tâches…');
+    };
+    const off = queue.subscribe(look);
+    if (signal.aborted) stop(); else { signal.addEventListener('abort', stop); look(); }
+  });
 }
 
 export const scriptHash = () => hashOf(getState().project.script ?? '');

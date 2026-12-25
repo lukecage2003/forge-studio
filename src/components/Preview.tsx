@@ -11,6 +11,7 @@ import { pause, seek, toggle } from '../engine/transport';
 import { layoutShots, segmentsOf, videoDuration } from '../engine/timeline';
 import { arollPlayer, overlayVideos } from '../engine/video';
 import { OverlayHandle } from './OverlayHandle';
+import { HandPen } from './HandPen';
 import { toSource } from '../engine/speech';
 import { download, fmtTime } from '../lib/util';
 import { buttonMenu, contextMenu, tidy } from '../lib/menu';
@@ -162,6 +163,7 @@ export function Preview() {
   };
   const previewMenu = (withShot = true) => tidy([
     { label: 'Enregistrer cette image', title: 'PNG à la taille de l’export', run: saveFrame },
+    ...(project.shots.length || project.aroll ? [{ label: 'Voir sur mon téléphone', title: 'Un code à scanner, la vidéo joue comme dans TikTok', run: () => setUI({ phoneOpen: true }) }] : []),
     { label: 'Affichage', items: [
       { label: 'Plein écran', run: () => void screenRef.current?.requestFullscreen?.().catch(() => {}) },
       { label: 'Lecture en boucle', checked: loop, run: () => setUI({ loop: !loop }) },
@@ -177,6 +179,7 @@ export function Preview() {
         <div className="screen" ref={screenRef} style={{ width: size.w, height: size.h }}>
           <canvas ref={canvasRef} width={W} height={H} onClick={() => toggle()} onContextMenu={(e) => { pause(); contextMenu(e, previewMenu(), idx < 0 ? 'Aperçu' : `Plan ${idx + 1}`); }} />
           <OverlayHandle W={FORMATS[project.format].w} H={FORMATS[project.format].h} scale={size.w / FORMATS[project.format].w} />
+          <HandPen />
           {safe && project.format === '9:16' && (
             <div className="safe-zones" aria-hidden="true">
               <div className="sz top" /><div className="sz bottom" /><div className="sz right" />

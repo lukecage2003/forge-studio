@@ -16,6 +16,8 @@ const baseUrl = () => (import.meta as unknown as { env?: { BASE_URL?: string } }
 /** register the model cache worker (no effect where service workers are unavailable) */
 export function registerModelCache(): Promise<ServiceWorkerRegistration | null> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !/^(https?|app):/.test(location.protocol)) return Promise.resolve(null);
+  // a page opened while the worker was starting can miss its first claim, and would use nothing of what is stored
+  void navigator.serviceWorker.ready.then((r) => { if (!navigator.serviceWorker.controller) r.active?.postMessage('claim'); });
   return navigator.serviceWorker.register(baseUrl() + 'sw-models.js', { scope: baseUrl() }).catch(() => null);
 }
 
@@ -34,6 +36,8 @@ export const TOOL_CHECKS: { id: string; warm: () => Promise<unknown> }[] = [
     warm: async () => (await import('../engine/understand')).pageText(blank(), 96, 96) },
   { id: 'faces',
     warm: async () => { await (await import('../engine/faces')).faceDetector(); await (await import('../engine/drawnFaces')).drawnFaces(blank(), 96, 96); } },
+  { id: 'bodies',
+    warm: async () => (await import('../engine/bodies')).pageBodies(blank(), 96, 96) },
   { id: 'lama',
     warm: async () => { const c = blank(); const ok = await (await import('../engine/lama')).fillHole(c, { x: 0, y: 0, w: 96, h: 96 }, 1, c, { x: 0, y: 0, w: 96, h: 96 }); if (!ok) throw new Error('modèle indisponible'); } },
   { id: 'enlarge',
@@ -94,4 +98,5 @@ export async function clearModelCache() {
   if (typeof caches === 'undefined') return;
   await caches.delete(CACHE);
   await caches.delete(HF_CACHE);
+  await (await import('./pcApp')).pcBrain('remove');
 }

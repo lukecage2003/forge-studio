@@ -1,4 +1,4 @@
-import { CPU_THREADS } from './hardware';
+import { ORT_CPU } from './aiLibs';
 import { HF_FILE, hfUrl } from './hfModel';
 import { heavy, onRelease } from './jobs';
 import { QUIET_MS, watchWorker, withQuietLimit } from './modelWait';
@@ -8,7 +8,6 @@ import { QUIET_MS, watchWorker, withQuietLimit } from './modelWait';
  * Apache-2.0, 62 MB) reads the picture once (1 to 10 s on the processor), then each gesture answers at once.
  * It is the way out when the automatic cut-out finds no character. The picture itself is never changed: a mask.
  */
-const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 const file = (n: string) => hfUrl('onnx-community/sam2.1-hiera-tiny-ONNX', 'b9034919d2d898944252ac8984061e0efa48ed21', `onnx/${n}`);
 const FILES = ['vision_encoder_uint8.onnx', 'vision_encoder_uint8.onnx_data', 'prompt_encoder_mask_decoder_uint8.onnx', 'prompt_encoder_mask_decoder_uint8.onnx_data'];
 /** side of the picture the network reads, and of the mask it gives */
@@ -19,9 +18,7 @@ const MASK = 256;
 export interface Gestures { box: { x: number; y: number; w: number; h: number } | null; points: { x: number; y: number; keep: boolean }[] }
 
 const code = `
-import * as ort from '${ORT}ort.wasm.min.mjs';
-ort.env.wasm.wasmPaths = '${ORT}';
-ort.env.wasm.numThreads = ${CPU_THREADS};
+${ORT_CPU}
 ${HF_FILE}
 let enc = null, dec = null, emb = null, embKey = '';
 const load = async (urls) => {

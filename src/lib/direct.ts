@@ -7,9 +7,12 @@
  */
 import { amend, getState, setUI, update } from '../store';
 import { toast } from '../components/Toast';
+import { claudeState } from '../claude/link';
+import { rest } from './rest';
 
 export type DirectStep = 'transcription' | 'planches' | 'montage' | 'voix' | 'fini';
 export interface DirectState { running: boolean; step: DirectStep | null; detail: string; error?: string;
+  /** voice and pages are ready and Claude is linked: it chooses the panels (src/claude) */ forClaude?: boolean;
   /** the voice is there, the pages not yet: the edit waits for them */ waitPages?: boolean;
   /** what the edit took out of the voice by itself (repetitions, hesitations, long blanks), undoable with « Remettre » */
   cleaned?: { reps: number; hes: number; blanks: number; seconds: number };
@@ -95,7 +98,8 @@ export function maybeDirect() {
   const m = missing();
   // the voice alone is enough to start: it is transcribed while the pages come (dropped, or from the Encyclopédie)
   if (m.voice || state.running || edited()) return;
-  void directEdit();
+  // linked to the user's own Claude: it looks at the pages and chooses, Forge only gets everything ready
+  void directEdit({ prepareOnly: claudeState().link === 'on' });
 }
 
 /**
@@ -141,11 +145,21 @@ export async function restoreCleaned() {
   return true;
 }
 
-export async function directEdit(): Promise<boolean> {
+/** the voice without its repetitions, hesitations and long blanks, as the edit will use it (heard once, then remembered) */
+export async function cleanVoice(p: import('../types').Project) {
+  const T = await import('../engine/tighten'), V = await import('../engine/voiceClean');
+  await V.analyseVoices(p).catch(() => undefined);
+  const pts = T.tightPoints(p, V.voicesMeasured(p) ? V.voiceCuts(p) : undefined, V.voiceLevel(p));
+  // only the voice is cut here: the panels waiting to be edited have no time yet
+  return { pts, audio: pts.length ? T.withTightening({ ...p, shots: [] }, pts).audio : p.audio };
+}
+
+/** `prepareOnly`: the voice and the pages made ready, the edit left to whoever chooses the panels */
+export async function directEdit({ prepareOnly = false }: { prepareOnly?: boolean } = {}): Promise<boolean> {
   if (state.running) return false;
   const m = missing();
   if (m.voice) { toast('Il manque ta voix : dépose ton fichier audio ou enregistre-toi au prompteur.', 'error'); return false; }
-  set({ running: true, step: 'transcription', detail: '', error: undefined, waitPages: false, cleaned: undefined, scriptFrom: undefined });
+  set({ running: true, step: 'transcription', detail: '', error: undefined, waitPages: false, cleaned: undefined, scriptFrom: undefined, forClaude: false });
   try {
     const K = await import('../production/kinds');
     const { queue, startOrchestrator } = await import('../production/orchestrator');
@@ -160,7 +174,7 @@ export async function directEdit(): Promise<boolean> {
       if (ids.length) await queue.idle(ids);
       // the words are written into the project just after the task ends (its commit): wait for them
       const count = () => getState().project.audio.filter((a) => a.kind === 'voice').reduce((n, a) => n + (a.words?.length ?? 0), 0);
-      for (let k = 0; k < 40 && !count() && ids.some((id) => queue.get(id)?.state === 'done'); k++) await new Promise((r) => setTimeout(r, 250));
+      for (let k = 0; k < 40 && !count() && ids.some((id) => queue.get(id)?.state === 'done'); k++) await rest(250);
       const words = count();
       if (!words && !getState().project.script?.trim()) throw new Error('la transcription de ta voix a échoué (réseau ?) : colle ton script dans « Script » et relance, le montage suivra ton texte');
     }
@@ -171,7 +185,7 @@ export async function directEdit(): Promise<boolean> {
     for (let k = 0; missing().pages; k++) {
       if (k > 3600) throw new Error('il manque tes planches : dépose ton PDF, CBZ, CBR ou tes images, puis « Réessayer »');
       set({ waitPages: true, detail: 'Il manque tes planches : dépose le PDF du bon numéro (ou envoie-le depuis l’Encyclopédie). Ta voix est déjà écoutée.' });
-      await new Promise((r) => setTimeout(r, 500));
+      await rest(500);
     }
     set({ waitPages: false, detail: '' });
     const pid = getState().project.id;
@@ -179,11 +193,12 @@ export async function directEdit(): Promise<boolean> {
     // only a reading that has stopped for three minutes is left behind
     let moved = performance.now(), was = '';
     while (performance.now() - moved < 180_000) {
-      const active = queue.active(pid).filter((t) => t.kind.startsWith('pages.') || t.kind === 'comics.read');
+      // (small pages being drawn larger after a first edit change nothing to this one: not waited for)
+      const active = queue.active(pid).filter((t) => (t.kind.startsWith('pages.') && t.kind !== 'pages.enlarge') || t.kind === 'comics.read');
       const now = active.map((t) => `${t.id}${t.state}${t.progress ?? 0}`).join(); if (now !== was) { was = now; moved = performance.now(); }
       if (!active.length && !getState().project.pages.some((pg) => pg.analysing)) break;
       set({ detail: `${active.length} tâche${active.length > 1 ? 's' : ''} en cours` });
-      await new Promise((r) => setTimeout(r, 500));
+      await rest(500);
     }
     // 3. the edit, sentence by sentence (the same as « Montage auto » with its best settings)
     set({ step: 'montage', detail: '' });
@@ -197,11 +212,9 @@ export async function directEdit(): Promise<boolean> {
     // tried four times would otherwise get four pictures and push the ones around it away from what is said.
     // Heard in the sound itself: real silences, held « euuuh », restarts (the transcription smooths them away)
     set({ detail: 'Ta voix : répétitions, hésitations, blancs…' });
-    const T = await import('../engine/tighten'), V = await import('../engine/voiceClean');
-    await V.analyseVoices(getState().project).catch(() => undefined);
-    const asRecorded = getState().project, pts = T.tightPoints(asRecorded, V.voicesMeasured(asRecorded) ? V.voiceCuts(asRecorded) : undefined, V.voiceLevel(asRecorded));
-    // only the voice is cut here: the panels waiting to be edited have no time yet
-    const spoken = pts.length ? T.withTightening({ ...asRecorded, shots: [] }, pts).audio : asRecorded.audio;
+    const asRecorded = getState().project, { pts, audio: spoken } = await cleanVoice(asRecorded);
+    if (prepareOnly) { set({ running: false, step: null, detail: '', forClaude: true }); return true; }
+    const T = await import('../engine/tighten');
     const { autoMontage, BALLOONS_UNREAD, HALF_SEEN } = await import('../engine/auto');
     const { withProFinish } = await import('../engine/pro');
     // a story, a concept, a theory or a portrait: read in the voice, it leans the whole edit
@@ -224,9 +237,11 @@ export async function directEdit(): Promise<boolean> {
     const { withLetters } = await import('./letters');
     const reading = (i: number, n: number) => set({ detail: `Bulles et textes des pages ${i + 1} / ${n}…` });
     const dressed = await withAutoOverlays(await withLetters(seen.project, reading).catch(() => seen.project));
+    // « regarde sa main », « tu vois ce symbole »: found in the panel, a hand draws on it at that word
+    const { withPointed } = await import('../engine/findThing'), pointed = await withPointed(dressed, (i, n, load) => set({ detail: load !== undefined && load < 1 ? `Repérage des détails : téléchargement ${Math.round(load * 100)} %` : `Repérage des détails que tu montres ${i + 1} / ${n}…` })).catch(() => ({ project: dressed, drawn: 0 }));
     const { withStagedFinish } = await import('../engine/staging');
-    const staged = choice === 'classique' || dressed.alone === 'always' ? dressed : withStagedFinish({ ...dressed, angle: angleFor(dressed) }, choice);
-    const dressedUp = staged.staging ? staged : withProFinish(dressed), cut = { ...dressedUp, ambience: dressedUp.ambience ?? { on: true } };
+    const staged = choice === 'classique' || dressed.alone === 'always' ? pointed.project : withStagedFinish({ ...pointed.project, angle: angleFor(dressed) }, choice);
+    const dressedUp = staged.staging ? staged : withProFinish(pointed.project), cut = { ...dressedUp, ambience: dressedUp.ambience ?? { on: true } };
     // the radio voice goes further on a take given as it is (engine/radio); a choice already made stays
     const finished = (cut.mix?.voice ?? 'radio') === 'radio' ? { ...cut, mix: { voiceClean: true, target: -14, ...(cut.mix ?? {}), rich: cut.mix?.rich ?? true } } : cut;
     // what makes this video its own: opening, colour and movement of the words, silences of the music
@@ -247,7 +262,8 @@ export async function directEdit(): Promise<boolean> {
       const reps = pts.filter((q) => q.kind === 'répétition').length, hes = pts.filter((q) => q.kind === 'hésitation').length;
       set({ cleaned: { reps, hes, blanks: pts.length - reps - hes, seconds: pts.reduce((n, q) => n + q.d, 0) } });
     }
-    update(() => better.project);
+    // a page drawn larger while the edit was being made keeps its larger drawing
+    update((x) => ({ ...better.project, pages: better.project.pages.map((g) => { const fine = x.pages.find((q) => q.id === g.id)?.fine; return fine && !g.fine ? { ...g, fine } : g; }) }));
     noteAngle(own);
     setUI({ mode: 'preview', playhead: 0, selection: null });
     // 4. the voice through the radio chain now, so the first listen already sounds finished
@@ -262,7 +278,7 @@ export async function directEdit(): Promise<boolean> {
     const fin = getState().project, n = fin.shots.length, many = (k: number, one: string, more: string) => (k ? [`${k} ${k > 1 ? more : one}`] : []);
     // small pages the camera comes close to, drawn twice as large: a task in the background, the edit can be watched meanwhile
     const small = enlargeable ? U.pagesToEnlarge(fin, (navigator as Navigator & { deviceMemory?: number }).deviceMemory).slice(0, 12) : [];
-    const helped = [...many(seen.placed.length, 'schéma posé sur ta voix', 'schémas posés sur ta voix'), ...many(read.longer, 'case tenue plus longtemps pour être lue', 'cases tenues plus longtemps pour être lues'), ...better.done, ...heard.notes, ...many(small.length, 'petite page en cours d’agrandissement', 'petites pages en cours d’agrandissement')];
+    const helped = [...many(seen.placed.length, 'schéma posé sur ta voix', 'schémas posés sur ta voix'), ...many(pointed.drawn, 'détail montré à la main', 'détails montrés à la main'), ...many(read.longer, 'case tenue plus longtemps pour être lue', 'cases tenues plus longtemps pour être lues'), ...better.done, ...heard.notes, ...many(small.length, 'petite page en cours d’agrandissement', 'petites pages en cours d’agrandissement')];
     if (helped.length) toast(`Forge a aussi fait : ${helped.join(', ')}.`);
     if (small.length) void import('../production/kinds').then((K) => K.runTask('pages.enlarge', { pageIds: small.map((x) => x.id), quiet: true }, true)).then((t) => { if (t.state === 'failed') toast('Les petites pages n’ont pas pu être agrandies : elles restent un peu floues. Clic droit sur une page → Agrandir pour réessayer.', 'error'); }).catch(() => undefined);
     noteVideo(fin);

@@ -21,6 +21,8 @@ export interface Page {
   skip?: boolean;
   /** left out once by the auto edit because it is too small to be sharp (engine/alone): never left out again if the user puts it back */
   blurSkip?: boolean;
+  /** a stretch of a webtoon, cut from its long strip (engine/strip): the next page goes on right below */
+  strip?: true;
   /** what the page is: story page, cover, ad… (auto-classified, editable) */
   kind?: PageKind;
   kindWhy?: string;
@@ -33,6 +35,8 @@ export interface Page {
   panels?: Rect[];
   /** drawn faces found on the page (engine/pageFaces, local): where the camera aims */
   faces?: (Rect & { s: number; n: number })[];
+  /** whole characters found on the page, head to feet, also where no face shows (engine/bodies, local) */
+  bodies?: (Rect & { s: number })[];
   /** where the page has lettering (balloons, captions, sound effects), found on this computer: the subtitles stay off it */
   letters?: Rect[];
   srcCount?: number;
@@ -111,6 +115,10 @@ export interface Caption {
   size: number; // 0.5 – 2 multiplier
 }
 
+/** a circle, an arrow or a line drawn by hand on a detail of the page, when `said` is said (its last word) */
+export interface Pointed { pageId: string; rect: Rect; form: 'cercle' | 'fleche' | 'trait'; said?: string; /** drawn by the user */ own?: true; /** seconds of the shot, for a video without a voice */ at?: number; /** the side an arrow comes from (radians), chosen by the user */ a?: number }
+/** a mark as it is drawn: from `at` seconds of its shot, with this pen (page px); gone at `out` */
+export interface Marked { form: Pointed['form']; rect: Rect; at: number; pen: number; a?: number; out?: number }
 export interface CutoutPlan { kind: 'seule' | 'pile' | 'page'; rows: number[][][]; /** the row the voice talks about: the camera moves to it */ focus?: number;
   /** the panel or bubbles the voice talks about (x, y, w, h in page fractions): the camera moves to it */ box?: number[];
   /** a stack whose panels arrive one after another: rows past this one are not drawn yet */ upto?: number;
@@ -161,7 +169,9 @@ export interface Shot {
   seen?: string;
   chars?: string[];
   /** placed by the story matcher: the sentence it illustrates, confidence, alternatives (shot ids) */
-  match?: { sentence: string; conf: number; alts: string[]; source: 'local' | 'google'; /** the AI that looked at the pages and chose (its name), what it saw, and the camera move it asks for */ by?: string; why?: string; move?: 'travel' | 'push' | 'open' | 'page' | 'tilt'; /** the voice repeats what the balloon of this panel says */ quote?: true; /** the panel first chosen, to see at the export whether it was kept (engine/trust) */ first?: { pageId: string; rect: Rect }; /** other candidate panels, kept as page + frame (the panel shots themselves may not be in the edit) */ altPanels?: { pageId: string; rect: Rect; why: string }[] };
+  match?: { sentence: string; conf: number; alts: string[]; source: 'local' | 'google'; /** the AI that looked at the pages and chose (its name), what it saw, and the camera move it asks for */ by?: string; why?: string; move?: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card'; /** the voice repeats what the balloon of this panel says */ quote?: true; /** which words of the balloon, and where they stand on the page (engine/readAlong) */ heard?: import('./engine/readAlong').Heard; /** the panel first chosen, to see at the export whether it was kept (engine/trust) */ first?: { pageId: string; rect: Rect }; /** other candidate panels, kept as page + frame (the panel shots themselves may not be in the edit) */ altPanels?: { pageId: string; rect: Rect; why: string }[] };
+  /** details of the page a hand draws on when the voice says their words (engine/pointing) */
+  point?: Pointed[];
   /** speech balloons inside the panel (page px), for the pop-in animation */
   balloons?: Rect[];
   /** camera path in page pixels (engine/camerapath): when set, it drives the camera */
@@ -175,7 +185,7 @@ export interface Shot {
   /** point of interest inside the panel (0..1 of rect): zooms aim here instead of the centre */
   focus?: { x: number; y: number };
   /** put on stage by engine/staging: the treatment, and the panel the shot is about (kept when the frame shows the whole page) */
-  stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect; /** the panel cut out on a plain dark ground: nothing of its page around it, the subtitles under it */ plain?: true; /** the side the panel comes from when it pushes the one before (engine/cases `wayTo`) */ way?: [number, number]; /** a strong moment: on the channel's ground the panel grows to the whole width */ full?: true; /** another style than the panel alone: face to face, stack, band on a look… (engine/mix) */ mix?: import('./engine/mix').Mix; /** its framing in the other shapes of video, kept when the format changes */ paths?: Partial<Record<Format, { r: Rect; path: import('./engine/camerapath').CamKey[] }>> };
+  stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect; /** the panel asked for, when this idea goes on to the next one of the page */ asked?: Rect; /** the panel cut out on a plain dark ground: nothing of its page around it, the subtitles under it */ plain?: true; /** the side the panel comes from when it pushes the one before (engine/cases `wayTo`) */ way?: [number, number]; /** a strong moment: on the channel's ground the panel grows to the whole width */ full?: true; /** another style than the panel alone: face to face, stack, band on a look… (engine/mix) */ mix?: import('./engine/mix').Mix; /** its framing in the other shapes of video, kept when the format changes */ paths?: Partial<Record<Format, { r: Rect; path: import('./engine/camerapath').CamKey[] }>> };
   /** the figure of a panel stands out while the camera travels in the page (engine/relief); null: flat, chosen by hand */
   relief?: import('./engine/relief').Relief | null;
   /** why the auto editor made this shot like this (shown in the live view) */
@@ -453,6 +463,8 @@ export interface Project {
   rhythm?: { name: string; mid: number; short: number; long: number; open: number };
   /** panels the user picked by hand for a sentence: kept by every later auto edit (engine/corrections) */
   fixes?: import('./engine/corrections').Fix[];
+  /** what the user's own Claude decided for each sentence (engine/directed) */
+  directed?: import('./engine/directed').Directed[];
   /** storyboard: the plan of the video sentence by sentence, edited before the auto edit (engine/storyboard) */
   storyboard?: import('./engine/storyboard').Board;
   /** production management (studio): where the video stands, its checklist, notes */

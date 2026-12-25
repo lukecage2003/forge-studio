@@ -42,9 +42,9 @@ export const plainLift = (s: number) => PLAIN_LIFT * clamp((0.74 - s) / 0.08, 0,
 
 /**
  * where to look along one side of a panel, near the point wanted: no balloon cut by the edge of the frame, the faces
- * whole, the drawing rather than its text. `w` = the share of the side in view; spans are shares of the side.
+ * whole, then the characters from head to feet, the drawing rather than its text. `w` = the share of the side in view; spans are shares of the side.
  */
-function stop(want: number, w: number, letters: [number, number][], faces: [number, number][]): { c: number; score: number } {
+function stop(want: number, w: number, letters: [number, number][], faces: [number, number][], bodies: [number, number][] = []): { c: number; score: number } {
   if (w >= 1) return { c: 0.5, score: 0 };
   let best = { c: want, score: -1e9 };
   const seen = ([a, b]: [number, number], c: number, most = b - a) => Math.max(0, Math.min(b, c + w / 2) - Math.max(a, c - w / 2)) / Math.max(1e-6, most);
@@ -54,12 +54,14 @@ function stop(want: number, w: number, letters: [number, number][], faces: [numb
     for (const l of letters) { const v = seen(l, c), size = Math.min(1, (l[1] - l[0]) / w); score -= v > 0.03 && v < 0.96 ? 0.25 + 0.6 * size : v ? 0.12 * size : 0; }
     // a face larger than the frame is seen as well as it can be
     for (const f of faces) { const v = seen(f, c, Math.min(w, f[1] - f[0])); score += v > 0.95 ? 0.35 : v > 0.05 ? -0.25 : 0; }
+    // nobody cut in half: whole, or out of the picture; one larger than the frame fills it
+    for (const f of bodies) { const v = seen(f, c, Math.min(w, f[1] - f[0])); score += v > 0.95 ? 0.14 : v > 0.05 ? -0.12 : 0; }
     if (score > best.score + 1e-9) best = { c, score };
   }
   return best;
 }
 
-export interface CaseLook { aspect: number; tight: number; /** seconds */ d: number; /** balloons and drawn faces of the page (page px) */ letters?: Rect[]; faces?: Rect[] }
+export interface CaseLook { aspect: number; tight: number; /** seconds */ d: number; /** balloons and drawn faces of the page (page px) */ letters?: Rect[]; faces?: Rect[]; /** its characters, head to feet */ bodies?: Rect[] }
 /**
  * the camera of one panel, from one point of it to another. The view never leaves the panel (a side smaller than the
  * view is centred), never goes closer than `tight`, the narrowest view still sharp, and rests where no balloon is cut.
@@ -73,12 +75,12 @@ export function caseCamera(r: Rect, move: CaseMove, from: Point, to: Point, o: C
   const soft = Math.min(1, 0.35 + o.d / 3);
   const inside = (q: Rect) => q.x + q.w / 2 > r.x && q.x + q.w / 2 < r.x + r.w && q.y + q.h / 2 > r.y && q.y + q.h / 2 < r.y + r.h;
   const spans = (l: Rect[] | undefined, x: boolean) => (l ?? []).filter(inside).map((q): [number, number] => (x ? [(q.x - r.x) / r.w, (q.x + q.w - r.x) / r.w] : [(q.y - r.y) / r.h, (q.y + q.h - r.y) / r.h]));
-  const lx = spans(o.letters, true), ly = spans(o.letters, false), fx = spans(o.faces, true), fy = spans(o.faces, false);
+  const lx = spans(o.letters, true), ly = spans(o.letters, false), fx = spans(o.faces, true), fy = spans(o.faces, false), bx = spans(o.bodies, true), by = spans(o.bodies, false);
   /** the best place near `q`, a little wider when it saves a balloon or a face */
   const look = (q: Point, vw: number, free = true) => {
     let best: { x: number; y: number; vw: number; score: number } | null = null;
     for (const k of free ? [1, 1.12, 1.26, 1.4] : [1]) {
-      const w = Math.min(max, vw * k), a = stop(q.x, w / r.w, lx, fx), b = stop(q.y, w / A / r.h, ly, fy), score = a.score + b.score - 0.9 * Math.log(w / vw);
+      const w = Math.min(max, vw * k), a = stop(q.x, w / r.w, lx, fx, bx), b = stop(q.y, w / A / r.h, ly, fy, by), score = a.score + b.score - 0.9 * Math.log(w / vw);
       if (!best || score > best.score + 0.02) best = { x: a.c, y: b.c, vw: w, score };
     }
     return best!;
@@ -100,17 +102,17 @@ export function caseCamera(r: Rect, move: CaseMove, from: Point, to: Point, o: C
 }
 
 /** the part of a panel that best fills a frame of that shape: as much of it as holds (or `vw` across), no balloon cut, the faces whole */
-export function partOf(r: Rect, aspect: number, eye: Point, letters?: Rect[], faces?: Rect[], vw = Math.min(r.w, r.h * aspect)): Rect {
+export function partOf(r: Rect, aspect: number, eye: Point, letters?: Rect[], faces?: Rect[], vw = Math.min(r.w, r.h * aspect), bodies?: Rect[]): Rect {
   const vh = vw / aspect, inside = (q: Rect) => q.x + q.w / 2 > r.x && q.x + q.w / 2 < r.x + r.w && q.y + q.h / 2 > r.y && q.y + q.h / 2 < r.y + r.h;
   const spans = (l: Rect[] | undefined, x: boolean) => (l ?? []).filter(inside).map((q): [number, number] => (x ? [(q.x - r.x) / r.w, (q.x + q.w - r.x) / r.w] : [(q.y - r.y) / r.h, (q.y + q.h - r.y) / r.h]));
-  const cx = stop(eye.x, vw / r.w, spans(letters, true), spans(faces, true)).c, cy = stop(eye.y, vh / r.h, spans(letters, false), spans(faces, false)).c;
+  const cx = stop(eye.x, vw / r.w, spans(letters, true), spans(faces, true), spans(bodies, true)).c, cy = stop(eye.y, vh / r.h, spans(letters, false), spans(faces, false), spans(bodies, false)).c;
   return { x: r.x + cx * r.w - vw / 2, y: r.y + cy * r.h - vh / 2, w: vw, h: vh };
 }
 /** a great drawing on the whole screen: the camera crosses it towards what matters, or goes in slowly; null when too much of it would be lost */
 export function coverCamera(r: Rect, eye: Point, o: CaseLook): CamKey[] | null {
   const A = o.aspect, vw = Math.min(r.w, r.h * A);
   if (vw < o.tight || (vw * vw) / A / (r.w * r.h) < 0.42) return null;
-  const mid = (q: Rect) => ({ x: q.x + q.w / 2, y: q.y + q.h / 2 }), end = partOf(r, A, eye, o.letters, o.faces, Math.max(o.tight, vw * 0.95)), b = mid(end);
+  const mid = (q: Rect) => ({ x: q.x + q.w / 2, y: q.y + q.h / 2 }), end = partOf(r, A, eye, o.letters, o.faces, Math.max(o.tight, vw * 0.95), o.bodies), b = mid(end);
   // never faster than the eye follows: an eighth of the frame each second
   const reach = 0.125 * o.d, room = (c: number, v: number, a: number, s: number) => clamp(c, a + v / 2, a + s - v / 2), vh = vw / A;
   const a = r.w > vw * 1.15 ? { x: room(b.x + (eye.x > 0.5 ? -1 : 1) * vw * reach, vw, r.x, r.w), y: room(b.y, vh, r.y, r.h) } : { x: room(b.x, vw, r.x, r.w), y: room(b.y + (eye.y > 0.5 ? -1 : 1) * vh * Math.min(0.2, reach * 0.6), vh, r.y, r.h) };

@@ -94,15 +94,15 @@ function RushWorkspace({ ar, busy }: { ar: ARoll; busy: string | null }) {
           <ScanLine size={15} /> Analyser
         </button>
         <div className="split-btn">
-          <button className="btn sm" disabled={!!busy} onClick={() => void transcribe('whisper', model)} title="Transcription sur ton ordinateur (Whisper)">
+          <button className="btn sm" disabled={!!busy} onClick={() => void transcribe('whisper', model)} title="Transcription sur ton ordinateur">
             <Languages size={15} /> Transcrire
           </button>
-          <select className="input sm" value={model} onChange={(e) => setModel(e.target.value as WhisperModel)} aria-label="Modèle Whisper">
+          <select className="input sm" value={model} onChange={(e) => setModel(e.target.value as WhisperModel)} aria-label="Modèle de transcription">
             {Object.entries(WHISPER_MODELS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </select>
         </div>
         <button className="btn sm" disabled={!!busy} onClick={() => void transcribe('ai', model)}
-          title="Transcription par l’orchestrateur IA : Groq ou Gemini si tu les as branchés (plus rapide), sinon Whisper sur ton ordinateur">
+          title="Transcription par l’orchestrateur IA : Groq ou Gemini si tu les as branchés (plus rapide), sinon sur ton ordinateur">
           <Bot size={15} /> IA auto
         </button>
         <button className="btn sm google" disabled={!!busy} onClick={() => (hasGoogle() ? void transcribe('gemini') : setUI({ settingsOpen: true }))}
@@ -406,7 +406,7 @@ function Transcript({ ar, srcT, onSeek, segs }: { ar: ARoll; srcT: number; onSee
   return (
     <div className="transcript" ref={box}>
       <div className="transcript-head">
-        <span>Transcription · {ar.transcriptSource === 'gemini' ? 'Google Gemini' : 'Whisper (local)'}</span>
+        <span>Transcription · {ar.transcriptSource === 'gemini' ? 'Google Gemini' : 'sur ton ordinateur'}</span>
         <span className="hint">Clic : couper/garder · Maj+clic : plage · Alt+clic : écouter</span>
       </div>
       <p className="words">

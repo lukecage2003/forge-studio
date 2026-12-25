@@ -111,6 +111,8 @@ describe('case par case : le montage entier', () => {
     expect(withStaging(p, 'cases').shots.find((s) => s.id === 's2')).toBe(p.shots[2]);
     const sig = (q: typeof x) => q.shots.map((s) => [s.pageId, s.stage?.treat, s.duration, s.transition, s.path?.[1].vw].join()).join('|');
     expect(sig(withStagedFinish(x, 'cases'))).toBe(sig(x)); expect(sig(withStagedFinish(withStagedFinish(x, 'cinema'), 'cases'))).toBe(sig(x));
+    // whatever the project, the other styles give the asked panels back: never the next one of the page
+    for (let i = 0; i < 40; i++) { const a = withStagedFinish({ ...edit(), id: `p${i}` }, 'cases'), at = (q: typeof x) => q.shots.map((s) => [s.id, s.stage?.mix?.kind, s.rect.x, s.rect.y].join()).join('|'); expect(at(withStagedFinish(withStagedFinish(a, 'cinema'), 'cases'))).toBe(at(a)); }
     // the plain opening is remembered too
     expect(withStagedFinish({ ...x, opening: 'direct' }, 'cases').opening).toBe('direct');
     const back = withoutStaging(x); expect(back.shots.some((s) => s.stage || s.path || s.sound)).toBe(false);
@@ -139,6 +141,15 @@ describe('d’une case à la suivante', () => {
     });
     // one move a second at most, plain cuts and glides around them
     expect(t.length / x.shots.length).toBeLessThan(0.6);
+  });
+  it('un webtoon défile : la case suivante monte d’en dessous, jamais de côté, et une case haute se lit de haut en bas', () => {
+    const e = edit(), x = withStaging({ ...e, pages: e.pages.map((g) => ({ ...g, strip: true as const })) }, 'cases'), order = (id: string | null) => x.pages.findIndex((g) => g.id === id), l = x.shots;
+    let n = 0;
+    l.forEach((s, i) => {
+      const a = l[i - 1]; if (!a || !s.pageId || !a.pageId || s.stage?.mix || a.stage?.mix || s.sfx === 'impact' || s.duration < 0.7 || (a.pageId === s.pageId && Math.abs(a.rect.y - s.rect.y) + Math.abs(a.rect.x - s.rect.x) < 2)) return;
+      n++; expect(s.transition).toBe('slide'); expect(s.stage!.way).toEqual([0, order(s.pageId) < order(a.pageId) || (s.pageId === a.pageId && s.rect.y < a.rect.y) ? -1 : 1]); expect(s.transitionDur).toBeLessThanOrEqual(0.6);
+    });
+    expect(n).toBeGreaterThan(2);
   });
 });
 

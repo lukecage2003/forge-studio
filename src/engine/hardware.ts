@@ -42,14 +42,14 @@ export function detectHardware(): Promise<Hardware> {
   return cached;
 }
 
-export interface Advice { whisper: 'tiny' | 'base' | 'small' | 'turbo'; llm: string | null; previewScale: number; blurSamples: number; text: string[] }
+export interface Advice { whisper: 'tiny' | 'base' | 'small' | 'turbo' | 'nano'; llm: string | null; previewScale: number; blurSamples: number; text: string[] }
 
 /**
  * The transcription model of this computer: the most accurate one it can HOLD. A slow machine waits longer,
  * its subtitles are as good. Only a computer short of memory gets the lighter model; « tiny » is never
  * chosen for the user (measured on French speech: it loops and writes more wrong words than right ones).
  */
-export const whisperFor = (h: Pick<Hardware, 'memoryGb'>): 'base' | 'small' | 'turbo' => ((h.memoryGb ?? 8) >= 8 ? 'turbo' : h.memoryGb! >= 4 ? 'small' : 'base');
+export const whisperFor = (h: Pick<Hardware, 'memoryGb'>): 'base' | 'small' | 'nano' => ((h.memoryGb ?? 8) >= 8 ? 'nano' : h.memoryGb! >= 4 ? 'small' : 'base');
 export const bestWhisper = () => detectHardware().then(whisperFor, () => 'base' as const);
 
 /** sizes that fit this computer */
@@ -63,7 +63,7 @@ export function advise(h: Hardware): Advice {
     text: [],
   };
   a.text.push(`${h.cores} cœurs${h.memoryGb ? `, ${h.memoryGb} Go de mémoire (ou plus)` : ''}, carte graphique : ${h.webgpu ? h.gpu : 'non accessible (WebGPU)'}.`);
-  a.text.push(`Transcription : Whisper « ${a.whisper} », le plus précis que cette machine peut porter${h.webgpu ? '' : ' (plus lent sans carte graphique, mais aussi exact)'}.`);
+  a.text.push(`Transcription : ${a.whisper === 'nano' ? 'Cohere Transcribe' : `Whisper « ${a.whisper} »`}, le plus précis que cette machine peut porter${h.webgpu ? '' : ' (plus lent sans carte graphique, mais aussi exact)'}.`);
   a.text.push(llm ? `IA locale sur la carte graphique possible : ${llm.replace(/-q4f16_1-MLC$/, '')}.` : 'Pas d’IA locale sur la carte graphique ici : Ollama, LM Studio ou les IA gratuites en ligne prennent le relais.');
   a.text.push(`Aperçu en ${Math.round(a.previewScale * 100)} % de la définition (l’export reste en pleine définition).`);
   return a;

@@ -9,7 +9,7 @@ import type { Rect } from '../types';
 import { clamp } from '../lib/util';
 
 /** something the words must not hide, in screen pixels at one instant */
-export interface Hazard extends Rect { kind: 'text' | 'face' }
+export interface Hazard extends Rect { kind: 'text' | 'face' | 'body' }
 export interface CapItem {
   /** shot on screen: inside one shot the place holds */
   run: string;
@@ -36,6 +36,8 @@ export interface Spot {
   scale: number;
   /** share of the block that still hides lettering / a face / the subject (0 = nothing) */
   text: number; face: number; subject: number;
+  /** share of the block that lies on a character (his face apart) */
+  body?: number;
 }
 
 /** room a block may use: on vertical videos, clear of the app's own buttons and description */
@@ -46,23 +48,23 @@ export function safeRoom(W: number, H: number): { x0: number; x1: number; y0: nu
 const meet = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 /** share of what matters that a block hides: of the block itself, or of the thing it covers when that is small */
-export function hides(b: Rect, seen: Hazard[][]): { text: number; face: number } {
-  let text = 0, face = 0;
+export function hides(b: Rect, seen: Hazard[][]): { text: number; face: number; body: number } {
+  let text = 0, face = 0, body = 0;
   const area = Math.max(1, b.w * b.h);
   for (const hs of seen) {
-    let t = 0, f = 0;
+    let t = 0, f = 0, c = 0;
     for (const r of hs) {
       const o = meet(b, r);
       if (!o) continue;
       const share = Math.max(o / area, 0.8 * (o / Math.max(1, r.w * r.h)));
-      if (r.kind === 'face') f = Math.max(f, share); else t += share;
+      if (r.kind === 'face') f = Math.max(f, share); else if (r.kind === 'body') c = Math.max(c, o / area); else t += share;
     }
-    text = Math.max(text, Math.min(1, t)); face = Math.max(face, Math.min(1, f));
+    text = Math.max(text, Math.min(1, t)); face = Math.max(face, Math.min(1, f)); body = Math.max(body, c);
   }
-  return { text, face };
+  return { text, face, body };
 }
 
-const COST = { text: 9, face: 13, subject: 3, busy: 1.1, far: 1.5, side: 0.22, small: 0.35, jump: 1.6, cut: 0.22 };
+const COST = { text: 9, face: 13, subject: 3, body: 1.6, busy: 1.1, far: 1.5, side: 0.22, small: 0.35, jump: 1.6, cut: 0.22 };
 
 interface Cand extends Spot { cost: number }
 
@@ -82,8 +84,8 @@ function candidates(it: CapItem, W: number, H: number, sides: boolean): Cand[] {
     if (!it.still && sides && w < W * 0.62) xs.push(['left', room.x0 + w / 2 / W], ['right', room.x1 - w / 2 / W]);
     for (const [side, x] of xs) for (const y of ys) {
       const box = { x: x * W - w / 2, y: y * H - h / 2, w, h };
-      const hid = it.still ? { text: 0, face: 0 } : hides(box, it.seen), subject = it.still || !it.holds ? 0 : it.holds(box);
-      const cost = hid.text * COST.text + hid.face * COST.face + subject * COST.subject + (hid.text > 0.02 ? 0.5 : 0) + (hid.face > 0.02 ? 0.7 : 0)
+      const hid = it.still ? { text: 0, face: 0, body: 0 } : hides(box, it.seen), subject = it.still || !it.holds ? 0 : it.holds(box);
+      const cost = hid.text * COST.text + hid.face * COST.face + subject * COST.subject + hid.body * COST.body + (hid.text > 0.02 ? 0.5 : 0) + (hid.face > 0.02 ? 0.7 : 0)
         + (it.still || !it.busy ? 0 : it.busy(box) * COST.busy)
         + Math.abs(y - home) * COST.far + (side === 'center' ? 0 : COST.side) + (scale < 1 ? COST.small : 0);
       out.push({ x, y, side, scale, ...hid, subject, cost });

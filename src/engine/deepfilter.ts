@@ -1,8 +1,9 @@
+import { ORT_CPU } from './aiLibs';
 import { analyseNoise, cleanVoice, reductionFor, type DenoiseMode, type NoiseReport } from './denoise';
-import { CPU_THREADS } from './hardware';
 import { HF_FILE, hfUrl } from './hfModel';
 import { onRelease } from './jobs';
 import { QUIET_MS, watchWorker, withQuietLimit } from './modelWait';
+import { rest } from '../lib/rest';
 
 /**
  * DeepFilterNet3 (Hendrik Schröter and contributors, MIT or Apache-2.0, https://github.com/Rikorose/DeepFilterNet):
@@ -142,11 +143,8 @@ export function resample(x: Float32Array, from: number, to: number, length = Mat
 
 /* ------------------------------------------------ the network, in a worker */
 
-const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 const code = `
-import * as ort from '${ORT}ort.wasm.min.mjs';
-ort.env.wasm.wasmPaths = '${ORT}';
-ort.env.wasm.numThreads = ${CPU_THREADS};
+${ORT_CPU}
 ${HF_FILE}
 let sess = null;
 self.onmessage = async (ev) => {
@@ -181,7 +179,6 @@ const run: Infer = (erb, spec, T) => withQuietLimit<{ mask: Float32Array; coefs:
  */
 export async function filterVoice(channels: Float32Array[], sr: number, limitDb: number): Promise<Float32Array[] | null> {
   if (typeof Worker === 'undefined' || !channels.length) return null;
-  const rest = () => new Promise<void>((r) => setTimeout(r, 0));
   try {
     const out: Float32Array[] = [];
     for (const [i, c] of channels.entries()) {

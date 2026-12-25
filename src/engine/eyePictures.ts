@@ -28,22 +28,22 @@ function label(x: CanvasRenderingContext2D, name: string, at: { x: number; y: nu
 }
 
 /** a whole page; with many pages in one request each is a little smaller (the balloons stay readable) */
-export async function drawnPage(p: Project, pageId: string, panels: { rect: Rect; i: number }[], pages: number): Promise<string> {
+export async function drawnPage(p: Project, pageId: string, panels: { rect: Rect; i: number; /** another name than P1, P2… */ name?: string }[], pages: number, o: { size?: number; quality?: number } = {}): Promise<string> {
   const img = await picture(p, pageId), g = p.pages.find((q) => q.id === pageId)!;
-  const { c, x, k } = canvas(img, { x: 0, y: 0, w: g.width, h: g.height }, pages > 24 ? 1100 : 1280), h = Math.max(14, c.height * 0.02);
+  const { c, x, k } = canvas(img, { x: 0, y: 0, w: g.width, h: g.height }, o.size ?? (pages > 24 ? 1100 : 1280)), h = Math.max(14, c.height * 0.02);
   x.lineWidth = 3; x.strokeStyle = '#ffe100';
   // two panels that start at the same corner would hide each other's name
   const taken: { x: number; y: number }[] = [];
   for (const { rect: r } of panels) x.strokeRect(r.x * k + 1, r.y * k + 1, r.w * k - 2, r.h * k - 2);
-  for (const { rect: r, i } of panels) {
+  for (const { rect: r, i, name } of panels) {
     const at = { x: Math.max(0, r.x * k), y: Math.max(0, r.y * k) };
-    while (taken.some((t) => Math.abs(t.x - at.x) < h * 2.6 && Math.abs(t.y - at.y) < h * 1.4)) at.y += h * 1.5;
-    taken.push(at); label(x, tag(i), at, h);
+    while (taken.some((t) => Math.abs(t.x - at.x) < h * (name ? 3.4 : 2.6) && Math.abs(t.y - at.y) < h * 1.4)) at.y += h * 1.5;
+    taken.push(at); label(x, name ?? tag(i), at, name ? h * 0.75 : h);
   }
-  return c.toDataURL('image/jpeg', 0.76);
+  return c.toDataURL('image/jpeg', o.quality ?? 0.76);
 }
-export async function drawnPanel(p: Project, s: Shot, i: number): Promise<string> {
-  const { c, x } = canvas(await picture(p, s.pageId!), s.rect, 900);
-  label(x, tag(i), { x: 0, y: 0 }, Math.max(16, c.height * 0.035));
-  return c.toDataURL('image/jpeg', 0.82);
+export async function drawnPanel(p: Project, s: Pick<Shot, 'pageId' | 'rect'>, i: number, o: { name?: string; size?: number; quality?: number } = {}): Promise<string> {
+  const { c, x } = canvas(await picture(p, s.pageId!), s.rect, o.size ?? 900);
+  label(x, o.name ?? tag(i), { x: 0, y: 0 }, Math.max(16, c.height * 0.035));
+  return c.toDataURL('image/jpeg', o.quality ?? 0.82);
 }

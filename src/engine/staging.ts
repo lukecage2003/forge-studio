@@ -14,15 +14,18 @@
  * shot is about). Shots the user changed by hand, title cards and diagrams are never touched. Every choice says why.
  */
 import { FORMATS } from '../types';
-import type { Format, FxItem, Motion, Overlay, Page, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
+import type { Format, FxItem, Motion, Overlay, Page, Pointed, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
 import { alone, mixStyles, styled, together, type MixKind } from './mix';
 import { caseCamera, caseMove, caseMusic, coverCamera, CASE_FR, HITS, PUSH_EVERY, shapeOf, wayTo, type CaseHit, type CaseMove, type CaseSay } from './cases';
+import { CLAUDE, styledShots } from './directed';
 import { SUB_ANIMS, withBreaths, withOpening, withoutOpening } from './identity';
 import { leaning, type Theme } from './angle';
 import { glideTime, keepInside, withArcs, type CamKey } from './camerapath';
 import { narration } from './narration';
-import { faceFocus } from './pageFaces';
+import { heroFocus } from './pageFaces';
 import { cachedLines } from './paddleOcr';
+import { heardAt, heardBox } from './readAlong';
+import { calledAt, shownWith } from './pointing';
 import { darkMoments, musicCurve, spotlights, untouched, withSpotCamera } from './pro';
 import { withRelief } from './relief';
 import { epicMoments } from './epic';
@@ -97,25 +100,41 @@ const LINK = /^(et|mais|puis|donc|car|ou|qui|que|qu|pour|quand|alors|sauf|parce|
 const bare = (w: string) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’'].*$/, '').replace(/[^a-z0-9]/g, '');
 
 export interface Idea { words: Word[]; text: string }
+const spanOf = (a: Word[]) => a[a.length - 1].e - a[0].s;
+/** the best place to cut these words in two, each part at least `min` seconds long (-1: none) */
+function joint(ws: Word[], min: number): { best: number; top: number } {
+  let best = -1, top = -Infinity;
+  for (let k = 1; k < ws.length; k++) {
+    const a = ws[k].s - ws[0].s, b = ws[ws.length - 1].e - ws[k].s;
+    if (a < min || b < min) continue;
+    const gap = Math.max(0, ws[k].s - ws[k - 1].e);
+    const q = (/[,;:—–]["”’)]?$/.test(ws[k - 1].w) ? 2.2 : 0) + Math.min(2, gap * 5) + (LINK.test(bare(ws[k].w)) ? 1 : 0)
+      - (LINK.test(bare(ws[k - 1].w)) || bare(ws[k - 1].w).length < 3 ? 1.2 : 0) - Math.abs(a - b) / (a + b) * 0.8;
+    if (q > top) { top = q; best = k; }
+  }
+  return { best, top };
+}
+/** at least `n` ideas, when the words last long enough for it: the longest one is cut again (several panels chosen for one sentence) */
+export function atLeast(list: Idea[], n: number, min = 0.7): Idea[] {
+  const out = [...list], idea = (ws: Word[]): Idea => ({ words: ws, text: ws.map((w) => w.w).join(' ') });
+  while (out.length < n) {
+    const cut = out.map((q, i) => ({ i, ...(q.words.length > 1 ? joint(q.words, min) : { best: -1 }), d: q.words.length ? spanOf(q.words) : 0 })).filter((x) => x.best > 0).sort((a, b) => b.d - a.d)[0];
+    if (!cut) break;
+    const ws = out[cut.i].words;
+    out.splice(cut.i, 1, idea(ws.slice(0, cut.best)), idea(ws.slice(cut.best)));
+  }
+  return out;
+}
 /** the sentence cut into its ideas: at the commas and the breaths first, then before a link word; each long enough to be seen */
 export function ideas(words: Word[], min: number, max: number): Idea[] {
   if (!words.length) return [];
-  const len = (a: Word[]) => a[a.length - 1].e - a[0].s;
   const split = (ws: Word[]): Word[][] => {
     // from the start of one idea to the start of the next is what the eye gets
-    if (ws.length < 4 || len(ws) < 2 * min) return [ws];
-    let best = -1, top = -Infinity;
-    for (let k = 1; k < ws.length; k++) {
-      const a = ws[k].s - ws[0].s, b = ws[ws.length - 1].e - ws[k].s;
-      if (a < min || b < min) continue;
-      const gap = Math.max(0, ws[k].s - ws[k - 1].e);
-      const q = (/[,;:—–]["”’)]?$/.test(ws[k - 1].w) ? 2.2 : 0) + Math.min(2, gap * 5) + (LINK.test(bare(ws[k].w)) ? 1 : 0)
-        - (LINK.test(bare(ws[k - 1].w)) || bare(ws[k - 1].w).length < 3 ? 1.2 : 0) - Math.abs(a - b) / (a + b) * 0.8;
-      if (q > top) { top = q; best = k; }
-    }
+    if (ws.length < 4 || spanOf(ws) < 2 * min) return [ws];
+    const { best, top } = joint(ws, min);
     if (best < 0) return [ws];
     // a clear articulation is a cut; without one, only an idea held too long is divided
-    if (top < 1 && len(ws) <= max) return [ws];
+    if (top < 1 && spanOf(ws) <= max) return [ws];
     return [...split(ws.slice(0, best)), ...split(ws.slice(best))];
   };
   return split(words).map((ws) => ({ words: ws, text: ws.map((w) => w.w).join(' ') }));
@@ -140,7 +159,7 @@ const inside = (g: Geo, pg: Page, v: View): View => {
 };
 /** where the eye goes in a panel: a face, else what the matching found, else a little above the middle */
 function aimAt(pg: Page, r: Rect, focus?: { x: number; y: number }): { x: number; y: number } {
-  const f = faceFocus(r, pg.faces) ?? focus;
+  const f = heroFocus(r, pg) ?? focus;
   return f ? { x: r.x + f.x * r.w, y: r.y + f.y * r.h } : { x: r.x + r.w / 2, y: r.y + r.h * 0.45 };
 }
 /**
@@ -166,9 +185,9 @@ function onPanel(g: Geo, pg: Page, r: Rect, at: { x: number; y: number }, k = 1)
  * the panel as it is, cut out on the one who speaks and what is said: a strip wider than high is cropped on its balloons and
  * the face nearest to them, over its whole height; without both, or when they fill it, the whole panel
  */
-export function speakerIn(g: Geo, pg: Page, r: Rect): Rect {
+export function speakerIn(g: Geo, pg: Page, r: Rect, balloon?: Rect | null): Rect {
   const own = (q: Rect) => { const m = mid(q); return m.x > r.x && m.x < r.x + r.w && m.y > r.y && m.y < r.y + r.h; };
-  const said = (pg.letters ?? []).filter(own), faces = (pg.faces ?? []).filter(own);
+  const said = balloon && own(balloon) ? [balloon] : (pg.letters ?? []).filter(own), faces = (pg.faces ?? []).filter(own);
   if (!said.length || !faces.length || r.w <= r.h * 1.2) return r;
   const far = (f: Rect) => Math.min(...said.map((q) => Math.hypot(mid(q).x - mid(f).x, mid(q).y - mid(f).y))), who = faces.reduce((a, f) => (far(f) < far(a) ? f : a));
   const all = [...said, who], pad = r.h * 0.22, x0 = Math.min(...all.map((q) => q.x)) - pad, x1 = Math.max(...all.map((q) => q.x + q.w)) + pad;
@@ -239,7 +258,8 @@ const SAY_FR: Record<Say, string> = { shock: 'mot choc', reveal: 'révélation',
 const root = (id: string) => id.replace(/_s\d+$/, '');
 const r3 = (v: number) => +v.toFixed(3);
 /** what a shot is about: the panel the matching chose (kept through every staging) */
-const aimOf = (s: Shot): Rect => s.stage?.aim ?? s.rect;
+/** the panel asked for: a style that went on to the next one of the page did not change it */
+const aimOf = (s: Shot): Rect => s.stage?.asked ?? s.stage?.aim ?? s.rect;
 const ours = (s: Shot) => !!s.pageId && !s.diagram && !s.titleBg && !!s.auto && untouched({ ...s, auto: { ...s.auto, layout: s.layout } }) && (s.layout === 'full' || s.layout === 'page' || s.layout === 'grid') && !(s.cutout && !s.stage);
 
 /** how much of this stretch the staging may film again, 0..1: a shot set by hand is never touched, nor a diagram or a title */
@@ -280,12 +300,16 @@ export function withStaging(p: Project, id: StagingId): Project {
   runs.forEach((run, ri) => {
     if (run.sen < 0) { beats.push(...run.shots); return; }
     const words = sentences.filter((_, k) => k === run.sen || (k > run.sen && sentences[k].s < run.end - 0.2 && !(runs[ri + 1]?.sen === k))).flatMap((s) => s.words).filter((w) => w.s > run.start - 0.3 && w.s < run.end);
-    const list: Idea[] = words.length ? ideas(words, V.min, V.max) : [{ words: [], text: run.shots[0].shot.match?.sentence ?? '' }];
+    // several panels chosen by the user's own Claude for this sentence: each one is shown, whatever the number of ideas
+    const several = run.shots.length > 1 && run.shots.every((t) => t.shot.match?.by === CLAUDE) ? run.shots.filter((t, i, l) => !i || t.shot.pageId !== l[i - 1].shot.pageId || !near(aimOf(t.shot), aimOf(l[i - 1].shot))) : [];
+    // (cut where the edit put them, on a word)
+    const parts = several.map((t, i) => words.filter((w) => (!i || w.s >= t.start - 0.05) && (i === several.length - 1 || w.s < several[i + 1].start - 0.05))), each = several.length > 1 && parts.every((q) => q.length);
+    const list: (Idea & { shot?: Shot })[] = each ? parts.flatMap((q, i) => ideas(q, V.min, V.max).map((x) => ({ ...x, shot: several[i].shot }))) : words.length ? ideas(words, V.min, V.max) : [{ words: [], text: run.shots[0].shot.match?.sentence ?? '' }];
     const nextAim = runs[ri + 1]?.sen >= 0 ? runs[ri + 1].shots[0].shot : null;
     let prev: { page: string; aim: Rect } | null = null;
     list.forEach((q, k) => {
       const at = k === 0 ? run.start : r3(q.words[0].s - LEAD), end = k === list.length - 1 ? run.end : r3(list[k + 1].words[0].s - LEAD);
-      const base = (run.shots.find((t) => (at + end) / 2 < t.end) ?? run.shots[run.shots.length - 1]).shot, pg = pages.get(base.pageId!)!;
+      const base = q.shot ?? (run.shots.find((t) => (at + end) / 2 < t.end) ?? run.shots[run.shots.length - 1]).shot, pg = pages.get(base.pageId!)!;
       let aim = aimOf(base);
       // the same panel for several ideas: the eye goes on reading the page, unless the next sentence is about that panel
       // (« Case par case »: the camera moves inside the panel instead, the next one was never checked against what is said)
@@ -328,7 +352,7 @@ export function withStaging(p: Project, id: StagingId): Project {
     if (!('says' in b)) { out.push(b.shot); view = null; used.push('card'); return; }
     if (bi <= skipTo) return;
     const { pg, aim: r } = b, page: Rect = { x: 0, y: 0, w: pg.width, h: pg.height }, fresh = !seen.has(pg.id);
-    const at = aimAt(pg, r, near(r, aimOf(b.base)) ? b.base.focus : undefined), d = b.end - b.at, ratio = r.w / r.h;
+    const hand = markOf(b, r), at = hand ? mid(hand.m.rect) : aimAt(pg, r, near(r, aimOf(b.base)) ? b.base.focus : undefined), d = b.end - b.at, ratio = r.w / r.h;
     const samePage: View | null = view && (view as { page: string; v: View }).page === pg.id ? (view as { page: string; v: View }).v : null;
     const following: Beat[] = [];
     for (let j = bi + 1; j < beats.length; j++) { const n = beats[j]; if (!('says' in n) || n.pg.id !== pg.id || n.hit) break; following.push(n); }
@@ -382,7 +406,7 @@ export function withStaging(p: Project, id: StagingId): Project {
         inPage: undefined, shared: true, linear: undefined, keepFrame: undefined, tp: undefined, rect: page, motion, intensity: 0.4, duration,
         transition: k ? 'cut' : transition, transitionDur: k ? 0 : r3(transitionDur), shake: !k && b.hit && !b.first ? V.shake : 0, sfx: !k && b.hit ? 'impact' : 'none',
         ...(n ? { caption: { ...b.base.caption, text: '' }, nameTag: undefined } : {}),
-        stage: { treat, aim: { ...r } }, why: `Mise en scène : ${FR[treat]}${say ? ` (${SAY_FR[say]})` : ''}${b.hit ? ' · temps fort' : ''}${b.opens && !k && b.base.match?.why ? ` · ${b.base.match.by ?? 'IA'} : ${b.base.match.why}` : ''}`,
+        stage: { treat, aim: { ...r }, ...(near(r, aimOf(b.base)) ? {} : { asked: { ...aimOf(b.base) } }) }, why: `Mise en scène : ${FR[treat]}${say ? ` (${SAY_FR[say]})` : ''}${b.hit ? ' · temps fort' : ''}${b.opens && !k && b.base.match?.why ? ` · ${b.base.match.by ?? 'IA'} : ${b.base.match.why}` : ''}`,
         auto: { duration, layout: 'full', motion, style: b.base.auto?.style ?? 'dynamic' }, ...s,
       });
     };
@@ -465,7 +489,7 @@ export function withStaging(p: Project, id: StagingId): Project {
 }
 
 /** the camera an AI that looked at the panel asked for (engine/eye), as a move inside that panel */
-const ASKED: Partial<Record<Treat, CaseMove>> = { travel: 'glisse', tilt: 'glisse', push: 'avance', open: 'recule', page: 'recule' };
+const ASKED: Partial<Record<Treat, CaseMove>> = { travel: 'glisse', tilt: 'glisse', push: 'avance', open: 'recule', page: 'recule', card: 'tenu' };
 /** the treatment each move stands for: the report and the « is it like the last one » count them */
 const AS: Record<CaseMove, Treat> = { avance: 'push', recule: 'open', glisse: 'travel', tenu: 'card' };
 /** a new part of the story, said as such: « Pendant ce temps », « Le lendemain », « Trois ans plus tard » */
@@ -508,6 +532,44 @@ export function withStyle(p: Project, id: string, kind: MixKind | null): Project
 export const cutOut = (p: Project) => p.shots.filter((s) => s.stage?.plain).length * 2 > p.shots.length;
 /** the height of the words: under the panel on a vertical video, above the app's description; lower on a wide one */
 const wordsAt = (f: Format) => (FORMATS[f].w > FORMATS[f].h ? 0.86 : 0.72);
+/** the camera of a panel cut out, computed again: another shape of video, or another panel */
+function filmed(s: Shot, pg: Page, W: number, A: number): CamKey[] {
+  const r = s.rect, tight = tightOf(W)(pg), e = aimAt(pg, r), eye = { x: (e.x - r.x) / r.w, y: (e.y - r.y) / r.h };
+  const move = (Object.keys(AS) as CaseMove[]).find((m) => AS[m] === s.stage!.treat) ?? 'avance', look = { aspect: A, tight, d: s.duration, letters: pg.letters, faces: pg.faces, bodies: pg.bodies };
+  const { from, to } = wayAcross(move, eye, shapeOf(r, A, tight).wide);
+  return (s.stage!.mix?.kind === 'plein' ? coverCamera(r, eye, look) : null) ?? caseCamera(r, move, from, to, look);
+}
+/**
+ * another panel for one shot, picked by hand or by an AI: its time and its words stay, the camera is made for the new
+ * drawing. In « Case par case » it is cut out like the others and keeps its style when the new panel lends itself to it.
+ */
+export function withPanel(p: Project, id: string, pageId: string, rect: Rect, o: { /** the camera move asked for */ treat?: Treat; /** changed by an AI: the shot stays Forge's, a new staging may film it again */ auto?: boolean } = {}): Project {
+  const was = p.shots.find((s) => s.id === id), pg = p.pages.find((g) => g.id === pageId), { w: W, h: H } = FORMATS[p.format];
+  if (!was || !pg) return p;
+  const kind = was.stage?.mix?.kind, plain = !!was.stage?.plain && !!pg.width;
+  // a board holds the panels of its neighbours: undone first, made again after
+  const x = plain && kind ? withStyle(p, id, null) ?? p : p, n = x.shots.findIndex((s) => s.id === id), r = { ...rect };
+  const shots = x.shots.map((s, i): Shot => {
+    // a glide or a slide went from one panel to the other: with a new one it is a plain cut
+    const loose = (i === n || i === n + 1) && !!s.stage?.plain && (s.transition === 'glide' || s.transition === 'slide') ? { transition: 'cut' as Transition, transitionDur: 0, sfx: s.sfx === 'auto' ? ('none' as const) : s.sfx } : {};
+    if (i !== n) return loose.transition && s.stage ? { ...s, ...loose, stage: { ...s.stage, way: undefined } } : s;
+    const fresh: Shot = { ...s, ...loose, pageId, rect: r, focus: undefined, zone: undefined, shape: undefined, balloons: undefined, group: undefined, relief: undefined, sound: undefined, inPage: undefined, shared: undefined, text: undefined, desc: undefined, seen: undefined, chars: undefined, auto: o.auto ? s.auto : undefined, cutout: s.stage ? undefined : s.cutout };
+    if (!plain) return { ...fresh, path: undefined, stage: undefined };
+    const cut: Shot = { ...fresh, stage: { ...s.stage!, treat: o.treat && ASKED[o.treat] ? AS[ASKED[o.treat]!] : s.stage!.treat, aim: r, asked: undefined, way: undefined, paths: undefined } };
+    return { ...cut, path: filmed(cut, pg, W, W / H) };
+  });
+  const out = { ...x, shots };
+  return (plain && kind && withStyle(out, id, kind)) || out;
+}
+/** the styles the user's own Claude asked for (engine/directed), where the panel lends itself to them; the others stay as they were */
+export function withDirectedStyles(p: Project): Project {
+  let x = p;
+  for (const { id, style } of styledShots(p)) {
+    const s = x.shots.find((q) => q.id === id), kind = style === 'seule' ? null : style;
+    if (s && (s.stage?.mix?.kind ?? null) !== kind) x = withStyle(x, id, kind) ?? x;
+  }
+  return x;
+}
 /**
  * the same edit in another shape of video: each panel cut out is framed again for it (a tall one stands whole in a
  * wide video), its timing, order and sounds untouched. The framing of the first shape is kept and comes back with it.
@@ -520,42 +582,42 @@ export function withFormat(p: Project, format: Format): Project {
     if (!s.stage?.plain || !s.path?.length || !pg?.width) return s;
     const r = s.rect, kept = s.stage.paths?.[format], stage = { ...s.stage, paths: { ...s.stage.paths, [p.format]: { r, path: s.path } } };
     if (kept && near(kept.r, r)) return { ...s, stage, path: kept.path };
-    const tight = Math.min(W / (STAGE_UPSCALE * (pg.fine ? FINE_CLOSER : 1)), pg.width), e = aimAt(pg, r), eye = { x: (e.x - r.x) / r.w, y: (e.y - r.y) / r.h };
-    const move = (Object.keys(AS) as CaseMove[]).find((m) => AS[m] === s.stage!.treat) ?? 'avance';
-    const { from, to } = wayAcross(move, eye, shapeOf(r, A, tight).wide);
-    const cover = s.stage.mix?.kind === 'plein' ? coverCamera(r, eye, { aspect: A, tight, d: s.duration, letters: pg.letters, faces: pg.faces }) : null;
-    if (cover) return { ...s, stage, path: cover };
-    return { ...s, stage, path: caseCamera(r, move, from, to, { aspect: A, tight, d: s.duration, letters: pg.letters, faces: pg.faces }) };
+    return { ...s, stage, path: filmed(s, pg, W, A) };
   });
   if (p.staging === 'cases' && p.subtitleStyle.y === wordsAt(p.format)) x.subtitleStyle = { ...p.subtitleStyle, y: wordsAt(format) };
   return x;
 }
 function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: string }) => number }, enterEvery: number, lean: Partial<Record<CaseMove, number>>): Shot[] {
   const out: Shot[] = [], moves: CaseMove[] = [], count = new Map<string, number>();
-  let prev: { page: string; rect: Rect; to: { x: number; y: number } } | null = null, entered = 0, pushed = -9, heard = -9;
+  let prev: { page: string; strip?: true; rect: Rect; to: { x: number; y: number } } | null = null, entered = 0, pushed = -9, heard = -9;
   for (const b of beats) {
     if (!('says' in b)) { out.push(b.shot); prev = null; continue; }
-    const { pg, base } = b, d = b.end - b.at, own = near(b.aim, aimOf(base)), quote = b.first && !!base.match?.quote;
-    const r = quote ? speakerIn(g, pg, b.aim) : b.aim, tight = Math.min(g.W / (STAGE_UPSCALE * (pg.fine ? FINE_CLOSER : 1)), pg.width);
+    const { pg, base } = b, d = b.end - b.at, own = near(b.aim, aimOf(base)), box = own ? heardBox(base) : null, when = box && heardAt(base.match!.heard!, b.words), cited = when ? box : null, quote = !!cited || (b.first && !!base.match?.quote);
+    const r = quote ? speakerIn(g, pg, b.aim, cited) : b.aim, tight = Math.min(g.W / (STAGE_UPSCALE * (pg.fine ? FINE_CLOSER : 1)), pg.width);
     const part = (x: number, y: number) => ({ x: Math.min(1, Math.max(0, (x - r.x) / r.w)), y: Math.min(1, Math.max(0, (y - r.y) / r.h)) });
-    const e = aimAt(pg, r, own ? base.focus : undefined), eye = part(e.x, e.y), shape = shapeOf(r, g.A, tight), same = !!prev && prev.page === pg.id && near(prev.rect, r);
+    const shown = quote || !own ? null : markOf(b, r), e = shown ? mid(shown.m.rect) : aimAt(pg, r, own ? base.focus : undefined), eye = part(e.x, e.y), shape = shapeOf(r, g.A, tight), same: boolean = !!prev && prev.page === pg.id && near(prev.rect, r);
     const heads = (pg.faces ?? []).filter((f) => covers(f, r) > 0.6).map((f) => part(f.x + f.w / 2, f.y + f.h / 2));
+    // a masked hero, a figure from behind: no face, but someone to go to all the same
+    for (const q of pg.bodies ?? []) if (covers(q, r) > 0.6 && !pg.faces?.some((f) => covers(f, q) > 0.6)) heads.push(part(q.x + q.w / 2, q.y + Math.min(q.h * 0.4, q.w * 0.3)));
     /* the way in: glide to the next panel of the page while the sentence goes on, slide to another part of the story, else a plain cut */
     // (or, now and then, the next panel of the page pushes this one, from the side where it is drawn)
+    // a webtoon is read by scrolling: its panels follow each other from below, as the voice goes on
+    const scroll = !!pg.strip && !!prev?.strip && !same && !b.hit && d >= 0.7;
     let transition: Transition = 'cut', way: [number, number] | undefined;
-    if (prev && !b.hit) {
+    if (scroll) { transition = 'slide'; way = [0, prev!.page === pg.id ? (r.y < prev!.rect.y ? -1 : 1) : g.order(pg) < g.order({ id: prev!.page }) ? -1 : 1]; pushed = b.at; }
+    else if (prev && !b.hit) {
       if (prev.page === pg.id && (!b.opens || same)) transition = 'glide';
       else if (prev.page !== pg.id && b.opens && b.at - entered > (ELSEWHERE.test(plain(b.text)) ? 6 : enterEvery)) { transition = 'slide'; way = [0, g.order(pg) < g.order({ id: prev.page }) ? -1 : 1]; entered = pushed = b.at; }
       else if (prev.page === pg.id && d >= 0.9 && b.at - pushed >= PUSH_EVERY) { transition = 'slide'; way = wayTo(prev.rect, r); pushed = b.at; }
     }
     const asked = b.opens && base.match?.move ? ASKED[base.match.move] : undefined, n = moves.length, worn = moves[n - 1] === asked && moves[n - 2] === asked;
-    const move = asked && !worn && (asked !== 'glisse' || shape.wide || shape.tall) ? asked : caseMove({ says: b.says as Set<CaseSay>, words: b.words.length, d, ...shape, first: b.first, last: b.last, lean }, moves);
+    const move: CaseMove = pg.strip && shape.tall && d >= 1 && !same ? 'glisse' : asked && !worn && (asked !== 'glisse' || shape.wide || shape.tall) ? asked : caseMove({ says: b.says as Set<CaseSay>, words: b.words.length, d, ...shape, first: b.first, last: b.last, lean }, moves);
     moves.push(move);
     // from the other end of the panel, or from another face, to where the eye goes; the same panel again: from where the camera is
     const other = heads.filter((h) => Math.hypot((h.x - eye.x) * r.w, (h.y - eye.y) * r.h) > tight * 0.4).sort((a, c) => Math.abs(c.x - eye.x) - Math.abs(a.x - eye.x))[0];
-    let { from, to } = wayAcross(move, eye, shape.wide, other);
+    let { from, to }: Record<'from' | 'to', { x: number; y: number }> = pg.strip && shape.tall && move === 'glisse' ? { from: { x: eye.x, y: 0.1 }, to: { x: eye.x, y: Math.max(eye.y, 0.88) } } : wayAcross(move, eye, shape.wide, other);
     if (same && prev) { from = prev.to; if (Math.hypot(to.x - from.x, to.y - from.y) < 0.15) to = other ?? { x: from.x > 0.5 ? 0.15 : 0.85, y: from.y }; }
-    const path = quote ? sayingIt(g, r, tight, e, ...[pg.letters ?? [], pg.faces ?? []].map((l) => l.filter((o) => covers(o, r) > 0.6)) as [Rect[], Rect[]]) : caseCamera(r, move, from, to, { aspect: g.A, tight, d, letters: pg.letters, faces: pg.faces });
+    const path = quote ? sayingIt(g, r, tight, e, ...[cited ? [cited] : pg.letters ?? [], pg.faces ?? []].map((l) => l.filter((o) => covers(o, r) > 0.6)) as [Rect[], Rect[]], cited && when ? { line: Math.max(...base.match!.heard!.words.map((w) => w.h)), at: (when.s - b.at) / d, d } : undefined) : shown ? toDetail(g, r, tight, shown.m, (shown.s - b.at) / d, d) : caseCamera(r, move, from, to, { aspect: g.A, tight, d, letters: pg.letters, faces: pg.faces, bodies: pg.bodies });
     // what the drawing itself makes heard, once in a while
     const drawn = quote || b.at - heard < 5 || b.at < 1 ? null : soundOf(pg, r, own ? base.text : undefined);
     if (drawn) heard = b.at;
@@ -564,24 +626,53 @@ function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: str
     out.push({
       ...base, id: k ? `${key}_s${k}` : key, pageId: pg.id, layout: 'full', framing: 'fit', group: undefined, zone: undefined, shape: whole ? base.shape : undefined, focus: undefined, balloons: undefined, relief: undefined, cutout: undefined,
       inPage: undefined, shared: undefined, linear: undefined, keepFrame: undefined, tp: undefined, rect: r, motion, intensity: 0.2, duration, path, shake: 0,
-      transition, transitionDur: transition === 'cut' ? 0 : r3(Math.min(0.42, d * 0.3)), sfx: b.hit ? 'impact' : transition === 'slide' && prev?.page !== pg.id ? 'auto' : 'none', sound: drawn ? { id: drawn.sound.id, at: drawn.sound.at, t: r3(Math.min(0.35, d * 0.3)), gain: 0.6 } : undefined,
+      transition, transitionDur: transition === 'cut' ? 0 : r3(scroll ? Math.min(0.6, d * 0.35) : Math.min(0.42, d * 0.3)), sfx: b.hit ? 'impact' : transition === 'slide' && !scroll && prev?.page !== pg.id ? 'auto' : 'none', sound: drawn ? { id: drawn.sound.id, at: drawn.sound.at, t: r3(Math.min(0.35, d * 0.3)), gain: 0.6 } : undefined,
       ...(k ? { caption: { ...base.caption, text: '' }, nameTag: undefined } : {}),
       stage: { treat: AS[move], aim: { ...b.aim }, plain: true, ...(way ? { way } : {}), ...(b.hit && !b.first ? { full: true as const } : {}) }, why: `Mise en scène : ${quote ? 'la case où c’est dit, puis son visage' : `la case seule, ${CASE_FR[move]}`}${say ? ` (${SAY_FR[say]})` : ''}${b.hit ? ' · temps fort' : ''}${drawn ? ` · « ${drawn.word} » s’entend` : ''}${b.opens && !k && base.match?.why ? ` · ${base.match.by ?? 'IA'} : ${base.match.why}` : ''}`,
       auto: { duration, layout: 'full', motion, style: base.auto?.style ?? 'dynamic' },
     });
-    prev = { page: pg.id, rect: r, to };
+    prev = { page: pg.id, strip: pg.strip, rect: r, to };
   }
   return out;
 }
+/** the detail this idea points at, and when it is named */
+function markOf(b: Beat, r: Rect): { m: Pointed; s: number } | null {
+  for (const m of b.base.point ?? []) { const s = m.pageId === b.pg.id && covers(m.rect, r) > 0.6 ? (m.said ? calledAt(m, b.words) : m.own ? b.at + (m.at ?? 0.3) : null) : null; if (s !== null) return { m, s }; }
+  return null;
+}
+/** the whole panel, then the detail: the camera is there when it is named, and holds while the hand draws */
+function toDetail(g: Geo, r: Rect, tight: number, m: Pointed, at: number, d: number): CamKey[] {
+  const wide = Math.max(r.w, tight), room = shownWith(m, wide * 0.7, g.A), z = Math.max(tight, Math.min(wide, Math.max(m.rect.w * 2.2, m.rect.h * 2.2 * g.A, room.w * 1.12, room.h * 1.12 * g.A))), h = z / g.A, c = mid(room);
+  const cx = z >= r.w ? mid(r).x : Math.min(r.x + r.w - z / 2, Math.max(r.x + z / 2, c.x)), cy = r.h <= h ? mid(r).y : Math.min(r.y + r.h - h / 2, Math.max(r.y + h / 2, c.y)), go = at * d >= 0.6;
+  const from = go ? { cx: mid(r).x, cy: mid(r).y, vw: wide } : { cx, cy, vw: Math.min(wide, z * 1.06) };
+  return [{ t: 0, cx: r3(from.cx), cy: r3(from.cy), vw: r3(from.vw), ease: 'smooth' }, ...(go ? [{ t: r3(Math.min(0.85, at)), cx: r3(cx), cy: r3(cy), vw: r3(z), ease: 'smooth' as const }] : []), { t: 1, cx: r3(cx), cy: r3(cy), vw: r3(Math.max(tight, z * 0.97)), ease: 'smooth' }];
+}
+/** how tall a line of a balloon must be to be read on a phone, against the width of the frame */
+const READABLE = 0.036;
 /** the panel where the first words are said: the balloon and the one who says it, then closer to the face, the balloon still whole */
-function sayingIt(g: Geo, r: Rect, tight: number, eye: { x: number; y: number }, said: Rect[], faces: Rect[]): CamKey[] {
+function sayingIt(g: Geo, r: Rect, tight: number, eye: { x: number; y: number }, said: Rect[], faces: Rect[], read?: { line: number; at: number; d: number }): CamKey[] {
   // the words nearest to the face: the ones being said; both stay in the picture
   const words = [...said].sort((a, b) => Math.hypot(mid(a).x - eye.x, mid(a).y - eye.y) - Math.hypot(mid(b).x - eye.x, mid(b).y - eye.y))[0], air = r.w * 0.03;
-  const keep = [words, faces.find((f) => eye.x >= f.x && eye.x <= f.x + f.w && eye.y >= f.y && eye.y <= f.y + f.h)].filter((k): k is Rect => !!k);
+  const face = faces.find((f) => eye.x >= f.x && eye.x <= f.x + f.w && eye.y >= f.y && eye.y <= f.y + f.h);
+  let keep = [words, face].filter((k): k is Rect => !!k);
+  // a face too far from the balloon would make its words too small: the balloon first, then whoever stands next to it
+  if (read && words) {
+    const room = Math.max(tight, read.line / READABLE), fits = (f: Rect) => Math.max(f.x + f.w, words.x + words.w) - Math.min(f.x, words.x) + air * 2 <= room, far = (f: Rect) => Math.hypot(mid(f).x - mid(words).x, mid(f).y - mid(words).y);
+    if (!face || !fits(face)) { const next = faces.filter(fits).sort((a, b) => far(a) - far(b))[0]; keep = next ? [words, next] : [words]; eye = mid(next ?? words); }
+  }
   const left = Math.max(r.x, Math.min(eye.x, ...keep.map((k) => k.x - air))), right = Math.min(r.x + r.w, Math.max(eye.x, ...keep.map((k) => k.x + k.w + air)));
-  const vw = Math.max(r.w, tight), z = Math.max(tight, Math.min(vw, Math.max(vw * 0.74, (r.h * g.A) / 0.6, right - left)));
+  const vw = Math.max(r.w, tight), near = Math.max(vw * 0.74, (r.h * g.A) / 0.6);
+  // a balloon read with the voice: close enough for its letters to be read on a phone
+  const z = Math.max(tight, Math.min(vw, Math.max(read ? Math.min(near, read.line / READABLE) : near, right - left)));
   // the face in the middle, moved just enough for the words
   const want = Math.min(left + z / 2, Math.max(right - z / 2, eye.x)), cx = z >= r.w ? mid(r).x : Math.min(r.x + r.w - z / 2, Math.max(r.x + z / 2, want));
+  if (read) {
+    // higher than the frame once this close: the balloon and the face decide what is seen
+    const h = z / g.A, all = keep.length ? keep : [r], top = Math.min(...all.map((k) => k.y)), bot = Math.max(...all.map((k) => k.y + k.h)), cy = r.h <= h ? mid(r).y : Math.min(r.y + r.h - h / 2, Math.max(r.y + h / 2, (top + bot) / 2));
+    // there when the first word is said; no time to go: it opens there, and keeps coming a little closer
+    const go = read.at * read.d >= 0.7, far = go ? { cx: mid(r).x, cy: mid(r).y, vw } : { cx, cy, vw: Math.min(vw, z * 1.06) };
+    return [{ t: 0, cx: r3(far.cx), cy: r3(far.cy), vw: r3(far.vw), ease: 'smooth' }, ...(go ? [{ t: r3(Math.min(0.85, read.at)), cx: r3(cx), cy: r3(cy), vw: r3(z), ease: 'smooth' as const }] : []), { t: 1, cx: r3(cx), cy: r3(cy), vw: r3(go ? Math.max(tight, right - left, z * 0.97) : z), ease: 'smooth' }];
+  }
   return [{ t: 0, cx: r3(mid(r).x), cy: r3(mid(r).y), vw: r3(vw), ease: 'smooth' }, { t: 1, cx: r3(cx), cy: r3(mid(r).y), vw: r3(z), ease: 'smooth' }];
 }
 /** a sound effect lettered in this panel: a word alone on its line, never one said in a balloon among others */
@@ -612,6 +703,7 @@ export function withStagedFinish(p0: Project, id: StagingId): Project {
   let x = withStaging(p.staging ? p : withTaste(p).project, id);
   if (x === p || !x.staging) return p0;
   if (id === 'cases') {
+    if (x.directed?.length) x = withDirectedStyles(x);
     // nothing over the picture: the panels, the words, a few sounds, and the music silent before the strong moments
     const words = narration(x).sentences.flatMap((s) => s.words), hits: CaseHit[] = layoutShots(x).filter((t) => t.shot.stage && t.shot.sfx === 'impact').map((t) => ({ t: t.start, end: t.end, death: DEATH.test(plain(words.filter((w) => w.s >= t.start - 0.05 && w.s < t.end).map((w) => w.w).join(' '))) }));
     const curve = caseMusic(hits);
@@ -643,7 +735,7 @@ export function withoutStaging(p0: Project): Project {
   const shots: Shot[] = [];
   for (const s of p.shots.map(alone)) {
     if (!s.stage) { shots.push(s); continue; }
-    const last = shots[shots.length - 1], rect = s.stage.aim;
+    const last = shots[shots.length - 1], rect = aimOf(s);
     if (last && root(last.id) === root(s.id) && last.pageId === s.pageId && near(last.rect, rect)) { last.duration = r3(last.duration + s.duration); last.auto = last.auto && { ...last.auto, duration: last.duration }; continue; }
     shots.push({ ...s, rect, stage: undefined, path: undefined, relief: undefined, cutout: undefined, sound: undefined, shared: undefined, inPage: undefined, framing: 'fit', sfx: 'auto', shake: 0, why: undefined });
   }

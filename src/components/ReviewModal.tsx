@@ -10,6 +10,7 @@ import { getImage } from '../engine/media';
 import { pause, play, seek } from '../engine/transport';
 import { PanelPicker } from './FxDiagram';
 import { withFix } from '../engine/corrections';
+import { withPanel } from '../engine/staging';
 import { confirmMatch } from '../actions';
 import { toast } from './Toast';
 
@@ -82,7 +83,7 @@ export function ReviewModal() {
   const close = () => setUI({ reviewOpen: false });
 
   const setPanel = (s: Shot, pageId: string, rect: Rect) => {
-    update((p) => ({ ...withFix(p, s.id, pageId, rect), shots: p.shots.map((x) => (x.id === s.id ? { ...x, pageId, rect, focus: undefined, zone: undefined, path: undefined, shared: undefined, inPage: undefined, stage: undefined, cutout: x.stage ? undefined : x.cutout, shape: undefined, balloons: undefined, auto: undefined, match: x.match ? { ...x.match, conf: 1 } : undefined, why: 'case choisie à la main (correction express)' } : x)) }));
+    update((p) => { const x = withPanel(withFix(p, s.id, pageId, rect), s.id, pageId, rect); return { ...x, shots: x.shots.map((q) => (q.id === s.id ? { ...q, match: q.match ? { ...q.match, conf: 1 } : undefined, why: 'case choisie à la main (correction express)' } : q)) }; });
   };
   const confirm = (s: Shot) => confirmMatch(s.id);
   const next = () => setI((v) => (all || byPhrase ? Math.min(v + 1, items.length - 1) : v));

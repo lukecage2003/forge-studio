@@ -53,6 +53,30 @@ l'idee ou la methode, ecrite a neuf pour Forge :
    NoSleep.js (Copyright (c) Rich Tibbett), tinycon (Copyright (c) 2015 Tom Moor), node-progress (Copyright (c) 2017
    TJ Holowaychuk), vcsi (Copyright (c) 2015-2019 amietn), comicinfo (Copyright (c) 2021 anansi-project) ;
    browser-fs-access (Google) et web-vitals (Copyright 2020 Google LLC), licence Apache 2.0.
+18. Extension pour l'app Claude (forge-claude.mcpb) : Model Context Protocol TypeScript SDK
+   (https://github.com/modelcontextprotocol/typescript-sdk), Copyright (c) 2024-2025 Model Context Protocol a Series of
+   LF Projects, LLC, et OpenTelemetry API (The OpenTelemetry Authors), licence Apache 2.0 ; zod (Copyright (c) 2025
+   Colin McDonnell), licence MIT. Leurs textes de licence sont aussi dans l'extension.
+19. Personnages entiers : Manga Panel Detector (RF-DETR-Medium), Copyright 2026 forkger
+   (https://huggingface.co/forkger/manga-panel-rfdetr), entraine sur Manga109-s (http://www.manga109.org/), a partir de
+   RF-DETR (https://github.com/roboflow/rf-detr, Roboflow), licence Apache 2.0. Poids ranges en 8 bits par Forge.
+20. Transcription : Cohere Transcribe 2 nano (https://huggingface.co/onnx-community/cohere-transcribe-2.0-nano-ONNX,
+   Cohere), licence Apache 2.0, telecharge a la premiere utilisation.
+21. Details retrouves dans une case : Grounding DINO tiny (https://github.com/IDEA-Research/GroundingDINO, IDEA Research ;
+   version ONNX https://huggingface.co/onnx-community/grounding-dino-tiny-ONNX), licence Apache 2.0, telecharge a la
+   premiere utilisation.
+22. Rough.js (https://github.com/rough-stuff/rough), Copyright (c) 2019 Preet Shihn : le cercle fait a la main
+   (src/vendor/rough/ellipse.ts, reecrit en TypeScript sans son moteur de dessin).
+23. perfect-freehand (https://github.com/steveruizok/perfect-freehand), Copyright (c) 2021 Stephen Ruiz Ltd :
+   l'epaisseur du trait.
+24. Trystero (https://github.com/dmotz/trystero), Copyright (c) 2021 Dan Motzenbecker, avec noble-secp256k1
+   (https://github.com/paulmillr/noble-secp256k1), Copyright (c) 2019 Paul Miller : la mise en relation directe avec le
+   telephone.
+25. uqr (https://github.com/unjs/uqr), Copyright (c) Project Nayuki, Copyright (c) 2023 Anthony Fu : le code a scanner.
+26. llama.cpp (https://github.com/ggml-org/llama.cpp), Copyright (c) 2023-2026 The ggml authors : l'IA de l'application
+   PC, version officielle b13712 pour Windows (Vulkan), livree telle quelle dans l'installateur avec ses licences, dont
+   celle de LLVM OpenMP (Apache 2.0 avec exception LLVM). Le modele, Qwen3.5 4B (https://huggingface.co/Qwen/Qwen3.5-4B,
+   Qwen Team, Alibaba Cloud ; version GGUF de ggml-org), licence Apache 2.0, est telecharge a la premiere utilisation.
 
 Forge sait aussi parler a OmniRoute (https://github.com/cheaper-inference/OmniRoute, licence MIT),
 programme a installer a part : aucun de ses fichiers n'est copie ici.
@@ -252,7 +276,7 @@ Forge est un projet independant : il n'est ni affilie a ces projets, ni approuve
    limitations under the License.
 
 -------------------------------------------------------------------------------
-Licence MIT (projets 3 a 7 et 12 a 17 sauf mention contraire, chacun avec sa mention de copyright ci-dessus)
+Licence MIT (projets 3 a 7, 12 a 17 et 22 a 25 sauf mention contraire, chacun avec sa mention de copyright ci-dessus)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
 documentation files (the "Software"), to deal in the Software without restriction, including without limitation the

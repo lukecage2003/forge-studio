@@ -1,5 +1,6 @@
+import { ORT_CARD } from './aiLibs';
 import type { Page, Project, Rect } from '../types';
-import { CPU_THREADS, noteDevice, STRONG_CARD } from './hardware';
+import { noteDevice } from './hardware';
 import { HF_FILE, hfKept, hfUrl } from './hfModel';
 import { heavy, onRelease } from './jobs';
 import { getImage, importImage } from './media';
@@ -14,7 +15,6 @@ import { QUIET_MS, watchWorker, withQuietLimit } from './modelWait';
  * The page keeps its picture (`mediaId`), its size and every frame on it; the enlarged copy (`page.fine`) is only
  * what the renderer draws with. Taking it away gives the page back exactly.
  */
-const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 const URL_ = hfUrl('deepghs/waifu2x_onnx', '333b95cc88a6a9f39abb6426ab580f0d673f1185', '20250502/onnx_models/cunet/art/noise1_scale2x.onnx');
 /** side of a piece given to the network, and what it eats on each side of it */
 const TILE = 256, EDGE = 18, CORE = TILE - 2 * EDGE;
@@ -41,18 +41,13 @@ export function pagesToEnlarge(p: Project, memoryGb = 8): Page[] {
 }
 
 const code = `
-import * as ort from '${ORT}ort.webgpu.min.mjs';
-ort.env.wasm.wasmPaths = '${ORT}';
-ort.env.wasm.numThreads = ${CPU_THREADS};
-${STRONG_CARD}
+${ORT_CARD}
 ${HF_FILE}
 let sess = null, device = 'wasm';
 const load = async () => {
   const buf = await (await hfFile('${URL_}', () => self.postMessage({ alive: true }))).arrayBuffer();
-  let gpu = null;
-  try { gpu = navigator.gpu && await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); } catch {}
-  // a graphics card made of software is slower than the processor
-  if (gpu && !gpu.isFallbackAdapter && !(gpu.info && /swiftshader|llvmpipe/i.test(gpu.info.architecture + gpu.info.description))) { try { sess = await ort.InferenceSession.create(buf, { executionProviders: ['webgpu'] }); device = 'webgpu'; return; } catch {} }
+  await engine();
+  if (await gpuPick()) { try { sess = await ort.InferenceSession.create(buf, { executionProviders: ['webgpu'] }); device = 'webgpu'; return; } catch {} }
   sess = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
 };
 self.onmessage = async (ev) => {

@@ -16,7 +16,7 @@ const FOLDER = 'forge-rendus', INFO = 'info.json';
 
 export interface PartOpts { quality: string; fps: number; scale: number; codec: string; burn: boolean }
 /** what Forge finds on a page by itself, in the background, sometimes while the export runs */
-const FOUND = ['faces', 'letters', 'kind', 'kindWhy', 'summary'] as const;
+const FOUND = ['faces', 'bodies', 'letters', 'kind', 'kindWhy', 'summary'] as const;
 type Found = Record<string, Partial<Pick<Page, (typeof FOUND)[number]>>>;
 export interface PartsInfo { at: number; total: number; encoder: string; found?: Found; opts?: PartOpts }
 export interface PartStore { count: number; get(i: number): Promise<Blob | null>; put(i: number, b: Blob): Promise<boolean>; clear(): Promise<void> }
@@ -41,7 +41,7 @@ const without = (g: Page): Partial<Page> => { const x: Partial<Page> = { ...g };
 export function foundOn(p: Project): Found {
   return Object.fromEntries(p.pages.map((g) => {
     const lines = cachedLines(g.mediaId) ?? [], letters = g.letters || lines.length ? [...(g.letters ?? []), ...lines.map(({ x, y, w, h }) => ({ x, y, w, h }))] : undefined;
-    return [g.id, { faces: g.faces, letters, kind: g.kind, kindWhy: g.kindWhy, summary: g.summary }];
+    return [g.id, { faces: g.faces, bodies: g.bodies, letters, kind: g.kind, kindWhy: g.kindWhy, summary: g.summary }];
   }));
 }
 /** the pages as they were known then: the words keep off the same places in every part */

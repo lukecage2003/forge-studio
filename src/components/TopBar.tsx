@@ -5,7 +5,8 @@ import { FORMATS, type Format } from '../types';
 import { getState, loadProject, newProject, redo, setUI, undo, update, useHistory, useStore } from '../store';
 import { download } from '../lib/util';
 import { buttonMenu } from '../lib/menu';
-import { downloadPcApp, inPcApp } from '../lib/commands';
+import { downloadPcApp } from '../lib/commands';
+import { inPcApp } from '../lib/pcApp';
 import { toast } from './Toast';
 import { lazy, Suspense, useSyncExternalStore } from 'react';
 import { PAGE_ACCEPT } from '../engine/importers';
@@ -53,6 +54,7 @@ function NextButton() {
 export function TopBar() {
   const name = useStore((s) => s.project.name);
   const format = useStore((s) => s.project.format);
+  const hasFilm = useStore((s) => s.project.shots.length > 0 || !!s.project.aroll);
   const saved = useStore((s) => s.ui.saved);
   const { canUndo, canRedo } = useHistory();
   const openRef = useRef<HTMLInputElement>(null);
@@ -92,6 +94,7 @@ export function TopBar() {
           { label: 'Enregistrer le projet (.forge)', run: () => void saveFile() },
           '-',
           { label: `Format : ${format}`, items: (Object.keys(FORMATS) as Format[]).map((f) => ({ label: `${f} · ${FORMATS[f].hint}`, checked: format === f, run: () => update((p) => withFormat(p, f)) })) },
+          ...(hasFilm ? [{ label: 'Voir sur mon téléphone', title: 'Un code à scanner, la vidéo joue comme dans TikTok', run: () => setUI({ phoneOpen: true }) }] : []),
           { label: 'Storyboard', title: 'Une image par phrase, à corriger avant le montage', run: () => setUI({ storyboardOpen: true }) },
           { label: 'Médiathèque', title: 'Pages, voix et rushes de tous tes projets', run: () => setUI({ mediaOpen: true }) },
           { label: 'File de tâches', title: 'Progression, pause, relance', run: () => setUI({ tasksOpen: true }) },
@@ -118,6 +121,7 @@ export function TopBar() {
         <button className="icon-btn" disabled={!canRedo} onClick={redo} title="Rétablir (Ctrl+Maj+Z)"><Redo2 size={17} /></button>
         <button className="btn ghost sm menu-btn" aria-haspopup="menu" onClick={(e) => buttonMenu(e, [
           { label: 'Toutes les commandes', keys: 'Ctrl K', run: () => setUI({ paletteOpen: true }) },
+          { label: 'Monter avec Claude', title: 'Avec ton abonnement : Claude regarde tes pages et choisit les cases', run: () => setUI({ claudeOpen: true }) },
           { label: 'Assistant de montage', title: 'Tu demandes, il propose, tu valides', run: () => setUI({ assistantOpen: true }) },
           { label: 'Centre de contrôle IA', title: 'Fournisseurs, clés, coûts, confidentialité', run: () => setUI({ aiOpen: true }) },
           '-',

@@ -73,9 +73,9 @@ export const linesOf = (t: string): string[] => once(t.split(/(?<=[.!?])\s+|--|\
  * THE VOICE REPEATS A BALLOON — « La nuit tombe. » over THE NIGHT FALLS: that panel, whatever the rest of the sentence says.
  * Same meaning (over 0.85, or over 0.8 and far above every other line) and no other balloon close to it.
  * Measured on four narrations and two comics: 19 sentences, none wrong. The small model tells nothing here (all its values are alike).
- * `sim`: phrase × line; `ofPhrase` its sentence, `ofLine` its panel. Gives sentence → panel.
+ * `sim`: phrase × line; `ofPhrase` its sentence, `ofLine` its panel. Gives sentence → panel; `which` receives sentence → [phrase, line].
  */
-export function repeatsBalloon(sim: ArrayLike<number>[], ofPhrase: number[], ofLine: number[]): Map<number, number> {
+export function repeatsBalloon(sim: ArrayLike<number>[], ofPhrase: number[], ofLine: number[], which?: Map<number, [number, number]>): Map<number, number> {
   const out = new Map<number, number>(), top = new Map<number, number>();
   sim.forEach((row, q) => {
     const v = Array.from(row), n = v.length; if (!n) return;
@@ -84,7 +84,7 @@ export function repeatsBalloon(sim: ArrayLike<number>[], ofPhrase: number[], ofL
     let next = -1; for (let j = 0; j < n; j++) if (j !== k && v[j] > next) next = v[j];
     const m = v.reduce((a, b) => a + b, 0) / n, sd = Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / n) || 1;
     if (v[k] - next < 0.12 || !(v[k] >= 0.85 || (v[k] >= 0.8 && (v[k] - m) / sd >= 4.8)) || v[k] <= (top.get(ofPhrase[q]) ?? 0)) return;
-    top.set(ofPhrase[q], v[k]); out.set(ofPhrase[q], ofLine[k]);
+    top.set(ofPhrase[q], v[k]); out.set(ofPhrase[q], ofLine[k]); which?.set(ofPhrase[q], [q, k]);
   });
   return out;
 }

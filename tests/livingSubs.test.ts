@@ -14,7 +14,7 @@ describe('place des sous-titres', () => {
   it('quitte un visage et une bulle, et reste dans la zone visible de TikTok', () => {
     const face: Hazard = { kind: 'face', x: 250, y: 1100, w: 560, h: 520 }, text: Hazard = { kind: 'text', x: 100, y: 200, w: 800, h: 420 };
     const it = item([face, text]), [s] = placeCaptions([it], W, H), b = box(s, it), room = safeRoom(W, H);
-    expect(hides(b, [[face, text]])).toEqual({ text: 0, face: 0 });
+    expect(hides(b, [[face, text]])).toEqual({ text: 0, face: 0, body: 0 });
     expect(b.y).toBeGreaterThanOrEqual(room.y0 * H - 1);
     expect(b.y + b.h).toBeLessThanOrEqual(room.y1 * H + 1);
   });

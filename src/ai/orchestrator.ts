@@ -16,9 +16,10 @@ import { ADAPTERS, INFO } from './providers';
 import { currentGemini, isZero, modelsOf, pickModel, refreshModels } from './models';
 import { hasKey, keyOf, scrub } from './vault';
 import { lastHardware } from '../engine/hardware';
+import { inPcApp } from '../lib/pcApp';
 import { cacheGet, cachePut, clearCool, coolDown, cooling, hashOf, logAttempt, monthCost, recordUse, slot } from './ledger';
 
-const LOCALS: ProviderId[] = ['local', 'webllm', 'wllama', 'ollama', 'lmstudio'];
+const LOCALS: ProviderId[] = ['local', 'pc', 'webllm', 'wllama', 'ollama', 'lmstudio'];
 
 export type ConsentAsker = (p: ProviderId, data: string[]) => Promise<boolean>;
 let asker: ConsentAsker = async () => false;
@@ -38,6 +39,7 @@ function refusal(p: ProviderId, task: AiTask, model: ModelInfo | null): string |
   const cd = cooling(p);
   if (cd) return cd.why === 'auth' ? 'clé refusée' : `en pause (${cd.why})`;
   if (p === 'local') return null;
+  if (p === 'pc' && !inPcApp()) return 'seulement dans l’application PC';
   if (p === 'webllm' && lastHardware && !lastHardware.webgpu) return 'pas de vraie carte graphique accessible (WebGPU)';
   if (!model) return 'aucun modèle adapté à cette tâche';
   if (task.needs.includes('transcribe') && !model.caps.includes('transcribe')) return 'ce modèle ne transcrit pas';

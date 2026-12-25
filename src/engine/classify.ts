@@ -13,6 +13,8 @@ export interface PageCtx {
   medianAspect: number;
   /** ComicInfo.xml page type, when the archive has one */
   hint?: string;
+  /** cut from a long vertical strip (engine/strip): its format says nothing */
+  strip?: true;
   /** kind of the previous page of the same file (covers come in a row) */
   prevKind?: PageKind;
   /** speech balloons + captions found by the AI detector (-1 or undefined = unknown) */
@@ -77,6 +79,7 @@ export function classifyPage(img: CanvasImageSource, width: number, height: numb
   if (ctx.hint && HINTS[ctx.hint]) return { kind: HINTS[ctx.hint], why: 'ComicInfo.xml' };
   const st = pageStats(img, width, height);
   if (st.blank) return { kind: 'blank', why: 'page unie' };
+  if (ctx.strip) return { kind: 'story', why: 'bande verticale' };
   const aspect = width / height;
   if (aspect > 1.2) {
     // a real double page is about twice a single page of the same issue

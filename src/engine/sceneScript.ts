@@ -10,7 +10,7 @@ import { FORMATS } from '../types';
 import { evalPath, keepInside, type CamKey, type View } from './camerapath';
 import type { CineId } from './cine';
 import { narrationWords } from './narration';
-import { faceFocus } from './pageFaces';
+import { heroFocus } from './pageFaces';
 import { panelOf } from './relief';
 import { layoutShots } from './timeline';
 import { STAGE_UPSCALE } from './render';
@@ -120,7 +120,7 @@ function shownBy(s: Shot, pg: Page, aspect: number): Rect {
 export function cameraFor(cam: Camera, s: Shot, pg: Page, aspect: number, outW: number, pace?: 'slow' | 'fast'): CamKey[] | null {
   const r = panelOf(s, pg, aspect) ?? (s.stage ? s.stage.aim : shownBy(s, pg, aspect));
   const tight = Math.min(outW / STAGE_UPSCALE, pg.width, pg.height * aspect), wide = Math.min(pg.width, pg.height * aspect), fit = (vw: number) => Math.max(tight, Math.min(wide, vw));
-  const f = faceFocus(r, pg.faces), at = f ? { x: r.x + f.x * r.w, y: r.y + f.y * r.h } : s.focus ? { x: r.x + s.focus.x * r.w, y: r.y + s.focus.y * r.h } : { x: r.x + r.w / 2, y: r.y + r.h * 0.42 };
+  const f = heroFocus(r, pg), at = f ? { x: r.x + f.x * r.w, y: r.y + f.y * r.h } : s.focus ? { x: r.x + s.focus.x * r.w, y: r.y + s.focus.y * r.h } : { x: r.x + r.w / 2, y: r.y + r.h * 0.42 };
   const hold = (c: number, a: number, size: number, v: number) => (size <= v ? a + size / 2 : Math.min(a + size - v / 2, Math.max(a + v / 2, c)));
   const view = (vw0: number, x: number, y: number): View => { const vw = fit(vw0), vh = vw / aspect; return { vw, cx: hold(x, r.x, r.w, vw), cy: hold(y, r.y, r.h, vh) }; };
   const full = Math.min(r.w, r.h * aspect), whole = Math.max(r.w, Math.min(r.h * aspect, r.w * 1.25)), give = pace === 'slow' ? 0.75 : pace === 'fast' ? 1.3 : 1;

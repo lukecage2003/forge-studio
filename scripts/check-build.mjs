@@ -27,6 +27,10 @@ const html = await get('index.html');
 if (!html) { console.error('index.html introuvable'); process.exit(1); }
 if (/(src|href)="\/assets\//.test(html)) problems.push('index.html utilise des chemins absolus « /assets/… » : cassé sous /forge-studio/');
 for (const m of html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)) await walk(m[1], 'index.html');
+// the page the phone opens (Fichier → Voir sur mon téléphone)
+const tel = await get('tel.html');
+if (!tel) problems.push('tel.html absent (Voir sur mon téléphone)');
+else { if (/(src|href)="\/assets\//.test(tel)) problems.push('tel.html utilise des chemins absolus « /assets/… » : cassé sous /forge-studio/'); for (const m of tel.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)) await walk(m[1], 'tel.html'); }
 const manifest = await get('.vite/manifest.json');
 if (manifest) {
   const man = JSON.parse(manifest);
@@ -38,6 +42,7 @@ if (manifest) {
 } else if (!remote) problems.push('.vite/manifest.json absent : build.manifest doit rester activé');
 const version = await get('version.json');
 if (!version) problems.push('version.json absent');
+if (!(await get('forge-claude.mcpb'))) problems.push('forge-claude.mcpb absent (Outils → Monter avec Claude)');
 // older files kept for open tabs: they must be reachable too
 const ages = await get('assets-ages.json');
 let kept = 0;
