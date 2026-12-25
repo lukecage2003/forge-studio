@@ -14,11 +14,13 @@ type PageOf = (id: string) => string | null | undefined;
 /** seconds the picture may stay on one page before an unsure sentence turns it */
 export const PAGE_STAY = 7;
 /**
- * `cutOut`: each panel shown alone, the page itself is never on screen (« Case par case »): long only much later.
- * Measured on five narrations: 187 right of 239 when a page is left as usual, 193 with this, none of the five worse.
+ * `panel`: each panel is shown alone, the page itself is never on screen (« Case par case »): what must not last is the
+ * same panel, `panel` seconds of it so far in a row. Measured on five narrations: 187 right of 239 when a page is left as
+ * usual, 192 with this, none of the five worse. (Never leaving gives 193, but one picture then stays up to 17 s.)
  */
-export const CUT_OUT_STAY = 20;
-export const outstayed = (stay: number, conf: number, cutOut = false) => (!cutOut || stay > CUT_OUT_STAY) && ((stay > PAGE_STAY && conf < 0.6) || (stay > PAGE_STAY * 1.5 && conf < 0.8));
+export const CUT_OUT_STAY = 20, CUT_OUT_PANEL = 9;
+export const outstayed = (stay: number, conf: number, panel?: number) => (panel !== undefined && panel > CUT_OUT_PANEL && conf < 0.8)
+  || ((panel === undefined || stay > CUT_OUT_STAY) && ((stay > PAGE_STAY && conf < 0.6) || (stay > PAGE_STAY * 1.5 && conf < 0.8)));
 /** nothing new left on this page: every other panel of it was already on screen */
 export const allSeen = (now: string, order: string[], pageOf: PageOf, used: Set<string>) => !order.some((id) => id !== now && !used.has(id) && pageOf(id) === pageOf(now));
 

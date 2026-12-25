@@ -28,8 +28,9 @@ const NOT = /^(pas|jamais|aucun\w*|sans|not|never|no|without)$/;
 const item = (label: string, more: Partial<Diagram['items'][number]> = {}) => ({ id: uid('di_'), label, sub: '', ...more });
 const scene = (p: Project, d: Pick<Diagram, 'kind' | 'items'> & Partial<Diagram>): Diagram => ({ title: '', links: [], visual: d.kind === 'stars' || d.kind === 'world' ? 'cinema' : visualFor(p), ...d });
 
-/** said in a second and a half, the shock would be over before it is understood: the scene comes in with the words that lead to it, from the start of their phrase */
+/** said in less than two seconds, the shock would be over before it is understood: the scene comes in with the words that lead to it, from the start of their phrase */
 function runUp(s: Sentence, i: number): number {
+  if (s.e - s.words[i].s >= 2) return s.words[i].s;
   const opens = (k: number) => k === 0 || /[,;:.!?…]["”»’)]?$/.test(s.words[k - 1].w);
   while (i > 0 && s.e - s.words[i].s < 2.6) i--;
   let k = i; while (!opens(k) && s.words[i].s - s.words[k - 1].s < 1.6) k--;

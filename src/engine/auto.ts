@@ -613,7 +613,11 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
         let since = ws;
         for (let k = out.length - 1; k >= 0 && out[k].pageId === pageNow; k--) since = out[k].start ?? since;
         const stay = we - since;
-        const other = stay > len + 0.1 && outstayed(stay, a.conf, o.cutOut) && allSeen(firstId, order, pageOf, used)
+        // the same, for this very panel (nothing when it was not just on screen)
+        const it = (s?: Shot) => !!s && (s.id === firstId || s.id.startsWith(`${firstId}_`)); // shown again, a panel has its own ending
+        let shown = it(out[out.length - 1]) ? ws : we;
+        for (let k = out.length - 1; k >= 0 && it(out[k]); k--) shown = out[k].start ?? shown;
+        const other = stay > len + 0.1 && outstayed(stay, a.conf, o.cutOut ? we - shown : undefined) && allSeen(firstId, order, pageOf, used)
           ? nextPage(i, firstId, a.alts, plan.assign, order, pageOf, used, plan.fit) : null;
         if (other) { firstId = other; a.conf = Math.min(a.conf, 0.45); turned++; }
       }
