@@ -4,7 +4,7 @@ import { newProject, newShot } from '../src/store';
 import type { Project, Shot, Word } from '../src/types';
 import { epicMoments } from '../src/engine/epic';
 import { withoutBlurryPages } from '../src/engine/alone';
-import { spokenVisuals, withSpokenVisuals } from '../src/engine/spokenVisuals';
+import { ownVisuals, spokenVisuals, withSpokenVisuals } from '../src/engine/spokenVisuals';
 import { correctByItself, withReadingTime } from '../src/engine/selfCheck';
 import type { Issue } from '../src/engine/qc';
 import { layoutShots } from '../src/engine/timeline';
@@ -62,6 +62,10 @@ describe('schémas posés par la voix', () => {
     // the camera path the edit drew on a panel does not keep the scene away
     const moving = { ...p, shots: p.shots.map((x) => ({ ...x, path: [{ t: 0, cx: 100, cy: 100, vw: 300 }, { t: 1, cx: 200, cy: 100, vw: 300 }] })) }; expect(withSpokenVisuals(moving).placed).toHaveLength(1);
     const byHand = { ...p, shots: p.shots.map((x) => ({ ...x, auto: undefined })) }; expect(withSpokenVisuals(byHand).project).toBe(byHand);
+  });
+  it('posées toute seules sur une explication, jamais sur un récit', () => {
+    const p = edit('Le vent se lève. Ce soir les deux planètes se heurtent dans le noir.');
+    expect(ownVisuals({ ...p, subject: 'recit' }).project.shots.some((x) => x.diagram)).toBe(false); expect(ownVisuals({ ...p, subject: 'explication' }).placed).toHaveLength(1);
   });
 });
 

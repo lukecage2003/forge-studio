@@ -9,6 +9,7 @@ import { newShot } from '../store';
 import { uid } from '../lib/util';
 import { langOf } from './lang';
 import { narration, type Sentence } from './narration';
+import { subjectOf } from './subject';
 import { layoutShots } from './timeline';
 import { findPlace } from './viz/geo';
 import { visualFor } from './viz/tokens';
@@ -139,3 +140,6 @@ export function withSpokenVisuals(p: Project): { project: Project; placed: Spoke
   }
   return { project: cur, placed };
 }
+
+/** what Forge lays by itself: a story stays on its drawings, every other subject gets its scenes */
+export const ownVisuals = (p: Project) => (subjectOf(p) === 'recit' ? { project: p, placed: [] as SpokenVisual[] } : withSpokenVisuals(p));

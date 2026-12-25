@@ -213,8 +213,8 @@ export async function directEdit(): Promise<boolean> {
     try { const { takeVersion } = await import('./studio'); await takeVersion('Avant le montage direct', true); } catch { /* no workspace: undo still works */ }
     // what the voice describes and no panel shows (two worlds, a journey, a duel): the scene laid on the very words
     // In a story told over its own pages the drawings show it: a scene there would hide the comic
-    const { withSpokenVisuals } = await import('../engine/spokenVisuals');
-    const seen = subjectOf(project) === 'recit' ? { project, placed: [] } : withSpokenVisuals(project);
+    const { ownVisuals } = await import('../engine/spokenVisuals');
+    const seen = ownVisuals(project);
     const dressed = await withAutoOverlays(seen.project);
     const { withStagedFinish } = await import('../engine/staging');
     const { angleFor, noteAngle, stagingChoice } = await import('./stagingChoice');

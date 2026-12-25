@@ -1,4 +1,4 @@
-// The tools the automatic edit uses by itself: the scene of what the voice describes, laid on the very words; small
+// The tools the automatic edit uses by itself (on an explanation; a story keeps to its drawings): the scene of what the voice describes, laid on the very words; small
 // pages kept and drawn twice as large in the background (network: waifu2x, 5 MB), without an undo step of their own.
 //   node tests/e2e/autotools.e2e.cjs [port]
 const { chromium } = require('playwright');
@@ -16,7 +16,7 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   await p.evaluate(async ({ b64, words }) => {
     const D = await import('/src/lib/direct.ts'), St = await import('/src/store.ts');
     await D.importAudioAuto([new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'DJI_01.WAV', { type: 'audio/wav' })]);
-    St.update((x) => ({ ...x, audio: x.audio.map((c) => ({ ...c, words })) }));
+    St.update((x) => ({ ...x, subject: 'explication', audio: x.audio.map((c) => ({ ...c, words })) }));
   }, { b64: toneWav(Math.ceil(t) + 1).buffer.toString('base64'), words });
   await p.evaluate(async (pages) => {
     const dt = new DataTransfer(), bin = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
