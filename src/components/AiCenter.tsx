@@ -149,7 +149,7 @@ function PcTry() {
     try {
       if (!b?.ready) {
         await fetchPcBrain(c.signal, (mb) => setMsg(`Téléchargement ${Math.round((mb * 1e8) / b!.bytes)} %`));
-        await (await import('../lib/autoInstall')).usePcBrain();
+        await (await import('../lib/autoInstall')).adoptPcBrain();
       }
       setMsg('Démarrage du modèle…');
       const { askPc } = await import('../ai/providers/pc'), t0 = performance.now();
