@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { nextPage, outstayed } from '../src/engine/pageStay';
+import { hearNames, hearPeoples } from '../src/engine/lexicon';
+import { tightPoints } from '../src/engine/tighten';
+import { newProject } from '../src/store';
+import { withStaging } from '../src/engine/staging';
+import { edit, say } from './stagedEdit';
+
+const order = ['a1', 'a2', 'b1', 'c1', 'd1'], pageOf = (id: string) => id[0];
+const as = (sentence: number, shotId: string, conf: number) => ({ sentence, shotId, conf, alts: [] });
+
+describe('une page ne dure pas trop', () => {
+  it('plus la page dure, plus la phrase doit être sûre pour y rester', () => {
+    expect([outstayed(5, 0.3), outstayed(8, 0.35), outstayed(8, 0.7), outstayed(11, 0.7), outstayed(11, 0.9)]).toEqual([false, true, false, true, false]);
+  });
+  it('l’histoire avance sur une page pas encore vue, sans prendre la case d’une phrase à venir', () => {
+    expect(nextPage(1, 'a2', [], [as(0, 'a1', 0.9), as(1, 'a2', 0.3), as(2, 'd1', 0.8)], order, pageOf, new Set(['a1', 'a2']))).toBe('b1');
+    expect(nextPage(1, 'a2', [], [as(1, 'a2', 0.3), as(2, 'b1', 0.4), as(3, 'd1', 0.8)], order, pageOf, new Set(['a1']))).toBe('c1');
+  });
+  it('à la fin de l’histoire, un autre choix de l’association ; jamais la même page', () => {
+    expect(nextPage(4, 'd1', ['d1', 'a1', 'b1'], [as(4, 'd1', 0.35)], order, pageOf, new Set(['a1', 'd1']))).toBe('b1');
+    expect(nextPage(4, 'd1', ['d1'], [as(4, 'd1', 0.35)], order, pageOf, new Set())).toBeNull();
+  });
+});
+
+describe('ce que Forge entend', () => {
+  it('un peuple nommé par les bulles remplace le mot courant qui sonne pareil, pas un mot français voisin', () => {
+    const t = (r: { words: { w: string }[] }) => r.words.map((w) => w.w).join(' ');
+    expect(t(hearPeoples(say('on pense à l’acadien. Le gardien dort.'), ['IS THAT AKKADIAN?', 'THE GUARDIAN']))).toBe('on pense à l’akkadien. Le gardien dort.');
+    expect(hearPeoples(say('un musicien arrive'), ['MUSIC!']).fixed).toBe(0);
+  });
+  it('un nom en trois sons est retrouvé', () => {
+    expect(hearNames(say('avec Todoran et une mono'), ["T'Doran", "N'Mono"]).words.map((w) => w.w).join(' ')).toBe("avec T'Doran et N'Mono");
+  });
+  it('la fin d’une phrase redite après un blanc est une reprise ; une phrase répétée exprès reste', () => {
+    const kinds = (w: ReturnType<typeof say>) => { const p = newProject(), T = w[w.length - 1].e + 0.5; return tightPoints({ ...p, audio: [{ id: 'v', kind: 'voice', name: 'v', mediaId: 'm', start: 0, offset: 0, duration: T, sourceDuration: T, volume: 1, fadeIn: 0, fadeOut: 0, words: w }] }).filter((q) => q.kind === 'répétition').length; };
+    const a = say('On dirait une très vieille langue.'), again = say('une très vieille langue. Puis elle parle.', a[a.length - 1].e + 2.4);
+    expect(kinds([...a, ...again])).toBe(1);
+    const b = say('Le mur tombe.'); expect(kinds([...b, ...say('Le mur tombe. Puis elle parle.', b[b.length - 1].e + 2.4)])).toBe(0);
+  });
+});
+
+describe('la caméra arrive avant la fin de la phrase', () => {
+  it('un long trajet dans la page est fini aux trois quarts de l’idée au plus tard, puis la caméra avance doucement', () => {
+    const p = edit(), one = { ...p, shots: p.shots.map((x) => ({ ...x, pageId: 'pg0' })) };
+    const paths = withStaging(one, 'cinema').shots.filter((x) => x.stage?.treat === 'travel' && x.path?.length === 3);
+    expect(paths.length).toBeGreaterThan(0);
+    for (const x of paths) { expect(x.path![1].t).toBeLessThanOrEqual(0.75); expect(x.path![2].vw).toBeLessThanOrEqual(x.path![1].vw); }
+  });
+});
