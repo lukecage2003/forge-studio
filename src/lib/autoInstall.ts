@@ -80,7 +80,7 @@ export async function installed(): Promise<(ToolPack & { ready: boolean })[]> {
 }
 const BRAIN = 'brain';
 /** its model is there: Forge uses it from now on (the user can still turn it off) */
-export async function usePcBrain() {
+export async function adoptPcBrain() {
   const [{ setConfig }, { refreshModels }] = await Promise.all([import('../ai/config'), import('../ai/models')]);
   await refreshModels('pc');
   setConfig((c) => ({ ...c, providers: { ...c.providers, pc: { ...c.providers.pc, enabled: true } } }));
@@ -109,7 +109,7 @@ export async function install(busy: () => boolean, asked = false, only?: string)
       set({ state: 'installing', label: p.label, mb });
       let got = 0;
       try {
-        if (p.id === BRAIN) { await fetchPcBrain(mine.signal, (m) => set({ mb: mb + m })); await usePcBrain(); }
+        if (p.id === BRAIN) { await fetchPcBrain(mine.signal, (m) => set({ mb: mb + m })); await adoptPcBrain(); }
         for (const f of p.files) {
           while (busy()) { if (now.state !== 'waiting') set({ state: 'waiting' }); await new Promise((r) => setTimeout(r, 2000)); mine.signal.throwIfAborted(); }
           if (now.state !== 'installing') set({ state: 'installing' });

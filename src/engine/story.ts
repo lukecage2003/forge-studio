@@ -20,7 +20,7 @@ import { overlap, panelOf, settled } from './corrections';
 import { asContext, lesson, reflectPrompt, type LessonWork } from './lessons';
 import { ideasOf, narration } from './narration';
 import { uid } from '../lib/util';
-import { betterThanLocal, byTrust, weakerThanLocal } from './trust';
+import { betterThanLocal, byTrust, rates, weakerThanLocal } from './trust';
 import type { AiTask, ProviderId } from '../ai/types';
 
 /**
@@ -131,11 +131,17 @@ const STAYS = new Set<ProviderId>(['pc', 'ollama', 'lmstudio']);
 let saidNo = false;
 export const refusedToSend = () => saidNo;
 
+/**
+ * Is this AI only asked where Forge's own match hesitates? Yes for a small model of this computer nobody measured
+ * (Qwen3-VL-4B: 14 pages right of 15 where the match had 15, « sure at 0.9 » of everything), until the finished videos
+ * say it does better. The PC app's own model is known, and did better on a whole narration (Qwen3.5-4B: 26 of 29 where
+ * the match had 22, some of its mistakes being sure ones): it looks at every sentence, until the videos say otherwise.
+ */
+export const onlyInDoubt = (x: ProviderId, list = rates()): boolean => weakerThanLocal(INFO[x].label, list) || (STAYS.has(x) && x !== 'pc' && !betterThanLocal(INFO[x].label, list));
+
 /** an AI looks at the pages and chooses; whatever it leaves, or a service that stops, goes to the next one, then to the local match */
 async function byEye(services: ProviderId[], p: Project, panels: Shot[], sentences: Sentence[], guess: Assignment[], fixed: Map<number, number>, onProgress?: (l: string, p: number) => void) {
-  // a small model of this computer (measured: Qwen3-VL-4B, 14 pages right of 15 where Forge's match had 15, « sure at 0.9 »
-  // of everything) is only asked where that match hesitates, until the finished videos say it does better
-  const weak = new Set(services.filter((x) => weakerThanLocal(INFO[x].label) || (STAYS.has(x) && !betterThanLocal(INFO[x].label))));
+  const weak = new Set(services.filter((x) => onlyInDoubt(x)));
   const pageIds = [...new Set(panels.map((s) => s.pageId ?? ''))], at = new Map(panels.map((s, i) => [s.id, i]));
   const list: EyePanel[] = panels.map((s) => ({ id: s.id, page: pageIds.indexOf(s.pageId ?? ''), text: s.text }));
   const pages = new Map<number, Promise<string>>();
