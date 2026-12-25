@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inContext, matchMeaning, standOut, type Clue } from '../src/engine/storyMatch';
+import { fitOf, inContext, matchMeaning, standOut, type Clue } from '../src/engine/storyMatch';
 import { balloonNames, hearNames } from '../src/engine/lexicon';
 import { project, meaningFor } from '../src/engine/embed';
 import { ideasOf } from '../src/engine/narration';
@@ -53,6 +53,16 @@ describe('images d’après le sens', () => {
     const flat = matchMeaning([{ sim: [[0.5, 0.5], [0.5, 0.5]], of: [0, 1], weight: 1 }], [{ id: 'a', page: 'p' }, { id: 'b', page: 'q' }]);
     expect(flat.every((a) => a.conf <= 0.5)).toBe(true);
     expect(matchMeaning([], panels)).toEqual([]);
+  });
+
+  it('dit ce que vaut chaque case pour chaque phrase, le dessin à part', () => {
+    const c = clue([0, 4, 8]), d = { ...clue([1, 5, 9]), drawn: true }, f = fitOf([c, d], panels), best = (r: Float64Array) => r.indexOf(Math.max(...r));
+    expect(f.ids).toEqual(panels.map((p) => p.id));
+    expect(f.drawn!.map(best)).toEqual([1, 5, 9]);
+    expect(fitOf([c], panels).drawn).toBeNull();
+    expect(fitOf([c], panels).all.map(best)).toEqual([0, 4, 8]);
+    // a drawing is read with what comes before it, never with what the voice has not said yet
+    expect(inContext(['a', 'b', 'c'], 1, 0)).toEqual(['a', 'a b', 'b c']);
   });
 
   it('modèle selon la mémoire, et dernière couche normalisée', () => {

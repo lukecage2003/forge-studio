@@ -82,7 +82,8 @@ Comic video editor (TikTok, Shorts, YouTube) in the browser: React 19 + TypeScri
 - **Check-up** (`ai/doctor`): reads catalogues only, never calls a service on pause.
 - An answer is believed only for asked sentences and shown panels (`readChoices`). The camera move is a weight in the staging's score (`match.move`), not an order: variety and what the panel allows still rule.
 - `narration.ideasOf` cuts a long sentence into ideas, one picture each; not used when the user wrote cues, a board or picks.
-- A panel already shown is replaced by another panel of the SAME page only: a nearer unseen panel elsewhere shows something the voice does not say.
+- A panel already shown is replaced by another panel of the SAME page only: a nearer unseen panel elsewhere shows something the voice does not say (tried again with the evidence: 3 to 5 pictures lost per narration). Which panel of the page: the one that answers best (`pageStay.sameMoment`), not the nearest.
+- Judge a rule on what is finally SHOWN, after the page rules of `engine/auto`, not on the match alone: leaving a long page used to undo 3 to 5 right pictures per video. A page is left only when it has no unseen panel (`pageStay.allSeen`). Vectors computed outside the browser differ a little from its own (quantized models): confirm a rule on a real run before saying a given sentence is fixed.
 - Taking a span out of the voice takes exactly the same time out of the pictures (`tighten.removeSpan`): a minimum length per shot there made every later picture late on the words.
 - Measured by hand-made answers, on two comics (figures at the top of `storyMatch.ts`). Before changing a weight, measure on both: a gain on one alone is luck. Whisper large-v3-turbo was tried in the browser: as many errors as `small` on the test voice (16 %), much slower, so not used.
 

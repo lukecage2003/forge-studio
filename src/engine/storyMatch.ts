@@ -16,10 +16,15 @@ export interface Clue {
   /** column of each panel (its own, or its page's) */
   of: number[];
   weight: number;
+  /** what the drawing shows (not what the balloons say) */
+  drawn?: boolean;
 }
 
+/** how well every panel answers every sentence, sentence × panel: by all the clues, by the drawings alone (null without a picture model) */
+export interface Fit { ids: string[]; all: Float64Array[]; drawn: Float64Array[] | null }
+
 /** sentences read with their neighbours */
-export const inContext = (texts: string[], n = 1) => texts.map((_, i) => texts.slice(Math.max(0, i - n), i + n + 1).join(' '));
+export const inContext = (texts: string[], n = 1, after = n) => texts.map((_, i) => texts.slice(Math.max(0, i - n), i + after + 1).join(' '));
 
 /**
  * One clue on a common scale, per panel. A page that answers to everything (a title said again everywhere) loses half of
@@ -37,6 +42,18 @@ export function standOut(c: Clue): Float64Array[] {
   });
 }
 
+/** the clues added up on one scale, before the order of the story has its say */
+const together = (clues: Clue[]) => {
+  const norm = Math.sqrt(clues.reduce((s, c) => s + c.weight ** 2, 0));
+  const ev = Array.from({ length: clues[0]?.sim.length ?? 0 }, () => new Float64Array(clues[0].of.length));
+  for (const c of clues) standOut(c).forEach((r, i) => { for (let j = 0; j < r.length; j++) ev[i][j] += (r[j] * c.weight) / norm; });
+  return ev;
+};
+export function fitOf(clues: Clue[], panels: { id: string }[]): Fit {
+  const drawn = clues.filter((c) => c.drawn);
+  return { ids: panels.map((p) => p.id), all: together(clues), drawn: drawn.length ? together(drawn) : null };
+}
+
 /** going back in the comic, each page jumped over on the way, going forward, and drifting away from the place reached in the story */
 const BACK = 2, FAR = 1.9, SKIP = 0.2, AHEAD = 1.1, PLACE = 3;
 
@@ -47,9 +64,7 @@ const PIN = 1000;
 export function matchMeaning(clues: Clue[], panels: { id: string; page: string }[], known?: Map<number, number>): Assignment[] {
   const N = clues[0]?.sim.length ?? 0, M = panels.length;
   if (!N || !M) return [];
-  const norm = Math.sqrt(clues.reduce((s, c) => s + c.weight ** 2, 0));
-  const ev = Array.from({ length: N }, () => new Float64Array(M));
-  for (const c of clues) standOut(c).forEach((r, i) => { for (let j = 0; j < M; j++) ev[i][j] += (r[j] * c.weight) / norm; });
+  const ev = together(clues);
   const free = known?.size ? ev.map((r) => r.slice()) : ev;
   known?.forEach((j, i) => { if (ev[i] && j >= 0 && j < M) ev[i][j] += PIN; });
   const span = Math.max(1, M - 1), last = Math.max(1, N - 1);

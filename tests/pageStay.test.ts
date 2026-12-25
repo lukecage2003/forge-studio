@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jumpedPage, nextPage, outstayed } from '../src/engine/pageStay';
+import { allSeen, drawnBetween, jumpedPage, nextPage, outstayed, sameMoment } from '../src/engine/pageStay';
 import { hearNames, hearPeoples } from '../src/engine/lexicon';
 import { tightPoints } from '../src/engine/tighten';
 import { newProject } from '../src/store';
@@ -35,6 +35,32 @@ describe('la page que le récit saute', () => {
     expect([go({ conf: 0.7 }), go({ stays: 5 }), go({ used: ['a2', 'b1'] }), go({ next: [as(2, 'b1', 0.5)] }), go({ before: null })]).toEqual([null, null, null, null, null]);
   });
   it('jamais en revenant en arrière dans l’histoire', () => { expect(go({ before: 'd1' })).toBeNull(); expect(go({ now: 'b1' })).toBeNull(); });
+});
+
+describe('l’image suit ce qui est dit, pas la place dans la page', () => {
+  const o = ['a1', 'a2', 'a3', 'a4', 'b1', 'b2', 'c1'];
+  const fit = (all: number[], drawn: number[] | null = all) => ({ ids: o, all: [Float64Array.from(all)], drawn: drawn && [Float64Array.from(drawn)] });
+  it('une page qui a encore une case à montrer n’est pas quittée', () => {
+    expect([allSeen('a1', o, pageOf, new Set(['a1', 'a2'])), allSeen('a1', o, pageOf, new Set(['a2', 'a3', 'a4'])), allSeen('c1', o, pageOf, new Set())]).toEqual([false, true, true]);
+  });
+  it('une case déjà vue laisse la place à celle de la même page qui répond le mieux', () => {
+    const free = (id: string) => id !== 'a2';
+    expect(sameMoment(0, 'a2', o, pageOf, free, fit([0.2, 3, 0.1, 2, 9, 9, 9]))).toBe('a4');
+    // as good within a hair: the nearest one, the eye does not cross the page for nothing
+    expect(sameMoment(0, 'a2', o, pageOf, free, fit([0, 3, 1, 1.1, 0, 0, 0]))).toBe('a3');
+    // no model could be loaded: the nearest, forward first
+    expect(sameMoment(0, 'a2', o, pageOf, free)).toBe('a3');
+    expect(sameMoment(0, 'a2', o, pageOf, (id) => id === 'a1')).toBe('a1');
+    expect(sameMoment(0, 'c1', o, pageOf, () => true, fit([1, 1, 1, 1, 1, 1, 1]))).toBeNull();
+  });
+  it('le récit saute une page dont un dessin montre mieux la phrase : elle la prend', () => {
+    const go = (over: { conf?: number; drawn?: number[] | null; used?: string[]; next?: ReturnType<typeof as>[]; before?: string | null; now?: string } = {}) =>
+      drawnBetween(0, over.now ?? 'c1', over.before === undefined ? 'a4' : over.before, over.conf ?? 0.5, [as(0, 'c1', 0.5), ...(over.next ?? [])], o, pageOf, new Set(over.used ?? ['a4']), fit([0, 0, 0, 0, 0, 0, 0], over.drawn === undefined ? [5, 5, 5, 5, 1.2, 2.4, 0.3] : over.drawn));
+    expect(go()).toBe('b2');
+    // a sure idea, a page already shown or asked for later, a drawing hardly better, no picture model, or going back
+    expect([go({ conf: 0.7 }), go({ used: ['a4', 'b1'] }), go({ next: [as(1, 'b1', 0.4)] }), go({ drawn: [0, 0, 0, 0, 1.2, 2.4, 2.1] }), go({ drawn: [0, 0, 0, 0, 0.4, 0.8, -2] }), go({ drawn: null }), go({ before: null }), go({ before: 'c1', now: 'b1' })])
+      .toEqual([null, null, null, null, null, null, null, null]);
+  });
 });
 
 describe('ce que Forge entend', () => {

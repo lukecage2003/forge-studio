@@ -4,7 +4,7 @@ import { matchLocal, panelDocs, type Assignment, type Doc } from './understand';
 import { embed, meaningFor } from './embed';
 import { dot, embedImages } from './clip';
 import { ensureMedia, getImage } from './media';
-import { inContext, matchMeaning, type Clue } from './storyMatch';
+import { fitOf, inContext, matchMeaning, type Clue, type Fit } from './storyMatch';
 import { geminiMatchStory, hasGoogle, type SchemaIdea } from './google';
 import { applySourceHints } from './sourceHints';
 import { look as lookAtPages, type Choice, type EyePanel, type Move } from './eye';
@@ -28,7 +28,7 @@ import type { AiTask, ProviderId } from '../ai/types';
  * the meaning of the balloons, the drawings and the order of the story (engine/storyMatch),
  * or shared words when no model can be loaded.
  */
-export interface StoryPlan { /** what a model that could not be downloaded left undone */ missing?: string[]; assign: (Assignment & { more: string[]; seen?: { by: string; why?: string; move?: NonNullable<Shot['match']>['move'] }; /** picked by the user */ fixed?: boolean })[]; /** sentences the user had settled */ fixed?: number; schemas: SchemaIdea[]; engine: 'local' | 'google'; /** who looked at the pages, in words */ by?: string; /** why Google was not used when it was asked for (refused by the cost mode, quota, network…) */ fallback?: string; /** the balloons could not be read (reader not downloaded): the match used the script, the names and the order only */ unread?: boolean }
+export interface StoryPlan { /** how well every panel answers every sentence (absent without the models): what a panel is replaced by */ fit?: Fit; /** what a model that could not be downloaded left undone */ missing?: string[]; assign: (Assignment & { more: string[]; seen?: { by: string; why?: string; move?: NonNullable<Shot['match']>['move'] }; /** picked by the user */ fixed?: boolean })[]; /** sentences the user had settled */ fixed?: number; schemas: SchemaIdea[]; engine: 'local' | 'google'; /** who looked at the pages, in words */ by?: string; /** why Google was not used when it was asked for (refused by the cost mode, quota, network…) */ fallback?: string; /** the balloons could not be read (reader not downloaded): the match used the script, the names and the order only */ unread?: boolean }
 
 /** a picture reduced to the square the picture model looks at: the whole of it, nothing cut from a tall page */
 async function square(img: CanvasImageSource, r: Rect): Promise<Blob | null> {
@@ -60,7 +60,7 @@ async function look(p: Project, list: { pageId: string; rect: Rect }[], onProgre
  * The local match by meaning: what the balloons say and what the drawings show, sentence in context × page and
  * panel (engine/storyMatch); called again with the panels already known, it places the others around them. Null when no model could be loaded: the shared words and the order still guide.
  */
-async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs: Doc[], missing: string[], onProgress?: (l: string, p: number) => void): Promise<((known?: Map<number, number>) => Assignment[]) | null> {
+async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs: Doc[], missing: string[], onProgress?: (l: string, p: number) => void): Promise<{ place: (known?: Map<number, number>) => Assignment[]; fit: Fit } | null> {
   const said = sentences.map((s) => s.text), around = inContext(said);
   const pageIds = [...new Set(panels.map((s) => s.pageId ?? ''))];
   const ofPage = panels.map((s) => pageIds.indexOf(s.pageId ?? '')), ofPanel = panels.map((_, j) => j);
@@ -86,13 +86,14 @@ async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs
     const seen = await look(p, [...whole, ...panels.map((s) => ({ pageId: s.pageId ?? '', rect: s.rect }))], onProgress);
     if (seen.some(Boolean)) {
       const pg = seen.slice(0, whole.length), pn = seen.slice(whole.length);
-      for (const q of [await embed(said, 'picture', 'query', onProgress), await embed(around, 'picture', 'query', onProgress)])
-        clues.push({ sim: table(q, pg), of: ofPage, weight: 0.5 }, { sim: table(q, pn), of: ofPanel, weight: 0.5 });
+      // a drawing shows what has been told so far, not what the next sentence will say (measured on four narrations, two comics)
+      for (const q of [await embed(said, 'picture', 'query', onProgress), await embed(inContext(said, 1, 0), 'picture', 'query', onProgress)])
+        clues.push({ sim: table(q, pg), of: ofPage, weight: 0.5, drawn: true }, { sim: table(q, pn), of: ofPanel, weight: 0.5, drawn: true });
     }
     else missing.push('regarder les dessins');
   } catch { missing.push('regarder les dessins'); /* offline: the balloons alone */ }
   const list = panels.map((s) => ({ id: s.id, page: s.pageId ?? '' }));
-  return clues.length ? (known) => matchMeaning(clues, list, known) : null;
+  return clues.length ? { place: (known) => matchMeaning(clues, list, known), fit: fitOf(clues, list) } : null;
 }
 
 const eyeTask = (over: Partial<AiTask> = {}): AiTask => ({ kind: 'edit.choose', needs: ['text', 'json', 'vision'], data: ['texte', 'images'], json: true, ...over });
@@ -207,7 +208,7 @@ async function matchStory(p: Project, panels: Shot[], sentences: Sentence[], eng
   }
   const docs = panelDocs(p, panels);
   const missing: string[] = [], meaning = await byMeaning(p, panels, sentences, docs, missing, onProgress);
-  const place = (known?: Map<number, number>) => meaning?.(known) ?? matchLocal(sentences, docs);
+  const place = (known?: Map<number, number>) => meaning?.place(known) ?? matchLocal(sentences, docs);
   const local = place(fixed.size ? fixed : undefined);
   const online = engine === 'google' || engine === 'auto';
   let fallback: string | undefined;
@@ -227,7 +228,7 @@ async function matchStory(p: Project, panels: Shot[], sentences: Sentence[], eng
         return { sentence: a.sentence, shotId: ids[0], conf: c.conf, alts: [...new Set([local[a.sentence]?.shotId, ...a.alts])].filter((x): x is string => !!x && x !== ids[0]).slice(0, 3), more: ids.slice(1), seen: { by: INFO[c.by].label, why: c.why, move: c.move && TREAT[c.move] } };
       });
       const left = sentences.length - choices.length - fixed.size;
-      return applySourceHints({ assign, schemas: [], engine: 'google', by: credits(choices) + (left > 0 ? `, puis l’IA locale (${left})` : ''), fallback, unread: blind, missing }, p, panels, sentences);
+      return applySourceHints({ assign, schemas: [], engine: 'google', by: credits(choices) + (left > 0 ? `, puis l’IA locale (${left})` : ''), fallback, unread: blind, missing, fit: meaning?.fit }, p, panels, sentences);
     }
   }
   // no service can look at the pages, but Gemini may still read their description (images refused, for one)
@@ -255,10 +256,10 @@ async function matchStory(p: Project, panels: Shot[], sentences: Sentence[], eng
     // sentences Google skipped: filled by the local match so nothing is left empty
     for (const l of local) if (!assign.some((a) => a.sentence === l.sentence)) assign.push({ ...l, conf: Math.min(l.conf, 0.4), more: [] });
     for (const a of assign) a.alts = local[a.sentence]?.alts.filter((x) => x !== a.shotId) ?? [];
-    return applySourceHints({ assign: assign.sort((a, b) => a.sentence - b.sentence), schemas, engine: 'google', unread: blind, missing }, p, panels, sentences);
+    return applySourceHints({ assign: assign.sort((a, b) => a.sentence - b.sentence), schemas, engine: 'google', unread: blind, missing, fit: meaning?.fit }, p, panels, sentences);
   } catch (e) {
     // Google refused or unreachable (cost mode, budget, quota, network): the edit goes on with the local matcher, and says why
     fallback = [...new Set([fallback, (e as Error).message])].filter(Boolean).join(' · ');
   }
-  return applySourceHints({ assign: local.map((a) => ({ ...a, more: [] })), schemas: [], engine: 'local', fallback, unread: blind, missing }, p, panels, sentences);
+  return applySourceHints({ assign: local.map((a) => ({ ...a, more: [] })), schemas: [], engine: 'local', fallback, unread: blind, missing, fit: meaning?.fit }, p, panels, sentences);
 }
