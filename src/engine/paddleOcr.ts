@@ -1,5 +1,6 @@
+import { ORT_CARD } from './aiLibs';
 import { heavy, onRelease } from './jobs';
-import { CPU_THREADS, GPU_PICK, noteDevice, STRONG_CARD } from './hardware';
+import { noteDevice } from './hardware';
 import { LOAD_LIMIT_MS } from './modelWait';
 
 /**
@@ -10,19 +11,14 @@ import { LOAD_LIMIT_MS } from './modelWait';
  * stays as the fallback when the models can't run.
  * Only reads: never changes or generates anything on the page.
  */
-const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 const DET_MAX = 1280; // longest side for line detection (small lettering survives)
 const READ_MAX = 2400; // longest side of the image lines are cut from
 
 export interface TextLine { text: string; conf: number; x: number; y: number; w: number; h: number }
 
 const code = `
-import * as ort from '${ORT}ort.webgpu.min.mjs';
-ort.env.wasm.wasmPaths = '${ORT}';
-ort.env.wasm.numThreads = ${CPU_THREADS};
-${STRONG_CARD}
+${ORT_CARD}
 let det = null, rec = null, chars = null;
-${GPU_PICK}
 let detDevice = 'wasm';
 async function session(url, gpu) {
   const buf = await (await fetch(url)).arrayBuffer();
@@ -32,6 +28,7 @@ async function session(url, gpu) {
   return ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
 }
 async function load(base) {
+  await engine();
   if (!det) det = await session(base + 'ocr-det-v3.onnx', true);
   if (!rec) rec = await session(base + 'ocr-rec-en-v5.onnx');
   if (!chars) chars = ['', ...(await (await fetch(base + 'ocr-rec-en-v5.txt')).text()).split('\\n').filter((c, i, a) => i < a.length - 1 || c), ' '];

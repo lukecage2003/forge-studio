@@ -1,3 +1,4 @@
+import { TR } from './aiLibs';
 import { heavy, onRelease } from './jobs';
 /**
  * Local vision models in a Web Worker (transformers.js):
@@ -5,21 +6,16 @@ import { heavy, onRelease } from './jobs';
  *  - cut-out (BiRefNet lite, MIT, ~115 MB): characters cut out of the comic art for thumbnails
  * Downloaded once, cached by the browser.
  */
-import { PATIENT_WORKER } from './hfModel';
-const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 
-import { GPU_PICK, noteDevice, STRONG_CARD_TR } from './hardware';
+import { noteDevice } from './hardware';
 import { watchWorker } from './modelWait';
 
 const code = `
-import { pipeline, RawImage, env } from '${LIB}';
-env.allowLocalModels = false;
-${PATIENT_WORKER}
-${STRONG_CARD_TR}
-${GPU_PICK}
+${TR('pipeline, RawImage')}
 const pipes = {}, devices = {};
 async function get(task) {
   if (pipes[task]) return pipes[task];
+  await engine();
   let device = 'wasm';
   if (await gpuPick()) device = 'webgpu';
   const prog = (p) => { if (p.status === 'progress') self.postMessage({ type: 'load', task, p: (p.progress || 0) / 100 }); };

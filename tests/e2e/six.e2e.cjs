@@ -19,7 +19,7 @@ export const InferenceSession = { create: async () => ({ inputNames: ['x'], outp
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1600, height: 900 } });
   const imgs = await comicPages(ctx, 4), head = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
   await ctx.route(/cdn\.jsdelivr\.net|tessdata\.projectnaptha\.com|huggingface\.co/, (r) => r.abort());
-  await ctx.route(/onnxruntime-web@1\.22\.0\/dist\/ort\.webgpu\.min\.mjs/, (r) => r.fulfill({ status: 200, headers: head, contentType: 'text/javascript', body: ORT }));
+  await ctx.route(/onnxruntime-web@[\d.]+\/dist\/ort\.(webgpu|wasm)\.min\.mjs/, (r) => r.fulfill({ status: 200, headers: head, contentType: 'text/javascript', body: ORT }));
   await ctx.route(/huggingface\.co\/deepghs\/waifu2x_onnx\//, (r) => r.fulfill({ status: 200, headers: head, body: Buffer.alloc(64) }));
   const RULE = 'Préfère la case où l’action se voit plutôt qu’un simple décor.'; const prompts = [];
   await ctx.route('https://generativelanguage.googleapis.com/**', (r) => {

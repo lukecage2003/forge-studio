@@ -1,6 +1,6 @@
+import { ORT_CPU } from './aiLibs';
 import type { Word } from '../types';
 import type { VideoLang } from './lang';
-import { CPU_THREADS } from './hardware';
 import { HF_FILE, hfUrl } from './hfModel';
 import { heavy, onRelease } from './jobs';
 import { saidNumber } from './numbers';
@@ -13,7 +13,6 @@ import { QUIET_MS, watchWorker, withQuietLimit } from './modelWait';
  * word all follow. A word is moved only when the network is sure of it; otherwise it keeps its Whisper time.
  * Everything runs on this computer; on any failure the transcript stays as it was.
  */
-const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 const FPS = 50, SR = 16000;
 
 /** both Apache-2.0. The usual multilingual aligner (MMS) forbids commercial use: not taken. */
@@ -134,9 +133,7 @@ export function placeWords(words: Word[], heard: (({ s: number; e: number; score
 }
 
 const code = `
-import * as ort from '${ORT}ort.wasm.min.mjs';
-ort.env.wasm.wasmPaths = '${ORT}';
-ort.env.wasm.numThreads = ${CPU_THREADS};
+${ORT_CPU}
 ${HF_FILE}
 let sess = null, loaded = '';
 self.onmessage = async (ev) => {

@@ -99,7 +99,7 @@ Un PC avec carte graphique est nettement plus rapide.
 | gl-transitions (9 shaders) | MIT, voir `src/engine/gl/LICENSE-gl-transitions` | transitions GPU |
 | mediabunny | MPL-2.0 | lecture et écriture MP4 |
 | pdf.js | Apache-2.0 | lecture des PDF |
-| transformers.js et modèles (Whisper, Depth Anything V2, BiRefNet, MiniLM) | Apache-2.0 / MIT | IA locale |
+| transformers.js et modèles (Cohere Transcribe 2 nano, Whisper, Depth Anything V2, BiRefNet, MiniLM) | Apache-2.0 / MIT | IA locale |
 | MediaPipe Tasks | Apache-2.0 | visage, détourage |
 | Tesseract.js | Apache-2.0 | OCR |
 | fflate | MIT | CBZ et zip |

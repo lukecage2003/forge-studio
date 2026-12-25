@@ -1,4 +1,5 @@
-import { CPU_THREADS, noteDevice, GPU_PICK, STRONG_CARD } from './hardware';
+import { ORT_CARD } from './aiLibs';
+import { noteDevice } from './hardware';
 import { LOAD_LIMIT_MS } from './modelWait';
 import type { Rect } from '../types';
 import { cutPage, type PageCut } from './detect';
@@ -15,23 +16,19 @@ import { heavy, onRelease } from './jobs';
  * covers 1,374 of 1,382 texts where the first one covers 396. The first keeps the
  * panels, and its balloons are used when the second can't run.
  */
-const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 const N = 1024, NB = 640;
 
 export interface Box extends Rect { s: number }
 export interface PanelDetection { panels: Box[]; bubbles: Box[]; /** lettering outside balloons: captions, sound effects (absent when that network didn't run) */ texts?: Box[]; ms: number; device: string }
 
 const code = `
-import * as ort from '${ORT}ort.webgpu.min.mjs';
-ort.env.wasm.wasmPaths = '${ORT}';
-ort.env.wasm.numThreads = ${CPU_THREADS};
-${STRONG_CARD}
-${GPU_PICK}
+${ORT_CARD}
 let sess = null, device = 'wasm', bal = null;
 // 8-bit network: made for the processor, slower on a graphics card
 const loadBalloons = async (url) => bal || (bal = await ort.InferenceSession.create(await (await fetch(url)).arrayBuffer(), { executionProviders: ['wasm'] }));
 async function load(url) {
   if (sess) return sess;
+  await engine();
   const buf = await (await fetch(url)).arrayBuffer();
   const gpu = await gpuPick();
   if (gpu) {

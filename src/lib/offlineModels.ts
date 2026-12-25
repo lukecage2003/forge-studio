@@ -16,6 +16,8 @@ const baseUrl = () => (import.meta as unknown as { env?: { BASE_URL?: string } }
 /** register the model cache worker (no effect where service workers are unavailable) */
 export function registerModelCache(): Promise<ServiceWorkerRegistration | null> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !/^(https?|app):/.test(location.protocol)) return Promise.resolve(null);
+  // a page opened while the worker was starting can miss its first claim, and would use nothing of what is stored
+  void navigator.serviceWorker.ready.then((r) => { if (!navigator.serviceWorker.controller) r.active?.postMessage('claim'); });
   return navigator.serviceWorker.register(baseUrl() + 'sw-models.js', { scope: baseUrl() }).catch(() => null);
 }
 

@@ -107,6 +107,16 @@ describe('parole que la transcription n’a pas écrite', () => {
     const words = say('garde la porte fermée', 1);
     expect(withUnheard(words, say('sous-titres réalisés par la communauté des amis de la forêt', 3), g, pcm)).toBe(words);
   });
+  it('des temps exacts montrent chaque trou : la phrase redite, écrite une fois, est réécoutée et retrouvée', async () => {
+    const { holes, withHeard } = await import('../src/engine/whisper');
+    // « garde la porte » said at 1 s, then again at 3 s and followed by « fermée »; only the end of the second one was written
+    const words = [...say('garde la porte', 1), { w: 'porte', s: 3.7, e: 3.95 }, { w: 'fermée', s: 4.05, e: 4.3 }], left = holes(pcm, words);
+    expect(left).toHaveLength(1); expect(left[0].s).toBeCloseTo(3, 1);
+    const all = withHeard(words, say('garde la porte fermée', 3), left[0], pcm);
+    expect(all.map((w) => w.w).join(' ')).toBe('garde la porte garde la porte fermée'); expect(holes(pcm, all)).toEqual([]);
+    // nothing more heard, or more letters than a mouth can say: what was written stays
+    expect(withHeard(words, words.slice(3), left[0], pcm)).toBe(words); expect(withHeard(words, say('sous-titres réalisés par la communauté des amis de la forêt', 3), left[0], pcm)).toBe(words);
+  });
   it('une reprise cachée sous un mot étiré est retrouvée, sinon rien ne bouge', async () => {
     const { hiddenStarts, withRestart } = await import('../src/engine/whisper');
     // « il garde » said at 1 s, then again at 3 s with « la porte »: written once, « la » drawn out over the second start

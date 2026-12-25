@@ -10,7 +10,7 @@ Audit fait dans le code (commit `523d313`) et par l'exécution des contrôles du
   - WebGL pour les transitions (`gl/`).
 - **Export** : MP4 par WebCodecs avec mediabunny. **Pas de FFmpeg** : il n'y en a nulle part dans le code. Dans un navigateur, WebCodecs encode sur le GPU sans les 30 Mo de FFmpeg.wasm, et ce choix est gardé.
 - **Modèles locaux** :
-  - dans le navigateur, par transformers.js 3.5.1 depuis un CDN, version fixée : Whisper tiny/base/small/turbo, CLIP, MiniLM, depth-anything, BiRefNet ;
+  - dans le navigateur, par transformers.js 4 depuis un CDN, version fixée (`engine/aiLibs.ts`) : Cohere Transcribe 2 nano, Whisper tiny/base/small/turbo, CLIP, MiniLM, depth-anything, BiRefNet ;
   - livrés avec Forge : YOLO pour les cases et les bulles, PaddleOCR détection et lecture ;
   - WebLLM ;
   - whisper.cpp par Forge Bridge (`bridge/`, facultatif).
@@ -39,7 +39,7 @@ Audit fait dans le code (commit `523d313`) et par l'exécution des contrôles du
 - **Mise en scène écrite** (`engine/sceneScript`, `scene.e2e`) : un texte en français devient caméra, relief, titre, effets, silences et reprises de la musique. Lexique fixe, sans IA ni réseau, même texte = même résultat. Ce qui n'est pas compris, ou pas dit dans la voix, est affiché.
 - **Relief dans la page** (`engine/relief`, `engine/figure`) : le personnage se détache pendant que la caméra se déplace dans la page, avec un fond doux en option. Contour réel (SAM 2.1) à partir du visage dessiné, ou montré à la main. Sans contour sûr, le plan reste à plat. **Limites** : un héros masqué n'est pas toujours trouvé, il faut alors le montrer ; le détourage par la carte graphique (BiRefNet) n'est **pas testé** ici.
 - **Musique posée sur l'histoire** (`engine/musicMap`, `lib/musicStory`) : les mesures du morceau sont écoutées une fois (environ une minute de calcul sans carte graphique pour neuf minutes de musique), puis le morceau repart sur une mesure qui monte à chaque moment fort. Il n'est coupé que dans un silence. Un morceau trop régulier est laissé tel quel.
-- **Transcription** Whisper locale par fenêtres, sous-titres alignés sur le script.
+- **Transcription** locale par fenêtres, sous-titres alignés sur le script.
 - **Choix des cases en regardant les pages** : une IA qui voit (Gemini, puis les autres, puis Ollama ou LM Studio) choisit la case et le mouvement de chaque phrase, le relais passe au suivant à la limite et l'IA locale finit (`eye.test`, `eye.e2e` avec des services simulés ; **non testé avec une vraie clé Gemini**).
 - **Corrections gardées** : la case choisie ou confirmée à la main pour une phrase reste au montage suivant (`corrections.test`, `eye.e2e`).
 - **IA notées sur les vidéos finies** : part des cases gardées à l'export, l'ordre ne suit qu'avec assez de preuves (`corrections.test` ; **pas encore éprouvé sur de vraies vidéos**).

@@ -3,20 +3,17 @@
  * model, the processor its compact one. Same addresses as the engines themselves (a test compares them), so an
  * installed file is the one the engine finds in the cache.
  */
+import { ENGINE, ORT, TRANSFORMERS } from '../engine/aiLibs';
 import { hfUrl } from '../engine/hfModel';
 import { SFX_FILES } from '../engine/sfxPack';
 
 export interface Machine { gpu: boolean; f16: boolean; memoryGb: number | null }
-export interface ToolPack { id: string; label: string; mb: number; files: string[] }
+export interface ToolPack { id: string; label: string; mb: number; files: string[]; /** what this one takes the place of: forgotten once it is here (it comes back if it is asked for) */ old?: RegExp }
 
-const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
-const TR = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/';
 const TESS = 'https://cdn.jsdelivr.net/npm/';
 const TASKS = 'https://storage.googleapis.com/mediapipe-models/';
-const CPU = [`${ORT}ort.wasm.min.mjs`, `${ORT}ort-wasm-simd-threaded.mjs`, `${ORT}ort-wasm-simd-threaded.wasm`];
-const CARD = [`${ORT}ort.webgpu.min.mjs`, `${ORT}ort-wasm-simd-threaded.jsep.mjs`, `${ORT}ort-wasm-simd-threaded.jsep.wasm`];
-const HF_LIB = [TR, `${TR}/dist/ort-wasm-simd-threaded.jsep.mjs`, `${TR}/dist/ort-wasm-simd-threaded.jsep.wasm`];
+const CPU = [`${ORT}ort.wasm.min.mjs`, ...ENGINE(false)];
 const MP_LIB = [`${MP}vision_bundle.mjs`, `${MP}wasm/vision_wasm_internal.js`, `${MP}wasm/vision_wasm_internal.wasm`];
 const from = (repo: string, rev: string, names: string[]) => names.map((n) => hfUrl(repo, rev, n));
 
@@ -24,11 +21,14 @@ const from = (repo: string, rev: string, names: string[]) => names.map((n) => hf
 export function toolPacks(m: Machine, base: string): ToolPack[] {
   const own = (...n: string[]) => n.map((x) => base + x);
   const v = m.gpu ? (m.f16 ? '_fp16' : '') : '_quantized', small = (m.memoryGb ?? 8) >= 4, large = (m.memoryGb ?? 8) >= 8;
-  const w = large ? '_q4' : m.gpu ? '' : '_quantized';
+  const w = m.gpu ? '' : '_quantized';
+  // (the models that stay on the processor use its engine, whatever the machine)
+  const CARD = m.gpu ? [`${ORT}ort.webgpu.min.mjs`, ...ENGINE(true)] : CPU, HF_LIB = [TRANSFORMERS, ...ENGINE(false), ...(m.gpu ? ENGINE(true) : [])];
   const packs: ToolPack[] = [
-    { id: 'panels', label: 'Cases et bulles', mb: 33, files: [...CARD, ...own('models/forge-panels-1024.onnx', 'models/comic-balloons-640.onnx')] },
-    { id: 'whisper', label: 'Transcription de ta voix', mb: large ? 762 : small ? (m.gpu ? 995 : 275) : m.gpu ? 317 : 103,
-      files: [...HF_LIB, ...from(`onnx-community/whisper-${large ? 'large-v3-turbo' : small ? 'small' : 'base'}_timestamped`, 'main', ['tokenizer_config.json', 'preprocessor_config.json', 'config.json', 'tokenizer.json', 'generation_config.json', `onnx/encoder_model${w}.onnx`, `onnx/decoder_model_merged${w}.onnx`])] },
+    { id: 'panels', label: 'Cases et bulles', mb: m.gpu ? 50 : 36, files: [...CARD, ...own('models/forge-panels-1024.onnx', 'models/comic-balloons-640.onnx')] },
+    { id: 'whisper', label: 'Transcription de ta voix', ...(large ? { old: /\/onnx-community\/whisper-[\w.-]+_timestamped\// } : {}), mb: large ? 545 : small ? (m.gpu ? 995 : 275) : m.gpu ? 317 : 103,
+      files: large ? [...HF_LIB, ...from('onnx-community/cohere-transcribe-2.0-nano-ONNX', '772ddbc4c50b683b944afd58dc48e1bbc9040797', ['tokenizer_config.json', 'preprocessor_config.json', 'processor_config.json', 'config.json', 'tokenizer.json', 'generation_config.json', 'alignment_tokenizer/tokenizer.json', 'alignment_tokenizer/tokenizer_config.json', ...['encoder_model', 'decoder_model_merged'].flatMap((x) => [`onnx/${x}_q4.onnx`, `onnx/${x}_q4.onnx_data`])])]
+        : [...HF_LIB, ...from(`onnx-community/whisper-${small ? 'small' : 'base'}_timestamped`, 'main', ['tokenizer_config.json', 'preprocessor_config.json', 'config.json', 'tokenizer.json', 'generation_config.json', `onnx/encoder_model${w}.onnx`, `onnx/decoder_model_merged${w}.onnx`])] },
     { id: 'vad', label: 'Détection de ta voix', mb: 14, files: [...CPU, ...own('models/silero-vad-v5.onnx')] },
     { id: 'ocr', label: 'Lecture du texte', mb: 24, files: [...CARD, ...own('models/ocr-det-v3.onnx', 'models/ocr-rec-en-v5.onnx', 'models/ocr-rec-en-v5.txt')] },
     { id: 'faces', label: 'Visages dessinés', mb: 22, files: [...CARD, ...MP_LIB, `${TASKS}face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite`, hfUrl('deepghs/anime_face_detection', '784dc4c0bb692351ddcdbe6131a050b17d3025d5', 'face_detect_v1.4_n/model.onnx')] },
@@ -57,4 +57,6 @@ export function toolPacks(m: Machine, base: string): ToolPack[] {
 }
 
 /** which cache the engines read a file from */
+/** the name a file is kept under: transformers.js 4 keeps this one under a version, and asks the network again for the plain one */
+export const keyOf = (url: string) => (/^https:\/\/huggingface\.co\/[^/]+\/[^/]+\/resolve\/[^/]+\/tokenizer_config\.json$/.test(url) ? `${url}?__transformersjs_cache_version=1` : url);
 export const cacheOf = (url: string) => (url.startsWith('https://huggingface.co/') ? 'transformers-cache' : 'forge-models-v1');

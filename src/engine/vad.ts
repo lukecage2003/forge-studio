@@ -1,3 +1,4 @@
+import { ORT_CPU } from './aiLibs';
 import { heavy, onRelease } from './jobs';
 import { LOAD_LIMIT_MS } from './modelWait';
 
@@ -8,12 +9,10 @@ import { LOAD_LIMIT_MS } from './modelWait';
  * (a minute of voice takes about a second) and the answer is the same on every machine.
  * When it can't run, engine/speech goes on with the sound level, as before.
  */
-const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 
 const code = `
-import * as ort from '${ORT}ort.wasm.min.mjs';
-ort.env.wasm.wasmPaths = '${ORT}';
-ort.env.wasm.numThreads = 1;
+${ORT_CPU}
+ort.env.wasm.numThreads = 1; // too small a model for more
 let sess = null;
 self.onmessage = async (ev) => {
   const { id, url, pcm } = ev.data;

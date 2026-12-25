@@ -22,8 +22,17 @@ function handled(req) {
   return true;
 }
 
+/** a library that comes in a new version takes the place of the old one (15 to 45 MB each) */
+const NPM = /^https:\/\/cdn\.jsdelivr\.net\/npm\/((?:@[^/]+\/)?[^/@]+)@([^/?]+)/;
+async function forgetOlder(cache, url) {
+  const [, name, version] = NPM.exec(url) || [];
+  if (!name) return;
+  for (const k of await cache.keys()) { const m = NPM.exec(k.url); if (m && m[1] === name && m[2] !== version) await cache.delete(k); }
+}
+
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('message', (e) => { if (e.data === 'claim') e.waitUntil(self.clients.claim()); });
 
 /*
  * Several processor cores for the local models: the browser only shares memory between threads in an
@@ -53,7 +62,7 @@ self.addEventListener('fetch', (e) => {
     if (hit) return hit;
     const res = await fetch(e.request);
     if (res.ok || res.type === 'opaque') {
-      try { await cache.put(res.type === 'opaque' ? opaqueKey : e.request.url, res.clone()); } catch { /* storage full: served, not kept */ }
+      try { await cache.put(res.type === 'opaque' ? opaqueKey : e.request.url, res.clone()); await forgetOlder(cache, e.request.url); } catch { /* storage full: served, not kept */ }
     }
     return res;
   })());

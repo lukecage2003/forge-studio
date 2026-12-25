@@ -1,4 +1,4 @@
-import { CPU_THREADS } from './hardware';
+import { ORT_CPU } from './aiLibs';
 import { HF_FILE, hfUrl } from './hfModel';
 import { heavy, onRelease } from './jobs';
 import { MOOD_VECTORS } from './moodVectors';
@@ -11,7 +11,6 @@ import { QUIET_MS, watchWorker, withQuietLimit } from './modelWait';
  *   mood  — CLAP (LAION, Apache-2.0 weights): what a music feels like
  * Each is loaded alone, the first time it is needed.
  */
-const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 const MEDIA_MODELS = {
   shots: [hfUrl('elya5/transnetv2', 'e1cfcb717af91e41ffb84b5fd851505682c576ee', 'transnetv2.onnx')],
   beats: [
@@ -22,9 +21,7 @@ const MEDIA_MODELS = {
 };
 
 const code = `
-import * as ort from '${ORT}ort.wasm.min.mjs';
-ort.env.wasm.wasmPaths = '${ORT}';
-ort.env.wasm.numThreads = ${CPU_THREADS};
+${ORT_CPU}
 ${HF_FILE}
 const kept = {};
 const sessions = async (kind, urls) => kept[kind] ??= await (async () => {

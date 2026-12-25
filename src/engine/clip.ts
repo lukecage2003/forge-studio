@@ -1,3 +1,4 @@
+import { TR } from './aiLibs';
 import { heavy, onRelease } from './jobs';
 
 /**
@@ -8,22 +9,16 @@ import { heavy, onRelease } from './jobs';
  * that shows it end up close. Only ranks the user's own pictures; never makes one.
  * CLIP reads English: French queries are bridged word by word (bridge-fr-en).
  */
-import { PATIENT_WORKER } from './hfModel';
-const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
 const MODEL = 'Xenova/clip-vit-base-patch32';
 
-import { GPU_PICK, noteDevice, STRONG_CARD_TR } from './hardware';
+import { noteDevice } from './hardware';
 import { QUIET_MS, watchWorker } from './modelWait';
 
 const code = `
-import { AutoProcessor, CLIPVisionModelWithProjection, AutoTokenizer, CLIPTextModelWithProjection, RawImage, env } from '${LIB}';
-env.allowLocalModels = false;
-${PATIENT_WORKER}
-${STRONG_CARD_TR}
+${TR('AutoProcessor, CLIPVisionModelWithProjection, AutoTokenizer, CLIPTextModelWithProjection, RawImage')}
 let proc = null, vision = null, tok = null, text = null, dev = 'wasm';
-${GPU_PICK}
 // on the graphics card when it can (fp16/fp32), else the compact model on the processor
-const load = async (Cls, what, id) => { const g = await gpuPick(); if (g) { try { const m = await Cls.from_pretrained('${MODEL}', { ...g, progress_callback: prog(id, what) }); dev = 'webgpu'; return m; } catch {} } dev = 'wasm'; return Cls.from_pretrained('${MODEL}', { dtype: 'q8', progress_callback: prog(id, what) }); };
+const load = async (Cls, what, id) => { await engine(); const g = await gpuPick(); if (g) { try { const m = await Cls.from_pretrained('${MODEL}', { ...g, progress_callback: prog(id, what) }); dev = 'webgpu'; return m; } catch {} } dev = 'wasm'; return Cls.from_pretrained('${MODEL}', { dtype: 'q8', progress_callback: prog(id, what) }); };
 const norm = (d, dim) => { const out = []; for (let k = 0; k < d.length / dim; k++) { const v = d.slice(k * dim, (k + 1) * dim); let n = 0; for (const x of v) n += x * x; n = Math.sqrt(n) || 1; out.push(Array.from(v, (x) => x / n)); } return out; };
 const prog = (id, what) => (p) => { if (p.status === 'progress') self.postMessage({ id, type: 'load', what, p: (p.progress || 0) / 100 }); };
 self.onmessage = async (ev) => {

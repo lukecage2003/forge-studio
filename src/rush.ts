@@ -6,7 +6,7 @@ import { getState, setUI, update } from './store';
 import { getAudio, importVideo, ensureVideo } from './engine/media';
 import { analyseVoice, defaultRoughCut, pausesOf, proposeCuts, toMono16k, keepSegments, segsDuration, voicedSeconds, type Analysis } from './engine/speech';
 import { hesitationBias, observeCutToggle, observeManualCut, retakeBias, tuneRoughCut } from './engine/brain';
-import { whisperTranscribe, type WhisperModel } from './engine/whisper';
+import { exactTimes, modelName, whisperTranscribe, type WhisperModel } from './engine/whisper';
 import { bestWhisper } from './engine/hardware';
 import { geminiTranscribe } from './engine/google';
 import { buildSubtitles, timelineWords, STYLES } from './engine/auto';
@@ -94,16 +94,17 @@ export async function transcribe(engine: 'whisper' | 'gemini' | 'ai', model?: Wh
 export async function computeTranscript(engine: 'whisper' | 'gemini' | 'ai', model: WhisperModel, onProgress: (label: string, p: number) => void, signal?: AbortSignal): Promise<{ words: Word[]; via: string }> {
   const r = await hearTranscript(engine, model, onProgress, signal);
   const ar = getState().project.aroll;
-  return ar ? { ...r, words: await onVoice((await analysisOf(ar)).pcm, r.words, onProgress, signal) } : r;
+  return ar ? { via: r.via, words: await onVoice((await analysisOf(ar)).pcm, r.words, r.exact, onProgress, signal) } : r;
 }
 
 /** each word on the exact moment it is said (engine/wordAlign); the transcript as it was when that can't run here */
-async function onVoice(pcm: Float32Array, words: Word[], onProgress: (label: string, p: number) => void, signal?: AbortSignal): Promise<Word[]> {
+async function onVoice(pcm: Float32Array, words: Word[], exact: boolean, onProgress: (label: string, p: number) => void, signal?: AbortSignal): Promise<Word[]> {
+  if (exact) return joinElisionsLate(words);
   const { alignWords } = await import('./engine/wordAlign');
   return (await alignWords(pcm, joinElisionsLate(words), langOf(getState().project), onProgress, signal))?.words ?? words;
 }
 
-async function hearTranscript(engine: 'whisper' | 'gemini' | 'ai', model: WhisperModel, onProgress: (label: string, p: number) => void, signal?: AbortSignal): Promise<{ words: Word[]; via: string }> {
+async function hearTranscript(engine: 'whisper' | 'gemini' | 'ai', model: WhisperModel, onProgress: (label: string, p: number) => void, signal?: AbortSignal): Promise<{ words: Word[]; via: string; exact: boolean }> {
   const ar = getState().project.aroll;
   if (!ar) throw Object.assign(new Error('Pas de rush dans le projet'), { kind: 'input' });
   const { pcm } = await analysisOf(ar);
@@ -114,11 +115,12 @@ async function hearTranscript(engine: 'whisper' | 'gemini' | 'ai', model: Whispe
     onProgress('Transcription IA…', 0);
     const { aiTranscribe } = await import('./ai/tasks');
     const r = await aiTranscribe(pcm, lang, () => whisperTranscribe(pcm, model, lang, (label, p) => onProgress(label, p)));
-    return { words: r.words, via: r.via.provider === 'local' ? 'Whisper (sur ton ordinateur)' : `${r.via.provider} · ${r.via.model}` };
+    const here = r.via.provider === 'local';
+    return { words: r.words, exact: here && exactTimes(model), via: here ? `${modelName(model)} (sur ton ordinateur)` : `${r.via.provider} · ${r.via.model}` };
   }
-  if (engine === 'gemini') return { words: await geminiTranscribe(pcm, (p) => onProgress('Transcription Google…', p), undefined, lang), via: 'Google' };
-  onProgress('Chargement de Whisper…', -1);
-  return { words: await whisperTranscribe(pcm, model, lang, (label, p) => onProgress(label, p)), via: 'Whisper (sur ton ordinateur)' };
+  if (engine === 'gemini') return { words: await geminiTranscribe(pcm, (p) => onProgress('Transcription Google…', p), undefined, lang), via: 'Google', exact: false };
+  onProgress('Chargement de la transcription…', -1);
+  return { words: await whisperTranscribe(pcm, model, lang, (label, p) => onProgress(label, p)), via: `${modelName(model)} (sur ton ordinateur)`, exact: exactTimes(model) };
 }
 
 export function applyTranscript(words: Word[], engine: 'whisper' | 'gemini' | 'ai', via: string) {
@@ -221,7 +223,7 @@ export async function computeClipTranscript(id: string, engine: 'whisper' | 'gem
   const pcm = await toMono16k(buf);
   const lang = langOf(getState().project); // the language of the video, set per project
   const words = await (engine === 'gemini' ? geminiTranscribe(pcm, (p) => onProgress('Transcription Google…', p), undefined, lang) : whisperTranscribe(pcm, model, lang, (label, p) => onProgress(label, p)));
-  return onVoice(pcm, words, onProgress);
+  return onVoice(pcm, words, engine !== 'gemini' && exactTimes(model), onProgress);
 }
 export function applyClipTranscript(id: string, words: Word[]) {
   words = joinElisionsLate(words);

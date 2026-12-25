@@ -20,7 +20,7 @@ Forge est une application web de montage pour les vidéos qui expliquent des com
 
 Tout est révisable : liste des coupes avec écoute, waveform zoomable (glisser = couper), transcription cliquable au mot près (clic = couper/garder, Maj+clic = plage). Les cas douteux sont proposés « à vérifier » au lieu d’être coupés d’office.
 
-Transcription au choix : **Whisper en local** (gratuit, hors ligne après le premier téléchargement du modèle) ou **Google Gemini** (verbatim, garde les « euh »).
+Transcription au choix : **sur ton ordinateur** (Cohere Transcribe, ou Whisper sur une petite machine : gratuit, hors ligne après le premier téléchargement) ou **Google Gemini** (verbatim, garde les « euh »).
 
 ## 2. Montage automatique (touche A)
 
@@ -337,7 +337,8 @@ src/
     auto.ts       montage automatique
     detect.ts     détection des cases (découpe XY récursive sur les gouttières)
     speech.ts     analyse de la voix : silences, hésitations, « euh », reprises
-    whisper.ts    transcription locale (Whisper, Web Worker)
+    whisper.ts    transcription locale (Cohere Transcribe ou Whisper, Web Worker)
+    aiLibs.ts     versions des deux bibliothèques d'IA, à un seul endroit
     google.ts     Google Gemini : transcription verbatim, placement des cases, accroches
     brain.ts      apprentissage des préférences à partir des corrections
     video.ts      lecture du face caméra à travers les coupes
@@ -589,7 +590,7 @@ Une légende apparaît dès que les degrés sont mélangés. Un nouveau schéma 
 4. L'aperçu entend la même voix nettoyée que l'export.
 5. Le rapport qualité indique le bruit avant et après.
 
-**Mots calés sur la voix** (`src/engine/wordAlign.ts`) : après la transcription, un second modèle (wav2vec 2.0, méthode de WhisperX) replace chaque mot sur l'instant où il est dit. Un mot dont il n'est pas sûr garde son temps d'origine, et rien ne change si le modèle ne peut pas tourner. Mesuré sur 6 phrases françaises (FLEURS), aux 9 débuts de mots nets après une pause : 110 ms d'écart moyen avant, 45 ms après. Un seul téléchargement : 355 Mo en français, 95 Mo en anglais. Sur le site, compter environ deux fois la durée de la voix ; il faut 4 Go de mémoire.
+**Mots calés sur la voix** (`src/engine/wordAlign.ts`) : après une transcription par Whisper, Gemini ou Groq, un second modèle (wav2vec 2.0, méthode de WhisperX) replace chaque mot sur l'instant où il est dit. Un mot dont il n'est pas sûr garde son temps d'origine, et rien ne change si le modèle ne peut pas tourner. Mesuré sur 6 phrases françaises (FLEURS), aux 9 débuts de mots nets après une pause : 110 ms d'écart moyen avant, 45 ms après. Un seul téléchargement : 355 Mo en français, 95 Mo en anglais. Sur le site, compter environ deux fois la durée de la voix ; il faut 4 Go de mémoire. Cohere Transcribe donne déjà des temps exacts : cette étape est alors sautée.
 
 **Analyser une vidéo modèle** (`src/engine/watch.ts`, Ctrl+K « Analyser une vidéo modèle ») : donne une vidéo que tu aimes, Forge mesure ses coupes (TransNetV2), la durée des plans, l'ouverture, les mouvements de caméra, le tempo et les coupes sur le temps, et les compare à ton montage. « Suivre ce rythme » règle le montage auto dessus. Seules les mesures sont gardées : ni image, ni son, ni texte. Sans le modèle, une mesure simple (règle de PySceneDetect) trouve les coupes franches.
 
@@ -603,7 +604,9 @@ Une légende apparaît dès que les degrés sont mélangés. Un nouveau schéma 
 
 **Description des cases** (`src/engine/seePanels.ts`, menu de lecture des planches) : un modèle local regarde chaque case (Qwen3-VL 2B, 1,6 Go, 8 Go de mémoire) et le montage auto s'en sert pour choisir les images. Mesuré sur une page récente de 7 cases, 3 phrases à placer parmi les 7 (35 combinaisons) : bonne case 39 fois sur 105 avec les bulles seules, 91 fois avec les descriptions. C'est long (environ 55 s par case sur un seul cœur, comme sur le site), et c'est un indice : il se trompe parfois de personnage, donc aucun nom n'est inscrit sur la case.
 
-**Rien d'oublié dans la voix** (`src/engine/whisper.ts`) : Whisper lisse une voix, et une phrase dite trois fois n'est écrite qu'une fois. Un passage parlé sans aucun mot est donc réécouté seul (six passages au plus). Un faux départ peut aussi se cacher sous un mot étiré : quand la voix s'arrête puis repart à l'intérieur d'un mot trop long, la suite est réécoutée. Puis les reprises sont coupées. Avec ton script collé, une phrase écrite une seule fois garde sa dernière prise.
+**Transcription exacte** (`src/engine/whisper.ts`) : Cohere Transcribe 2 nano (Apache-2.0, 545 Mo) à partir de 8 Go de mémoire. Mesuré sur deux vraies voix off en français : 91 % des débuts de mots et 89 % des fins à moins de 0,05 s du son (8 % et 43 % avec Whisper turbo), 31 mots du script manqués ou changés contre 38, trois fois plus rapide sur un processeur. Vérifié aussi sur une carte graphique simulée : mêmes mots, mêmes temps.
+
+**Rien d'oublié dans la voix** (`src/engine/whisper.ts`) : ces modèles lissent une voix, et une phrase dite trois fois n'est écrite qu'une fois. Un passage parlé sans aucun mot est donc réécouté seul (six passages au plus ; avec les temps exacts de Cohere, chaque trou de 0,4 s de voix se voit et il est réécouté). Un faux départ peut aussi se cacher sous un mot étiré : quand la voix s'arrête puis repart à l'intérieur d'un mot trop long, la suite est réécoutée. Puis les reprises sont coupées. Avec ton script collé, une phrase écrite une seule fois garde sa dernière prise.
 
 **Transcription vérifiée** (`src/engine/transcriptCheck.ts`) : une transcription qui tourne en boucle (hallucination de Whisper) ou au débit impossible n'est jamais utilisée pour couper. Les sous-titres prennent alors ton script, calé sur les passages de voix.
 
@@ -726,7 +729,7 @@ Les schémas sans image affichent des monogrammes, et la carte des relations ne 
 
 **Adaptation au PC** (`src/engine/hardware.ts`) :
 - profil processeurs, mémoire et carte graphique ;
-- Whisper Turbo à partir de 8 Go de mémoire, small à partir de 4 Go, base en dessous ;
+- Cohere Transcribe à partir de 8 Go de mémoire, Whisper small à partir de 4 Go, base en dessous ;
 - aperçu de 50 à 100 % de la définition, baissé automatiquement pendant la lecture s'il saccade.
 
 **Code** :

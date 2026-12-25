@@ -1,5 +1,5 @@
+import { ORT_CPU } from './aiLibs';
 import { analyseNoise, cleanVoice, reductionFor, type DenoiseMode, type NoiseReport } from './denoise';
-import { CPU_THREADS } from './hardware';
 import { HF_FILE, hfUrl } from './hfModel';
 import { onRelease } from './jobs';
 import { QUIET_MS, watchWorker, withQuietLimit } from './modelWait';
@@ -143,11 +143,8 @@ export function resample(x: Float32Array, from: number, to: number, length = Mat
 
 /* ------------------------------------------------ the network, in a worker */
 
-const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
 const code = `
-import * as ort from '${ORT}ort.wasm.min.mjs';
-ort.env.wasm.wasmPaths = '${ORT}';
-ort.env.wasm.numThreads = ${CPU_THREADS};
+${ORT_CPU}
 ${HF_FILE}
 let sess = null;
 self.onmessage = async (ev) => {

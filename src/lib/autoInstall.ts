@@ -6,7 +6,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { detectHardware } from '../engine/hardware';
-import { cacheOf, toolPacks, type ToolPack } from './toolFiles';
+import { cacheOf, keyOf, toolPacks, type ToolPack } from './toolFiles';
 
 export type InstallState = 'idle' | 'checking' | 'installing' | 'waiting' | 'done' | 'off' | 'offline' | 'metered' | 'full' | 'private' | 'failed';
 export interface Install { state: InstallState; label: string; /** tools ready / all */ ready: number; total: number; /** MB already here / needed */ mb: number; mbTotal: number; failed: string[] }
@@ -39,7 +39,7 @@ export function installText(i: Install): string {
   }
 }
 
-const has = async (url: string) => { try { return !!(await (await caches.open(cacheOf(url))).match(url, { ignoreVary: true })); } catch { return false; } };
+const has = async (url: string) => { try { return !!(await (await caches.open(cacheOf(url))).match(keyOf(url), { ignoreVary: true })); } catch { return false; } };
 class NoRoom extends Error {}
 
 /** one file straight to the cache its engine reads: written as it arrives, never held whole in memory */
@@ -57,7 +57,7 @@ async function fetchInto(url: string, signal: AbortSignal, onMb: (mb: number) =>
   }));
   const headers: Record<string, string> = { 'content-type': r.headers.get('content-type') ?? 'application/octet-stream' };
   if (total && !zipped) headers['content-length'] = String(total);
-  try { await (await caches.open(cacheOf(url))).put(url, new Response(body, { headers })); } catch (e) {
+  try { await (await caches.open(cacheOf(url))).put(keyOf(url), new Response(body, { headers })); } catch (e) {
     if (signal.aborted || !navigator.onLine) throw e;
     if (/quota/i.test(`${(e as Error).name} ${(e as Error).message}`)) throw new NoRoom();
     throw e;
@@ -104,6 +104,7 @@ export async function install(busy: () => boolean, asked = false, only?: string)
         }
         // nothing kept although nothing failed: a private window
         if (!(await Promise.all(p.files.map(has))).every(Boolean)) throw new Error('non gardé');
+        if (p.old) { const c = await caches.open(cacheOf(p.files[p.files.length - 1])); for (const k of await c.keys()) if (p.old.test(k.url)) await c.delete(k); }
         ready++; mb += p.mb; set({ ready, mb });
       } catch (e) {
         if (mine.signal.aborted) return set({ state: 'off' });
