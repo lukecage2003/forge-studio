@@ -39,7 +39,7 @@ export function Inspector() {
   const fx = useStore((s) => (sel?.kind === 'fx' ? s.project.fx.find((f) => f.id === sel.id) : undefined));
   const ov = useStore((s) => (sel?.kind === 'overlay' ? s.project.overlays?.find((o) => o.id === sel.id) : undefined));
   return (
-    <aside className="inspector">
+    <aside className="inspector" aria-label="Réglages">
       {shot ? <ShotPanel shot={shot} /> : ov ? <OverlayPanel o={ov} /> : clip ? <AudioPanel clip={clip} /> : fx ? <FxPanel fx={fx} /> : ar ? <ARollPanel ar={ar} /> : <ProjectPanel />}
     </aside>
   );

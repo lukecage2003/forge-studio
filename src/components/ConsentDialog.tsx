@@ -22,12 +22,12 @@ export function ConsentDialog() {
   return (
     <div className="modal-back consent-back">
       <div className="modal consent" role="alertdialog" aria-labelledby="cs-title">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><ShieldAlert size={18} /></span>
             <div><h2 id="cs-title">Envoyer à {i.label} ?</h2><p>Première fois que Forge enverrait ces données à ce service.</p></div>
           </div>
-        </header>
+        </div>
         <p>Ce qui partirait : <b>{ask.data.join(', ')}</b> de ton projet.</p>
         <p className="help">{i.privacy}</p>
         <p className="help">{i.free}</p>

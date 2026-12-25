@@ -62,13 +62,13 @@ export function StoryboardModal() {
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal storyboard-modal" role="dialog" aria-labelledby="sb-title">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><Clapperboard size={18} /></span>
             <div><h2 id="sb-title">Storyboard</h2><p>Le plan de ta vidéo, phrase par phrase, à corriger avant le montage. Le montage automatique le suit tel quel.</p></div>
           </div>
           <button className="icon-btn ghost" onClick={close} aria-label="Fermer"><X size={18} /></button>
-        </header>
+        </div>
         <div className="sb-bar">
           {sum && <span className="help">{sum.rows} phrases · {fmt(sum.duration)} · {sum.panels} cases · visage {Math.round(sum.faceShare * 100)} % · {sum.edited} modifiée{sum.edited > 1 ? 's' : ''} à la main</span>}
           <span className="sb-actions">

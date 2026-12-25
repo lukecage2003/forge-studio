@@ -135,7 +135,7 @@ export function AutoModal({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="modal auto-modal" role="dialog" aria-labelledby="auto-title">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><Wand2 size={18} /></span>
             <div>
@@ -146,7 +146,7 @@ export function AutoModal({ onClose }: { onClose: () => void }) {
             </div>
           </div>
           <button className="icon-btn ghost" onClick={onClose} disabled={!!busy} aria-label="Fermer"><X size={18} /></button>
-        </header>
+        </div>
 
         <div className="field">
           <label>Modèle de production</label>

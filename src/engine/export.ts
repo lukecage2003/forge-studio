@@ -1,6 +1,6 @@
 import { DIAGRAM_3D } from '../types';
 import {
-  ALL_FORMATS, AudioBufferSource, BufferSource, type WrappedCanvas, BlobSource, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output,
+  ALL_FORMATS, AudioBufferSource, EncodedPacketSink, EncodedVideoPacketSource, BufferSource, type WrappedCanvas, BlobSource, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output,
   Quality, getFirstEncodableAudioCodec, getFirstEncodableVideoCodec,
 } from 'mediabunny';
 import type { Project } from '../types';
@@ -14,6 +14,7 @@ import { overlaySourceTime } from './overlays';
 import { validateProject } from './validate';
 import { sfxEvents } from './sfx';
 import { loadSegmenter } from './segment';
+import { closeParts, exportKey, foundOn, openParts, partsOf, savedFound, withFound, type PartOpts, type PartStore } from './exportParts';
 
 /** the video codec asked for: H.264 (plays everywhere, the default), H.265 or AV1 (same picture in a smaller file, by the graphics card when it can) */
 export type CodecPref = 'avc' | 'hevc' | 'av1';
@@ -33,6 +34,8 @@ export interface ExportOpts {
   onEncoder?: (e: { codec: string; mbps: number; hardware: boolean; audio: string | null }) => void;
   /** loudness of the exported mix, once measured */
   onMix?: (info: MixInfo) => void;
+  /** keep the finished parts on this computer: the same export, stopped, starts again where it was (engine/exportParts) */
+  resume?: boolean;
   /** awaited between frames: pause point and a turn for the interface (production orchestrator) */
   step?: () => Promise<void>;
 }
@@ -77,15 +80,41 @@ async function canEncode(codec: string, W: number, H: number, fps: number, mbps:
   try { return !!(await VideoEncoder.isConfigSupported({ codec: CODEC_STR[codec] ?? codec, width: W, height: H, framerate: fps, bitrate: mbps * 1e6, hardwareAcceleration })).supported; } catch { return false; }
 }
 
+/** the settings that make an export the same one as before */
+export const partOpts = (o: Pick<ExportOpts, 'quality' | 'fps' | 'scale' | 'codec' | 'burnSubtitles'>): PartOpts => ({ quality: o.quality, fps: o.fps, scale: o.scale ?? 1, codec: o.codec ?? 'avc', burn: o.burnSubtitles !== false });
+
+const open = (b: Blob) => new Input({ source: new BlobSource(b), formats: ALL_FORMATS });
+const shut = (i: Input | null) => (i as unknown as { dispose?: () => void } | null)?.dispose?.();
+/** what a decoder must know to read a part: two parts that differ here can't be joined */
+async function headOf(b: Blob): Promise<{ config: VideoDecoderConfig; id: string } | null> {
+  const i = open(b);
+  try {
+    const config = await (await i.getPrimaryVideoTrack())?.getDecoderConfig();
+    if (!config) return null;
+    const d = config.description, u = d ? (ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : new Uint8Array(d as ArrayBuffer)) : new Uint8Array();
+    return { config, id: `${config.codec}|${config.codedWidth}x${config.codedHeight}|${[...u].join()}` };
+  } catch { return null; } finally { shut(i); }
+}
+
 /** pixel size of an export: the format at 1080p, or doubled for 4K */
 export function exportSize(format: Project['format'], scale: 1 | 2 = 1) {
   const { w, h } = FORMATS[format];
   return { W: w * scale, H: h * scale };
 }
 
+/** the project as it is drawn: checked and repaired, with its subtitles or not */
+export function exported(p: Project, burn: boolean): Project {
+  const v = validateProject(p).project;
+  return burn ? v : { ...v, subtitleStyle: { ...v.subtitleStyle, on: false } };
+}
+
 export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
-  const v = validateProject(input0).project;
-  const project = o.burnSubtitles === false ? { ...v, subtitleStyle: { ...v.subtitleStyle, on: false } } : v;
+  let project = exported(input0, o.burnSubtitles !== false), key = '';
+  if (o.resume) try {
+    key = await exportKey(project, partOpts(o));
+    const found = await savedFound(key);
+    if (found) project = withFound(project, found);
+  } catch { key = ''; }
   if (project.aroll && project.look?.cutout !== false && project.fx?.some((f) => f.kind !== 'callout' && f.kind !== 'cine')) {
     o.onProgress(0, 'Chargement du détourage…');
     await loadSegmenter();
@@ -148,7 +177,9 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
   // the graphics card's encoder when it has one (much faster), the software one otherwise
   const hw = await canEncode(vcodec, W, H, o.fps, mbps, 'prefer-hardware');
-  const video = new CanvasSource(canvas, { codec: vcodec, quality, keyFrameInterval: 1, latencyMode: 'quality', ...(hw ? { hardwareAcceleration: 'prefer-hardware' as const } : {}) });
+  const newEncoder = () => new CanvasSource(canvas, { codec: vcodec, quality, keyFrameInterval: 1, latencyMode: 'quality', ...(hw ? { hardwareAcceleration: 'prefer-hardware' as const } : {}) });
+  // the parts are joined as they are, never encoded twice
+  const video = new EncodedVideoPacketSource(vcodec);
   o.onEncoder?.({ codec: vcodec, mbps, hardware: hw, audio: acodec });
   output.addVideoTrack(video, { frameRate: o.fps });
   let audio: AudioBufferSource | null = null;
@@ -158,6 +189,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
   }
   await output.start();
 
+  let store: PartStore | null = null, mine = false;
   try {
     if (audio) {
       o.onProgress(0.01, 'Mixage et volume…');
@@ -168,82 +200,131 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
     }
     const frames = Math.round(duration * o.fps);
     const dt = 1 / o.fps;
-
-    // face cam frames, decoded in order with WebCodecs (frame-exact)
-    let faceIter: AsyncGenerator<WrappedCanvas | null, void, unknown> | null = null;
-    let input: Input | null = null;
-    const segs = segmentsOf(project.aroll);
-    if (project.aroll && segs.length) {
-      const blob = await mediaBlob(project.aroll.mediaId);
-      if (blob) {
-        input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
-        const track = await input.getPrimaryVideoTrack();
-        if (track) {
-          const maxSide = Math.max(W, H);
-          const k = Math.min(1, maxSide / Math.max(project.aroll.width, project.aroll.height));
-          const sink = new CanvasSink(track, { width: Math.round(project.aroll.width * k), height: Math.round(project.aroll.height * k), fit: 'fill', poolSize: 2 });
-          const times = (function* () { for (let f = 0; f < frames; f++) yield toSource(segs, f * dt).src; })();
-          faceIter = sink.canvasesAtTimestamps(times);
-        }
-      }
+    let parts = partsOf(frames, o.fps);
+    if (key) { store = await openParts(key, parts.length, `${vcodec} ${hw} ${W}x${H} ${mbps}`, foundOn(project), partOpts(o)); mine = !!store; }
+    const blobs: (Blob | null)[] = parts.map(() => null);
+    let head: { config: VideoDecoderConfig; id: string } | null = null;
+    // the parts of a stopped export: read back and checked before being trusted
+    if (store?.count) for (let i = 0; i < parts.length; i++) {
+      const got = await store.get(i), h = got && await headOf(got);
+      if (h && (!head || h.id === head.id)) { head ??= h; blobs[i] = got; }
     }
 
-    // video overlays: each decoded frame-exact, only over the frames where it is on screen
-    const ovIters: { mediaId: string; on: (t: number) => boolean; it: AsyncGenerator<WrappedCanvas | null, void, unknown>; input: Input }[] = [];
-    for (const ov of project.overlays ?? []) {
-      if (ov.source.kind !== 'video') continue;
-      const src = ov.source;
-      const blob = await mediaBlob(src.mediaId);
-      if (!blob) continue;
-      const inp = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
-      const tr = await inp.getPrimaryVideoTrack();
-      if (!tr) continue;
-      const k = Math.min(1, Math.max(W, H) / Math.max(src.width, src.height));
-      const sink = new CanvasSink(tr, { width: Math.round(src.width * k), height: Math.round(src.height * k), fit: 'fill', poolSize: 2 });
-      const on = (t: number) => t >= ov.start && t < ov.start + ov.duration;
-      const times = (function* () { for (let f = 0; f < frames; f++) { const t = f * dt; if (on(t)) yield overlaySourceTime(ov, t); } })();
-      ovIters.push({ mediaId: src.mediaId, on, it: sink.canvasesAtTimestamps(times), input: inp });
-    }
-    const ovFrames = new Map<string, CanvasImageSource>();
-    const ovSource = (id: string) => ovFrames.get(id) ?? null;
-
-    for (let f = 0; f < frames; f++) {
-      if (o.signal.aborted) throw new DOMException('Export annulé', 'AbortError');
-      const t = f * dt;
-      ovFrames.clear();
-      for (const v of ovIters) if (v.on(t)) { const r = await v.it.next(); if (r.value?.canvas) ovFrames.set(v.mediaId, r.value.canvas as CanvasImageSource); }
-      let faceFrame: CanvasImageSource | null = null;
-      if (faceIter) {
-        const r = await faceIter.next();
-        faceFrame = (r.value?.canvas as CanvasImageSource) ?? null;
-      }
-      if (project.look?.motionBlur !== false && renderer.fast(project, t)) {
-        // motion blur: average 4 sub-frames across the shutter (180°) on fast moves only
-        const n = 4;
-        for (let k = 0; k < n; k++) {
-          if (k) await o.step?.();
-          renderer.draw(subCtx, project, t + ((k + 0.5) / n - 0.5) * dt * 0.5, () => faceFrame, ovSource);
-          ctx.globalAlpha = 1 / (k + 1);
-          ctx.drawImage(sub, 0, 0);
+    const draw = async (only: number[]) => {
+      const todo = only.flatMap((i) => Array.from({ length: parts[i][1] - parts[i][0] }, (_, k) => parts[i][0] + k)), skipped = frames - todo.length;
+      // face cam frames, decoded in order with WebCodecs (frame-exact)
+      let faceIter: AsyncGenerator<WrappedCanvas | null, void, unknown> | null = null;
+      let input: Input | null = null;
+      const segs = segmentsOf(project.aroll);
+      if (project.aroll && segs.length) {
+        const blob = await mediaBlob(project.aroll.mediaId);
+        if (blob) {
+          input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+          const track = await input.getPrimaryVideoTrack();
+          if (track) {
+            const maxSide = Math.max(W, H);
+            const k = Math.min(1, maxSide / Math.max(project.aroll.width, project.aroll.height));
+            const sink = new CanvasSink(track, { width: Math.round(project.aroll.width * k), height: Math.round(project.aroll.height * k), fit: 'fill', poolSize: 2 });
+            const times = (function* () { for (const f of todo) yield toSource(segs, f * dt).src; })();
+            faceIter = sink.canvasesAtTimestamps(times);
+          }
         }
-        ctx.globalAlpha = 1;
-      } else renderer.draw(ctx, project, t, () => faceFrame, ovSource);
-      await video.add(t, dt);
-      await o.step?.();
-      if (f % 6 === 0) o.onProgress(0.03 + 0.95 * (f / frames), `Rendu image ${f + 1} / ${frames}`);
+      }
+
+      // video overlays: each decoded frame-exact, only over the frames where it is on screen
+      const ovIters: { mediaId: string; on: (t: number) => boolean; it: AsyncGenerator<WrappedCanvas | null, void, unknown>; input: Input }[] = [];
+      for (const ov of project.overlays ?? []) {
+        if (ov.source.kind !== 'video') continue;
+        const src = ov.source;
+        const blob = await mediaBlob(src.mediaId);
+        if (!blob) continue;
+        const inp = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+        const tr = await inp.getPrimaryVideoTrack();
+        if (!tr) continue;
+        const k = Math.min(1, Math.max(W, H) / Math.max(src.width, src.height));
+        const sink = new CanvasSink(tr, { width: Math.round(src.width * k), height: Math.round(src.height * k), fit: 'fill', poolSize: 2 });
+        const on = (t: number) => t >= ov.start && t < ov.start + ov.duration;
+        const times = (function* () { for (const f of todo) { const t = f * dt; if (on(t)) yield overlaySourceTime(ov, t); } })();
+        ovIters.push({ mediaId: src.mediaId, on, it: sink.canvasesAtTimestamps(times), input: inp });
+      }
+      const ovFrames = new Map<string, CanvasImageSource>();
+      const ovSource = (id: string) => ovFrames.get(id) ?? null;
+
+      let n0 = 0;
+      for (const i of only) {
+        const part = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() }), enc = newEncoder(), first = parts[i][0];
+        part.addVideoTrack(enc, { frameRate: o.fps });
+        await part.start();
+        try {
+          for (let f = first; f < parts[i][1]; f++, n0++) {
+            if (o.signal.aborted) throw new DOMException('Export annulé', 'AbortError');
+            const t = f * dt;
+            ovFrames.clear();
+            for (const v of ovIters) if (v.on(t)) { const r = await v.it.next(); if (r.value?.canvas) ovFrames.set(v.mediaId, r.value.canvas as CanvasImageSource); }
+            let faceFrame: CanvasImageSource | null = null;
+            if (faceIter) {
+              const r = await faceIter.next();
+              faceFrame = (r.value?.canvas as CanvasImageSource) ?? null;
+            }
+            if (project.look?.motionBlur !== false && renderer.fast(project, t)) {
+              // motion blur: average 4 sub-frames across the shutter (180°) on fast moves only
+              const n = 4;
+              for (let k = 0; k < n; k++) {
+                if (k) await o.step?.();
+                renderer.draw(subCtx, project, t + ((k + 0.5) / n - 0.5) * dt * 0.5, () => faceFrame, ovSource);
+                ctx.globalAlpha = 1 / (k + 1);
+                ctx.drawImage(sub, 0, 0);
+              }
+              ctx.globalAlpha = 1;
+            } else renderer.draw(ctx, project, t, () => faceFrame, ovSource);
+            await enc.add((f - first) * dt, dt);
+            await o.step?.();
+            if (f % 6 === 0) o.onProgress(0.03 + 0.95 * ((skipped + n0) / frames), `Rendu image ${skipped + n0 + 1} / ${frames}${skipped ? ' · reprise' : ''}`);
+          }
+          enc.close();
+          await part.finalize();
+        } catch (e) { await part.cancel().catch(() => {}); throw e; }
+        const b = new Blob([(part.target as BufferTarget).buffer!], { type: 'video/mp4' });
+        blobs[i] = b;
+        // kept on disk when it can be: the memory then holds the file's address, not its bytes
+        if (await store?.put(i, b)) blobs[i] = (await store!.get(i)) ?? b;
+      }
+      await faceIter?.return(undefined);
+      for (const v of ovIters) { await v.it.return(undefined); (v.input as unknown as { dispose?: () => void }).dispose?.(); }
+      shut(input);
+    };
+    await draw(blobs.flatMap((b, i) => (b ? [] : [i])));
+    // an encoder that describes its parts differently (new driver since the stop): all is drawn again, in one piece
+    const heads = await Promise.all(blobs.map((b) => headOf(b!)));
+    head = heads[0];
+    if (!head || heads.some((h) => h?.id !== head!.id)) {
+      await store?.clear(); store = null;
+      parts = [[0, frames]]; blobs.length = 0; blobs.push(null);
+      await draw([0]);
+      head = await headOf(blobs[0]!);
+      if (!head) throw new Error('La vidéo encodée est illisible : relance l’export, ou choisis un autre codec.');
+    }
+    o.onProgress(0.99, 'Finalisation du MP4…');
+    let meta: EncodedVideoChunkMetadata | undefined = { decoderConfig: head.config };
+    for (const [i, b] of blobs.entries()) {
+      const inp = open(b!);
+      try {
+        for await (const pk of new EncodedPacketSink((await inp.getPrimaryVideoTrack())!).packets()) {
+          await video.add(pk.clone({ timestamp: pk.timestamp + parts[i][0] * dt, sequenceNumber: -1 }), meta);
+          meta = undefined;
+        }
+      } finally { shut(inp); }
     }
     video.close();
-    await faceIter?.return(undefined);
-    for (const v of ovIters) { await v.it.return(undefined); (v.input as unknown as { dispose?: () => void }).dispose?.(); }
-    (input as unknown as { dispose?: () => void } | null)?.dispose?.();
-    o.onProgress(0.99, 'Finalisation du MP4…');
     await output.finalize();
   } catch (e) {
     await output.cancel().catch(() => {});
+    if (mine) await closeParts(key, false);
     throw e;
   }
   const buf = (output.target as BufferTarget).buffer!;
   if (o.onCheck) { o.onProgress(0.995, 'Vérification son / image…'); try { o.onCheck(await checkSync(buf, duration)); } catch { /* unreadable: reported as no check */ } }
+  if (mine) await closeParts(key, true);
   o.onProgress(1, 'Terminé');
   return new Blob([buf], { type: 'video/mp4' });
 }

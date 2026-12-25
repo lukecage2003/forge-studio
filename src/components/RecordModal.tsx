@@ -481,13 +481,13 @@ export function RecordModal() {
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal rec-modal" role="dialog" aria-label="Studio voix off">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><Mic size={18} /></span>
             <div><h2>Studio voix off</h2><p>Ta voix, au prompteur. Forge coupe les blancs, les « uh/um » et les reprises pendant que tu lis.</p></div>
           </div>
           <button className="icon-btn ghost" onClick={close} disabled={phase !== 'ready' && phase !== 'review'} aria-label="Fermer"><X size={18} /></button>
-        </header>
+        </div>
 
         {phase === 'ready' && <>
           {!project.script?.trim() && <textarea className="input rec-script" placeholder="Colle ici ton script (une phrase après l’autre)…" value={script} onChange={(e) => setScript(e.target.value)} onBlur={() => script.trim() && syncScript(script)} />}

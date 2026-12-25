@@ -56,13 +56,13 @@ export function WatchModal() {
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal library-modal" role="dialog" aria-labelledby="watch-title">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><Eye size={18} /></span>
             <div><h2 id="watch-title">Analyser une vidéo modèle</h2><p>Forge mesure comment elle est montée, puis ton montage peut suivre son rythme. Rien n’est envoyé ni copié.</p></div>
           </div>
           <button className="icon-btn ghost" onClick={close} aria-label="Fermer"><X size={18} /></button>
-        </header>
+        </div>
         <input ref={input} type="file" accept="video/*" multiple hidden aria-label="Vidéo à analyser" onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ''; }} />
         <div className="row-btns gap">
           <button className="btn sm primary" onClick={() => input.current?.click()}><Plus size={14} /> Choisir une vidéo</button>

@@ -74,13 +74,13 @@ export function MediaLibraryModal() {
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal media-modal" role="dialog" aria-labelledby="ml-title">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><Images size={18} /></span>
             <div><h2 id="ml-title">Médiathèque</h2><p>Toutes les pages, voix et rushes de tes projets, avec leur provenance. Rien n’est copié : un ajout réutilise le même fichier.</p></div>
           </div>
           <button className="icon-btn ghost" onClick={close} aria-label="Fermer"><X size={18} /></button>
-        </header>
+        </div>
         {where !== 'folder' && where !== 'browser' ? <p className="help">La médiathèque lit l’espace de projets : il n’est pas disponible pour l’instant (voir Projets → Stockage).</p> : (
           <>
             <div className="ml-search">

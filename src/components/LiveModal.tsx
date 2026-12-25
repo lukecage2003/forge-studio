@@ -170,7 +170,7 @@ export function LiveModal() {
   return (
     <div className="modal-back">
       <div className="modal live-modal" role="dialog" aria-labelledby="live-title">
-        <header className="modal-head">
+        <div className="modal-head">
           <div className="modal-title">
             <span className="modal-ico"><Radio size={18} /></span>
             <div><h2 id="live-title">Montage en direct</h2><p>{cur === 'pages' ? `Découpe des cases · page ${pageIdx + 1}/${pages.length} : dans l’ordre de lecture` : cur === 'rush' ? 'Dérushage : silences (orange), hésitations (jaune), reprises (rose) retirés' : cur === 'shots' ? 'Les plans se posent, chacun avec sa raison (vraie image du montage)' : cur === 'finish' ? 'Finition pro : les touches ajoutées' : 'Montage prêt'}</p></div>
@@ -179,7 +179,7 @@ export function LiveModal() {
             {cur !== 'done' && <button className="btn sm ghost" onClick={() => { setStage(stages.length - 1); setT(0); }}><SkipForward size={14} /> Passer</button>}
             <button className="icon-btn ghost" onClick={close} aria-label="Fermer"><X size={18} /></button>
           </div>
-        </header>
+        </div>
         <div className="steps-row">{stages.map((s, i) => <span key={s} className={`step ${i < stage ? 'done' : i === stage ? 'on' : ''}`}>{{ pages: 'Découpe', rush: 'Dérushage', shots: 'Plans', finish: 'Finition', done: 'Lecture' }[s]}</span>)}</div>
         {cur === 'pages' && <PageCut p={p} pageId={pages[pageIdx]} order={pageShots} progress={Math.min(1, (t - pageIdx * 1.6) / 1.2)} />}
         {cur === 'rush' && <><RushCuts p={p} progress={Math.min(1, t / 3.5)} /><p className="muted">Rush {p.aroll!.duration.toFixed(1)} s · {p.aroll!.cuts.filter((c) => c.on).length} coupes</p></>}

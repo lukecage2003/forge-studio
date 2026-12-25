@@ -18,7 +18,7 @@ export function Sidebar() {
   const { rec, t, start } = useQuickRecord();
 
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" aria-label="Planches">
       <RushCard />
       <section className="side-section grow">
         <div className="side-head">
