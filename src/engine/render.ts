@@ -1,5 +1,6 @@
 import { aloneRect, aloneView, isAlone } from './alone';
 import { plainLift, wayTo } from './cases';
+import { boardAt, boardFloor, isBoard, WALL_TIME, wallCards, wallZoom, type Card } from './mix';
 import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
 import { holdTable, lookOf } from './attention';
 import { loadLetters } from './glyphs';
@@ -493,6 +494,21 @@ function wallAt(project: Project, t: number): { x: number; y: number } {
   return { x, y };
 }
 
+/** panels laid on the ground as cards (engine/mix), the one in front last */
+function drawCards(ctx: Ctx, project: Project, cards: Card[], U: number) {
+  const tint = project.background === 'chaine' ? groundOf(project).tint : 'rgba(255,255,255,0.78)';
+  for (const c of cards) {
+    const { box: b, view: v, piece } = c, share = 0.8, pg = project.pages.find((x) => x.id === piece.pageId), x = b.x + b.w / 2, y = b.y + b.h / 2;
+    if (b.w < 1 || b.h < 1) continue;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate((c.rot * Math.PI) / 180); ctx.translate(-x, -y);
+    // room around the card for its edge and its shadow; the edge as thick on a small card as on a large one
+    const box = { x: x - b.w / share / 2, y: y - b.h / share / 2, w: b.w / share, h: b.h / share };
+    drawPanelIn(ctx, project, piece.pageId, box, { cx: v.x + v.w / 2, cy: v.y + v.h / 2, vw: v.w / share }, piece.rect, { bg: false, card: { tint, share, edge: U * 0.0046 }, dim: c.dim, mark: c.mark, shape: piece.shape, hide: pg?.hide });
+    ctx.restore();
+  }
+}
+
 function channelGround(ctx: Ctx, project: Project, box: Box) {
   if (bare) { ctx.clearRect(box.x, box.y, box.w, box.h); return; }
   ctx.save();
@@ -605,7 +621,7 @@ const PLAIN = '#0b0b0d';
 let lastMag = 0;
 
 /** Draw a panel of a page inside `box`, seen through `view`, clipped to `clip`. */
-function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; /** laid as a card on the channel's ground: the colour of its edge, the share of the frame it takes */ card?: { tint: string; share: number }; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; /** the figure of a panel moving in front of its page */ lifted?: { L: Layers; rect: Rect; dx: number; dy: number; s: number; blur: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
+function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: { hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; /** laid as a card on the channel's ground: the colour of its edge, the share of the frame it takes */ card?: { tint: string; share: number; edge?: number }; /** in the shade, 0..1: another panel has the light */ dim?: number; /** a line around a part of the drawing (page px) */ mark?: Rect; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; /** the figure of a panel moving in front of its page */ lifted?: { L: Layers; rect: Rect; dx: number; dy: number; s: number; blur: number }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] } = {}) {
   const page = project.pages.find((p) => p.id === pageId);
   const asset = page && getImage(page.mediaId);
   ctx.save();
@@ -695,6 +711,8 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
     ctx.filter = `blur(${Math.max(8, Math.min(r.w, r.h) * 0.12)}px)`; ctx.drawImage(art.img, 0, 0, asset.width, asset.height); ctx.restore();
   }
   if (opts.balloons) drawBalloons(ctx, { ...asset, ...art }, opts.balloons);
+  if (opts.dim) { ctx.fillStyle = `rgba(7,7,9,${opts.dim})`; ctx.fillRect(clip.x, clip.y, clip.w, clip.h); }
+  if (opts.mark && opts.card) { ctx.strokeStyle = opts.card.tint; ctx.lineWidth = (opts.card.edge ?? 2) / s; ctx.strokeRect(opts.mark.x, opts.mark.y, opts.mark.w, opts.mark.h); }
   ctx.restore();
   if (paper) {
     ctx.lineWidth = Math.min(box.w, box.h) * 0.007 / s;
@@ -702,7 +720,7 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
     outline(); ctx.stroke();
   }
   if (opts.card) {
-    ctx.lineWidth = Math.min(box.w, box.h) * 0.0046 / s;
+    ctx.lineWidth = (opts.card.edge ?? Math.min(box.w, box.h) * 0.0046) / s;
     ctx.lineJoin = 'miter';
     ctx.strokeStyle = opts.card.tint;
     outline(); ctx.stroke();
@@ -2279,6 +2297,19 @@ const livingOf = (p: Project) => {
   const gs = groupsOf(p.subtitles, subtitleKeys(p), p.subtitleStyle.stress), titles = (p.fx ?? []).filter((f) => f.kind === 'hook' && f.text?.trim());
   return titles.length ? gs.map((g): Group => (titles.some((f) => g.s < f.start + f.duration && g.e > f.start) ? calmMemo.get(g) ?? (calmMemo.set(g, { ...g, tone: 'recit', hero: [] }), calmMemo.get(g)!) : g)) : gs;
 };
+/** the lettering and the faces that the cards of a board show (screen px) */
+function onCards(project: Project, cards: Card[], W: number, H: number, pad: number): Hazard[] {
+  const out: Hazard[] = [];
+  for (const { piece, view: v, box: b } of cards) {
+    const pg = project.pages.find((x) => x.id === piece.pageId), k = b.w / v.w;
+    const put = (kind: Hazard['kind']) => (r: Rect) => {
+      const x0 = Math.max(b.x, b.x + (r.x - v.x) * k), y0 = Math.max(b.y, b.y + (r.y - v.y) * k), x1 = Math.min(b.x + b.w, b.x + (r.x + r.w - v.x) * k), y1 = Math.min(b.y + b.h, b.y + (r.y + r.h - v.y) * k);
+      if (x1 > Math.max(0, x0) && y1 > Math.max(0, y0) && x0 < W && y0 < H) out.push({ kind, x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad });
+    };
+    pg?.letters?.forEach(put('text')); pg?.faces?.forEach(put('face'));
+  }
+  return out;
+}
 /**
  * the place of every subtitle of the edit (engine/capPlace), from the real size of each block and what the
  * camera shows while it is read. Fractions of the frame, computed once per state of the project.
@@ -2317,7 +2348,7 @@ export function captionPlaces(project: Project): CapPlaces {
   const items: CapItem[] = units.map((u) => {
     const seen: Hazard[][] = [], busy: ((b: Rect) => number)[] = [];
     let holds: ((b: Rect) => number) | undefined;
-    let run = '-', y0 = st.y, still = !!st.fixed;
+    let run = '-', y0 = st.y, still = !!st.fixed, under: number | undefined;
     // three instants while the words are read; a group that rides over a cut sees both pictures
     [0.08, 0.5, 0.95].forEach((q, n) => {
       const t = lerp(u.s, u.e, q), ts = shotAt(timed, t, over), shot = ts?.shot;
@@ -2333,6 +2364,15 @@ export function captionPlaces(project: Project): CapPlaces {
       if (!ts || !shot || lay !== 'full') return;
       const pg = project.pages.find((x) => x.id === shot.pageId);
       if (!pg) return;
+      if (isBoard(shot)) {
+        // several cards: what each one shows, and the words under them, never on them
+        seen.push(onCards(project, boardAt(project, shot, t - ts.start, W, H), W, H, U * 0.012));
+        // the ground is free there; a user who placed the words lower keeps them there
+        if (n === 1) under = Math.max((boardFloor(project, shot, W, H) + U * 0.03) / H, st.y - u.h / 2 / H);
+        return;
+      }
+      // from the wall of panels: between two rows, in the middle, while the camera dives
+      if (n === 1 && shot.stage?.mix?.kind === 'mur' && t - ts.start < WALL_TIME) under = 0.638;
       const v = fullView(project, shot, clamp((t - ts.start) / Math.max(0.01, shot.duration), 0, 1), W / H), k = W / v.vw, pad = U * 0.012;
       const map = (r: Rect, kind: Hazard['kind']): Hazard => ({ kind, x: W / 2 + (r.x - v.cx) * k - pad, y: H / 2 + (r.y - v.cy) * k - pad, w: r.w * k + 2 * pad, h: r.h * k + 2 * pad });
       // cut out of its page: what the neighbours hold is not on screen, and the words go under the panel when there is room
@@ -2355,7 +2395,7 @@ export function captionPlaces(project: Project): CapPlaces {
       if (seen.length) for (const l of seen) l.push(box); else seen.push([box]);
       if (!st.fixed) still = false;
     }
-    return { run, w: u.w, h: u.h, y0, still, seen, busy: busy[0], holds };
+    return { run, w: u.w, h: u.h, y0, still, seen, busy: busy[0], holds, under: st.fixed ? undefined : under };
   });
   const spots = placeCaptions(items, W, H, { sides: st.mode === 'vivant' }).map((x, i) => ({ ...x, s: units[i].s, e: units[i].e }));
   const v: CapPlaces = { spots, at: (t) => { let lo = 0, hi = spots.length - 1, i = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (spots[m].s <= t + 0.0501) { i = m; lo = m + 1; } else hi = m - 1; } return spots[Math.max(0, i)] ?? null; } };
@@ -2387,6 +2427,10 @@ export function createRenderer(W: number, H: number): Renderer {
     if (!pg) return { boxes: [], faces: [] };
     const src = lettersOf(project, shot);
     const boxes: Rect[] = [], faces: Rect[] = [];
+    if (isBoard(shot)) {
+      for (const tt of [a, (a + b) / 2, b]) for (const q of onCards(project, boardAt(project, shot, clamp(tt - ts.start, 0, shot.duration), W, H), W, H, 0)) (q.kind === 'face' ? faces : boxes).push(q);
+      return { boxes, faces };
+    }
     for (const tt of [a, (a + b) / 2, b]) {
       const at = clamp(tt - ts.start, 0, shot.duration);
       const v = fullView(project, shot, at / Math.max(0.01, shot.duration), W / H);
@@ -2515,8 +2559,14 @@ export function createRenderer(W: number, H: number): Renderer {
         // a panel simply cut out (engine/staging): a plain dark ground, unless the user chose his own
         const onChannel = project.background === 'chaine';
         const ground = shot.stage?.plain && !onChannel && project.background !== 'color' && project.background !== 'halftone' ? { ...project, background: 'color' as const, bgColor: PLAIN } : project;
+        // several panels at once, a band on a look: cards on the same ground
+        const mixed = !!shot.stage?.mix && !override, onGround = () => { if (!onChannel) drawBackground(ctx, ground, full, shot.pageId!, shot.rect); };
+        if (mixed && isBoard(shot)) { onGround(); drawCards(ctx, project, boardAt(project, shot, local, W, H), Math.min(W, H)); break; }
+        const far = mixed ? wallZoom(shot, local) : 1;
+        if (far < 1) { onGround(); ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(far, far); ctx.translate(-W / 2, -H / 2); drawCards(ctx, project, wallCards(project, shot, W, H).filter((c) => Math.abs(c.box.x + c.box.w / 2 - W / 2) - c.box.w * 0.6 < W / 2 / far && Math.abs(c.box.y + c.box.h / 2 - H / 2) - c.box.h * 0.6 < H / 2 / far), Math.min(W, H)); }
         // the channel's ground already fills the frame, still, whatever the shot does over it
-        drawPanelIn(ctx, ground, shot.pageId!, full, view, clipR, { bg: !onChannel, card: onChannel && shot.stage?.plain ? { tint: groundOf(project).tint, share: override ? CARD : cardOf(shot, p) } : undefined, hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
+        drawPanelIn(ctx, ground, shot.pageId!, full, view, clipR, { bg: !onChannel && far === 1, card: onChannel && shot.stage?.plain ? { tint: groundOf(project).tint, share: override ? CARD : cardOf(shot, p) } : undefined, hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
+        if (far < 1) ctx.restore();
         break;
       }
       case 'pip': {
@@ -2774,6 +2824,9 @@ export function createRenderer(W: number, H: number): Renderer {
         const td = Math.min(ts.shot.transitionDur, ts.shot.duration * 0.9);
         if (TRANSITION[ts.shot.transition]?.moves && local < td) return true;
         if (ts.shot.shake > 0 && local < 0.35) return true;
+        // cards coming in, the dive from the wall of panels
+        const mix = ts.shot.stage?.mix?.kind;
+        if (mix && mix !== 'plein' && local < (mix === 'mur' ? WALL_TIME : mix === 'detail' ? 1.05 : 0.55)) return true;
       }
       return false;
     },

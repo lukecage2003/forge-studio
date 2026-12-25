@@ -15,7 +15,8 @@
  */
 import { FORMATS } from '../types';
 import type { Format, FxItem, Motion, Overlay, Page, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
-import { caseCamera, caseMove, caseMusic, CASE_FR, HITS, PUSH_EVERY, shapeOf, wayTo, type CaseHit, type CaseMove, type CaseSay } from './cases';
+import { alone, mixStyles, styled, together, type MixKind } from './mix';
+import { caseCamera, caseMove, caseMusic, coverCamera, CASE_FR, HITS, PUSH_EVERY, shapeOf, wayTo, type CaseHit, type CaseMove, type CaseSay } from './cases';
 import { SUB_ANIMS, withBreaths, withOpening, withoutOpening } from './identity';
 import { leaning, type Theme } from './angle';
 import { glideTime, keepInside, withArcs, type CamKey } from './camerapath';
@@ -314,7 +315,7 @@ export function withStaging(p: Project, id: StagingId): Project {
     if (!b.first && b.words.length) { const i = beats.indexOf(b), at = r3(b.words[0].s), pv = beats[i - 1]; if (pv && 'says' in pv && at < b.end - 0.4 && Math.abs(pv.end - b.at) < 1e-6) { pv.end = at; b.at = at; } }
   }
 
-  if (id === 'cases') return { ...p, shots: filmCases(beats, { ...g, order: (q) => p.pages.findIndex((x) => x.id === q.id) }, V.enterEvery, { avance: (V.likes.push ?? 0) * 0.4, recule: (V.likes.open ?? 0) * 0.4, glisse: (V.likes.travel ?? 0) * 0.4, tenu: (V.likes.card ?? 0) * 0.4 }), overlays: (p.overlays ?? []).filter((o) => !o.auto), staging: id };
+  if (id === 'cases') return withStyles({ ...p, shots: filmCases(beats, { ...g, order: (q) => p.pages.findIndex((x) => x.id === q.id) }, V.enterEvery, { avance: (V.likes.push ?? 0) * 0.4, recule: (V.likes.open ?? 0) * 0.4, glisse: (V.likes.travel ?? 0) * 0.4, tenu: (V.likes.card ?? 0) * 0.4 }), overlays: (p.overlays ?? []).filter((o) => !o.auto), staging: id });
 
   /* 4. a treatment for each idea */
   const out: Shot[] = [], overlays: Overlay[] = [];
@@ -477,6 +478,32 @@ function wayAcross(move: CaseMove, eye: { x: number; y: number }, wide: boolean,
   if (move === 'recule') return { from: eye, to: { x: 0.5, y: 0.5 } };
   return { from: move === 'avance' ? { x: (eye.x + 0.5) / 2, y: (eye.y + 0.5) / 2 } : eye, to: eye };
 }
+const tightOf = (W: number) => (pg: Page) => Math.min(W / (STAGE_UPSCALE * (pg.fine ? FINE_CLOSER : 1)), pg.width);
+/** « Case par case » with other styles here and there, chosen by the story (engine/mix); an edit already made keeps its cuts and its times */
+export function withStyles(p: Project): Project {
+  const { w: W, h: H } = FORMATS[p.format], timed = layoutShots(p), words = narration(p).sentences.flatMap((s) => s.words);
+  return { ...p, shots: mixStyles(p, timed, { aspect: W / H, tight: tightOf(W), says: saysOf, said: (t) => words.filter((w) => w.s >= t.start - 0.06 && w.s < t.end - 0.06).map((w) => w.w).join(' ') }) };
+}
+/** one shot put in a style by hand, or back to its panel alone (`null`); null when the panel does not lend itself to it */
+export function withStyle(p: Project, id: string, kind: MixKind | null): Project | null {
+  const n = p.shots.findIndex((s) => s.id === id), { w: W, h: H } = FORMATS[p.format];
+  if (n < 0 || !p.shots[n].stage?.plain) return null;
+  const old = p.shots[n].stage?.mix, shots = [...p.shots];
+  // a board held over several shots goes as a whole
+  let a = n, b = n;
+  if (old && (old.kind === 'duo' || old.kind === 'pile')) { a = n - (old.i ?? 0); b = a + (old.with?.length ?? 0); }
+  for (let k = Math.max(0, a); k <= Math.min(b, shots.length - 1); k++) if (shots[k].stage?.mix?.kind === old?.kind) shots[k] = alone(shots[k]);
+  if (!kind) return { ...p, shots };
+  const own = (s: Shot): Shot => ({ ...s, stage: { ...s.stage!, mix: { ...s.stage!.mix!, own: true } } }), fits = (k: number) => { const s = shots[k]; return !!s?.stage?.plain && !!s.pageId && !s.stage.mix; };
+  if (kind === 'duo' || kind === 'pile') {
+    let len = 1; while (len < (kind === 'duo' ? 2 : 4) && fits(n + len) && shots.slice(n, n + len).every((q) => q.pageId !== shots[n + len].pageId || !near(q.rect, shots[n + len].rect))) len++;
+    if (len < (kind === 'duo' ? 2 : 3)) return null;
+    shots.splice(n, len, ...together(shots, n, len, kind).map(own)); b = n + len - 1;
+  } else { const s = styled({ ...p, shots }, shots, n, kind, { aspect: W / H, tight: tightOf(W) }); if (!s) return null; shots[n] = own(s); b = n; }
+  const after = shots[b + 1];
+  if (after?.transition === 'glide' && !after.stage?.mix) shots[b + 1] = { ...after, transition: 'cut', transitionDur: 0 };
+  return { ...p, shots };
+}
 /** an edit whose panels are cut out one by one (« Case par case ») */
 export const cutOut = (p: Project) => p.shots.filter((s) => s.stage?.plain).length * 2 > p.shots.length;
 /** the height of the words: under the panel on a vertical video, above the app's description; lower on a wide one */
@@ -496,6 +523,8 @@ export function withFormat(p: Project, format: Format): Project {
     const tight = Math.min(W / (STAGE_UPSCALE * (pg.fine ? FINE_CLOSER : 1)), pg.width), e = aimAt(pg, r), eye = { x: (e.x - r.x) / r.w, y: (e.y - r.y) / r.h };
     const move = (Object.keys(AS) as CaseMove[]).find((m) => AS[m] === s.stage!.treat) ?? 'avance';
     const { from, to } = wayAcross(move, eye, shapeOf(r, A, tight).wide);
+    const cover = s.stage.mix?.kind === 'plein' ? coverCamera(r, eye, { aspect: A, tight, d: s.duration, letters: pg.letters, faces: pg.faces }) : null;
+    if (cover) return { ...s, stage, path: cover };
     return { ...s, stage, path: caseCamera(r, move, from, to, { aspect: A, tight, d: s.duration, letters: pg.letters, faces: pg.faces }) };
   });
   if (p.staging === 'cases' && p.subtitleStyle.y === wordsAt(p.format)) x.subtitleStyle = { ...p.subtitleStyle, y: wordsAt(format) };
@@ -612,7 +641,7 @@ export function withoutStaging(p0: Project): Project {
   if (!p0.staging) return p0;
   const p = withoutOpening(p0);
   const shots: Shot[] = [];
-  for (const s of p.shots) {
+  for (const s of p.shots.map(alone)) {
     if (!s.stage) { shots.push(s); continue; }
     const last = shots[shots.length - 1], rect = s.stage.aim;
     if (last && root(last.id) === root(s.id) && last.pageId === s.pageId && near(last.rect, rect)) { last.duration = r3(last.duration + s.duration); last.auto = last.auto && { ...last.auto, duration: last.duration }; continue; }

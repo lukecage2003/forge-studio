@@ -174,6 +174,7 @@ Les temps forts de ta voix (mot appuyé, montée d’énergie) sont repérés su
 ## 16. Ma chaîne
 
 Bouton couronne (ou Ctrl+K → « Ma chaîne ») :
+- **Mélange des styles** : la case seule reste la règle, et de temps en temps l'histoire demande autre chose, toujours avec tes vraies cases. Une question et sa réponse se font face, des arrivées rapides s'empilent, une bande se pose sur un regard, le visage sort d'une case large, un grand dessin remplit l'écran, et à un changement de lieu ou de jour on voit le mur des cases déjà racontées. « Case par case » le fait tout seul ; sur un montage déjà fait, la commande « Mélanger les styles de cases ». Clic droit sur un plan → « Style de la case » pour choisir ou revenir à la case seule.
 - **Décor derrière les cases** : ton nom sur les réseaux, une couleur, et un des trois dessins (mur de noms, planche vide, rayons). Ton nom est écrit dans le décor ; les cases se posent dessus comme des cartes. En « Case par case », la case suivante pousse l'ancienne du côté où elle se trouve sur la page et le décor suit ; un temps fort prend toute la largeur. **Fichier → Format** passe de TikTok / Shorts à YouTube 16:9 en recadrant chaque case. Tes prochains projets le gardent. Même réglage dans Réglages du projet → Arrière-plan → Ma chaîne.
 - **Identité** : fond jaune, titres noirs, ton logo si tu en ajoutes un.
 - **Intro** (1,2 s, ton logo ou ton nom), **carton de chapitre** aux couleurs de la chaîne avant chaque numéro, **écran de fin YouTube** (10 s, deux emplacements pour tes vidéos, en 16:9).

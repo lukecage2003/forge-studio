@@ -1,3 +1,4 @@
+import { landsAt } from './mix';
 import { lowNote, tuneRate } from './tune';
 import { timeWall, WALL } from './viz/wall';
 import { isAlone } from './alone';
@@ -114,7 +115,7 @@ function synth(ctx: BaseAudioContext, kind: Kind): AudioBuffer {
 }
 
 
-export interface SfxEvent { t: number; kind: Kind; gain: number; /** the recorded sound it plays */ sound?: Sound; /** written in the drawing: neither replaced nor counted in the budget of the transitions */ drawn?: boolean }
+export interface SfxEvent { t: number; kind: Kind; gain: number; /** the recorded sound it plays */ sound?: Sound; /** written in the drawing: neither replaced nor counted in the budget of the transitions */ drawn?: boolean; /** paper laid down, barely heard: it takes the place of no other sound */ soft?: boolean; }
 
 /** when the voice starts again after a silence (seconds on the timeline) */
 export function phraseStarts(p: Project): number[] {
@@ -143,6 +144,10 @@ export function sfxEvents(p: Project): SfxEvent[] {
       w.at.forEach((at, i) => { if (i && at < s.duration) ev.push({ t: ts.start + at, kind: 'card', gain: 0.3 }); });
       for (const at of w.stamp) if (at != null && at < s.duration) ev.push({ t: ts.start + at + 0.1, kind: 'stamp', gain: 0.55 });
     }
+    // panels laid on the ground (engine/mix), and the dive from the wall of panels
+    const lands = landsAt(s);
+    if (lands != null) ev.push({ t: ts.start + lands, kind: 'card', gain: 0.3, soft: true });
+    else if (s.stage?.mix?.kind === 'mur') ev.push({ t: ts.start + 0.3, kind: 'whoosh', gain: 0.35 });
     if (s.shake > 0.3 || s.transition === 'flash') ev.push({ t: ts.start, kind: 'impact', gain: 0.5 + 0.5 * Math.min(1, s.shake) });
   }
   for (const f of p.fx ?? []) if (f.kind === 'callout') ev.push({ t: f.start, kind: 'impact', gain: 0.6 });
@@ -166,7 +171,7 @@ export function budget(ev: SfxEvent[], perMin?: number): SfxEvent[] {
   for (const e of ev) {
     if (e.drawn) { out.push(e); last[e.kind] = e.t; continue; }
     if (e.t - (last[e.kind] ?? -1e9) < 1.2) continue;
-    if (perMin != null && out.filter((x) => !x.drawn && x.t > e.t - 60).length >= Math.max(1, perMin)) continue;
+    if (perMin != null && !e.soft && out.filter((x) => !x.drawn && !x.soft && x.t > e.t - 60).length >= Math.max(1, perMin)) continue;
     out.push(e);
     last[e.kind] = e.t;
   }

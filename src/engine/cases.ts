@@ -99,6 +99,24 @@ export function caseCamera(r: Rect, move: CaseMove, from: Point, to: Point, o: C
   return [at(look(from, wide, false), wide, 0, 'smooth'), at(b, b.vw, 1, 'smooth')];
 }
 
+/** the part of a panel that best fills a frame of that shape: as much of it as holds (or `vw` across), no balloon cut, the faces whole */
+export function partOf(r: Rect, aspect: number, eye: Point, letters?: Rect[], faces?: Rect[], vw = Math.min(r.w, r.h * aspect)): Rect {
+  const vh = vw / aspect, inside = (q: Rect) => q.x + q.w / 2 > r.x && q.x + q.w / 2 < r.x + r.w && q.y + q.h / 2 > r.y && q.y + q.h / 2 < r.y + r.h;
+  const spans = (l: Rect[] | undefined, x: boolean) => (l ?? []).filter(inside).map((q): [number, number] => (x ? [(q.x - r.x) / r.w, (q.x + q.w - r.x) / r.w] : [(q.y - r.y) / r.h, (q.y + q.h - r.y) / r.h]));
+  const cx = stop(eye.x, vw / r.w, spans(letters, true), spans(faces, true)).c, cy = stop(eye.y, vh / r.h, spans(letters, false), spans(faces, false)).c;
+  return { x: r.x + cx * r.w - vw / 2, y: r.y + cy * r.h - vh / 2, w: vw, h: vh };
+}
+/** a great drawing on the whole screen: the camera crosses it towards what matters, or goes in slowly; null when too much of it would be lost */
+export function coverCamera(r: Rect, eye: Point, o: CaseLook): CamKey[] | null {
+  const A = o.aspect, vw = Math.min(r.w, r.h * A);
+  if (vw < o.tight || (vw * vw) / A / (r.w * r.h) < 0.42) return null;
+  const mid = (q: Rect) => ({ x: q.x + q.w / 2, y: q.y + q.h / 2 }), end = partOf(r, A, eye, o.letters, o.faces, Math.max(o.tight, vw * 0.95)), b = mid(end);
+  // never faster than the eye follows: an eighth of the frame each second
+  const reach = 0.125 * o.d, room = (c: number, v: number, a: number, s: number) => clamp(c, a + v / 2, a + s - v / 2), vh = vw / A;
+  const a = r.w > vw * 1.15 ? { x: room(b.x + (eye.x > 0.5 ? -1 : 1) * vw * reach, vw, r.x, r.w), y: room(b.y, vh, r.y, r.h) } : { x: room(b.x, vw, r.x, r.w), y: room(b.y + (eye.y > 0.5 ? -1 : 1) * vh * Math.min(0.2, reach * 0.6), vh, r.y, r.h) };
+  return [{ t: 0, cx: r1(a.x), cy: r1(a.y), vw: r1(vw), ease: 'smooth' }, { t: 1, cx: r1(b.x), cy: r1(b.y), vw: r1(end.w), ease: 'smooth' }];
+}
+
 /* ------------------------------------------------------------ the choice of the move */
 
 /** what the phrase says (engine/staging `SAYS`) */

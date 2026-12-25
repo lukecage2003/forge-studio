@@ -189,3 +189,11 @@ Arrière-plan « Ma chaîne » (`src/engine/ground.ts`) : le nom du compte, une 
 - **Temps fort** : la case passe de 87 % à toute la largeur en 0,28 s, cinq fois au plus par vidéo.
 - **Vertical et 16:9** : changer de format recadre chaque case. En 16:9, une grande case tient debout, 74 % de sa hauteur visible. Le premier cadrage est gardé et revient avec son format.
 - **Limite** : les autres mises en scène (Cinéma, Percutant, Posé) ne sont pas recadrées au changement de format.
+
+### Le mélange des styles
+- **Six styles** en plus de la case seule (`engine/mix.ts`) : face à face, cases empilées, bande sur le regard, case et détail, plein écran, mur des cases. Tout vient des vraies cases, rien n'est généré ni redessiné.
+- **Le choix** vient de la phrase (« répond », « le lendemain », un regard) et du dessin (visage assez grand, case assez large, dessin qui tient plein écran). Au moins 1,8 s entre deux styles, 11 s avant le même (28 s pour le mur), la moitié de la vidéo au plus.
+- **Rien d'autre ne bouge** : mêmes coupes, mêmes durées, mêmes cases. « Case seule » rend le plan exactement comme avant.
+- **Les mots** se tiennent sous les cases posées ; un bloc trop haut est un peu réduit. Un petit bruit de papier accompagne une case posée, sans prendre la place d'un son fort.
+- **Vertical et 16:9** : les places se calculent dans le format demandé.
+- **Limite** : « regard » et « case et détail » ont besoin des visages repérés sur la page. Sans eux, ces deux styles ne sont pas choisis.

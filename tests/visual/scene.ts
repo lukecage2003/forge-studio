@@ -3,6 +3,7 @@
  * project that exercises every transition, camera move and look option.
  * Loaded in the browser by run.cjs through the Vite dev server.
  */
+import type { Mix } from '../../src/engine/mix';
 import { WALL } from '../../src/engine/viz/wall';
 import { importImage } from '../../src/engine/media';
 import { createRenderer, loadFonts } from '../../src/engine/render';
@@ -237,6 +238,22 @@ export async function renderViz(): Promise<Record<string, string>> {
     if (name === 'fort') proj.shots[1].stage!.full = true;
     createRenderer(W, H).draw(x, proj, at);
     out[`decor-${ground}-${name}`] = c.toDataURL('image/png');
+  }
+  // « Case par case » with other styles (engine/mix), on the wall of names and on the plain ground
+  const R4: Rect[] = [{ x: 30, y: 30, w: 740, h: 360 }, { x: 30, y: 420, w: 360, h: 360 }, { x: 410, y: 420, w: 360, h: 360 }, { x: 30, y: 810, w: 740, h: 360 }];
+  const faced = p.pages.map((g) => ({ ...g, faces: [{ x: 420, y: 90, w: 190, h: 240, score: 1 }, { x: 120, y: 500, w: 170, h: 220, score: 1 }, { x: 500, y: 500, w: 170, h: 220, score: 1 }] }));
+  const put = (r: Rect, page: string, id: string, mix?: Partial<Mix>, duration = 2) => ({ ...p.shots[0], id, duration, pageId: page, rect: r, framing: 'fit' as const, shake: 0, transition: 'cut' as const, stage: { treat: 'case', plain: true, aim: r, ...(mix ? { mix: { was: {}, ...mix } } : {}) }, path: [0, 1].map((t) => ({ t, cx: r.x + r.w / 2, cy: r.y + r.h / 2, vw: r.w * 1.05 })) });
+  const other = (r: Rect, pageId: string) => ({ pageId, rect: r }), seen = [0, 1, 2].flatMap((g) => R4.slice(0, 3).map((r) => other(r, 'pg' + g))).slice(1);
+  const boards: [string, Partial<Mix>, Rect, number][] = [
+    ['duo-arrive', { kind: 'duo', i: 0, with: [other(R4[2], 'pg1')] }, R4[1], 0.3], ['duo-repond', { kind: 'duo', i: 1, with: [other(R4[1], 'pg1')] }, R4[2], 1.4],
+    ['pile-bandes', { kind: 'pile', i: 2, with: [other(R4[0], 'pg1'), other(R4[3], 'pg1')] }, R4[0], 0.18], ['pile-tas', { kind: 'pile', i: 2, with: [other(R4[1], 'pg1'), other(R4[0], 'pg2')] }, R4[2], 1],
+    ['regard', { kind: 'regard' }, R4[0], 1], ['detail-sort', { kind: 'detail' }, R4[0], 0.62], ['detail', { kind: 'detail' }, R4[0], 1.8], ['mur', { kind: 'mur', i: 0, with: seen }, R4[1], 0.1], ['mur-plonge', { kind: 'mur', i: 0, with: seen }, R4[1], 0.6],
+  ];
+  for (const format of ['9:16', '16:9'] as const) for (const [name, mix, r, at] of boards) {
+    const f = format === '9:16' ? [540, 960] : [960, 540], k = document.createElement('canvas'); k.width = f[0]; k.height = f[1];
+    const proj = { ...p, format, pages: faced, fx: [], ...(name.startsWith('pile') ? {} : { background: 'chaine', brand: { name: 'moncompte', ground: 'noms', tint: '#FFD400' } }), shots: [put(r, 'pg0', 'a', mix)] } as unknown as typeof p;
+    createRenderer(f[0], f[1]).draw(k.getContext('2d')!, proj, at);
+    out[`style-${name}-${format === '9:16' ? 'haut' : 'large'}`] = k.toDataURL('image/png');
   }
   for (const e of CINE) {
     const proj = { ...p, shots: [{ ...p.shots[0], motion: 'static' as const, shake: 0 }], fx: [{ id: 'c', kind: 'cine', effect: e.id, start: 0, duration: 2, x: 0.5, y: 0.45, size: 1 }] } as unknown as typeof p;

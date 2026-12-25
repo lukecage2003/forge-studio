@@ -47,7 +47,7 @@ describe('décor de la chaîne : les cases posées dessus', () => {
     }
   });
   it('un temps fort prend toute la largeur en un quart de seconde, et lui seul', () => {
-    const strong = plain.filter((t) => t.shot.stage!.full);
+    const strong = plain.filter((t) => t.shot.stage!.full && !t.shot.stage!.mix);
     expect(strong.length).toBeGreaterThan(0); expect(strong.length).toBeLessThanOrEqual(HITS.max);
     for (const { shot } of strong) {
       expect(shot.sfx).toBe('impact'); expect(shot.transition).toBe('cut');

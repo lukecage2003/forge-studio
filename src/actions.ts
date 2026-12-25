@@ -21,6 +21,7 @@ import { gutterAt, mergeShots, reframe, splitAxis, splitRect } from './engine/pa
 import type { PageCut } from './engine/detect';
 import { PAGE_KINDS, type PageKind } from './types';
 import { panelOf, withFix } from './engine/corrections';
+import { alone } from './engine/mix';
 import { uid } from './lib/util';
 import { informative } from './lib/mediaLibrary';
 import { layoutShots } from './engine/timeline';
@@ -843,7 +844,7 @@ export async function setCameraMode(shotId: string, motion: import('./types').Mo
   if (!s) return;
   const pageLevel = motion === 'page-glide' || motion === 'panel-nav' || motion === 'reveal';
   if (!pageLevel || !pg) {
-    update((x) => ({ ...x, shots: x.shots.map((q) => (q.id === shotId ? { ...q, motion, path: undefined, shared: undefined, auto: undefined } : q)) }), 'motion');
+    update((x) => ({ ...x, shots: x.shots.map((q) => (q.id === shotId ? { ...alone(q), motion, path: undefined, shared: undefined, auto: undefined } : q)) }), 'motion');
     return;
   }
   const { w: W, h: H } = (await import('./types')).FORMATS[p.format];
@@ -895,7 +896,7 @@ export function splitAtPlayhead(): boolean {
     const ts = layoutShots(project).find((x) => x.shot.id === sel.id);
     if (!ts || !inside(ts.start, ts.shot.duration)) { toast('Place le curseur dans le plan à couper.', 'error'); return false; }
     const a = t - ts.start;
-    const second: Shot = { ...ts.shot, id: uid('s_'), duration: ts.shot.duration - a, transition: 'cut', ...(ts.shot.start != null ? { start: ts.shot.start + a } : {}) };
+    const second: Shot = { ...alone(ts.shot), id: uid('s_'), duration: ts.shot.duration - a, transition: 'cut', ...(ts.shot.start != null ? { start: ts.shot.start + a } : {}) };
     update((p) => { const i = p.shots.findIndex((x) => x.id === sel.id); const shots = [...p.shots]; shots.splice(i, 1, { ...p.shots[i], duration: a }, second); return { ...p, shots }; });
     return true;
   }

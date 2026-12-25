@@ -40,6 +40,16 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   await blocks.nth(1).click({ button: 'right', position: { x: 20, y: 25 } }); await item('Déplacer avant').click();
   check((await st('(p) => [p.shots[0].id, p.shots[1].id]')).join() === [i1, i0].join(), 'déplacer avant');
 
+  /* « Case par case »: another style on one panel, and back */
+  check(await (async () => { await blocks.nth(1).click({ button: 'right', position: { x: 20, y: 25 } }); const n = await item('Style de la case').count(); await p.keyboard.press('Escape'); return n === 0; })(), 'hors « Case par case », pas de style de case dans le menu');
+  await p.evaluate(async () => { const s = await import('/src/store.ts'); s.update((q) => ({ ...q, shots: q.shots.map((x) => ({ ...x, stage: { treat: 'case', plain: true, aim: x.rect } })) })); });
+  const style = async (name) => { await blocks.nth(1).click({ button: 'right', position: { x: 20, y: 25 } }); await item('Style de la case').click(); await shot(`style-${name}`); await radio(name).click(); };
+  await style('Face à face'); await p.waitForFunction(() => window.__forge.getState().project.shots[1].stage.mix?.kind === 'duo');
+  check(await st('(p) => p.shots[2].stage.mix?.i === 1 && p.shots[1].stage.mix.own'), 'face à face : la case et la suivante sont montrées ensemble');
+  await style('Case seule'); await p.waitForFunction(() => !window.__forge.getState().project.shots.some((s) => s.stage?.mix)); check(true, 'case seule : les deux reviennent à leur plan');
+  await style('Mur des cases'); check(await p.locator('.toast', { hasText: 'ne convient pas' }).first().waitFor({ timeout: 5000 }).then(() => true, () => false), 'une case qui ne s’y prête pas : c’est dit, rien ne change');
+  await p.evaluate(async () => { const s = await import('/src/store.ts'); s.update((q) => ({ ...q, shots: q.shots.map((x) => ({ ...x, stage: undefined })) })); });
+
   /* keyboard: the app's shortcuts sleep while a menu is open */
   await blocks.nth(1).click({ button: 'right', position: { x: 20, y: 25 } });
   await p.keyboard.press('Delete'); check(await st('(p) => p.shots.length') === n0 + 1, 'Suppr n’efface rien tant que le menu est ouvert');
