@@ -26,7 +26,7 @@ describe('une page ne dure pas trop', () => {
 describe('ce que Forge entend', () => {
   it('un peuple nommé par les bulles remplace le mot courant qui sonne pareil, pas un mot français voisin', () => {
     const t = (r: { words: { w: string }[] }) => r.words.map((w) => w.w).join(' ');
-    expect(t(hearPeoples(say('on pense à l’acadien. Le gardien dort.'), ['IS THAT AKKADIAN?', 'THE GUARDIAN']))).toBe('on pense à l’akkadien. Le gardien dort.');
+    expect(t(hearPeoples(say('une ville arcadienne. Un arcadien et le gardien.'), ['AN ARKADIAN!', 'THE GUARDIAN']))).toBe('une ville arcadienne. Un arkadien et le gardien.');
     expect(hearPeoples(say('un musicien arrive'), ['MUSIC!']).fixed).toBe(0);
   });
   it('un nom en trois sons est retrouvé', () => {
