@@ -21,7 +21,7 @@ describe('ce qui est demandé au moteur de musique', () => {
     expect(wishFor('epique', 2, 40)).toEqual(four[2]);
   });
   it('suit la durée de la vidéo, sans paroles, dans ce que le moteur accepte', () => {
-    expect([5, 40.4, 900].map((s) => wishFor('calme', 0, s).wish.seconds)).toEqual([30, 46, 240]);
+    expect([5, 40.4, 900].map((s) => wishFor('calme', 0, s).wish.seconds)).toEqual([40, 52, 240]);
     for (const m of Object.keys(COLOURS) as Mood[]) COLOURS[m].forEach((_, n) => { const w = wishFor(m, n, 60).wish; expect(w.text).toMatch(/no vocals/); expect(wish(w)).toEqual(w); });
   });
   it('refuse ce que Forge n’envoie pas', () => {
@@ -59,7 +59,7 @@ describe.skipIf(process.platform === 'win32')('le moteur de musique de l’appli
     expect(await state()).toMatchObject({ ready: true, making: false, error: '' });
     const r = await m.handle(ask('make', post(ok))), args = await r.json() as string[];
     expect(r.headers.get('content-type')).toBe('audio/wav'); expect(r.headers.get('x-forge-card')).toBe('1'); expect(freed).toBe(1);
-    expect(args[args.indexOf('--text') + 1]).toBe(ok.text); expect(args[args.indexOf('--duration-seconds') + 1]).toBe('46'); expect(args).toContain('enable_thinking=false');
+    expect(args[args.indexOf('--text') + 1]).toBe(ok.text); expect(args[args.indexOf('--duration-seconds') + 1]).toBe('52'); expect(args).toContain('enable_thinking=false');
     // the sound was handed over: nothing stays on the disk
     expect(fs.existsSync(args[args.indexOf('--out') + 1])).toBe(false); expect(calls()).toEqual(['vulkan']);
   });

@@ -33,6 +33,6 @@ export interface Wish { text: string; seconds: number; seed: number; bpm: number
 /** the nth piece of a mood: another colour each time, then the same colours with other notes */
 export function wishFor(mood: Mood, n: number, seconds: number): { wish: Wish; name: string } {
   const list = COLOURS[mood], c = list[n % list.length];
-  // as long as the video and its fade, never so short that the library takes it for a jingle
-  return { name: c.name, wish: { text: `instrumental, no vocals, ${c.text}, clean professional mix`, seconds: Math.round(Math.max(30, Math.min(240, seconds + 6))), seed: 1000 + n * 7919, bpm: c.bpm, key: c.key } };
+  // the piece dies away before its end (measured: the last 6 s of 30), so more than the video is asked for
+  return { name: c.name, wish: { text: `instrumental, no vocals, ${c.text}, clean professional mix`, seconds: Math.round(Math.max(40, Math.min(240, seconds + 12))), seed: 1000 + n * 7919, bpm: c.bpm, key: c.key } };
 }
