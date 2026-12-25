@@ -41,6 +41,12 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   await p.keyboard.type('?'); await card.waitFor({ timeout: 5000 }).catch(() => {});
   check(await card.isVisible(), 'la touche ? ouvre la fiche'); await p.keyboard.press('Escape');
 
+  // the contact sheet, from the palette with a typing mistake
+  await p.keyboard.press('Control+k'); await p.keyboard.type('planche contcat');
+  const [sheet] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.keyboard.press('Enter')]);
+  const pdf = require('node:fs').readFileSync(await sheet.path());
+  check(pdf.subarray(0, 8).toString() === '%PDF-1.4' && /\/Count [1-9]/.test(pdf.toString('latin1')) && pdf.length > 20000, `la planche contact sort en PDF (${Math.round(pdf.length / 1000)} Ko)`);
+
   // two tabs: both say it, the chosen one goes on, the other stops writing
   const p2 = await open();
   const ask = (x) => x.getByRole('button', { name: 'Continuer ici' });

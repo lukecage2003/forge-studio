@@ -59,7 +59,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 50
     defaults:
       run:
         shell: bash
@@ -104,6 +104,7 @@ jobs:
           node tests/e2e/overlays.e2e.cjs
           node tests/e2e/prompter.e2e.cjs
           node tests/e2e/publish.e2e.cjs
+          node tests/e2e/atelier.e2e.cjs
           node tests/e2e/menus.e2e.cjs
           FORGE_OFFLINE=1 node tests/e2e/visuals.e2e.cjs
           FORGE_OFFLINE=1 node tests/e2e/grading.e2e.cjs
