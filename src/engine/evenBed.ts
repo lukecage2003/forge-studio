@@ -6,7 +6,7 @@
  */
 const HOP = 0.25;
 /** how far under the strong passages a quiet one may stay (dB), what is left of the distance beyond that, and the most a passage is raised */
-export const EVEN = { room: 8, keep: 0.25, most: 20 };
+export const EVEN = { room: 6, keep: 0.1, most: 28 };
 
 /** the level of each quarter of a second, heard over a second (dB) */
 export function levels(ch: Float32Array[], sr: number): number[] {
