@@ -4,6 +4,7 @@ import { LOAD_LIMIT_MS } from './modelWait';
 import type { Rect } from '../types';
 import { cutPage, type PageCut } from './detect';
 import { heavy, onRelease } from './jobs';
+import { insideFrames } from './ownFrame';
 
 /**
  * Panel + speech-bubble detection with a small neural network (YOLOv13n,
@@ -265,7 +266,7 @@ export async function cutPageSmart(key: string, img: CanvasImageSource, width: n
           const bubbles = parts.reduce((a, q) => a + q.det!.bubbles.filter((b) => b.s >= 0.35).length, 0);
           // keep the page-level detection for the balloon camera
           cache.set(key, { panels: [], bubbles: parts.flatMap((q) => q.det!.bubbles.map((b) => ({ ...b, x: b.x + q.x0 }))), texts: parts.flatMap((q) => (q.det!.texts ?? []).map((b) => ({ ...b, x: b.x + q.x0 }))), ms: 0, device: parts[0].det!.device });
-          return { rects, kind: 'panels', note: 'double page lue moitié par moitié (IA)', diag: { n: rects.length, ia: 1, bubbles }, by: 'ia', bubbles };
+          return { rects: insideFrames(img, width, height, rects), kind: 'panels', note: 'double page lue moitié par moitié (IA)', diag: { n: rects.length, ia: 1, bubbles }, by: 'ia', bubbles };
         }
       }
     } catch { /* fall back to the whole-page reading below */ }
@@ -275,7 +276,7 @@ export async function cutPageSmart(key: string, img: CanvasImageSource, width: n
     if (det) {
       const c = cutFromDetection(det, width, height, rtl);
       const bubbles = det.bubbles.filter((b) => b.s >= 0.35).length;
-      if (c) return { ...c, by: 'ia', bubbles };
+      if (c) return { ...c, ...(c.kind === 'panels' ? { rects: insideFrames(img, width, height, c.rects) } : {}), by: 'ia', bubbles };
       // the network saw no trustworthy panel: the classic cut decides, bubbles still count
       return { ...cutPage(img, width, height, rtl), by: 'algo', bubbles };
     }
