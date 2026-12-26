@@ -189,7 +189,7 @@ export interface Shot {
   /** point of interest inside the panel (0..1 of rect): zooms aim here instead of the centre */
   focus?: { x: number; y: number };
   /** put on stage by engine/staging: the treatment, and the panel the shot is about (kept when the frame shows the whole page) */
-  stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect; /** the panel asked for, when this idea goes on to the next one of the page */ asked?: Rect; /** the panel cut out on a plain dark ground: nothing of its page around it, the subtitles under it */ plain?: true; /** the side the panel comes from when it pushes the one before (engine/cases `wayTo`) */ way?: [number, number]; /** a strong moment: on the channel's ground the panel grows to the whole width */ full?: true; /** another style than the panel alone: face to face, stack, band on a look… (engine/mix) */ mix?: import('./engine/mix').Mix; /** what the picture does when the story asks for more (engine/moments) */ moment?: import('./engine/moments').Moment; /** the life bars of a fight on this shot (engine/fight) */ bars?: import('./engine/fight').Bars; /** its framing in the other shapes of video, kept when the format changes */ paths?: Partial<Record<Format, { r: Rect; path: import('./engine/camerapath').CamKey[] }>> };
+  stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect; /** the panel asked for, when this idea goes on to the next one of the page */ asked?: Rect; /** after a panel on the whole screen it cannot glide out of it: how it came in otherwise (engine/alternate) */ came?: { transition: Transition; transitionDur: number }; /** the panel cut out on a plain dark ground: nothing of its page around it, the subtitles under it */ plain?: true; /** the side the panel comes from when it pushes the one before (engine/cases `wayTo`) */ way?: [number, number]; /** a strong moment: on the channel's ground the panel grows to the whole width */ full?: true; /** another style than the panel alone: face to face, stack, band on a look… (engine/mix) */ mix?: import('./engine/mix').Mix; /** what the picture does when the story asks for more (engine/moments) */ moment?: import('./engine/moments').Moment; /** the life bars of a fight on this shot (engine/fight) */ bars?: import('./engine/fight').Bars; /** its framing in the other shapes of video, kept when the format changes */ paths?: Partial<Record<Format, { r: Rect; path: import('./engine/camerapath').CamKey[]; mix?: import('./engine/mix').Mix }>> };
   /** the figure of a panel stands out while the camera travels in the page (engine/relief); null: flat, chosen by hand */
   relief?: import('./engine/relief').Relief | null;
   /** why the auto editor made this shot like this (shown in the live view) */
@@ -413,6 +413,8 @@ export interface Project {
   musicCurve?: [number, number][];
   /** « Case par case »: how often the picture itself reacts to the story (engine/moments): 0 never, 1 now and then (default), 2 more */
   moments?: 0 | 1 | 2;
+  /** « Case par case »: only panels in their frame and on the whole screen (engine/alternate), or every effect; absent: simple for a story */
+  effects?: 'simple' | 'riches';
   /** episode number in a series (series mode): numbered titles and publication text */
   episode?: number;
   /** overlay tracks above the main track (absent in projects before schema 3) */
@@ -443,7 +445,7 @@ export interface Project {
   /** the staging written in plain French, as last played on this edit (engine/sceneScript) */
   scene?: { v: number; text: string };
   /** how the first seconds are shown (engine/identity) */
-  opening?: 'direct' | 'image' | 'detail' | 'fin' | 'question';
+  opening?: 'direct' | 'page' | 'splash' | 'image' | 'detail' | 'fin' | 'question';
   /** a first shot too short to share its time: kept here while the opening stands in its place */
   openingUnder?: Shot;
   /** the opening Forge chose by itself; another `opening` was set by hand */

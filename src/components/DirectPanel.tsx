@@ -10,12 +10,13 @@ import { onRawVoice, rawVoicePreview } from '../engine/audio';
 import { play, seek, voiceAB } from '../engine/transport';
 import { tightPoints, withTightening } from '../engine/tighten';
 import { voiceCuts, voiceLevel, voicesMeasured } from '../engine/voiceClean';
-import { isOpeningId, OPENING_IDS, OPENINGS, openingsFor, withOpening } from '../engine/identity';
+import { isOpeningId, OPENING_IDS, OPENINGS, openingsFor } from '../engine/identity';
 import { ANGLE_IDS, ANGLES, type AngleId } from '../engine/angle';
-import { STAGING_IDS, STAGINGS } from '../engine/staging';
+import { openedOn, STAGING_IDS, STAGINGS } from '../engine/staging';
 import { canTake } from '../engine/cuts';
 import { isSubjectId, SUBJECT_IDS, SUBJECTS, subjectOf } from '../engine/subject';
-import { setMoments } from '../actions';
+import { setEffects, setMoments } from '../actions';
+import { looksSimple } from '../engine/alternate';
 import { noteAngle, rememberStaging, withAngle, withStagingChoice, withSubject, type StagingChoice } from '../lib/stagingChoice';
 import type { Project } from '../types';
 
@@ -204,7 +205,10 @@ function Finishing() {
           {STAGING_IDS.map((v) => <option key={v} value={v} title={STAGINGS[v].hint}>{STAGINGS[v].label}</option>)}
           <option value="classique">Classique</option>
         </select></label>}
-        {style && project.staging === 'cases' && <label className="alone" title="Le héros qui sort de sa case, la case qui vole en éclats… Forge les garde pour les grands instants. Clic droit sur une case pour en choisir un toi-même.">Moments forts <select value={project.moments ?? 1} onChange={(e) => void setMoments(+e.target.value as 0 | 1 | 2)}>
+        {style && project.staging === 'cases' && <label className="alone" title="Simple : une case encadrée, une case en plein écran, et rien d’autre. C’est le choix de Forge pour raconter une histoire.">Effets <select value={looksSimple(project) ? 'simple' : 'riches'} onChange={(e) => void setEffects(e.target.value as 'simple' | 'riches')}>
+          <option value="simple">Simple : encadré et plein écran</option><option value="riches">Tous les effets</option>
+        </select></label>}
+        {style && project.staging === 'cases' && !looksSimple(project) && <label className="alone" title="Le héros qui sort de sa case, la case qui vole en éclats… Forge les garde pour les grands instants. Clic droit sur une case pour en choisir un toi-même.">Moments forts <select value={project.moments ?? 1} onChange={(e) => void setMoments(+e.target.value as 0 | 1 | 2)}>
           <option value={0}>Aucun</option><option value={1}>Rares (conseillé)</option><option value={2}>Plus souvent</option>
         </select></label>}
         {style && project.staging && <button className="btn sm ghost" onClick={() => setUI({ sceneOpen: true })} title="Dis en français ce que tu veux voir et entendre à chaque moment">Écrire la mise en scène</button>}
@@ -217,9 +221,9 @@ function Finishing() {
           {ANGLE_IDS.map((a) => <option key={a} value={a} title={ANGLES[a].hint}>{ANGLES[a].label}</option>)}
           <option value="">Aucun</option>
         </select></label>}
-        {style && project.staging && <label className="alone" title="Ce qu’on voit dans la première seconde. Forge évite celles de tes deux dernières vidéos.">Ouverture <select value={project.opening ?? 'direct'} onChange={(e) => {
+        {style && project.staging && <label className="alone" title="Ce qu’on voit dans la première seconde. Un récit s’ouvre sur la plus grande planche du numéro ; sinon Forge évite les ouvertures de tes deux dernières vidéos.">Ouverture <select value={project.opening ?? 'direct'} onChange={(e) => {
           const o = e.target.value; if (!isOpeningId(o)) return;
-          update((p) => withOpening(p, o)); toast(`Ouverture « ${OPENINGS[o].label} » : ${OPENINGS[o].hint} (Ctrl+Z pour revenir).`);
+          update((p) => openedOn(p, o)); toast(`Ouverture « ${OPENINGS[o].label} » : ${OPENINGS[o].hint} (Ctrl+Z pour revenir).`);
         }}>
           {OPENING_IDS.map((o) => <option key={o} value={o} title={OPENINGS[o].hint} disabled={!openings.includes(o)}>{OPENINGS[o].label}</option>)}
         </select></label>}

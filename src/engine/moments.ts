@@ -289,7 +289,7 @@ const HEART = / (coeurs?|battements?|souffle|dernier souffle|retient son|entre l
 const EYE = / (yeux|oeil|regard\w*|vision\w*|dans sa tete|dans son esprit|pens(e|ent|ait)|rev(e|es|ent|ait)|imagin\w*|eyes?|visions?|in (his|her) mind|thinks?|dreams?|imagines?) /;
 const TEAR = / (dechir\w*|separ\w*|rompt|rompu\w*|rupture|divis\w*|quitt\w*|trahi\w*|abandonn\w*|tears?|torn|split\w*|divid\w*|leaves|betray\w*|abandon\w*) /;
 const LOOK = / (regard\w* bien|(l |vous l |tu l )?a(s|vez) (deja )?(vu|remarque)|remarqu\w*|details?|cache\w*|au fond|en arriere plan|easter egg|look closely|did you (see|notice)|notice\w*|hidden|in the background) /;
-const CAVE = / (grottes?|cavernes?|caves?|tunnels?|cryptes?|cathedrales?|temples?|souterrain\w*|gouffre|caverns?|crypt|cathedral|underground) /, RADIO = / (radio|transmission|communicat\w*|haut parleurs?|telephone|au bout du fil|talkie|message enregistre|speaker|phone|transmission|recorded message) /;
+const CAVE = / (grottes?|cavernes?|caves?|tunnels?|cryptes?|cathedrales?|temples?|tombeaux?|mausolees?|necropoles?|catacombes?|cite des morts|souterrain\w*|gouffre|tombs?|catacombs?|caverns?|crypt|cathedral|underground) /, RADIO = / (radio|transmission|communicat\w*|haut parleurs?|telephone|au bout du fil|talkie|message enregistre|speaker|phone|transmission|recorded message) /;
 const RAIN = / (pluie|pleut|averse|orage|tempete|deluge|rain\w*|storm\w*) /, SNOW = / (neige\w*|glace\w*|glacial\w*|blizzard|hiver|snow\w*|frozen|winter) /, FIRE = / (feu|flamm\w*|brul\w*|incendi\w*|enfer|braise\w*|cendre\w*|volcan\w*|lave|fire|flames?|burn\w*|hell|ash\w*|ember\w*) /;
 
 export interface Said { w: string; s: number; e: number }

@@ -1,12 +1,11 @@
 import { WALL } from '../engine/viz/wall';
 import { pickFiles } from './util';
 import { inPcApp } from './pcApp';
-import { amend, getState, redo, setUI, undo, update } from '../store';
+import { getState, redo, setUI, undo, update } from '../store';
 import { CINE } from '../engine/cine';
 import { canTake } from '../engine/cuts';
 import { addCine, addDiagram, addFx, addTitleCard, classifyWithGoogle } from '../actions';
 import { detectFace, transcribe } from '../rush';
-import { toast } from '../components/Toast';
 import { toggle } from '../engine/transport';
 import { PAGE_ACCEPT } from '../engine/importers';
 import { voiceSpeedOf } from '../engine/voiceSpeed';
@@ -18,7 +17,7 @@ import type { Format } from '../types';
  * A command always runs the real action: no entry without an implementation.
  */
 export type StudioId = 'production' | 'script' | 'visual' | 'editing' | 'audio' | 'motion' | 'finishing' | 'publishing';
-export interface Cmd { id: string; label: string; group: string; keys?: string; run: () => void; when?: () => boolean; /** workspaces that show this command */ studios?: StudioId[] }
+export interface Cmd { id: string; label: string; group: string; keys?: string; /** what takes a moment gives a promise: Claude is answered once it is done */ run: () => void | Promise<unknown>; when?: () => boolean; /** workspaces that show this command */ studios?: StudioId[] }
 
 /* installing Forge as an app: the browser offers it once its install conditions are met (manifest.webmanifest) */
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
@@ -42,17 +41,15 @@ export function commands(): Cmd[] {
   const hasVoiceOff = () => !getState().project.aroll && getState().project.audio.some((a) => a.kind === 'voice');
   const hasVoice = () => !!getState().project.aroll || getState().project.audio.some((a) => a.kind === 'voice');
   const hasFace = () => !!getState().project.aroll;
-  const fmt = (f: Format) => () => void import('../engine/staging').then((m) => update((p) => m.withFormat(p, f)));
+  const fmt = (f: Format) => () => import('../engine/staging').then((m) => update((p) => m.withFormat(p, f)));
   return [
     { id: 'auto', studios: ['editing'], label: 'Lancer le montage automatique', group: 'Montage', keys: 'A', run: () => setUI({ autoOpen: true }) },
     ...([['cases', 'Case par case'], ['cinema', 'Cinéma'], ['percutant', 'Percutant'], ['pose', 'Posé'], ['classique', 'Classique']] as const).map(([v, l]) => ({
       id: `mise-en-scene-${v}`, studios: ['editing' as const, 'finishing' as const], label: `Mise en scène : ${l}`, group: 'Montage',
-      run: () => void import('./stagingChoice').then((m) => { m.rememberStaging(v); update((p) => m.withStagingChoice(p, v)); }),
+      run: () => import('./stagingChoice').then((m) => { m.rememberStaging(v); update((p) => m.withStagingChoice(p, v)); }),
     })),
-    { id: 'melange', studios: ['editing', 'finishing'], label: 'Mélanger les styles de cases', group: 'Montage', run: () => {
-      if (!getState().project.shots.some((s) => s.stage?.plain)) { toast('Choisis d’abord la mise en scène « Case par case ».'); return; }
-      void import('../engine/staging').then((m) => update((p) => m.withMoments(m.withStyles(p)))).then(() => import('../engine/momentsSettle')).then(async (m) => { const p = getState().project, q = await m.settlePauses(p); if (q !== p && getState().project === p) amend(() => q); });
-    } },
+    { id: 'alterner', studios: ['editing', 'finishing'], label: 'Montage simple : alterner cases encadrées et plein écran', group: 'Montage', run: () => import('../actions').then((m) => m.setEffects('simple')) },
+    { id: 'melange', studios: ['editing', 'finishing'], label: 'Mélanger les styles de cases (tous les effets)', group: 'Montage', run: () => import('../actions').then((m) => m.setEffects('riches')) },
     { id: 'export', studios: ['publishing','finishing'], label: 'Exporter la vidéo', group: 'Montage', run: () => setUI({ exportOpen: true }) },
     { id: 'play', label: 'Lecture / pause', group: 'Montage', keys: 'Espace', run: toggle },
     { id: 'undo', label: 'Annuler', group: 'Montage', keys: 'Ctrl Z', run: undo },

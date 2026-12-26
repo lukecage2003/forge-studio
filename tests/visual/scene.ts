@@ -315,7 +315,7 @@ export async function renderBlue(): Promise<Record<string, string>> {
 
 /** the strong pictures: one panel that lives, a panel that gives way to the next, several panels together (engine/spectacle, stage3d, mix, mosaic) */
 export async function renderSpectacle(): Promise<Record<string, string>> {
-  const [{ BLUE }, { withTouch }, { withMomentAt, withStyle }, { ensure3D }] = await Promise.all([import('../../src/engine/shades'), import('../../src/engine/moments'), import('../../src/engine/staging'), import('../../src/engine/scene3d')]);
+  const [{ BLUE }, { withTouch }, { withMomentAt, withStyle }, { ensure3D }, { alternate }] = await Promise.all([import('../../src/engine/shades'), import('../../src/engine/moments'), import('../../src/engine/staging'), import('../../src/engine/scene3d'), import('../../src/engine/alternate')]);
   await ensure3D();
   const s0 = await buildScene({ handheld: 0 }, ['cut']), R: Rect[] = [{ x: 30, y: 30, w: 740, h: 360 }, { x: 30, y: 420, w: 360, h: 360 }, { x: 410, y: 420, w: 360, h: 360 }, { x: 30, y: 810, w: 740, h: 360 }], out: Record<string, string> = {};
   const faces = [{ x: 420, y: 90, w: 190, h: 240, score: 1 }, { x: 120, y: 500, w: 170, h: 220, score: 1 }, { x: 500, y: 500, w: 170, h: 220, score: 1 }, { x: 300, y: 860, w: 190, h: 240, score: 1 }], story = s0.pages.slice(0, 3);
@@ -332,6 +332,11 @@ export async function renderSpectacle(): Promise<Record<string, string>> {
     shoot('dominos', y('dominos'), 9, 0.85); shoot('couloir', y('couloir'), 9, 1.1); shoot('diagonale', y('diagonale'), 9, 1); shoot('vote', y('vote'), 9, 4.6); shoot('mosaique', y('mosaique', 12), 12, 1.6); shoot('mosaique-fin', y('mosaique', 12), 12, 3.8);
     shoot('sol', withTouch(p, 'n6', { air: 'pluie', wet: true }), 6, 2.2);
     shoot('barres', { ...p, shots: p.shots.map((s, i) => (i === 6 ? { ...s, stage: { ...s.stage!, bars: { names: ['Atlas', 'Nova'] as [string, string], left: [0.8, 0.8] as [number, number], right: [0.7, 0.4] as [number, number], at: 0.5 } } } : s)) }, 6, 0.8);
+    // a story told simply: a panel in its frame, the same one that opens to the whole screen, then a drawing the camera crosses
+    const tall = { x: 20, y: 20, w: 760, h: 1160 }, q = { ...p, effects: 'simple', pages: p.pages.map((g) => ({ ...g, panels: [] })), shots: p.shots.slice(0, 4).map((s, i) => ({ ...s, pageId: p.shots[0].pageId, point: undefined, duration: 2.5, rect: i === 2 ? R[0] : tall, path: [0, 1].map((t) => ({ t, cx: 400, cy: i === 2 ? 210 : 600, vw: Math.max(i === 2 ? 740 : 760, (i === 2 ? 360 : 1160) * (W / H)), ease: 'smooth' })) })) } as unknown as Project;
+    const simple = { ...q, shots: alternate(q, layoutShots(q), { aspect: W / H, tight: () => Math.min((format === '9:16' ? 1080 : 1920) / 2.2, 800), says: () => new Set(), said: () => '' }, new Set(['n0', 'n2'])) };
+    if (simple.shots.map((s) => s.stage?.mix?.screen ?? '-').join() !== '-,opens,-,large') throw new Error('alternance : ' + simple.shots.map((s) => s.stage?.mix?.screen ?? '-').join());
+    shoot('simple-encadre', simple, 0, 1.5); shoot('simple-ouvre', simple, 1, 0.2); shoot('simple-plein', simple, 1, 1.6); shoot('simple-traverse', simple, 3, 2.2);
   }
   return out;
 }

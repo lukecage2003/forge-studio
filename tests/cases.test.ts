@@ -133,7 +133,7 @@ describe('d’une case à la suivante', () => {
     expect(wayTo(at(0, 0, 400, 1500), at(450, 1100, 400, 380))).toEqual([1, 0]);
   });
   it('les poussées restent rares, jamais sur un temps fort, et disent d’où elles viennent', () => {
-    const x = withStaging(edit(), 'cases'), t = layoutShots(x).filter((q) => q.shot.transition === 'slide');
+    const x = withStaging({ ...edit(), effects: 'riches' }, 'cases'), t = layoutShots(x).filter((q) => q.shot.transition === 'slide');
     expect(t.length).toBeGreaterThan(0);
     t.forEach((q, i) => {
       expect(q.shot.stage!.way!.map(Math.abs).sort()).toEqual([0, 1]); expect(q.shot.sfx).not.toBe('impact');
@@ -146,7 +146,7 @@ describe('d’une case à la suivante', () => {
     const e = edit(), x = withStaging({ ...e, pages: e.pages.map((g) => ({ ...g, strip: true as const })) }, 'cases'), order = (id: string | null) => x.pages.findIndex((g) => g.id === id), l = x.shots;
     let n = 0;
     l.forEach((s, i) => {
-      const a = l[i - 1]; if (!a || !s.pageId || !a.pageId || s.stage?.mix || a.stage?.mix || s.sfx === 'impact' || s.duration < 0.7 || (a.pageId === s.pageId && Math.abs(a.rect.y - s.rect.y) + Math.abs(a.rect.x - s.rect.x) < 2)) return;
+      const a = l[i - 1]; if (!a || !s.pageId || !a.pageId || (s.stage?.mix && !s.stage.mix.screen) || (a.stage?.mix && !a.stage.mix.screen) || s.sfx === 'impact' || s.duration < 0.7 || (a.pageId === s.pageId && Math.abs(a.rect.y - s.rect.y) + Math.abs(a.rect.x - s.rect.x) < 2)) return;
       n++; expect(s.transition).toBe('slide'); expect(s.stage!.way).toEqual([0, order(s.pageId) < order(a.pageId) || (s.pageId === a.pageId && s.rect.y < a.rect.y) ? -1 : 1]); expect(s.transitionDur).toBeLessThanOrEqual(0.6);
     });
     expect(n).toBeGreaterThan(2);
@@ -156,8 +156,11 @@ describe('d’une case à la suivante', () => {
 describe('le même montage en vertical et en 16:9', () => {
   const p = withStaging(edit(), 'cases'), wide = withFormat({ ...p, subtitleStyle: { ...p.subtitleStyle, y: 0.72 } }, '16:9');
   it('ne change que le cadrage : ni la durée, ni l’ordre, ni les sons', () => {
-    const rest = (x: typeof p) => x.shots.map(({ path: _p, stage: _s, ...s }) => s);
-    expect(wide.format).toBe('16:9'); expect(rest(wide)).toEqual(rest(p)); expect(wide.subtitleStyle.y).toBe(0.86);
+    const rest = (x: typeof p) => x.shots.map(({ path: _p, stage: _s, ...s }) => s), all = withStaging({ ...edit(), effects: 'riches' }, 'cases');
+    expect(rest(withFormat(all, '16:9'))).toEqual(rest(all));
+    // a story: other panels fill a wide screen, on the same cuts
+    const told = (x: typeof p) => x.shots.map((s) => [s.id, s.pageId, s.rect, s.duration, s.match]);
+    expect(wide.format).toBe('16:9'); expect(told(wide)).toEqual(told(p)); expect(wide.subtitleStyle.y).toBe(0.86);
     expect(withFormat(p, p.format)).toBe(p); expect(cutOut(p)).toBe(true); expect(cutOut(withStaging(edit(), 'cinema'))).toBe(false);
   });
   it('une grande case tient debout dans une vidéo large', () => {
@@ -167,7 +170,7 @@ describe('le même montage en vertical et en 16:9', () => {
     expect(caseWidth({ ...r, w: 1400, h: 500 }, A, 600)).toBeLessThanOrEqual(1400 * 1.04); expect(caseWidth(r, 9 / 16, 400)).toBeCloseTo(900, 0);
   });
   it('revient au premier cadrage, même corrigé à la main', () => {
-    const own = { ...p, shots: p.shots.map((s, i) => (i === 1 ? { ...s, path: [{ ...s.path![0], vw: 777 }, s.path![1]] } : s)) }, back = withFormat(withFormat(own, '16:9'), '9:16');
+    const all = withStaging({ ...edit(), effects: 'riches' }, 'cases'), own = { ...all, shots: all.shots.map((s, i) => (i === 1 ? { ...s, path: [{ ...s.path![0], vw: 777 }, s.path![1]] } : s)) }, back = withFormat(withFormat(own, '16:9'), '9:16');
     expect(back.shots.map((s) => s.path)).toEqual(own.shots.map((s) => s.path));
     // a panel changed meanwhile is framed anew, never with the old frame
     const moved = withFormat(own, '16:9'), r = { ...moved.shots[1].rect, y: moved.shots[1].rect.y + 300 }, again = withFormat({ ...moved, shots: moved.shots.map((s, i) => (i === 1 ? { ...s, rect: r } : s)) }, '9:16');

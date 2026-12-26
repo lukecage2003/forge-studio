@@ -1,16 +1,17 @@
-import { aloneRect, aloneView, isAlone } from './alone';
+import { aloneRect, aloneView, isAlone, trimmed } from './alone';
 import { plainLift, wayTo } from './cases';
-import { arrivesAt, boardAt, boardFloor, CLASH, COUNT, countAt, HEAVY, isBoard, splitAt2, splitTime, TRAVEL, WALL_TIME, wallCards, wallZoom, type Card } from './mix';
+import { arrivesAt, boardAt, boardFloor, CLASH, COUNT, countAt, HEAVY, isBoard, sinceHit, splitAt2, splitTime, TRAVEL, WALL_TIME, wallCards, wallZoom, type Card } from './mix';
 import { drawMosaic, MOSAIC } from './mosaic';
 import { drawColourless, drawGlass, drawHeart, drawLife, drawQuestion, drawSameFace, drawShadow, drawSlant, drawTear, drawThroughEye, drawTorch, drawVote, drawWet, eyeOf, glassOver, pulseAt } from './spectacle';
 import { drawCorridor, drawDominos, drawPopup, drawSaga } from './stage3d';
 import { cameraTime, COLOUR_TIME, DROP_HIT, FIGURE, isBreaking, keptBy, leapOf, REVEAL_TIME, SAGA_TIME, stillness, stopOf, TITLE_TIME, wordPlace, type Edge, type Figure, type Leap } from './moments';
 import { drawAir, drawClash, drawCracks, drawDrop, drawFigure, drawInk, drawShards, drawSolidWord, drawTitle, drawTrail, drawWord, edgeOf, featherEdge, figureIn, jolt, leapTime, noiseTime, ONE, wordBox } from './momentsDraw';
+import { OPENING } from './alternate';
 import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
 import { holdTable, lookOf } from './attention';
 import { loadLetters } from './glyphs';
 import { drawLiving, heroFont, groupAt, groupsOf, layGroup, type Block, type Group } from './livingSubs';
-import { busyIn, detailOf, passagesOf, placeCaptions, type CapItem, type Detail, type Hazard, type Spot as CapSpot } from './capPlace';
+import { badgeSpot, busyIn, detailOf, passagesOf, placeCaptions, type CapItem, type Detail, type Hazard, type Spot as CapSpot } from './capPlace';
 import { DIAGRAM_3D, FORMATS, type Caption, type Diagram, type FxItem, type Grade, type Layout, type Marked, type Page, type Project, type Rect, type Shot, type Subtitle, type CutoutPlan } from '../types';
 import { toneFilter } from './color';
 import { drawOverlays, otherHalf, splitAt, type OverlayVideoSource } from './overlays';
@@ -331,10 +332,11 @@ export function fullView(project: Project, shot: Shot, p: number, aspect: number
   // …but never wider than the whole panel (a low-resolution page shows its panel entire, not a tiny panel in its page)
   const r = shot.rect, fitVw = Math.max(r.w, r.h * aspect) * 1.08;
   const minVw = Math.min(outW / ((shot.stage ? STAGE_UPSCALE : MAX_UPSCALE) * (pg?.fine && shot.stage?.plain && shot.path?.length ? FINE_CLOSER : 1)), fitVw, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
-  if (v.vw < minVw) v = { ...v, vw: minVw };
+  // a panel on the whole screen has its own limit (engine/alternate): wider than its path, what surrounds it would be seen
+  if (v.vw < minVw && !shot.stage?.mix?.screen) v = { ...v, vw: minVw };
   // cut out on a plain ground: the page does not bound it, and on a vertical video it sits a little high, over its subtitles
   if (shot.stage?.plain) {
-    const cy = v.cy + (aspect < 1 ? (v.vw / aspect) * plainLift((r.h * aspect) / v.vw) : 0);
+    const cy = v.cy + (aspect < 1 && !shot.stage.mix?.screen ? (v.vw / aspect) * plainLift((r.h * aspect) / v.vw) : 0);
     if (project.background !== 'chaine') return { ...v, cy };
     // on the channel's ground the same picture is laid as a card, a little smaller, so that the ground is seen
     return { cx: v.cx, cy, vw: v.vw / cardOf(shot, p) };
@@ -513,10 +515,10 @@ function blowOf(project: Project, prev: Shot | null, W: number, H: number): { x:
 }
 
 /** the share of the frame a panel takes on the channel's ground: a strong moment grows to the whole of it, at once */
-const cardOf = (shot: Shot, p: number) => (shot.stage?.full ? lerp(CARD, 1, EASE.enter(clamp((p * shot.duration) / 0.28, 0, 1))) : CARD);
+const cardOf = (shot: Shot, p: number) => (!shot.stage?.full ? CARD : shot.stage.mix?.screen === 'stays' || shot.stage.mix?.screen === 'first' ? 1 : lerp(CARD, 1, EASE.enter(clamp((p * shot.duration) / (shot.stage.mix?.screen === 'opens' ? OPENING : 0.28), 0, 1))));
 /** the part of the page a panel shows at one moment of its shot (page px): what the moments are measured on (engine/momentsSettle) */
 export function cardAt(project: Project, shot: Shot, p: number, W: number, H: number): { view: Rect; card: Rect } {
-  const v = fullView(project, shot, p, W / H), h = v.vw * (H / W), k = project.background === 'chaine' && shot.stage?.plain ? cardOf(shot, p) : 1, r = shot.rect;
+  const v = fullView(project, shot, p, W / H), h = v.vw * (H / W), k = project.background === 'chaine' && shot.stage?.plain ? cardOf(shot, p) : 1, r = trimmed(project, shot, (1 - k) / (1 - CARD));
   const x = Math.max(r.x, v.cx - (v.vw * k) / 2), y = Math.max(r.y, v.cy - (h * k) / 2);
   return { view: { x: v.cx - v.vw / 2, y: v.cy - h / 2, w: v.vw, h }, card: { x, y, w: Math.min(r.x + r.w, v.cx + (v.vw * k) / 2) - x, h: Math.min(r.y + r.h, v.cy + (h * k) / 2) - y } };
 }
@@ -706,9 +708,10 @@ function drawReading(ctx: Ctx, r: Reading) {
 
 const boundsOf = (l: { x: number; y: number }[]): Rect => { const x = Math.min(...l.map((q) => q.x)), y = Math.min(...l.map((q) => q.y)); return { x, y, w: Math.max(...l.map((q) => q.x)) - x, h: Math.max(...l.map((q) => q.y)) - y }; };
 
-interface PanelOpts { /** laid over the art, inside the panel, in page px: a shadow, a torch, what is still without colour */ over?: (c: Ctx) => void; /** the cited balloon lights up with the voice */ read?: Reading; hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; /** laid as a card on the channel's ground: the colour of its edge, the share of the frame it takes */ card?: { tint: string; share: number; edge?: number; /** closed in further than the frame of the camera (page px) */ cut?: Rect }; /** in the shade, 0..1: another panel has the light */ dim?: number; /** a line around a part of the drawing (page px) */ mark?: Rect; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; /** the figure of a panel moving in front of its page */ lifted?: { L: Layers; rect: Rect; dx: number; dy: number; s: number; blur: number }; /** a moment of the panel (engine/moments): the figure taken off its scenery, something between the two */ inside?: { L?: Layers; rect: Rect; figure?: boolean; between?: (c: Ctx) => void }; /** the outline of the card made alive by what is said */ edge?: { kind: Edge; t: number; since: number; seed: string }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] }
+interface PanelOpts { /** laid over the art, inside the panel, in page px: a shadow, a torch, what is still without colour */ over?: (c: Ctx) => void; /** the cited balloon lights up with the voice */ read?: Reading; hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; /** laid as a card on the channel's ground: the colour of its edge, the share of the frame it takes */ card?: { /** the part of the panel that is shown: just inside its own line (engine/alone) */ pane?: Rect; tint: string; share: number; edge?: number; /** closed in further than the frame of the camera (page px) */ cut?: Rect }; /** in the shade, 0..1: another panel has the light */ dim?: number; /** a line around a part of the drawing (page px) */ mark?: Rect; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; /** the figure of a panel moving in front of its page */ lifted?: { L: Layers; rect: Rect; dx: number; dy: number; s: number; blur: number }; /** a moment of the panel (engine/moments): the figure taken off its scenery, something between the two */ inside?: { L?: Layers; rect: Rect; figure?: boolean; between?: (c: Ctx) => void }; /** the outline of the card made alive by what is said */ edge?: { kind: Edge; t: number; since: number; seed: string }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] }
 
 /** Draw a panel of a page inside `box`, seen through `view`, clipped to `clip`. */
+const cornersOf = (r: Rect) => [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }];
 function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: PanelOpts = {}) {
   const page = project.pages.find((p) => p.id === pageId);
   const asset = page && getImage(page.mediaId);
@@ -741,11 +744,11 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
   // the part of the panel that the card holds, in its real shape
   if (opts.card) {
     const w = (box.w / s) * opts.card.share, h = (box.h / s) * opts.card.share;
-    opts = { ...opts, shape: cutToCard(opts.shape?.length ? opts.shape : [{ x: clip.x, y: clip.y }, { x: clip.x + clip.w, y: clip.y }, { x: clip.x + clip.w, y: clip.y + clip.h }, { x: clip.x, y: clip.y + clip.h }], opts.card.cut ?? { x: view.cx - w / 2, y: view.cy - h / 2, w, h }) };
+    opts = { ...opts, shape: cutToCard(opts.shape?.length ? opts.shape : cornersOf(opts.card.pane ?? clip), opts.card.cut ?? { x: view.cx - w / 2, y: view.cy - h / 2, w, h }) };
     if (!opts.shape!.length) { ctx.restore(); return; }
   }
   const soft = opts.edge?.kind === 'doux', cutOut = opts.card ? boundsOf(opts.shape!) : clip;
-  if (opts.edge && !soft) opts = { ...opts, shape: edgeOf(opts.shape?.length ? opts.shape : [{ x: clip.x, y: clip.y }, { x: clip.x + clip.w, y: clip.y }, { x: clip.x + clip.w, y: clip.y + clip.h }, { x: clip.x, y: clip.y + clip.h }], opts.edge.kind, Math.min(box.w, box.h) / s, opts.edge.t, opts.edge.seed, page?.letters) };
+  if (opts.edge && !soft) opts = { ...opts, shape: edgeOf(opts.shape?.length ? opts.shape : cornersOf(clip), opts.edge.kind, Math.min(box.w, box.h) / s, opts.edge.t, opts.edge.seed, page?.letters) };
   // outline of what is shown: the panel's real shape, or its box
   const outline = (dx = 0, dy = 0) => {
     ctx.beginPath();
@@ -819,7 +822,8 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
     outline(); ctx.stroke();
   }
   if (opts.edge?.kind === 'casse') { ctx.save(); outline(); ctx.clip(); drawCracks(ctx, cutOut, Math.min(box.w, box.h) / s, opts.edge.since, opts.card?.tint ?? '#ffffff', opts.edge.seed, page?.letters); ctx.restore(); }
-  if (opts.card && !soft) {
+  // filling the whole screen, it has no edge left
+  if (opts.card && !soft && opts.card.edge !== 0) {
     ctx.lineWidth = (opts.card.edge ?? Math.min(box.w, box.h) * 0.0046) / s;
     ctx.lineJoin = 'miter';
     ctx.strokeStyle = opts.card.tint;
@@ -2268,9 +2272,25 @@ function makeBuf(W: number, H: number) {
   return c;
 }
 
+/**
+ * A whole page with its panels cut out (engine/identity « La page »): nothing of the paper between them is seen, and once
+ * the camera is thrown at the one that speaks, the others go dark: it stays alone.
+ */
+function drawCutOut(ctx: Ctx, page: Rect, panels: Rect[], to: Rect, since: number) {
+  const e = page.w * CUT_IN, out = since <= 0 ? 0 : EASE.enter(clamp(since / 0.24, 0, 1)), mine = (r: Rect) => Math.abs(r.x - to.x) + Math.abs(r.y - to.y) + Math.abs(r.w - to.w) + Math.abs(r.h - to.h) < 4;
+  const hole = (r: Rect) => ctx.rect(r.x + e, r.y + e, r.w - e * 2, r.h - e * 2);
+  ctx.save(); ctx.fillStyle = PLAIN;
+  ctx.beginPath(); ctx.rect(page.x - 4, page.y - 4, page.w + 8, page.h + 8); panels.forEach(hole); ctx.fill('evenodd');
+  if (out > 0) { ctx.globalAlpha = out; ctx.beginPath(); for (const r of panels) if (!mine(r)) ctx.rect(r.x, r.y, r.w, r.h); ctx.fill(); }
+  ctx.restore();
+}
+/** how far inside its frame a panel is cut, for no white to stay on its edge (a share of the page's width) */
+const CUT_IN = 0.011;
+
 /** impact shake: a damped spring (position + a touch of rotation), not random jitter */
-function shakeOffset(shot: Shot, local: number, W: number): [number, number, number] {
-  if (!shot.shake || local > 0.7) return [0, 0, 0];
+function shakeOffset(shot: Shot, at: number, W: number): [number, number, number] {
+  const local = sinceHit(shot, at);
+  if (!shot.shake || local < 0 || local > 0.7) return [0, 0, 0];
   const env = Math.exp(-local * 7.5) * shot.shake;
   return [Math.cos(local * 41) * env * W * 0.028, Math.sin(local * 33 + 1) * env * W * 0.02, Math.sin(local * 29) * env * 0.025];
 }
@@ -2456,8 +2476,10 @@ export function captionPlaces(project: Project): CapPlaces {
     let holds: ((b: Rect) => number) | undefined;
     let run = '-', y0 = st.y, still = !!st.fixed, under: number | undefined;
     // three instants while the words are read; a group that rides over a cut sees both pictures
+    const main = shotAt(timed, (u.s + u.e) / 2, over);
     [0.08, 0.5, 0.95].forEach((q, n) => {
-      const t = lerp(u.s, u.e, q), ts = shotAt(timed, t, over), shot = ts?.shot;
+      // an instant that spills over a cut by a hair is read on this picture, not on the one before or after
+      const at0 = lerp(u.s, u.e, q), t = main && !over ? clamp(at0, at0 < main.start && main.start - at0 < 0.3 ? main.start : -Infinity, at0 >= main.end && at0 - main.end < 0.3 ? main.end - 0.001 : Infinity) : at0, ts = shotAt(timed, t, over), shot = ts?.shot;
       const lay = shot?.pageId ? effectiveLayout(shot, !!project.aroll) : null;
       if (n === 1) {
         run = shot?.id ?? '-';
@@ -2488,10 +2510,11 @@ export function captionPlaces(project: Project): CapPlaces {
       // (a character needs no air around: the words may stand right under the panel he fills)
       const map = (r: Rect, kind: Hazard['kind'], air = kind === 'body' ? 0 : pad): Hazard => ({ kind, x: W / 2 + (r.x - v.cx) * k - air, y: H / 2 + (r.y - v.cy) * k - air, w: r.w * k + 2 * air, h: r.h * k + 2 * air });
       // cut out of its page: what the neighbours hold is not on screen, and the words go under the panel when there is room
-      const cut = shot.stage?.plain ? shot.rect : null, shows = (r: Rect) => !cut || (r.x + r.w / 2 > cut.x && r.x + r.w / 2 < cut.x + cut.w && r.y + r.h / 2 > cut.y && r.y + r.h / 2 < cut.y + cut.h);
+      // (a page whose panels went dark but one: only that one is left)
+      const alone = shot.stage?.mix?.to, cut = alone && sinceHit(shot, t - ts.start) > 0.12 ? alone : shot.stage?.plain ? shot.rect : null, shows = (r: Rect) => !cut || (r.x + r.w / 2 > cut.x && r.x + r.w / 2 < cut.x + cut.w && r.y + r.h / 2 > cut.y && r.y + r.h / 2 < cut.y + cut.h);
       if (cut && n === 1) { const under = (H / 2 + (cut.y + cut.h - v.cy) * k + u.h / 2 + U * 0.02) / H; if (under < 0.76) y0 = Math.max(y0, under);
-        // …and never across its lower edge: over the drawing or under it
-        const edge = H / 2 + (cut.y + cut.h - v.cy) * k, slack = U * 0.006; if (edge < H) busy.push((b) => (b.y < edge - slack && b.y + b.h > edge + slack ? 1 : 0)); }
+        // …and never across an edge of it: over the drawing, under it or above it
+        const edges = [H / 2 + (cut.y + cut.h - v.cy) * k, H / 2 + (cut.y - v.cy) * k].filter((e) => e > 0 && e < H), slack = U * 0.006; if (edges.length) busy.push((b) => (edges.some((e) => b.y < e - slack && b.y + b.h > e + slack) ? 1 : 0)); }
       const on = [...lettersOf(project, shot).filter(shows).map((r) => map(r, 'text')), ...(pg.faces ?? []).filter(shows).map((r) => map(r, 'face')), ...(pg.bodies ?? []).filter(shows).map((r) => map(r, 'body')), ...(onTheWords(project).marks.get(shot.id) ?? []).filter((m) => m.at < t - ts.start + 1).map((m) => map(roomOf(m, m.pen), 'text'))].filter((r) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H);
       // no face to keep clear: the words stay off what holds the eye in the panel
       const h = n === 1 && !on.some((r) => r.kind !== 'text') ? holdFor(pg, shot.rect) : null;
@@ -2744,14 +2767,14 @@ export function createRenderer(W: number, H: number): Renderer {
           const mx = shot.stage!.mix!, U = Math.min(W, H), cards = boardAt(project, shot, local, W, H), hit = mx.clash && !mx.i ? CLASH : mx.heavy ? Math.min(HEAVY, shot.duration * 0.8) * DROP_HIT : null, [jx, jy] = hit === null ? [0, 0] : jolt(local - hit, U, mx.clash ? 1.3 : 0.8);
           ctx.save(); ctx.translate(jx, jy); drawCards(ctx, project, cards, U, readingAt(project, shot, local)); ctx.restore();
           if (mx.clash && !mx.i && cards.length === 2) { const c = cards.map((q) => ({ x: q.box.x + q.box.w / 2, y: q.box.y + q.box.h / 2 })); drawClash(ctx, (c[0].x + c[1].x) / 2, (c[0].y + c[1].y) / 2, U, local - CLASH, groundOf(project).tint, shot.id); }
-          if (mx.kind === 'vote' && cards.length === 2) { const c = cards.map((q) => ({ x: q.box.x + q.box.w / 2, y: q.box.y + q.box.h / 2 })); drawVote(ctx, W, H, { x: (c[0].x + c[1].x) / 2, y: (c[0].y + c[1].y) / 2 }, local, countAt(shot, local), COUNT, { vs: 'VS', call: tr(project, 'vote'), y: Math.min(H * (H > W ? 0.8 : 0.9), boardFloor(project, shot, W, H) + U * 0.1), tint: hues.light, deep: hues.deep, ink: '#ffffff' }); }
+          if (mx.kind === 'vote' && cards.length === 2) { const c = cards.map((q) => ({ x: q.box.x + q.box.w / 2, y: q.box.y + q.box.h / 2 })), set = boardAt(project, shot, Math.max(0, shot.duration - COUNT / 2), W, H), off = set.length === 2 ? badgeSpot(set[0].box, set[1].box, U * 0.115, onCards(project, set, W, H, 0)) : { x: 0, y: 0 }; drawVote(ctx, W, H, { x: (c[0].x + c[1].x) / 2 + off.x, y: (c[0].y + c[1].y) / 2 + off.y }, local, countAt(shot, local), COUNT, { vs: 'VS', call: tr(project, 'vote'), y: Math.min(H * (H > W ? 0.8 : 0.9), boardFloor(project, shot, W, H) + U * 0.1), tint: hues.light, deep: hues.deep, ink: '#ffffff' }); }
           break;
         }
         const far = mixed ? wallZoom(shot, local) : 1;
         if (far < 1) { onGround(); ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(far, far); ctx.translate(-W / 2, -H / 2); drawCards(ctx, project, wallCards(project, shot, W, H).filter((c) => Math.abs(c.box.x + c.box.w / 2 - W / 2) - c.box.w * 0.6 < W / 2 / far && Math.abs(c.box.y + c.box.h / 2 - H / 2) - c.box.h * 0.6 < H / 2 / far), Math.min(W, H)); }
         // the channel's ground already fills the frame, still, whatever the shot does over it
         const kk1 = W / view.vw, U1 = Math.min(W, H), share1 = onChannel && shot.stage?.plain ? (override ? CARD : cardOf(shot, p)) : 1, seen1 = { x: view.cx - (view.vw * share1) / 2, y: view.cy - (H / kk1) * share1 / 2, w: view.vw * share1, h: (H / kk1) * share1 };
-        const card1 = mo ? { x: Math.max(clipR.x, seen1.x), y: Math.max(clipR.y, seen1.y), w: Math.min(clipR.x + clipR.w, seen1.x + seen1.w) - Math.max(clipR.x, seen1.x), h: Math.min(clipR.y + clipR.h, seen1.y + seen1.h) - Math.max(clipR.y, seen1.y) } : seen1;
+        const pane = clipR === shot.rect ? trimmed(project, shot, (1 - share1) / (1 - CARD)) : clipR, card1 = mo ? { x: Math.max(pane.x, seen1.x), y: Math.max(pane.y, seen1.y), w: Math.min(pane.x + pane.w, seen1.x + seen1.w) - Math.max(pane.x, seen1.x), h: Math.min(pane.y + pane.h, seen1.y + seen1.h) - Math.max(pane.y, seen1.y) } : seen1;
         // in page pixels, over or behind the panel
         const onPage = (c: Ctx, draw: () => void) => { c.save(); c.translate(W / 2, H / 2); c.scale(kk1, kk1); c.translate(-view.cx, -view.cy); draw(); c.restore(); };
         const inked = mo?.ink !== undefined && now >= mo.ink, tint1 = groundOf(project).tint;
@@ -2775,11 +2798,12 @@ export function createRenderer(W: number, H: number): Renderer {
         const since = now - (mo?.at ?? 0), hero = () => { const f = pg0?.faces?.filter((q) => q.x + q.w / 2 > card1.x && q.x + q.w / 2 < card1.x + card1.w && q.y + q.h / 2 > card1.y && q.y + q.h / 2 < card1.y + card1.h).sort((a, b) => b.w * b.h - a.w * a.h)[0]; return f ? { x: f.x + f.w / 2, y: f.y + f.h / 2 } : { x: card1.x + card1.w / 2, y: card1.y + card1.h * 0.42 }; };
         const over = mo?.kind === 'ombre' && acts?.f && since < REVEAL_TIME ? veil((x) => { const b = acts.f!.box, r = acts.r; drawShadow(x, acts.L, r, card1, u1, clamp(since / REVEAL_TIME, 0, 1), { x: r.x + (b.x + b.w / 2) * r.w, y: r.y + (b.y + b.h * 0.3) * r.h }, hues.base, hues.light); })
           : mo?.kind === 'torche' && mo.spots?.length ? veil((x) => drawTorch(x, card1, u1, mo.spots!, now, shot.duration - now))
-          : mo?.kind === 'couleur' && since < COLOUR_TIME ? veil((x) => drawColourless(x, card1, hero(), clamp(since / COLOUR_TIME, 0, 1), shot.id), 'saturation') : undefined;
+          : mo?.kind === 'couleur' && since < COLOUR_TIME ? veil((x) => drawColourless(x, card1, hero(), clamp(since / COLOUR_TIME, 0, 1), shot.id), 'saturation')
+          : shot.stage?.mix?.to && !override ? (c: Ctx) => drawCutOut(c, shot.rect, pg0?.panels ?? [], shot.stage!.mix!.to!, sinceHit(shot, local)) : undefined;
         // everything is silent: the panel beats like a heart
         const beat = mo?.kind === 'coeur' ? pulseAt(now).s : 1, midY = box1.y + box1.h / 2;
         if (beat !== 1) { ctx.save(); ctx.translate(W / 2, midY); ctx.scale(beat, beat); ctx.translate(-W / 2, -midY); }
-        drawPanelIn(dc?.x ?? ctx, ground, shot.pageId!, full, view, clipR, { inside, over, edge: mo?.edge ? { kind: mo.edge, t: now, since: now, seed: shot.id } : undefined, read: override ? undefined : readingAt(project, shot, local), bg: !onChannel && far === 1 && !bare && !inked && !dc, card: onChannel && shot.stage?.plain ? { tint: edgeTint(project), share: override ? CARD : cardOf(shot, p), cut: closed } : closed ? { tint: edgeTint(project), share: 1, cut: closed } : undefined, hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
+        drawPanelIn(dc?.x ?? ctx, ground, shot.pageId!, full, view, clipR, { inside, over, edge: mo?.edge ? { kind: mo.edge, t: now, since: now, seed: shot.id } : undefined, read: override ? undefined : readingAt(project, shot, local), bg: !onChannel && far === 1 && !bare && !inked && !dc, card: onChannel && shot.stage?.plain ? { tint: edgeTint(project), pane, share: override ? CARD : cardOf(shot, p), cut: closed, ...(!override && shot.stage.mix?.screen && cardOf(shot, p) > 0.999 ? { edge: 0 } : {}) } : closed ? { tint: edgeTint(project), share: 1, cut: closed } : undefined, hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
         if (dc) { if (feather) featherEdge(dc.x, box1, U1 * 0.12, W, H); ctx.drawImage(dc.c, 0, 0); if (wet) drawWet(ctx, dc.c, box1, U1, clock, H, shot.id); }
         if (beat !== 1) ctx.restore();
         if (mo?.kind === 'coeur') drawHeart(ctx, W, H, now, midY);
@@ -2939,7 +2963,7 @@ export function createRenderer(W: number, H: number): Renderer {
     ctx.restore();
     // (panels alone on nothing: the paper is laid once they are over their ground, or it would show as a grey veil)
     if (layoutKind !== 'title' && !bare) drawPaper(ctx, W, H, project.look?.paper ?? 0);
-    if (shot.shake > 0 && project.look?.speedLines !== false && layoutKind !== 'title') speedLines(ctx, W, H, local, shot.shake);
+    if (shot.shake > 0 && project.look?.speedLines !== false && layoutKind !== 'title' && sinceHit(shot, local) >= 0) speedLines(ctx, W, H, sinceHit(shot, local), shot.shake);
     if (shot.pageId == null) {
       // the art direction's title typography goes with its title staging
       if (!['brand', 'intro', 'outro'].includes(shot.titleBg ?? '')) drawCaption(ctx, W, H, project.titleStyle && !shot.titleBg && TITLE_PRESET[project.titleStyle] ? { ...shot.caption, preset: TITLE_PRESET[project.titleStyle] } : shot.caption, local, shot.duration, true, undefined, project.accent);
@@ -2961,8 +2985,8 @@ export function createRenderer(W: number, H: number): Renderer {
     if (sh > 0 && st.kind === 'shot' && st.ts.shot.pageId && !st.ts.shot.diagram && lastMag > 1.05) sharpenFrame(ctx, sh, clamp(lastMag * 0.7, 1, 3.5));
     lastMag = 0;
     if (project.look?.chroma !== false && st.kind === 'shot' && st.ts.shot.shake > 0) {
-      const local = t - st.ts.start;
-      const amt = Math.exp(-local * 9) * Math.min(1, st.ts.shot.shake);
+      const local = sinceHit(st.ts.shot, t - st.ts.start);
+      const amt = local < 0 ? 0 : Math.exp(-local * 9) * Math.min(1, st.ts.shot.shake);
       if (amt > 0.02) {
         actx.setTransform(1, 0, 0, 1, 0, 0);
         actx.globalAlpha = 1;
@@ -3085,7 +3109,7 @@ export function createRenderer(W: number, H: number): Renderer {
         if (local < 0 || local > ts.shot.duration) continue;
         const td = Math.min(ts.shot.transitionDur, ts.shot.duration * 0.9);
         if (TRANSITION[ts.shot.transition]?.moves && local < td) return true;
-        if (ts.shot.shake > 0 && local < 0.35) return true;
+        if (ts.shot.shake > 0 && sinceHit(ts.shot, local) >= 0 && sinceHit(ts.shot, local) < 0.35) return true;
         // cards coming in, the dive from the wall of panels
         const mix = ts.shot.stage?.mix?.kind;
         if (mix && mix !== 'plein' && mix !== 'rafale' && local < (mix === 'mur' ? WALL_TIME : mix === 'detail' ? 1.05 : mix === 'suite' ? TRAVEL : mix === 'mosaique' ? MOSAIC.out + 0.2 : arrivesAt(ts.shot) || 0.55)) return true;

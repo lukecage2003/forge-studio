@@ -66,8 +66,9 @@ Méthode :
    - quand la phrase attire l’œil sur un détail (« regarde sa main », un indice, un symbole), ajoute « montrer » : un trait fait main l’entoure au mot dit. Rare : une phrase sur cinq au plus, plus souvent dans une théorie ;
    - deux phrases de suite prennent deux cases différentes, sauf si elles parlent de la même image ;
    - n’utilise pas une couverture, une page de crédits ou une publicité, sauf si la phrase en parle ;
-   - varie les mouvements selon ce qui est raconté ; « seule » reste la base, un autre style toutes les 3 ou 4 phrases au plus, quand l’histoire le demande : duo pour une opposition, pile pour une montée, regard pour une décision, detail pour un indice, plein pour un choc, mur pour une foule ou un bilan, rafale pour une énumération, suite pour une action qui s’enchaîne ;
-   - Forge pose déjà les moments forts (case qui vole en éclats, héros qui sort de sa case…) d’après l’histoire : après forge_monter, n’en déplace un avec « moment » que s’il tombe à côté du vrai grand instant ;
+   - varie les mouvements selon ce qui est raconté. Dans un récit, ne donne aucun style : Forge alterne tout seul la case encadrée et la case en plein écran, sans aucun autre effet ;
+   - hors récit (théorie, comparaison, classement) ou si la personne veut des effets : « seule » reste la base, un autre style toutes les 3 ou 4 phrases au plus, quand l’histoire le demande : duo pour une opposition, pile pour une montée, regard pour une décision, detail pour un indice, plein pour un choc, mur pour une foule ou un bilan, rafale pour une énumération, suite pour une action qui s’enchaîne ;
+   - moments forts (case qui vole en éclats, héros qui sort de sa case…) : aucun dans un récit, sauf si la personne en veut. Ailleurs, Forge les pose déjà d’après l’histoire : après forge_monter, n’en déplace un avec « moment » que s’il tombe à côté du vrai grand instant ;
    - doute : regarde la case seule en grand avant de choisir.
 4. forge_monter, puis forge_etat « attendre ».
 5. forge_voir_montage pour TOUS les plans. Pour chacun : l’image montre-t-elle ce qui est dit à cet instant ? Le visage ou l’action est-il bien cadré ? Deux plans voisins se ressemblent-ils trop ? Corrige avec forge_corriger, puis regarde de nouveau ce que tu as changé.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hides, placeCaptions, safeRoom, type CapItem, type Hazard } from '../src/engine/capPlace';
+import { badgeSpot, hides, placeCaptions, safeRoom, type CapItem, type Hazard } from '../src/engine/capPlace';
 import { groupAt, groupsOf, layGroup, voiceFor } from '../src/engine/livingSubs';
 import type { Subtitle } from '../src/types';
 
@@ -68,5 +68,17 @@ describe('sous-titres « Vivant »', () => {
   it('la famille de lettres suit l’humeur du récit', () => {
     expect(voiceFor('calme', 3)).toBe('roman');
     expect(voiceFor(null, 3)).toBe('affiche');
+  });
+});
+
+describe('le « VS » entre deux cases', () => {
+  const up = { x: 80, y: 200, w: 900, h: 480 }, down = { x: 80, y: 700, w: 900, h: 480 }, R = 120, face = (x: number, y: number): Hazard => ({ kind: 'face', x, y, w: 180, h: 220 });
+  it('reste au milieu quand il ne cache rien, s’écarte d’un visage le long de la jointure', () => {
+    expect(badgeSpot(up, down, R, [])).toEqual({ x: 0, y: 0 });
+    const at = badgeSpot(up, down, R, [face(440, 710)]), box = { x: 530 + at.x - R, y: 690 + at.y - R, w: 2 * R, h: 2 * R }; expect(at.x).not.toBe(0); expect(at.y).toBe(0);
+    expect(hides(box, [[face(440, 710)]]).face).toBe(0); expect(box.x).toBeGreaterThanOrEqual(up.x); expect(box.x + box.w).toBeLessThanOrEqual(up.x + up.w);
+  });
+  it('côte à côte, il glisse de haut en bas', () => {
+    const at = badgeSpot({ x: 0, y: 100, w: 900, h: 900 }, { x: 940, y: 100, w: 900, h: 900 }, R, [face(830, 440)]); expect(at.x).toBe(0); expect(at.y).not.toBe(0);
   });
 });

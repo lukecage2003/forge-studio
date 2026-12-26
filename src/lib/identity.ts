@@ -8,7 +8,8 @@ import { hashSeed } from '../engine/rng';
 import { isAngleId, rankAngles } from '../engine/angle';
 import { accentFrom, closest, comicHues, fingerprint, openingsFor, saidFirst, SUB_ANIMS, TOO_CLOSE, withBreaths, withOpening, type Fingerprint, type OpeningId, type Trait } from '../engine/identity';
 import { getImage } from '../engine/media';
-import { themesOf } from '../engine/staging';
+import { simplyTold } from '../engine/alternate';
+import { openedOn, themesOf } from '../engine/staging';
 import { videoDuration } from '../engine/timeline';
 import { newProject } from '../store';
 import type { CaptionAnim, Project } from '../types';
@@ -62,8 +63,10 @@ export function withIdentity(p: Project): Project {
   let x: Project = { ...p, subtitleStyle: p.subtitleStyle.mode === 'lettreur' ? p.subtitleStyle : { ...p.subtitleStyle, anim: animFor(p), type: p.subtitleStyle.type ?? voiceFor(storyMood(storyText(p)), hashSeed(p.id)) }, ...(accent ? { accent, autoAccent: accent } : {}) };
   const can = openingsFor(x);
   // an opening set by hand stays; one Forge chose for an earlier edit gives way to the panel where the first words are said
-  const mine = p.opening && can.includes(p.opening) && !(saidFirst(x) && (!p.autoOpening || p.opening === p.autoOpening)), o = mine ? p.opening! : p.staging === 'cases' ? 'direct' : openingFor(x);
-  return withBreaths({ ...withOpening(x, o), autoOpening: mine ? p.autoOpening : o });
+  // a story opens large: on the page where a character says the first words, else on the greatest drawing of the issue
+  const great = p.staging !== 'cases' || !simplyTold(x) ? null : saidFirst(x) ? (can.includes('page') ? 'page' as const : null) : can.includes('splash') ? 'splash' as const : null;
+  const mine = p.opening && can.includes(p.opening) && !((saidFirst(x) || great) && (!p.autoOpening || p.opening === p.autoOpening)), o = mine ? p.opening! : great ? great : p.staging === 'cases' ? 'direct' : openingFor(x);
+  return withBreaths({ ...openedOn(x, o), autoOpening: mine ? p.autoOpening : o });
 }
 
 /** how close this edit is to the last ones; null while there is nothing to compare */

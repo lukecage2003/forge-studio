@@ -214,13 +214,13 @@ async function correct(a: Args): Promise<Answer> {
 }
 
 /** Forge's own commands that act at once, or open a window for the user: nothing that asks for a file or deletes */
-const SETTINGS = ['melange', 'f916', 'f45', 'f11', 'f169', 'voice-faster', 'voice-slower', 'voice-normal', 'subs-spell', 'source-tag', 'phrase-review', 'publish-ready', 'export'];
+const SETTINGS = ['alterner', 'melange', 'f916', 'f45', 'f11', 'f169', 'voice-faster', 'voice-slower', 'voice-normal', 'subs-spell', 'source-tag', 'phrase-review', 'publish-ready', 'export'];
 async function setting(a: Args): Promise<Answer> {
   const { commands } = await import('../lib/commands'), list = commands().filter((c) => SETTINGS.includes(c.id) && (c.when?.() ?? true)), id = String(a.action ?? '');
   if (id === 'annuler' || id === 'retablir') { const { past, future } = getState(); if (!(id === 'annuler' ? past : future).length) return say('Il n’y a rien à annuler ou à rétablir.', true); if (id === 'annuler') undo(); else redo(); return say(id === 'annuler' ? 'Dernière étape annulée.' : 'Étape rétablie.'); }
   const c = list.find((x) => x.id === id);
   if (!c) return say(`${id ? `« ${id} » n’est pas dans la liste.\n` : ''}Actions possibles :\n- annuler : annule la dernière étape\n- retablir : la remet\n${list.map((x) => `- ${x.id} : ${x.label}`).join('\n')}`, !!id);
-  c.run();
+  await c.run();
   return say(`Fait : ${c.label}.`);
 }
 

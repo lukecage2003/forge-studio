@@ -22,7 +22,7 @@ import type { Page, Project, Rect, Shot, Transition } from '../types';
 import type { CamKey } from './camerapath';
 import { coverCamera, partOf, wayTo, type CaseSay } from './cases';
 import { EASE } from './motion';
-import { asksCrowd, dropAt } from './moments';
+import { asksCrowd, dropAt, isBreaking } from './moments';
 import { heroFocus } from './pageFaces';
 import { hashSeed } from './rng';
 import type { TimedShot } from './timeline';
@@ -35,6 +35,8 @@ const MIX_WHY: Partial<Record<MixKind, string>> = { dominos: 'les cases tombent 
 export type Together = 'duo' | 'pile' | 'suite';
 export const isTogether = (k?: MixKind | null): k is Together => k === 'duo' || k === 'pile' || k === 'suite';
 export interface Piece { pageId: string; rect: Rect; shape?: { x: number; y: number }[] }
+/** seconds since the blow of a shot; negative before it */
+export const sinceHit = (s: Shot, local: number): number => local - (s.stage?.mix?.hit ?? 0);
 export interface Mix {
   kind: MixKind;
   /** the other panels on screen, in their order; `i`: the place of the shot's own panel among them */
@@ -45,10 +47,12 @@ export interface Mix {
   clash?: true;
   /** « pile »: the panels fall with all their weight */
   heavy?: true;
+  /** « plein », in a story told simply (engine/alternate): on the whole screen at once, opened from its frame, or already there */
+  screen?: 'large' | 'opens' | 'stays' | /** the first picture of the video: already large on its first frame */ 'first'; /** the camera it was given: another one now, and the user's hand is on it */ cam?: string; /** nearly still, for the words to keep off what is written in the drawing */ calm?: true; /** seconds into the shot where its blow falls (its start when absent) */ hit?: number; /** …in a silence of the voice: it can be loud */ quiet?: true; /** a whole page on the screen: the panel the camera then dives on */ to?: Rect;
   /** « vote »: the voice is silent so long for it, at the end of the shot (engine/pauses) */
   pause?: { at: number; d: number };
   /** the shot as it was, to go back to the panel alone */
-  was: { path?: CamKey[]; full?: true; transition: Transition; transitionDur: number; way?: [number, number]; sfx: Shot['sfx'] };
+  was: { path?: CamKey[]; full?: true; transition: Transition; transitionDur: number; way?: [number, number]; sfx: Shot['sfx']; shake?: number; relief?: Shot['relief']; why?: string };
 }
 /** one panel laid on the frame: the part of it in view (page px), where (screen px), how */
 export interface Card { piece: Piece; view: Rect; box: Rect; /** degrees */ rot: number; /** 0 = lit, 1 = black */ dim: number; /** a line around this part of the panel (page px) */ mark?: Rect }
@@ -344,7 +348,7 @@ export function alone(s: Shot): Shot {
   const m = s.stage?.mix;
   if (!m || !s.stage) return s;
   const { mix: _m, full: _f, way: _w, ...stage } = s.stage, w = m.was;
-  return { ...s, path: w.path ?? s.path, transition: w.transition, transitionDur: w.transitionDur, sfx: w.sfx, stage: { ...stage, ...(w.full ? { full: true as const } : {}), ...(w.way ? { way: w.way } : {}) } };
+  return { ...s, path: w.path ?? s.path, transition: w.transition, transitionDur: w.transitionDur, sfx: w.sfx, ...(w.shake !== undefined ? { shake: w.shake } : {}), ...(m.screen ? { relief: w.relief, why: w.why } : {}), stage: { ...stage, ...(w.full ? { full: true as const } : {}), ...(w.way ? { way: w.way } : {}) } };
 }
 /** the shot in a style; `null` when its panel does not lend itself to it */
 export function styled(p: Project, shots: Shot[], n: number, kind: MixKind, by: Pick<MixBy, 'tight' | 'aspect' | 'heroes'>): Shot | null {
@@ -403,7 +407,9 @@ export function together(shots: Shot[], n: number, len: number, kind: Together):
 export function mixStyles(p: Project, timed: TimedShot[], by: MixBy): Shot[] {
   const shots = p.shots.map((s) => (s.stage?.mix && !s.stage.mix.own ? alone(s) : s)), T = timed.length, total = timed[T - 1]?.end ?? 0;
   const said = timed.map(by.said), says = said.map(by.says), text = said.map(plain), page = (s: Shot) => p.pages.find((g) => g.id === s.pageId);
-  const free = (i: number) => { const s = shots[i]; return !!s?.pageId && !!s.stage?.plain && !s.stage.full && !s.stage.mix && !(s.match?.heard && !s.match.heard.off) && !s.point?.length && !!s.path?.length && !s.diagram && i > 0 && i < T - 1 && timed[i].start > 2; };
+  // a strong moment set by hand is not covered by a style: the two would fight on the same panel
+  const chosen = (s: Shot) => !!s.stage?.moment?.own && (!!s.stage.moment.kind || isBreaking(s.transition));
+  const free = (i: number) => { const s = shots[i]; return !!s?.pageId && !!s.stage?.plain && !s.stage.full && !s.stage.mix && !chosen(s) && !(s.match?.heard && !s.match.heard.off) && !s.point?.length && !!s.path?.length && !s.diagram && i > 0 && i < T - 1 && timed[i].start > 2; };
   const other = (a: Shot, b: Shot) => a.pageId !== b.pageId || !near(a.rect, b.rect), taste = (k: string) => (hashSeed(`${p.id}${k}`) % 1000) / 1000;
   const list: Choice[] = [], add = (kind: MixKind, at: number, n: number, score: number) => list.push({ kind, at, n, score: score + 0.5 * taste(`${kind}${at}`) });
   for (let i = 1; i < T - 1; i++) {

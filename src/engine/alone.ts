@@ -20,6 +20,18 @@ export function aloneRect(p: Project, s: Shot): Rect {
 }
 
 /**
+ * A panel lifted out of its page and laid on the channel's ground: cut just inside its own line, or a thread of white
+ * paper stays along its edges (a detected panel is a few pixels too large, a scan never quite straight). `k`: how much
+ * it is a card, 1 framed, 0 once it fills the screen (its camera keeps off the edges by itself, engine/alternate).
+ */
+export function trimmed(p: Project, s: Shot, k = 1): Rect {
+  const r = s.rect, w = p.pages.find((x) => x.id === s.pageId)?.width;
+  if (!w || k <= 0 || p.background !== 'chaine' || !s.stage?.plain || s.stage.mix?.to || s.shape?.length) return r;
+  const e = Math.min(w * 0.0075, Math.min(r.w, r.h) * 0.03) * Math.min(1, k);
+  return { x: r.x + e, y: r.y + e, w: r.w - e * 2, h: r.h - e * 2 };
+}
+
+/**
  * the shot's own view `v`, brought inside the panel `r`. `widest` is the widest view of the shot (its zoom keeps
  * its proportions), `minVw` the narrowest view still sharp. At least half of a long panel is always in the frame.
  */

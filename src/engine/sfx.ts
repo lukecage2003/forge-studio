@@ -164,6 +164,8 @@ function momentSounds(start: number, s: Shot): SfxEvent[] | null {
   return out;
 }
 
+/** the blow of an opening, alone in a silence of the voice: about as loud as the voice itself */
+const OPENS_LOUD = 5.6;
 export function sfxEvents(p: Project): SfxEvent[] {
   if (!p.autoSfx?.on) return [];
   const ev: SfxEvent[] = [];
@@ -174,6 +176,8 @@ export function sfxEvents(p: Project): SfxEvent[] {
     // the sound the drawing itself makes, at the moment it is seen: it stands alone
     if (s.sound && p.autoSfx.pack !== 'synth') { ev.push({ t: ts.start + (s.sound.t ?? 0), kind: 'impact', gain: s.sound.gain ?? 0.7, sound: { id: s.sound.id, at: s.sound.at }, drawn: true }); continue; }
     if (s.sfx === 'none') { const bar = barHit(ts.start, s); if (bar) ev.push(bar); continue; }
+    // the great drawing a video opens on: heard for real where the voice is silent, felt under it otherwise
+    if (s.sfx === 'impact' && s.stage?.mix?.screen === 'first') { const m = s.stage.mix; ev.push({ t: ts.start + (m.hit ?? 0), kind: 'impact', gain: m.quiet ? OPENS_LOUD : 1.4, sound: { id: 'cinematic-slam-big', at: 0.011 } }); continue; }
     // a strong moment brings its own sounds, at the instant it is seen
     const own = momentSounds(ts.start, s);
     if (own) { ev.push(...own); continue; }
@@ -193,6 +197,8 @@ export function sfxEvents(p: Project): SfxEvent[] {
     // panels laid on the ground (engine/mix), and the dive from the wall of panels
     const lands = landsAt(s);
     if (lands != null) ev.push({ t: ts.start + lands, kind: 'card', gain: 0.3, soft: true });
+    // a panel that opens to the whole screen
+    else if (s.stage?.mix?.screen === 'opens') ev.push({ t: ts.start - 0.05, kind: 'whoosh', gain: 0.35 });
     else if (s.stage?.mix?.kind === 'mur') ev.push({ t: ts.start + 0.3, kind: 'whoosh', gain: 0.35 });
     if (s.shake > 0.3 || s.transition === 'flash') ev.push({ t: ts.start, kind: 'impact', gain: 0.5 + 0.5 * Math.min(1, s.shake) });
   }

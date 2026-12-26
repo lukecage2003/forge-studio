@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FORMATS, type Format, type Project, type Shot } from '../src/types';
 import { layoutShots } from '../src/engine/timeline';
 import { captionPlaces } from '../src/engine/render';
-import { withFormat, withoutStaging, withStagedFinish, withStyle, withStyles } from '../src/engine/staging';
+import { withFormat, withMomentAt, withMoments, withoutStaging, withStagedFinish, withStyle, withStyles } from '../src/engine/staging';
 import { alone, boardAt, boardFloor, isBoard, landsAt, MIX_AGAIN, MIX_FR, MIX_GAP, piecesOf, wallCards, wallZoom, type MixKind } from '../src/engine/mix';
 import { sfxEvents } from '../src/engine/sfx';
 import { say } from './stagedEdit';
@@ -23,7 +23,7 @@ function edit(format: Format = '9:16'): Project {
     const pg = pages[sentence.startsWith('La ville entière') ? 3 : sentence.startsWith('Le roi') || sentence.startsWith('puis') || sentence.startsWith('et la') ? 0 : i % 3], r = pg.panels[Math.min(k, pg.panels.length - 1)], duration = +((starts[i + 1] ?? T) - (i ? starts[i] : 0)).toFixed(3);
     return { id: 's' + i, pageId: pg.id, rect: r, duration, layout: 'full', framing: 'fit', motion: 'auto', transition: i % 2 ? 'glide' : 'slide', transitionDur: 0.4, shake: 0, sfx: 'none', caption: { text: '' }, stage: { treat: 'case', plain: true, aim: r }, path: [0, 1].map((t) => ({ t, cx: r.x + r.w / 2, cy: r.y + r.h / 2, vw: Math.max(r.w, r.h * 0.5) })), match: { sentence, conf: 0.8, alts: [], source: 'local' } };
   });
-  return { id: 'essai', name: 'essai', format, pages, shots, fx: [], overlays: [], alone: true, staging: 'cases', background: 'color', bgColor: '#0b0b0d', autoSfx: { on: true, volume: 0.5 }, look: {}, subtitleStyle: { y: 0.72, mode: 'vivant', preset: 'tiktok', anim: 'pop' },
+  return { id: 'essai', name: 'essai', format, pages, shots, fx: [], overlays: [], alone: true, staging: 'cases', effects: 'riches', background: 'color', bgColor: '#0b0b0d', autoSfx: { on: true, volume: 0.5 }, look: {}, subtitleStyle: { y: 0.72, mode: 'vivant', preset: 'tiktok', anim: 'pop' },
     audio: [{ id: 'v', kind: 'voice', name: 'v', mediaId: 'mv', start: 0, offset: 0, duration: T, sourceDuration: T, volume: 1, fadeIn: 0, fadeOut: 0, words }], subtitles: [{ s: 0, e: T, text: LINES.map((l) => l[0]).join(' '), words }] } as unknown as Project;
 }
 const kinds = (p: Project) => layoutShots(p).filter((t) => t.shot.stage?.mix).map((t) => ({ kind: t.shot.stage!.mix!.kind, i: t.shot.stage!.mix!.i ?? 0, start: t.start, end: t.end, said: t.shot.match!.sentence }));
@@ -52,6 +52,13 @@ describe('mélange des styles : le choix', () => {
   it('mêmes coupes, mêmes temps, mêmes cases ; toujours le même choix ; refait, il n’empile rien', () => {
     const cut = (x: Project) => x.shots.map((s) => [s.id, s.duration, s.pageId, s.rect]); expect(cut(p)).toEqual(cut(edit()));
     expect(withStyles(edit())).toEqual(p); expect(withStyles(p)).toEqual(p);
+  });
+  it('un effet posé à la main n’est jamais remplacé par un style', () => {
+    // these two would be shown side by side: a question, then its answer
+    for (const k of ['dechire', 'coeur'] as const) {
+      const x = withMomentAt(edit(), 's3', k)!, was = x.shots[3], q = withMoments(withStyles(x)).shots[3];
+      expect(q.stage!.mix, k).toBeUndefined(); expect(q.transition).toBe(was.transition); expect(q.stage!.moment!.kind).toBe(was.stage!.moment!.kind); expect(q.stage!.moment!.own).toBe(true);
+    }
   });
   it('on revient à la case seule, exactement comme avant', () => {
     expect({ ...p, shots: p.shots.map(alone) }.shots.filter((_, i) => p.shots[i].stage!.mix)).toEqual(edit().shots.filter((_, i) => p.shots[i].stage!.mix));
@@ -102,6 +109,17 @@ describe('mélange des styles : l’image', () => {
       for (const t of layoutShots(p)) if (isBoard(t.shot)) { const mid = (t.start + t.end) / 2, spot = places.at(mid)!; if (spot.s >= t.start - 0.06 && spot.e <= t.end) expect(spot.y * H).toBeGreaterThan(boardFloor(p, t.shot, W, H) + U * 0.02); }
     });
   }
+  it('un mot qui déborde d’un rien sur la case suivante est placé d’après la sienne', () => {
+    // the last word of a shot, said alone, ends just after the cut; the next panel is tall and filled by a figure
+    let seen = 0; const e = edit(), t = layoutShots(e);
+    t.forEach(({ end }, i) => {
+      const next = e.shots[i + 1]; if (i < 2 || next?.pageId !== 'pg1' || e.shots[i].pageId === 'pg1') return;
+      const words = e.audio[0].words!.map((w) => ({ ...w })), last = words.findLast((w) => w.s < end - 0.05)!; words.forEach((w) => { if (w !== last && w.s < end && w.e > end - 0.75) { w.e = end - 0.75; w.s = Math.min(w.s, w.e - 0.05); w.w = 'mot.'; } if (w.s >= end - 0.05 && w.s < end + 0.06) w.s = end + 0.06; }); last.s = end - 0.35; last.e = end + 0.05;
+      const with_ = (bodies: object[]) => ({ ...e, id: `deborde${i}${bodies.length}`, audio: [{ ...e.audio[0], words }], subtitles: [{ ...e.subtitles[0], words }], pages: e.pages.map((g) => (g.id === 'pg1' ? { ...g, faces: [], bodies } : g)) }) as unknown as Project;
+      expect(captionPlaces(with_([{ ...next.rect, y: next.rect.y + next.rect.h * 0.2, h: next.rect.h * 0.8, score: 1 }])).at(last.s + 0.1)!.y).toBeCloseTo(captionPlaces(with_([])).at(last.s + 0.1)!.y, 3); seen++;
+    });
+    expect(seen).toBeGreaterThan(1);
+  });
   it('d’une case à l’autre du tableau, rien ne saute : seule la lumière change', () => {
     for (const k of ['duo', 'pile'] as const) {
       const { p, shot } = wear(edit(), k), n = p.shots.indexOf(shot), next = p.shots[n + 1], a = boardAt(p, shot, shot.duration, 1080, 1920), b = boardAt(p, next, 0, 1080, 1920);
