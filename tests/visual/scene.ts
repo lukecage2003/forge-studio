@@ -293,3 +293,22 @@ export async function renderViz(): Promise<Record<string, string>> {
   }
   return out;
 }
+
+/** the channel's blue: an explained scene in each system, a title on paper, and the light touches of a panel (weather, edges) */
+export async function renderBlue(): Promise<Record<string, string>> {
+  const [{ BLUE }, { withTouch }, { ensureViz }] = await Promise.all([import('../../src/engine/shades'), import('../../src/engine/moments'), import('../../src/engine/viz')]);
+  const p = await buildScene({ handheld: 0 }, ['cut']); p.format = '9:16'; p.accent = BLUE.accent; p.background = 'chaine';
+  p.brand = { shades: true, ink: BLUE.accent, bg: BLUE.bg, tint: BLUE.accent, name: 'moncompte', ground: 'noms' };
+  const W = 270, H = 480, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d')!, out: Record<string, string> = {}, shoot = (name: string, q: Project, t: number) => { createRenderer(W, H).draw(x, q, t); out['bleu-' + name] = c.toDataURL('image/png'); };
+  const names = ['Paris', 'Le Caire', 'New York', 'Tokyo'];
+  for (const [visual, kind, comp] of [['cinema', 'timeline', 'fil'], ['documentaire', 'ranking', 'podium'], ['science', 'process', 'etapes'], ['editorial', 'scale', 'barres'], ['documentaire', 'network', WALL]]) {
+    const diagram = { kind, title: 'Essai', visual, comp, reveal: 'cascade', links: kind === 'network' ? [{ a: 0, b: 1, kind: 'ennemi' }, { a: 1, b: 2 }] : [], items: names.map((label, i) => ({ id: 'i' + i, label, sub: String(1963 + i * 20), value: 20 + i * 25 })) };
+    const q = { ...p, shots: [{ ...p.shots[0], pageId: null, duration: 5, diagram }] } as unknown as Project;
+    await ensureViz(q.shots); shoot(`${visual}-${kind}`, q, 3.5);
+  }
+  shoot('titre', { ...p, shots: [{ ...p.shots[0], pageId: null, duration: 4, caption: { ...p.shots[0].caption, text: 'La porte du nord' } }] }, 1.6);
+  const one: Project = { ...p, shots: [{ ...p.shots[0], duration: 6, stage: { ...p.shots[0].stage, plain: true } }] };
+  for (const [k, v] of [['air', 'pluie'], ['air', 'neige'], ['air', 'braises'], ['edge', 'casse'], ['edge', 'tremble'], ['edge', 'doux']]) shoot(v, withTouch(one, one.shots[0].id, { [k]: v }), 2.2);
+  return out;
+}

@@ -221,7 +221,7 @@ export type VisualId = 'cinema' | 'documentaire' | 'science' | 'editorial';
 export type Reveal = 'cascade' | 'ensemble' | 'voix';
 /** a later state of a scene: from `at` seconds the values change and one element takes the light */
 export interface DiagramState { at: number; focus?: number; values?: number[] }
-export interface VisualStyle { accent?: string; bg?: string; /** text size, 1 = the system's */ size?: number; texture?: boolean }
+export interface VisualStyle { accent?: string; bg?: string; /** text size, 1 = the system's */ size?: number; texture?: boolean; /** set by the renderer: the whole system in the shades of this colour */ tones?: string }
 export const DIAGRAM_3D: DiagramKind[] = ['orbit', 'cosmos', 'tiers'];
 export interface DiagramItem { id: string; label: string; sub?: string; pageId?: string; rect?: Rect; /** position on the map (0..1 of the map image), for map diagrams */ x?: number; y?: number; /** place on Earth, for world maps */ lat?: number; lon?: number; /** when it appears (s from the start of the scene), with the « voix » reveal */ at?: number; /** word stamped on the picture (investigation wall) and when it lands, with the « voix » reveal */ stamp?: string; stampAt?: number }
 /** how sure a relation is: shown differently so viewers can tell facts from opinions */

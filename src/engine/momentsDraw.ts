@@ -255,17 +255,20 @@ export function drawCracks(ctx: Ctx, card: Rect, U: number, since: number, tint:
 /** rain, snow or embers inside the panel, in front of its scenery. `t` = seconds of the video */
 export function drawAir(ctx: Ctx, air: Air, card: Rect, U: number, t: number, alpha: number, seed: string) {
   if (alpha <= 0) return;
-  const r = rng(hashSeed(seed + air)), n = air === 'pluie' ? 130 : air === 'neige' ? 90 : 54, area = clamp((card.w * card.h) / (U * U), 0.35, 1.6), wrap = (v: number, m: number) => ((v % m) + m) % m;
+  const r = rng(hashSeed(seed + air)), n = air === 'pluie' ? 210 : air === 'neige' ? 110 : 60, area = clamp((card.w * card.h) / (U * U), 0.35, 1.6), wrap = (v: number, m: number) => ((v % m) + m) % m;
   ctx.save();
   for (let i = 0; i < n * area; i++) {
     const near = 0.35 + 0.65 * r(), x0 = r(), y0 = r(), p = r() * 6.283;
     if (air === 'pluie') {
       const L = U * 0.075 * near, v = card.h + L * 2, y = card.y - L + wrap(y0 * v + t * U * 2.5 * near, v), x = card.x + wrap(x0 * (card.w + L) - (y - card.y) * 0.16, card.w + L);
-      ctx.strokeStyle = `rgba(226,236,248,${alpha * 0.55 * near})`; ctx.lineWidth = Math.max(0.8, U * 0.0028 * near);
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - L * 0.16, y + L); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - L * 0.16, y + L);
+      // a dark edge first, so that a streak is seen on a clear sky as well as on a dark one
+      const w = Math.max(0.9, U * 0.0036 * near); ctx.strokeStyle = `rgba(18,34,60,${alpha * 0.3 * near})`; ctx.lineWidth = w * 2.2; ctx.stroke();
+      ctx.strokeStyle = `rgba(232,241,252,${alpha * 0.9 * near})`; ctx.lineWidth = w; ctx.stroke();
     } else if (air === 'neige') {
       const q = U * 0.0065 * near * (0.7 + 0.6 * r()), v = card.h + q * 4, y = card.y - q * 2 + wrap(y0 * v + t * U * 0.17 * near, v), x = card.x + wrap(x0 * card.w + Math.sin(t * 0.9 + p) * U * 0.03, card.w);
-      ctx.fillStyle = `rgba(255,255,255,${alpha * 0.85 * near})`; ctx.beginPath(); ctx.arc(x, y, q, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, q * 1.35, 0, 7); ctx.fillStyle = `rgba(18,34,60,${alpha * 0.22 * near})`; ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, q, 0, 7); ctx.fillStyle = `rgba(255,255,255,${alpha * 0.95 * near})`; ctx.fill();
     } else {
       const v = card.h * 1.1, up = wrap(y0 * v + t * U * 0.26 * near, v), y = card.y + card.h - up, x = card.x + wrap(x0 * card.w + Math.sin(t * 1.7 + p) * U * 0.035 + up * 0.08, card.w), life = 1 - up / v, q = U * 0.0042 * near * (0.6 + 0.4 * Math.sin(t * 9 + p * 5));
       // its own colour first, so that it is an ember on a clear sky too

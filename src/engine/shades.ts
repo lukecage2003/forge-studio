@@ -4,7 +4,7 @@
  */
 import type { Project } from '../types';
 
-export interface Shades { /** almost black */ night: string; deep: string; base: string; light: string; /** almost white */ ice: string }
+export interface Shades { /** almost black */ night: string; deep: string; base: string; light: string; /** almost white */ ice: string; /** printed paper, and a card laid on it */ paper: string; card: string }
 
 /** the channel's colours: blue (it was yellow until December 2026) */
 export const BLUE = { accent: '#2FA8FF', bg: '#061226', bright: '#1E8BFF', dark: '#04070F' } as const;
@@ -34,7 +34,7 @@ export function shadesOf(hex: string): Shades {
   const had = memo.get(hex);
   if (had) return had;
   const [h, s, l] = hsl(hex), cold = h > 150 && h < 280, t = cold ? 1 : h > 60 && h <= 150 ? 0.5 : -0.6;
-  const out: Shades = { night: fromHsl(h + 12 * t, Math.min(0.72, s), 0.062), deep: fromHsl(h + 16 * t, s * 0.92, Math.min(l, 0.47)), base: hex, light: fromHsl(h - 10 * t, s, Math.max(l, 0.72)), ice: fromHsl(h - 6 * t, s, 0.9) };
+  const out: Shades = { night: fromHsl(h + 12 * t, Math.min(0.72, s), 0.062), deep: fromHsl(h + 16 * t, s * 0.92, Math.min(l, 0.47)), base: hex, light: fromHsl(h - 10 * t, s, Math.max(l, 0.72)), ice: fromHsl(h - 6 * t, s, 0.9), paper: mixed(fromHsl(h - 6 * t, s, 0.9), '#eceff2', 0.55), card: mixed(fromHsl(h - 6 * t, s, 0.9), '#ffffff', 0.78) };
   if (memo.size > 60) memo.clear();
   memo.set(hex, out);
   return out;

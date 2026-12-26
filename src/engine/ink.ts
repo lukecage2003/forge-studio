@@ -10,11 +10,11 @@ import { hashSeed, rng } from './rng';
 type Ctx = CanvasRenderingContext2D;
 
 export const INK = '#15120f';
-export const PAPER = '#efe5cf';
-export const PAPER_CARD = '#fbf6ea';
+export let PAPER = '#efe5cf';
+export let PAPER_CARD = '#fbf6ea';
 export let CAPTION = '#ffd94a';
-/** the captions of a video that plays on the shades of its colour take the lightest one; set by the renderer at each image */
-export const inkFor = (caption?: string) => { CAPTION = caption ?? '#ffd94a'; };
+/** the captions and the paper of a video that plays on the shades of its colour take the lightest ones; set by the renderer at each image */
+export const inkFor = (caption?: string, paper?: string, card?: string) => { CAPTION = caption ?? '#ffd94a'; PAPER = paper ?? '#efe5cf'; PAPER_CARD = card ?? '#fbf6ea'; };
 export const LETTER = '"Comic Neue", "Comic Sans MS", cursive';
 export const TITLE = '"Bangers", "Comic Sans MS", cursive';
 

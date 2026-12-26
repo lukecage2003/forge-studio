@@ -1,5 +1,6 @@
 import { clamp, lerp } from '../../lib/util';
 import { hashSeed, rng } from '../rng';
+import { shadesOf } from '../shades';
 import type { Certainty, Diagram, LinkKind } from '../../types';
 import { alpha, luminance, mix } from './tokens';
 import { BORDER, footOf, glide, linksOf, planWall, timeWall, viewAt, type Pinned } from './wall';
@@ -10,7 +11,8 @@ const RED = '#c4201a', PAPER = '#f4f0e7', INK = '#191512';
 
 function wallTile(S: Scene): HTMLCanvasElement {
   const { v, U } = S, tex = S.d.style?.texture !== false, cork = v.id === 'cinema' || v.id === 'documentaire';
-  const base = S.d.style?.bg ?? (v.id === 'cinema' ? '#33241a' : v.id === 'documentaire' ? '#8a6544' : v.color.bg), side = 540 * U;
+  const sh = S.d.style?.tones ? shadesOf(S.d.style.tones) : null;
+  const base = S.d.style?.bg ?? (v.id === 'cinema' ? (sh ? mix(sh.night, sh.deep, 0.14) : '#33241a') : v.id === 'documentaire' ? (sh ? mix(sh.night, sh.deep, 0.42) : '#8a6544') : v.color.bg), side = 540 * U;
   return tile(`wall:${v.id}:${base}:${v.color.bg2}:${tex}`, side, side, (x, w, h) => {
     x.fillStyle = base; x.fillRect(0, 0, w, h);
     if (!tex) return;
@@ -38,7 +40,8 @@ export function board(S: Scene) {
   // the room left by the title, the key of the colours, the subtitles and the buttons of the apps
   const head = d.title.trim() ? measure(S, d.title.trim(), v.type.title, { font: 'title', lines: 2 }).h + v.space.l * U : 0, ls = linksOf(d);
   const kinds = [...new Set(ls.map((l) => l.kind).filter((k): k is LinkKind => !!k && k !== 'autre'))], sts = [...new Set(ls.map((l) => l.status).filter((k): k is Certainty => !!k))];
-  const red = v.id === 'science' ? v.color.accent : RED, tint = (k?: LinkKind) => (!k || k === 'autre' ? red : linkColor(S, k));
+  // the thread: red, or a light shade of the channel's colour when the scene is drawn in its shades (an enemy's stays red)
+  const red = v.id === 'science' ? v.color.accent : d.style?.tones ? (v.id === 'editorial' ? v.color.bg2 : shadesOf(d.style.tones).light) : RED, tint = (k?: LinkKind) => (!k || k === 'autre' ? red : linkColor(S, k));
   const keys = [...(kinds.length > 1 || sts.length ? kinds.map((k) => ({ color: tint(k), text: LINK_FR[k] })) : []), ...sts.map((s) => ({ color: red, text: CERTAINTY_FR[s], status: s }))];
   const foot = keys.length ? v.type.note * 1.8 * Math.ceil(keys.length / 3) + 34 : 0;
   const room: Box = { x: S.area.x, y: S.area.y + head, w: S.area.w, h: S.area.h - head - foot * U }, view = { w: room.w / U, h: room.h / U };

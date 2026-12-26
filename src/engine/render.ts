@@ -469,13 +469,13 @@ function hexA(hex: string, a: number) {
 let bgPageHint: string | null = null;
 /** the instant being drawn: the channel's ground runs on the time of the video, unbroken over the cuts */
 let clock = 0;
-/** an explained scene in the channel's colour, when the video plays on its shades and its own system is a gold or a yellow */
+/** an explained scene in the shades of the channel's colour, when the video plays on them; a colour chosen by hand stays */
 const toned = new WeakMap<Diagram, { hex: string; d: Diagram }>();
 function inTones(d: Diagram, p: Project): Diagram {
-  if (!p.brand?.shades || !d.visual || d.style?.accent || (d.visual !== 'cinema' && d.visual !== 'editorial')) return d;
+  if (!p.brand?.shades || !d.visual || d.style?.accent || d.style?.bg) return d;
   const had = toned.get(d);
   if (had?.hex === p.accent) return had.d;
-  const out = { ...d, style: { ...d.style, accent: p.accent } };
+  const out = { ...d, style: { ...d.style, tones: p.accent } };
   toned.set(d, { hex: p.accent, d: out });
   return out;
 }
@@ -3013,7 +3013,7 @@ export function createRenderer(W: number, H: number): Renderer {
       curOverlayVideo = overlayVideo;
       clock = heldAt(project, t);
       tones = project.brand?.shades ? shadesOf(project.accent) : null;
-      inkFor(tones?.ice);
+      inkFor(tones?.ice, tones?.paper, tones?.card);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;
       const segs = segmentsOf(project.aroll);
