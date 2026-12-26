@@ -10,6 +10,7 @@
  *   5. compressor 3:1 (fast), then a soft limiter at −1 dBFS
  * Each stage is measured in the report (no claim without a number).
  */
+import { faint } from './loudness';
 export type VoicePreset = 'off' | 'natural' | 'radio';
 /** the kind of mic: a studio mic in front of the mouth, or a lavalier on the chest (DJI Mic, Rode Wireless…) */
 export type MicKind = 'studio' | 'lav';
@@ -46,7 +47,7 @@ export function filter(x: Float32Array, f: Bq): Float32Array {
   const y = new Float32Array(x.length);
   let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
   for (let i = 0; i < x.length; i++) {
-    const v = f.b0 * x[i] + f.b1 * x1 + f.b2 * x2 - f.a1 * y1 - f.a2 * y2;
+    const v = faint(f.b0 * x[i] + f.b1 * x1 + f.b2 * x2 - f.a1 * y1 - f.a2 * y2);
     x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v;
   }
   return y;

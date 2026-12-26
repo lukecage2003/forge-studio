@@ -1,4 +1,5 @@
 import { landsAt } from './mix';
+import { faint } from './loudness';
 import { lowNote, tuneRate } from './tune';
 import { timeWall, WALL } from './viz/wall';
 import { isAlone } from './alone';
@@ -45,7 +46,7 @@ function biquadBP(x: Float32Array, sr: number, f0At: (i: number) => number, q: n
     const w0 = (2 * Math.PI * f0At(i)) / sr, al = Math.sin(w0) / (2 * q), c = Math.cos(w0);
     const a0 = 1 + al;
     const b0 = al / a0, b2 = -al / a0, a1 = (-2 * c) / a0, a2 = (1 - al) / a0;
-    const v = b0 * x[i] + b2 * x2 - a1 * y1 - a2 * y2;
+    const v = faint(b0 * x[i] + b2 * x2 - a1 * y1 - a2 * y2);
     x2 = x1; x1 = x[i]; y2 = y1; y1 = v;
     y[i] = v;
   }

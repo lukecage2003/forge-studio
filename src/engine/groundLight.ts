@@ -6,6 +6,7 @@ import type { AudioClip, Project, Rect } from '../types';
 import { groundOf } from './brand';
 import { energyAt, energyOf, lastBefore } from './energy';
 import type { GroundLook } from './ground';
+import { faint } from './loudness';
 import { getAudio, getImage } from './media';
 import { fromHsl, mixed } from './shades';
 import { laidOut } from './timeline';
@@ -49,7 +50,7 @@ const lows = new WeakMap<AudioBuffer, Float32Array>();
 export function lowHits(x: ArrayLike<number>, sr: number): Float32Array {
   const hop = Math.max(1, Math.round(sr / RATE)), n = Math.floor(x.length / hop), env = new Float32Array(n), a = 1 - Math.exp((-2 * Math.PI * 120) / sr), skip = Math.max(1, Math.floor(sr / 6000));
   let l1 = 0, l2 = 0, all = 0, seen = 0; const k = 1 - Math.pow(1 - a, skip);
-  for (let i = 0; i < n; i++) { let e = 0, m = 0; for (let j = i * hop; j < (i + 1) * hop; j += skip) { l1 += k * (x[j] - l1); l2 += k * (l1 - l2); e += l2 * l2; all += x[j] * x[j]; m++; } seen += m; env[i] = Math.sqrt(e / m); }
+  for (let i = 0; i < n; i++) { let e = 0, m = 0; for (let j = i * hop; j < (i + 1) * hop; j += skip) { l1 = faint(l1 + k * (x[j] - l1)); l2 = faint(l2 + k * (l1 - l2)); e += l2 * l2; all += x[j] * x[j]; m++; } seen += m; env[i] = Math.sqrt(e / m); }
   const top = [...env].sort((p, q) => p - q)[Math.floor(n * 0.97)] || 0, out = new Float32Array(n);
   if (top < 1e-4) return out;
   // a music without a low end does not shake anything: what leaks from the rest is not a hit

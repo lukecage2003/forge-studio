@@ -2,7 +2,7 @@
  * A TAKE OF AN HOUR is worked on a few minutes at a time: its spectrum alone would weigh two gigabytes. It is cut where
  * nobody speaks, each piece is prepared with a little of its neighbours, and the seams fall in the silence.
  */
-import { Limiter, Meter, type Loudness } from './loudness';
+import { Limiter, Meter, nextGain, type Loudness } from './loudness';
 
 /** from this length on (seconds) */
 export const LONG_TAKE = 600;
@@ -41,15 +41,14 @@ export async function inPieces(ch: Float32Array[], sr: number, work: (piece: Flo
 
 /** the gain that brings a sound read in pieces to a loudness, its peaks held (`loudness.normalize`, without holding the sound) */
 export async function gainTo(read: () => AsyncIterable<Float32Array[]>, sr: number, target: number, ceil: number, before: Loudness, tell: (k: number) => void = () => {}): Promise<{ gain: number; after: Loudness }> {
-  let gain = target - before.integrated, after = before;
+  let gain = Math.max(-30, Math.min(30, target - before.integrated)), after = before;
+  const tries: { gain: number; got: number }[] = [];
   for (let pass = 0; pass < 6; pass++) {
-    gain = Math.max(-30, Math.min(30, gain));
     const L = new Limiter(sr, gain, ceil), m = new Meter(sr);
     for await (const p of read()) m.feed(L.push(p));
     m.feed(L.end()); after = m.result(); tell((pass + 1) / 6);
-    const miss = target - after.integrated;
-    if (Math.abs(miss) < 0.3 || pass === 5) break;
-    gain += miss;
+    if (Math.abs(target - after.integrated) < 0.3 || pass === 5) break;
+    tries.push({ gain, got: after.integrated }); gain = nextGain(tries, target);
   }
   return { gain, after };
 }

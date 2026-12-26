@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { limit, Limiter, measureLoudness, Meter } from '../src/engine/loudness';
-import { inPieces, levelTake, takeCuts } from '../src/engine/longTake';
+import { limit, Limiter, measureLoudness, Meter, normalize } from '../src/engine/loudness';
+import { gainTo, inPieces, levelTake, takeCuts } from '../src/engine/longTake';
 import { packVoice, unpackVoice, voiceOfKey } from '../src/engine/keptVoice';
 import { pageBudget, toSleep } from '../src/engine/pageMemory';
 import { flashes, glance } from '../src/engine/pictureCheck';
@@ -24,11 +24,23 @@ describe('the sound of a long film, in pieces', () => {
     expect(r.integrated).toBeCloseTo(whole.integrated, 3); expect(r.peak).toBe(whole.peak); expect(Math.abs(r.lra - whole.lra)).toBeLessThan(0.1);
   });
   it('limits the peaks exactly as on the whole sound, whatever the pieces', () => {
-    const whole = limit(ch, SR, 9, -1.5), L = new Limiter(SR, 9, -1.5), got = join([...cut(ch, [50000, 100, 239, 120001]).map((p) => L.push(p)), L.end()]);
+    const whole = limit(ch, SR, 9, -1.5), L = new Limiter(SR, 9, -1.5), own = (p: Float32Array[]) => p.map((c) => c.slice()), got = join([...cut(ch, [50000, 100, 239, 120001]).map((p) => own(L.push(p))), own(L.end())]);
     expect(got[0].length).toBe(ch[0].length);
     let worst = 0; for (let c = 0; c < 2; c++) for (let i = 0; i < got[c].length; i++) worst = Math.max(worst, Math.abs(got[c][i] - whole[c][i]));
     expect(worst).toBeLessThan(1e-5);
     expect(got[0].every((v) => Math.abs(v) <= 10 ** (-1.5 / 20) + 1e-6)).toBe(true);
+  });
+});
+
+describe('the level of an hour', () => {
+  it('is found in few readings, even when the limiter eats much of it', async () => {
+    // a voice with sharp peaks, far too quiet: the limiter takes back a good part of each decibel given
+    const sr = 8000, x = new Float32Array(sr * 90).map((_, i) => (0.02 + (i % 1600 < 60 ? 0.22 : 0)) * Math.sin(i * 0.31)); let read = 0;
+    const m = new Meter(sr); m.feed([x]);
+    const { gain, after } = await gainTo(async function* () { read++; for (let a = 0; a < x.length; a += sr * 20) yield [x.subarray(a, a + sr * 20)]; }, sr, -14, -1.5, m.result());
+    expect(Math.abs(after.integrated + 14)).toBeLessThan(0.3); expect(read).toBeLessThanOrEqual(5); expect(gain).toBeGreaterThan(0);
+    // the short way arrives at the same place
+    expect(Math.abs(normalize([x], sr, -14, -1.5).after.integrated + 14)).toBeLessThan(0.3);
   });
 });
 
