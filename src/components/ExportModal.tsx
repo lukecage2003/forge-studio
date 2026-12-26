@@ -19,6 +19,7 @@ import { exported, exportSize, partOpts, videoBitrate, type SyncCheck } from '..
 import type { MixInfo } from '../engine/audio';
 import { FileCheck2, Clapperboard, Share2 } from 'lucide-react';
 import type { FileReport } from '../engine/delivery';
+import { timesText, type ExportTimes } from '../engine/exportTimes';
 import { mayNotify, roomLeft, timeLeft } from '../production/onDuty';
 
 /** the computer's own sharing window (phone by Bluetooth or proximity, messages…), when the browser offers it */
@@ -60,7 +61,7 @@ export function ExportModal() {
   const size = exportSize(project.format, scale);
   useEffect(() => { let on = true; void encoderSupport(size.W, size.H, fps).then((r) => on && setSupport(r)); return () => { on = false; }; }, [size.W, size.H, fps]);
   const [prog, setProg] = useState<{ p: number; label: string; left?: string } | null>(null);
-  const [result, setResult] = useState<{ url: string; size: number; blob: Blob; report?: FileReport | null } | null>(null);
+  const [result, setResult] = useState<{ url: string; size: number; blob: Blob; report?: FileReport | null; times?: ExportTimes } | null>(null);
   const [err, setErr] = useState('');
   // the same export, stopped earlier: how much of it is already drawn
   const [had, setHad] = useState<number | null>(null);
@@ -112,8 +113,8 @@ export function ExportModal() {
       if (x.state === 'running' || x.state === 'paused') setProg({ p: x.progress, label: x.state === 'paused' ? 'En pause' : (x.note ?? 'Rendu…'), left: timeLeft(x) });
       if (x.state === 'done') {
         off(); renderHooks.delete(id);
-        const blob = renders.get(id);
-        if (blob) setResult({ url: URL.createObjectURL(blob), size: blob.size, blob, report: (x.result as { report?: FileReport } | undefined)?.report });
+        const blob = renders.get(id), made = x.result as { report?: FileReport; times?: ExportTimes } | undefined;
+        if (blob) setResult({ url: URL.createObjectURL(blob), size: blob.size, blob, report: made?.report, times: made?.times });
         setProg({ p: 1, label: `Rendu en ${((x.ms ?? 0) / 1000).toFixed(1)} s` });
       }
       if (x.state === 'failed' || x.state === 'cancelled') {
@@ -305,6 +306,7 @@ export function ExportModal() {
                 {sync.ok ? 'Son et image synchronisés' : 'Attention : son et image désynchronisés'} · image {sync.video.toFixed(2)} s{sync.audio != null ? ` · son ${sync.audio.toFixed(2)} s · décalage au départ ${(sync.startGap * 1000).toFixed(0)} ms` : ' · pas de son'}
               </p>
             )}
+            {result.times && <p className="muted">Temps : {timesText(result.times)}</p>}
             {result.report && <FileVerdict r={result.report} format={project.format} />}
             {mixInfo && Number.isFinite(mixInfo.after) && (
               <p className="muted">Volume : {mixInfo.after.toFixed(1)} LUFS{mixInfo.target != null && Number.isFinite(mixInfo.before) ? ` (était ${mixInfo.before.toFixed(1)})` : ''} · crête {mixInfo.peakDb.toFixed(1)} dBFS</p>

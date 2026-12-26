@@ -19,6 +19,7 @@ import { setFrench } from './french';
 import { loadSegmenter } from './segment';
 import { flashes, glance, restless, ssim, type Glance } from './pictureCheck';
 import { closeParts, exportKey, foundOn, oddParts, openParts, partsOf, savedFound, withFound, type PartOpts, type PartStore } from './exportParts';
+import { stopwatch, type ExportTimes } from './exportTimes';
 
 /** the video codec asked for: H.264 (plays everywhere, the default), H.265 or AV1 (same picture in a smaller file, by the graphics card when it can) */
 export type CodecPref = 'avc' | 'hevc' | 'av1';
@@ -39,6 +40,8 @@ export interface ExportOpts {
   onEncoder?: (e: { codec: string; mbps: number; hardware: boolean; audio: string | null }) => void;
   /** the encoded picture against the one that was drawn, and flashes too fast for some viewers */
   onPicture?: (c: PictureCheck) => void;
+  /** where the time went, once the file is made (engine/exportTimes) */
+  onTimes?: (t: ExportTimes) => void;
   /** loudness of the exported mix, once measured */
   onMix?: (info: MixInfo) => void;
   /** parts of the film that could not be joined to the others and were drawn again: how many, out of how many */
@@ -132,6 +135,8 @@ export function exported(p: Project, burn: boolean): Project {
 
 export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
   let project = exported(input0, o.burnSubtitles !== false), key = '';
+  const watch = stopwatch();
+  let drawn = 0;
   if (o.resume) try {
     key = await exportKey(project, partOpts(o));
     const found = await savedFound(key);
@@ -230,9 +235,10 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
   // small copies of what is drawn: compared with the finished file, and searched for flashes
   const sw = Math.round(W / (o.scale === 2 ? 12 : 6)), sh = Math.round(H / (o.scale === 2 ? 12 : 6)), seen: { t: number; px: Uint8ClampedArray }[] = [], light: ({ t: number } & Glance)[] = [];
   const small = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true })!; return (from: CanvasImageSource) => { x.drawImage(from, 0, 0, w, h); return x.getImageData(0, 0, w, h).data; }; };
-  const witness = small(sw, sh), glimpse = small(32, 56);
+  const witness = small(sw, sh), glimpse = small(32, 56), dot = small(1, 1);
   try {
     if (audio) {
+      watch.to('sound');
       o.onProgress(0.01, 'Mixage et volume…');
       if (duration > LONG) {
         // the voice first: long to prepare the first time, kept afterwards
@@ -248,6 +254,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
         audio.close();
       }
     }
+    watch.to('prepare');
     const dt = 1 / o.fps;
     let parts = partsOf(frames, o.fps);
     if (key) { store = await openParts(key, parts.length, `${vcodec} ${hw} ${W}x${H} ${mbps}`, foundOn(project), partOpts(o)); mine = !!store; }
@@ -307,12 +314,16 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
       for (const i of only) {
         const part = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() }), enc = newEncoder(), first = parts[i][0];
         part.addVideoTrack(enc, { frameRate: o.fps });
+        watch.to('prepare');
         await ready(first * dt, parts[i][1] * dt);
         await part.start();
         try {
           for (let f = first; f < parts[i][1]; f++, n0++) {
             if (o.signal.aborted) throw new DOMException('Export annulé', 'AbortError');
             const t = f * dt;
+            // one picture in twelve says how long the drawing itself takes (never the first of a part: the encoder starts)
+            const told = f % 12 === 6 && f !== first;
+            watch.to('draw'); watch.witness(told);
             ovFrames.clear();
             for (const v of ovIters) if (v.on(t)) { const r = await v.it.next(); if (r.value?.canvas) ovFrames.set(v.mediaId, r.value.canvas as CanvasImageSource); }
             let faceFrame: CanvasImageSource | null = null;
@@ -324,7 +335,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
               // motion blur: average 4 sub-frames across the shutter (180°) on fast moves only
               const n = 4;
               for (let k = 0; k < n; k++) {
-                if (k) await o.step?.();
+                if (k) { watch.to(null); await o.step?.(); watch.to('draw'); }
                 renderer.draw(subCtx, project, t + ((k + 0.5) / n - 0.5) * dt * 0.5, () => faceFrame, ovSource);
                 ctx.globalAlpha = 1 / (k + 1);
                 ctx.drawImage(sub, 0, 0);
@@ -333,10 +344,15 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
             } else renderer.draw(ctx, project, t, () => faceFrame, ovSource);
             if (o.onPicture && i % every === 0 && f === (first + parts[i][1]) >> 1) seen.push({ t, px: witness(canvas) });
             if (jumpy(t)) light.push({ t, ...glance(glimpse(canvas)) });
+            if (told) dot(canvas);
+            watch.to('encode');
             await enc.add((f - first) * dt, dt);
+            drawn++;
+            watch.to(null); watch.witness(false);
             await o.step?.();
             if (f % 6 === 0) o.onProgress(0.03 + 0.95 * ((skipped + n0) / frames), `Rendu image ${skipped + n0 + 1} / ${frames}${redone ? ' · morceau refait' : skipped ? ' · reprise' : ''}`);
           }
+          watch.to('encode');
           enc.close();
           await part.finalize();
         } catch (e) { await part.cancel().catch(() => {}); throw e; }
@@ -368,6 +384,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
         if (oddParts(await idsOf()).length) { await store?.clear(); store = null; parts = [[0, frames]]; blobs.length = 0; blobs.push(null); await again([0]); }
       }
     }
+    watch.to('encode');
     const film0 = await headOf(blobs[0]!);
     if (!film0) throw new Error('La vidéo encodée est illisible : relance l’export, ou choisis un autre codec.');
     o.onProgress(0.99, 'Finalisation du MP4…');
@@ -392,6 +409,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
     throw e;
   }
   const film = onDisk ? await onDisk.film() : new Blob([(output.target as BufferTarget).buffer!], { type: 'video/mp4' });
+  watch.to('check');
   if (o.onCheck) { o.onProgress(0.995, 'Vérification son / image…'); try { o.onCheck(await checkSync(film, duration)); } catch { /* unreadable: reported as no check */ } }
   if (o.onPicture && seen.length) {
     o.onProgress(0.997, 'Vérification de l’image…');
@@ -406,6 +424,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
     } catch { /* unreadable: reported as no check */ }
   }
   if (mine) await closeParts(key, true);
+  o.onTimes?.({ at: new Date().toISOString(), film: duration, frames: drawn, W, H, fps: o.fps, codec: vcodec, hardware: hw, s: watch.read() });
   o.onProgress(1, 'Terminé');
   return film;
 }
