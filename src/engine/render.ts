@@ -6,7 +6,7 @@ import { drawColourless, drawGlass, drawHeart, drawLife, drawQuestion, drawSameF
 import { drawCorridor, drawDominos, drawPopup, drawSaga } from './stage3d';
 import { cameraTime, COLOUR_TIME, DROP_HIT, FIGURE, isBreaking, keptBy, leapOf, REVEAL_TIME, SAGA_TIME, stillness, stopOf, TITLE_TIME, wordPlace, type Edge, type Figure, type Leap } from './moments';
 import { drawAir, drawClash, drawCracks, drawDrop, drawFigure, drawInk, drawShards, drawSolidWord, drawTitle, drawTrail, drawWord, edgeOf, featherEdge, figureIn, jolt, leapTime, noiseTime, ONE, wordBox } from './momentsDraw';
-import { OPENING, SOFT } from './alternate';
+import { OPENING } from './alternate';
 import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
 import { holdTable, lookOf } from './attention';
 import { loadLetters } from './glyphs';
@@ -331,8 +331,9 @@ export function fullView(project: Project, shot: Shot, p: number, aspect: number
   const outW = FORMATS[project.format]?.w ?? 1080;
   // …but never wider than the whole panel (a low-resolution page shows its panel entire, not a tiny panel in its page)
   const r = shot.rect, fitVw = Math.max(r.w, r.h * aspect) * 1.08;
-  const minVw = Math.min(outW / ((shot.stage ? STAGE_UPSCALE : MAX_UPSCALE) * (pg?.fine && shot.stage?.plain && shot.path?.length ? FINE_CLOSER : 1)) * (shot.stage?.mix?.screen ? SOFT : 1), fitVw, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
-  if (v.vw < minVw) v = { ...v, vw: minVw };
+  const minVw = Math.min(outW / ((shot.stage ? STAGE_UPSCALE : MAX_UPSCALE) * (pg?.fine && shot.stage?.plain && shot.path?.length ? FINE_CLOSER : 1)), fitVw, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
+  // a panel on the whole screen has its own limit (engine/alternate): wider than its path, what surrounds it would be seen
+  if (v.vw < minVw && !shot.stage?.mix?.screen) v = { ...v, vw: minVw };
   // cut out on a plain ground: the page does not bound it, and on a vertical video it sits a little high, over its subtitles
   if (shot.stage?.plain) {
     const cy = v.cy + (aspect < 1 && !shot.stage.mix?.screen ? (v.vw / aspect) * plainLift((r.h * aspect) / v.vw) : 0);
