@@ -4,16 +4,18 @@ import { layoutShots } from '../engine/timeline';
 import type { NoiseWish } from '../engine/soundWish';
 import { enqueue } from '../production/orchestrator';
 import { getState } from '../store';
-import { fetchPcNoise, pcNoise } from './pcApp';
+import { fetchPcNoise, pcBrain, pcNoise, roomyCard } from './pcApp';
 
 /** the model is there, or the user agrees to fetch it once; false: not now */
 async function installed(): Promise<boolean> {
   const st = await pcNoise();
   if (!st) { toast('Les bruitages sur mesure se créent dans l’application PC : ils ont besoin de ta carte graphique.', 'error'); return false; }
-  if (st.ready) return true;
-  if (st.error) { toast(st.error, 'error'); return false; }
-  const gb = (b: number) => (b / 1e9).toFixed(1).replace('.', ',');
-  if (!window.confirm(`Installer les bruitages sur mesure ? (${gb(st.bytes)} Go, une seule fois)`)) return false;
+  if (st.error && !st.ready) { toast(st.error, 'error'); return false; }
+  // measured on a processor alone: said before the wait, not after
+  const b = await pcBrain(), slow = b && !roomyCard(b) ? 'Forge ne trouve pas de carte graphique assez grande : ton processeur fera le travail, et un seul bruitage peut prendre plus de vingt minutes.' : '';
+  if (st.ready) return !slow || window.confirm(`${slow}\n\nLe créer quand même ?`);
+  const gb = (n: number) => (n / 1e9).toFixed(1).replace('.', ',');
+  if (!window.confirm(`Installer les bruitages sur mesure ? (${gb(st.bytes)} Go, une seule fois)${slow && `\n\n${slow}`}`)) return false;
   toast('Téléchargement des bruitages : tu peux continuer à monter.');
   try { await fetchPcNoise(new AbortController().signal, () => {}); return true; } catch (e) { toast((e as Error).message, 'error'); return false; }
 }

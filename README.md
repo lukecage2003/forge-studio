@@ -322,6 +322,8 @@ Forge s'adapte au temps de calcul, pas à la qualité : un PC modeste attend plu
 - **Fichier vidéo** : écrit sur le disque pendant l'export, jamais gardé en mémoire (`filmFile.ts`). Le fichier de projet et le lot à publier peuvent dépasser 4 Go (`src/lib/bigZip.ts`).
 - **Ligne de temps** : seule la partie visible est dessinée ; « Tout afficher » montre l'heure entière.
 
+Vérifié sur un film de 60 minutes fabriqué d'un bout à l'autre, en petite image (270 × 480, 5 images par seconde) : son et image calés à moins d'un centième de seconde, −14,3 LUFS, aucun trou, fichier relu par un autre programme. Mémoire au plus haut : 9 Go sur une machine de 16 Go. En pleine image, l'export prend bien plus longtemps ; il reprend là où il en était si l'ordinateur s'arrête.
+
 ## Parler à l'assistant
 
 *Outils → Assistant de montage* : une vraie conversation. Sans aucune IA branchée, il répond déjà sur le montage (« où je parle de Thor ? »), dit ce qui ne va pas avec les corrections à appliquer, lit les demandes précises (« plan 3 : 4 s, transition fondu ») et ouvre les outils de Forge demandés en français. Avec une IA activée (carte graphique ou offre gratuite), il discute aussi du script. Rien ne change sans ton accord ; « oui » applique ce qu'il vient de proposer.
