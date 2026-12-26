@@ -46,8 +46,8 @@ export function clearPart(r: Rect, aspect: number, shape?: Pt[], panels: Rect[] 
     }
     return l.length ? best(l, l[0]) : r;
   }
-  // the thin line around a panel stays out of the picture
-  const thin = Math.min(r.w, r.h) * 0.008;
+  // the line around a panel, and the paper just beyond it, stay out of the picture
+  const thin = Math.min(r.w, r.h) * 0.018;
   let left: Rect = { x: r.x + thin, y: r.y + thin, w: r.w - thin * 2, h: r.h - thin * 2 };
   for (const q of panels) {
     const w = Math.min(q.x + q.w, left.x + left.w) - Math.max(q.x, left.x), h = Math.min(q.y + q.h, left.y + left.h) - Math.max(q.y, left.y);
