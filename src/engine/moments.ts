@@ -336,7 +336,7 @@ export function moved(s: Shot, m: Omit<Moment, 'was'>, o: { transition?: Breakin
 /** what surrounds a panel without being its strong moment */
 export const TOUCHES = ['edge', 'air', 'hush', 'echo', 'drums', 'wet', 'place', 'theme'] as const;
 /** the detail under the glass: its middle and how much is seen around it (page px) */
-const spotOn = (q: Rect, panel: Rect): Spot => ({ x: Math.round(q.x + q.w / 2), y: Math.round(q.y + q.h / 2), r: Math.round(clamp(Math.max(q.w, q.h) * 0.62, Math.min(panel.w, panel.h) * 0.07, Math.min(panel.w, panel.h) * 0.3)), at: 0 });
+const spotOn = (q: Rect, panel: Rect): Spot => ({ x: Math.round(q.x + q.w / 2), y: Math.round(q.y + q.h / 2), r: Math.round(clamp(Math.max(q.w, q.h) * 0.62, Math.min(panel.w, panel.h) * 0.07, Math.max(Math.min(panel.w, panel.h) * 0.5, Math.max(panel.w, panel.h) * 0.3))), at: 0 });
 /** where a torch goes in a panel: what is drawn beside him first, then the hero; nothing to look for, no torch */
 export function spotsIn(pg: Page | undefined, s: Shot, d: number): Spot[] {
   const r = s.rect, faces = (pg?.faces ?? []).filter((f) => within(f, r)).sort((a, b) => b.w * b.h - a.w * a.h), least = Math.min(r.w, r.h) * 0.15, most = Math.min(r.w, r.h) * 0.36;

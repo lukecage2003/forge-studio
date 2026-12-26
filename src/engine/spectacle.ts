@@ -115,6 +115,11 @@ export function drawQuestion(ctx: Ctx, W: number, H: number, text: string, k: nu
   const w = W * 0.42, h = size * 0.07; ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(-w / 2, size * 0.78, w, h); ctx.fillStyle = tint; ctx.fillRect(-w / 2, size * 0.78, w * (1 - k), h);
   ctx.restore();
 }
+/** the glass over a detail: where it stops, its size and how much larger things are in it; a large detail gets a larger glass, so that all of it is seen */
+export function glassOver(spot: { x: number; y: number; r: number }, view: { cx: number; cy: number; vw: number }, W: number, H: number): { x: number; y: number; R: number; m: number } {
+  const k = W / view.vw, U = Math.min(W, H), R = clamp(spot.r * k * 1.3, U * 0.23, Math.min(U * 0.36, H * 0.31));
+  return { R, m: clamp(R / spot.r, k * 1.1, k * 3.4), x: clamp(W / 2 + (spot.x - view.cx) * k, R * 1.15, W - R * 1.15), y: clamp(H / 2 + (spot.y - view.cy) * k, R * 1.15, H - R * 1.9) };
+}
 /** a magnifying glass at (x, y): `paint` draws what is seen through it, already cut to its round */
 export function drawGlass(ctx: Ctx, x: number, y: number, R: number, tint: string, paint: (c: Ctx) => void) {
   ctx.save();

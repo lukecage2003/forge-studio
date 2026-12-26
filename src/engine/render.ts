@@ -2,7 +2,7 @@ import { aloneRect, aloneView, isAlone } from './alone';
 import { plainLift, wayTo } from './cases';
 import { arrivesAt, boardAt, boardFloor, CLASH, COUNT, countAt, HEAVY, isBoard, splitAt2, splitTime, TRAVEL, WALL_TIME, wallCards, wallZoom, type Card } from './mix';
 import { drawMosaic, MOSAIC } from './mosaic';
-import { drawColourless, drawGlass, drawHeart, drawLife, drawQuestion, drawSameFace, drawShadow, drawSlant, drawTear, drawThroughEye, drawTorch, drawVote, drawWet, eyeOf, pulseAt } from './spectacle';
+import { drawColourless, drawGlass, drawHeart, drawLife, drawQuestion, drawSameFace, drawShadow, drawSlant, drawTear, drawThroughEye, drawTorch, drawVote, drawWet, eyeOf, glassOver, pulseAt } from './spectacle';
 import { drawCorridor, drawDominos, drawPopup, drawSaga } from './stage3d';
 import { cameraTime, COLOUR_TIME, DROP_HIT, FIGURE, isBreaking, keptBy, leapOf, REVEAL_TIME, SAGA_TIME, stillness, stopOf, TITLE_TIME, wordPlace, type Edge, type Figure, type Leap } from './moments';
 import { drawAir, drawClash, drawCracks, drawDrop, drawFigure, drawInk, drawShards, drawSolidWord, drawTitle, drawTrail, drawWord, edgeOf, featherEdge, figureIn, jolt, leapTime, noiseTime, ONE, wordBox } from './momentsDraw';
@@ -2560,7 +2560,7 @@ export function createRenderer(W: number, H: number): Renderer {
       if (two) { for (const q of onCards(project, two.halves.map((h) => h.card), W, H, 0)) if (q.kind !== 'body') (q.kind === 'face' ? faces : boxes).push(q); continue; }
       // the glass, and what it shows
       const mo = shot.stage?.moment;
-      if (mo?.kind === 'loupe' && mo.spots?.length && at >= stopOf(mo, shot.duration).found - 0.2) { const v = fullView(project, shot, at / Math.max(0.01, shot.duration), W / H), R = Math.min(W, H) * 0.23, k = W / v.vw, x = clamp(W / 2 + (mo.spots[0].x - v.cx) * k, R * 1.15, W - R * 1.15), y = clamp(H / 2 + (mo.spots[0].y - v.cy) * k, R * 1.15, H - R * 1.9); boxes.push({ x: x - R * 1.1, y: y - R * 1.1, w: R * 2.6, h: R * 2.6 }); }
+      if (mo?.kind === 'loupe' && mo.spots?.length && at >= stopOf(mo, shot.duration).found - 0.2) { const v = fullView(project, shot, at / Math.max(0.01, shot.duration), W / H), { x, y, R } = glassOver(mo.spots[0], v, W, H); boxes.push({ x: x - R * 1.1, y: y - R * 1.1, w: R * 2.6, h: R * 2.6 }); }
       const v = fullView(project, shot, at / Math.max(0.01, shot.duration), W / H);
       const k = W / v.vw;
       const map = (r: Rect) => ({ x: W / 2 + (r.x - v.cx) * k, y: H / 2 + (r.y - v.cy) * k, w: r.w * k, h: r.h * k });
@@ -2810,7 +2810,7 @@ export function createRenderer(W: number, H: number): Renderer {
           const { from, found } = stopOf(mo, shot.duration), k = clamp((now - from) / (found - from), 0, 1), q = mo.spots[0];
           drawQuestion(ctx, W, H, tr(project, 'seenIt').toUpperCase(), k, hues.base, '#ffffff');
           if (now >= found) {
-            const e = EASE.enter(clamp((now - found) / 0.5, 0, 1)), R = U1 * 0.23, m = clamp(R / q.r, kk1 * 1.6, kk1 * 3.4), tx = clamp(W / 2 + (q.x - view.cx) * kk1, R * 1.15, W - R * 1.15), ty = clamp(H / 2 + (q.y - view.cy) * kk1, R * 1.15, H - R * 1.9);
+            const e = EASE.enter(clamp((now - found) / 0.5, 0, 1)), { x: tx, y: ty, R, m } = glassOver(q, view, W, H);
             const x = lerp(W + R * 1.4, tx, e), y = lerp(H * 0.86, ty, e), drift = { x: Math.sin((now - found) * 1.3) * q.r * 0.05 * e, y: Math.cos((now - found) * 1.1) * q.r * 0.05 * e };
             // on its way it shows what it passes over
             const px = lerp(view.cx + (x - W / 2) / kk1, q.x, e) + drift.x, py = lerp(view.cy + (y - H / 2) / kk1, q.y, e) + drift.y, as = pg0 && getImage(pg0.mediaId);

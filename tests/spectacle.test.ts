@@ -9,7 +9,7 @@ import { narration } from '../src/engine/narration';
 import { closePauses, openPause, pauseOf, removeSilence } from '../src/engine/pauses';
 import { sfxEvents } from '../src/engine/sfx';
 import { crossing, stagePlan, themeOf } from '../src/engine/soundStage';
-import { pulseAt, torchAt } from '../src/engine/spectacle';
+import { glassOver, pulseAt, torchAt } from '../src/engine/spectacle';
 import { withFight, withMomentAt, withMoments, withPauses, withStagedFinish, withStyle } from '../src/engine/staging';
 import { layoutShots } from '../src/engine/timeline';
 import { withVoiceSpeed } from '../src/engine/voiceSpeed';
@@ -89,6 +89,16 @@ describe('les pauses de la voix', () => {
   });
   it('à une autre vitesse de voix, la pause et la loupe suivent', () => {
     const f = withVoiceSpeed(x, 1.25, new Map(x.audio.map((a) => [a.mediaId, a.mediaId + 'v']))), t = f.shots.find((k) => k.id === id)!; expect(t.duration).toBeCloseTo(s.duration / 1.25, 2); expect(pauseOf(t)!.at).toBeCloseTo(q.at / 1.25, 2); expect(pauseOf(t)!.d).toBeCloseTo(q.d / 1.25, 2);
+  });
+});
+
+describe('la loupe', () => {
+  it('montre tout le détail, petit ou grand, toujours agrandi et entier dans l’image', () => {
+    for (const r of [8, 40, 120, 220]) for (const [W, H] of [[1080, 1920], [1920, 1080]]) {
+      const view = { cx: 400, cy: 600, vw: W > H ? 1400 : 700 }, g = glassOver({ x: 640, y: 900, r }, view, W, H), k = W / view.vw;
+      expect(g.m).toBeGreaterThanOrEqual(k * 1.1); expect(g.x - g.R).toBeGreaterThan(0); expect(g.x + g.R).toBeLessThan(W); expect(g.y - g.R).toBeGreaterThan(0); expect(g.y + g.R).toBeLessThan(H);
+      if (r <= 120) expect(g.R / g.m).toBeGreaterThanOrEqual(r * 0.99);
+    }
   });
 });
 
