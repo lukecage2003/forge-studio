@@ -83,7 +83,8 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   const shelf = (page) => page.evaluate(async () => { const M = await import('/src/engine/filmFile.ts'), s = (window.__shelf = await M.soundShelf()), x = Float32Array.from({ length: 48000 }, (_, i) => Math.sin(i)), f = await s.keep([x, x]), y = new Float32Array(await f.arrayBuffer()); return f instanceof File && y.length === 96000 && x.every((v, i) => v === y[i] && v === y[i + 48000]); });
   check(await shelf(p) && await shelf(q) && await files() === 2, 'son d’une longue vidéo : gardé sur le disque, relu à l’identique, chaque onglet le sien');
   await p.evaluate(() => window.__shelf.drop()); check(await files() === 1, 'export fini : ses fichiers partent, pas ceux de l’autre onglet');
-  await q.close(); await p.waitForFunction(async () => !((await navigator.locks.query()).held ?? []).some((l) => l.name.startsWith('forge-son:')), null, { timeout: 10000 }); // the browser lets go of a closed tab a moment later
+  await q.close(); // the browser lets go of a closed tab a moment later
+  for (let i = 0; i < 40 && await p.evaluate(async () => ((await navigator.locks.query()).held ?? []).some((l) => l.name.startsWith('forge-son:'))); i++) await p.waitForTimeout(250);
   await p.evaluate(async () => { await (await import('/src/engine/filmFile.ts')).soundShelf(); }); check(await files() === 0, 'onglet fermé en plein export : ses restes sont effacés au suivant');
   check(errs.length === 0, `aucune erreur de page ${errs.join(' | ').slice(0, 200)}`);
   await b.close();
