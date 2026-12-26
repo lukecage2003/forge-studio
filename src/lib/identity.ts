@@ -63,9 +63,9 @@ export function withIdentity(p: Project): Project {
   let x: Project = { ...p, subtitleStyle: p.subtitleStyle.mode === 'lettreur' ? p.subtitleStyle : { ...p.subtitleStyle, anim: animFor(p), type: p.subtitleStyle.type ?? voiceFor(storyMood(storyText(p)), hashSeed(p.id)) }, ...(accent ? { accent, autoAccent: accent } : {}) };
   const can = openingsFor(x);
   // an opening set by hand stays; one Forge chose for an earlier edit gives way to the panel where the first words are said
-  // (or to the great drawing a story opens on, when the issue has one)
-  const splash = p.staging === 'cases' && simplyTold(x) && can.includes('splash');
-  const mine = p.opening && can.includes(p.opening) && !((saidFirst(x) || splash) && (!p.autoOpening || p.opening === p.autoOpening)), o = mine ? p.opening! : splash ? 'splash' : p.staging === 'cases' ? 'direct' : openingFor(x);
+  // a story opens large: on the page where a character says the first words, else on the greatest drawing of the issue
+  const great = p.staging !== 'cases' || !simplyTold(x) ? null : saidFirst(x) ? (can.includes('page') ? 'page' as const : null) : can.includes('splash') ? 'splash' as const : null;
+  const mine = p.opening && can.includes(p.opening) && !((saidFirst(x) || great) && (!p.autoOpening || p.opening === p.autoOpening)), o = mine ? p.opening! : great ? great : p.staging === 'cases' ? 'direct' : openingFor(x);
   return withBreaths({ ...openedOn(x, o), autoOpening: mine ? p.autoOpening : o });
 }
 

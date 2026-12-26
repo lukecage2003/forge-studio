@@ -99,6 +99,23 @@ export function screenCamera(r: Rect, eye: { x: number; y: number }, o: ScreenLo
   return [key(0, a, long ? 'smooth' : 'out'), key(1, b)];
 }
 
+/** the same camera, thrown at the drawing `at` seconds into the shot instead of at once: until then it barely moves */
+export function thrownAt(path: CamKey[], at: number, d: number): CamKey[] {
+  if (path.length !== 3 || at <= 0 || at + 0.25 > d) return path;
+  const [a, c, b] = path, r3 = (v: number) => Math.round(v * 1000) / 1000;
+  return [{ ...a, ease: 'smooth' }, { ...a, t: r3(at / d), vw: r1(a.vw * 0.985), ease: 'out' }, { ...c, t: r3((at + 0.18) / d) }, b];
+}
+
+/** a whole page on the screen, then the camera thrown `at` seconds in at the panel `to`: the one who speaks and what is said */
+export function pageCamera(r: Rect, to: Rect, o: ScreenLook & { at: number }): CamKey[] {
+  const A = o.aspect, vw = Math.min(r.w, r.h * A), cen = (q: Rect) => ({ x: q.x + q.w / 2, y: q.y + q.h / 2 }), own = (q: Rect) => { const m = cen(q); return m.x > to.x && m.x < to.x + to.w && m.y > to.y && m.y < to.y + to.h; };
+  const said = (o.letters ?? []).filter(own), far = (f: Rect) => (said.length ? Math.min(...said.map((q) => Math.hypot(cen(q).x - cen(f).x, cen(q).y - cen(f).y))) : -f.w * f.h), who = (o.faces ?? []).filter(own).sort((a, b) => far(a) - far(b))[0];
+  const all = who ? [...said, who] : [to], x0 = Math.min(...all.map((q) => q.x)), y0 = Math.min(...all.map((q) => q.y)), u: Rect = { x: x0, y: y0, w: Math.max(...all.map((q) => q.x + q.w)) - x0, h: Math.max(...all.map((q) => q.y + q.h)) - y0 }, pad = Math.min(to.w, to.h) * 0.2;
+  const least = Math.min(vw, o.tight * SOFT), near = clamp(Math.max(u.w + pad * 2, (u.h + pad * 2) * A), least, Math.max(least, vw * 0.7));
+  const view = (w: number, q: Rect, t: number, ease: CamKey['ease']): CamKey => ({ t, cx: r1(clamp(cen(q).x, r.x + w / 2, r.x + r.w - w / 2)), cy: r1(clamp(cen(q).y, r.y + w / A / 2, r.y + r.h - w / A / 2)), vw: r1(w), ease, straight: true });
+  return thrownAt([view(vw, { ...r, y: to.y, h: to.h }, 0, 'out'), view(near, u, Math.min(0.4, 0.22 / o.d), 'out'), view(Math.max(least, near * 0.9), u, 1, 'smooth')], o.at, o.d);
+}
+
 const WHY = { opens: 'la case s’ouvre en plein écran', stays: 'toujours en plein écran', large: 'en plein écran, pour alterner avec les cases encadrées' };
 const FORCED = -1e6;
 

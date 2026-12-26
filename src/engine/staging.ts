@@ -35,7 +35,7 @@ import { darkMoments, musicCurve, spotlights, untouched, withSpotCamera } from '
 import { withRelief } from './relief';
 import { epicMoments } from './epic';
 import { subjectOf, suited } from './subject';
-import { alternate, calmer, clearPart, goesOn, handled, ruled, screenCamera, simplyTold, unruled } from './alternate';
+import { alternate, calmer, clearPart, goesOn, handled, pageCamera, ruled, screenCamera, simplyTold, thrownAt, unruled } from './alternate';
 import { captionPlaces, cutoutBoxes, FINE_CLOSER, STAGE_UPSCALE } from './render';
 import { drawnSound } from './sfxPack';
 import { chunksOf, leaves } from './simpleSubs';
@@ -657,7 +657,10 @@ function filmed(s: Shot, pg: Page, W: number, A: number): CamKey[] {
   const r = s.rect, tight = tightOf(W)(pg), e = aimAt(pg, r), eye = { x: (e.x - r.x) / r.w, y: (e.y - r.y) / r.h };
   const move = (Object.keys(AS) as CaseMove[]).find((m) => AS[m] === s.stage!.treat) ?? 'avance', look = { aspect: A, tight, d: s.duration, letters: pg.letters, faces: pg.faces, bodies: pg.bodies };
   const { from, to } = wayAcross(move, eye, shapeOf(r, A, tight).wide);
-  return (s.stage!.mix?.screen ? screenCamera(clearPart(r, A, s.shape, pg.panels), eye, { ...look, back: move === 'recule', hit: s.sfx === 'impact', anyway: s.stage!.mix.own }) : s.stage!.mix?.kind === 'plein' ? coverCamera(r, eye, look) : null) ?? caseCamera(r, move, from, to, look);
+  const mix = s.stage!.mix;
+  if (mix?.to) return pageCamera(r, mix.to, { ...look, at: mix.hit ?? 0 });
+  const large = mix?.screen ? screenCamera(clearPart(r, A, s.shape, pg.panels), eye, { ...look, back: move === 'recule', hit: s.sfx === 'impact', anyway: mix.own }) : null;
+  return (large ? thrownAt(large, mix!.hit ?? 0, s.duration) : mix?.screen ? null : mix?.kind === 'plein' ? coverCamera(r, eye, look) : null) ?? caseCamera(r, move, from, to, look);
 }
 /**
  * another panel for one shot, picked by hand or by an AI: its time and its words stay, the camera is made for the new
@@ -718,9 +721,9 @@ function alternating(p: Project, deep: boolean): Project {
   const x = { ...p, shots: alternate(p, layoutShots(p), alternationOf(p)) };
   return clearOfWords(deep ? withRelief(x) : x);
 }
-/** the edit with this opening; a splash fills the screen, so the panels of a story alternate again after it */
+/** the edit with this opening; a splash or a page fills the screen, so the panels of a story alternate again after it */
 export function openedOn(p: Project, id: OpeningId): Project {
-  const x = withOpening(p, id), turn = p.staging === 'cases' && simplyTold(p) && (x.opening === 'splash' || p.opening === 'splash');
+  const x = withOpening(p, id), turn = p.staging === 'cases' && simplyTold(p) && [x.opening, p.opening].some((o) => o === 'splash' || o === 'page');
   return turn ? alternating(x, p.shots.some((s) => s.relief)) : x;
 }
 function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: string }) => number }, enterEvery: number, lean: Partial<Record<CaseMove, number>>): Shot[] {

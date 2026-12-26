@@ -1,6 +1,6 @@
 import { aloneRect, aloneView, isAlone } from './alone';
 import { plainLift, wayTo } from './cases';
-import { arrivesAt, boardAt, boardFloor, CLASH, COUNT, countAt, HEAVY, isBoard, splitAt2, splitTime, TRAVEL, WALL_TIME, wallCards, wallZoom, type Card } from './mix';
+import { arrivesAt, boardAt, boardFloor, CLASH, COUNT, countAt, HEAVY, isBoard, sinceHit, splitAt2, splitTime, TRAVEL, WALL_TIME, wallCards, wallZoom, type Card } from './mix';
 import { drawMosaic, MOSAIC } from './mosaic';
 import { drawColourless, drawGlass, drawHeart, drawLife, drawQuestion, drawSameFace, drawShadow, drawSlant, drawTear, drawThroughEye, drawTorch, drawVote, drawWet, eyeOf, glassOver, pulseAt } from './spectacle';
 import { drawCorridor, drawDominos, drawPopup, drawSaga } from './stage3d';
@@ -2272,8 +2272,9 @@ function makeBuf(W: number, H: number) {
 }
 
 /** impact shake: a damped spring (position + a touch of rotation), not random jitter */
-function shakeOffset(shot: Shot, local: number, W: number): [number, number, number] {
-  if (!shot.shake || local > 0.7) return [0, 0, 0];
+function shakeOffset(shot: Shot, at: number, W: number): [number, number, number] {
+  const local = sinceHit(shot, at);
+  if (!shot.shake || local < 0 || local > 0.7) return [0, 0, 0];
   const env = Math.exp(-local * 7.5) * shot.shake;
   return [Math.cos(local * 41) * env * W * 0.028, Math.sin(local * 33 + 1) * env * W * 0.02, Math.sin(local * 29) * env * 0.025];
 }
@@ -2944,7 +2945,7 @@ export function createRenderer(W: number, H: number): Renderer {
     ctx.restore();
     // (panels alone on nothing: the paper is laid once they are over their ground, or it would show as a grey veil)
     if (layoutKind !== 'title' && !bare) drawPaper(ctx, W, H, project.look?.paper ?? 0);
-    if (shot.shake > 0 && project.look?.speedLines !== false && layoutKind !== 'title') speedLines(ctx, W, H, local, shot.shake);
+    if (shot.shake > 0 && project.look?.speedLines !== false && layoutKind !== 'title' && sinceHit(shot, local) >= 0) speedLines(ctx, W, H, sinceHit(shot, local), shot.shake);
     if (shot.pageId == null) {
       // the art direction's title typography goes with its title staging
       if (!['brand', 'intro', 'outro'].includes(shot.titleBg ?? '')) drawCaption(ctx, W, H, project.titleStyle && !shot.titleBg && TITLE_PRESET[project.titleStyle] ? { ...shot.caption, preset: TITLE_PRESET[project.titleStyle] } : shot.caption, local, shot.duration, true, undefined, project.accent);
@@ -2966,8 +2967,8 @@ export function createRenderer(W: number, H: number): Renderer {
     if (sh > 0 && st.kind === 'shot' && st.ts.shot.pageId && !st.ts.shot.diagram && lastMag > 1.05) sharpenFrame(ctx, sh, clamp(lastMag * 0.7, 1, 3.5));
     lastMag = 0;
     if (project.look?.chroma !== false && st.kind === 'shot' && st.ts.shot.shake > 0) {
-      const local = t - st.ts.start;
-      const amt = Math.exp(-local * 9) * Math.min(1, st.ts.shot.shake);
+      const local = sinceHit(st.ts.shot, t - st.ts.start);
+      const amt = local < 0 ? 0 : Math.exp(-local * 9) * Math.min(1, st.ts.shot.shake);
       if (amt > 0.02) {
         actx.setTransform(1, 0, 0, 1, 0, 0);
         actx.globalAlpha = 1;
@@ -3090,7 +3091,7 @@ export function createRenderer(W: number, H: number): Renderer {
         if (local < 0 || local > ts.shot.duration) continue;
         const td = Math.min(ts.shot.transitionDur, ts.shot.duration * 0.9);
         if (TRANSITION[ts.shot.transition]?.moves && local < td) return true;
-        if (ts.shot.shake > 0 && local < 0.35) return true;
+        if (ts.shot.shake > 0 && sinceHit(ts.shot, local) >= 0 && sinceHit(ts.shot, local) < 0.35) return true;
         // cards coming in, the dive from the wall of panels
         const mix = ts.shot.stage?.mix?.kind;
         if (mix && mix !== 'plein' && mix !== 'rafale' && local < (mix === 'mur' ? WALL_TIME : mix === 'detail' ? 1.05 : mix === 'suite' ? TRAVEL : mix === 'mosaique' ? MOSAIC.out + 0.2 : arrivesAt(ts.shot) || 0.55)) return true;

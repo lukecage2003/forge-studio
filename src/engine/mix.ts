@@ -35,6 +35,8 @@ const MIX_WHY: Partial<Record<MixKind, string>> = { dominos: 'les cases tombent 
 export type Together = 'duo' | 'pile' | 'suite';
 export const isTogether = (k?: MixKind | null): k is Together => k === 'duo' || k === 'pile' || k === 'suite';
 export interface Piece { pageId: string; rect: Rect; shape?: { x: number; y: number }[] }
+/** seconds since the blow of a shot; negative before it */
+export const sinceHit = (s: Shot, local: number): number => local - (s.stage?.mix?.hit ?? 0);
 export interface Mix {
   kind: MixKind;
   /** the other panels on screen, in their order; `i`: the place of the shot's own panel among them */
@@ -46,7 +48,7 @@ export interface Mix {
   /** « pile »: the panels fall with all their weight */
   heavy?: true;
   /** « plein », in a story told simply (engine/alternate): on the whole screen at once, opened from its frame, or already there */
-  screen?: 'large' | 'opens' | 'stays' | /** the first picture of the video: already large on its first frame */ 'first'; /** the camera it was given: another one now, and the user's hand is on it */ cam?: string; /** nearly still, for the words to keep off what is written in the drawing */ calm?: true;
+  screen?: 'large' | 'opens' | 'stays' | /** the first picture of the video: already large on its first frame */ 'first'; /** the camera it was given: another one now, and the user's hand is on it */ cam?: string; /** nearly still, for the words to keep off what is written in the drawing */ calm?: true; /** seconds into the shot where its blow falls (its start when absent) */ hit?: number; /** …in a silence of the voice: it can be loud */ quiet?: true; /** a whole page on the screen: the panel the camera then dives on */ to?: Rect;
   /** « vote »: the voice is silent so long for it, at the end of the shot (engine/pauses) */
   pause?: { at: number; d: number };
   /** the shot as it was, to go back to the panel alone */

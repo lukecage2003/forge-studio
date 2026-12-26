@@ -4,6 +4,7 @@ import { evalPath } from '../src/engine/camerapath';
 import { cardAt } from '../src/engine/render';
 import { openingsFor, withOpening, withoutOpening } from '../src/engine/identity';
 import { clearOfWords, openedOn, withFormat, withMoments, withStyle, withStyles } from '../src/engine/staging';
+import { sfxEvents } from '../src/engine/sfx';
 import { layoutShots } from '../src/engine/timeline';
 import type { Project, Rect, Shot } from '../src/types';
 import { say } from './stagedEdit';
@@ -110,6 +111,13 @@ describe('un récit s’ouvre sur un splash', () => {
       expect(c.w / v.w).toBeGreaterThan(0.995); expect(c.h / v.h).toBeGreaterThan(0.995); expect(v.x).toBeGreaterThanOrEqual(r.x - 0.5); expect(v.y + v.h).toBeLessThanOrEqual(r.y + r.h + 0.5);
     }
   });
+  it('le coup tombe dans un silence de la voix, fort ; sans silence, dès la première image, plus bas', () => {
+    const w = p.audio[0].words!, quiet: Project = { ...p, audio: [{ ...p.audio[0], words: w.map((q, i) => (i === 1 ? { ...q, e: w[2].s - 0.4 } : q)) }] }, q = openedOn(quiet, 'splash'), h = q.shots[0].stage!.mix!.hit!, e = sfxEvents(q)[0], f0 = sfxEvents(x)[0];
+    expect(h).toBeCloseTo(w[2].s - 0.37, 2); expect(e.t).toBeCloseTo(h, 3); expect(e.kind).toBe('impact'); expect(f.stage!.mix!.hit).toBeUndefined(); expect(f0.t).toBe(0); expect(e.gain).toBeGreaterThan(f0.gain * 2);
+    // the camera is thrown on it, not before
+    const d = q.shots[0].duration, at = (t: number) => evalPath(q.shots[0].path!, t / d).vw; expect(at(h - 0.02) / at(0)).toBeGreaterThan(0.98); expect(at(h + 0.2) / at(0)).toBeLessThan(0.95);
+    const back = withFormat(withFormat(q, '16:9'), '9:16').shots[0]; expect(back.path).toEqual(q.shots[0].path); expect(back.stage!.mix!.hit).toBe(h);
+  });
   it('elle laisse la place entre deux mots, et la suite repart encadrée', () => {
     const at = f.duration, w = x.audio[0].words!; expect(at).toBeGreaterThanOrEqual(0.6); expect(w.some((q) => q.s < at - 0.09 && q.e > at + 0.09 && at < q.s + 0.05)).toBe(false);
     expect(x.shots[1].id).toBe(p.shots[0].id); expect(large(x.shots[1])).toBe(false);
@@ -119,5 +127,23 @@ describe('un récit s’ouvre sur un splash', () => {
   });
   it('sans grande planche, pas de splash : jamais une petite case étirée', () => {
     const small = { ...p, pages: p.pages.map((g) => (g.id === 'pg2' ? { ...g, kind: 'cover' as const } : g)) }; expect(openingsFor(small)).not.toContain('splash');
+  });
+});
+
+describe('un récit dont un personnage dit les premiers mots', () => {
+  // the first panel of a page of four strips, a balloon beside the one who speaks
+  const e = edit(), r0 = e.pages[0].panels![1], balloon = { x: r0.x + 180, y: r0.y + 120, w: 260, h: 110 };
+  const base: Project = { ...e, pages: e.pages.map((g, i) => (i ? g : { ...g, letters: [balloon] })), shots: e.shots.map((s, i) => (i ? s : { ...s, rect: r0, stage: { ...s.stage!, aim: r0 }, transition: 'cut', transitionDur: 0, match: { ...s.match!, quote: true as const } })) };
+  const p = clearOfWords(withMoments(withStyles(base))), x = openedOn(p, 'page'), f = x.shots[0];
+  it('s’ouvre sur la page où c’est dit, entière et plein écran, puis plonge sur celui qui parle et sa bulle', () => {
+    expect(openingsFor(p)).toContain('page'); expect(f.pageId).toBe('pg0'); expect(f.sfx).toBe('impact'); expect(f.relief).toBeNull();
+    const at = (k: number) => cardAt(x, f, k, 1080, 1920), a = at(0), b = at(1), who = e.pages[0].faces![1];
+    expect(a.card.w / a.view.w).toBeGreaterThan(0.995); expect(a.view.h).toBeGreaterThan(2000); expect(b.view.w).toBeLessThan(a.view.w * 0.75);
+    for (const q of [balloon, who]) { expect(b.view.x).toBeLessThanOrEqual(q.x); expect(b.view.x + b.view.w).toBeGreaterThanOrEqual(q.x + q.w); expect(b.view.y).toBeLessThanOrEqual(q.y); expect(b.view.y + b.view.h).toBeGreaterThanOrEqual(q.y + q.h); }
+    for (const k of [0, 0.3, 0.5, 1]) { const v = at(k).view; expect(v.x).toBeGreaterThanOrEqual(f.rect.x - 0.5); expect(v.y).toBeGreaterThanOrEqual(f.rect.y - 0.5); expect(v.y + v.h).toBeLessThanOrEqual(f.rect.y + f.rect.h + 0.5); }
+  });
+  it('la retirer rend le montage exact, et changer de format aller-retour aussi', () => {
+    expect(openedOn(x, 'direct').shots).toEqual(p.shots); expect(withFormat(withFormat(x, '16:9'), '9:16').shots[0].path).toEqual(f.path);
+    const w = withFormat(x, '16:9'); for (const k of [0, 0.5, 1]) { const { view: v, card: c } = cardAt(w, w.shots[0], k, 1920, 1080); expect(c.w / v.w).toBeGreaterThan(0.995); expect(c.h / v.h).toBeGreaterThan(0.995); }
   });
 });

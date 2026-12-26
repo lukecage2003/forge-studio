@@ -7,14 +7,17 @@
  * colour comes from the comic's own pages. Pure and deterministic; `lib/identity` keeps the memory.
  */
 import { FORMATS, type CaptionAnim, type FxItem, type Page, type Project, type Shot } from '../types';
-import { clearPart, screenCamera } from './alternate';
+import { clearPart, pageCamera, screenCamera, thrownAt } from './alternate';
+import type { CamKey } from './camerapath';
+import type { Mix } from './mix';
 import { narration } from './narration';
 import { heroFocus } from './pageFaces';
 import { layoutShots } from './timeline';
 
-export type OpeningId = 'direct' | 'splash' | 'image' | 'detail' | 'fin' | 'question';
+export type OpeningId = 'direct' | 'page' | 'splash' | 'image' | 'detail' | 'fin' | 'question';
 export const OPENINGS: Record<OpeningId, { label: string; hint: string }> = {
   direct: { label: 'Direct', hint: 'La première phrase sur son image, sans détour' },
+  page: { label: 'La page', hint: 'Dès la première image, la page entière en plein écran, puis la caméra plonge sur la case où c’est dit' },
   splash: { label: 'Splash', hint: 'Dès la première image, la plus grande planche du numéro en plein écran, avec un coup' },
   image: { label: 'Image choc', hint: 'Une seconde sur la plus forte case de la vidéo, puis le début' },
   detail: { label: 'Détail', hint: 'Tout près d’un détail de la première image, puis on découvre' },
@@ -68,6 +71,11 @@ function splashFor(p: Project, first: Shot): number {
   // in the silence between the two, close to the second
   return i < 0 ? lenIn(first) : r3(Math.max(Math.min(w[i - 1].e + 0.04, w[i].s), w[i].s - 0.08));
 }
+/** where its blow falls: in the first silence of the voice, so that it can be strong and cover no word; null without one */
+function blowIn(p: Project, d: number): number | null {
+  const w = narration(p).sentences.flatMap((s) => s.words), i = w.findIndex((q, k) => q.e >= 0.2 && q.e + 0.45 <= d && (w[k + 1]?.s ?? Infinity) - q.e >= 0.25);
+  return i < 0 ? null : r3(w[i].e + 0.03);
+}
 /**
  * The great drawing a video can open on: a full page or nearly, whether the edit shows it later or not. A page where
  * a blow falls comes first; never what is seen right after the first words, and what closes the video last of all.
@@ -93,15 +101,33 @@ function splashOf(p: Project): { page: Page; rect: R; shape?: Shot['shape'] } | 
 /** the splash as the first shot of the video: on the whole screen from its first frame, the camera thrown at it; `null` without a drawing for it */
 function splashShot(p: Project, first: Shot): Shot | null {
   const s = splashOf(p); if (!s) return null;
-  const { w: W, h: H } = FORMATS[p.format], g = s.page, aspect = W / H, r = clearPart(s.rect, aspect, s.shape, g.panels), d = splashFor(p, first);
-  const path = screenCamera(r, heroFocus(r, g) ?? { x: 0.5, y: 0.45 }, { aspect, tight: Math.min(W / 2.2, g.width), d, letters: g.letters, faces: g.faces, bodies: g.bodies, hit: true, anyway: true });
-  if (!path) return null;
+  const { w: W, h: H } = FORMATS[p.format], g = s.page, aspect = W / H, r = clearPart(s.rect, aspect, s.shape, g.panels), d = splashFor(p, first), at = blowIn(p, d);
+  const cam = screenCamera(r, heroFocus(r, g) ?? { x: 0.5, y: 0.45 }, { aspect, tight: Math.min(W / 2.2, g.width), d, letters: g.letters, faces: g.faces, bodies: g.bodies, hit: true, anyway: true });
+  if (!cam) return null;
+  return opensOn(first, 'splash', g, s.rect, d, thrownAt(cam, at ?? 0, d), at === null ? {} : { hit: at, quiet: true }, s.shape);
+}
+/** the first shot of the video, on the whole screen from its first frame, with a blow */
+function opensOn(first: Shot, id: 'page' | 'splash', g: Page, rect: R, d: number, path: CamKey[], more: Partial<Mix>, shape?: Shot['shape']): Shot {
   const auto = first.auto ?? { duration: first.duration, layout: first.layout, motion: first.motion, style: 'dynamic' as const };
   return {
-    ...first, id: first.id + TAG, pageId: g.id, rect: { ...s.rect }, shape: s.shape, layout: 'full', framing: 'fit', shared: true, focus: undefined, balloons: undefined, cutout: undefined, inPage: undefined, point: undefined, relief: undefined, match: undefined,
-    duration: d, motion: 'zoom-in', path, transition: 'cut', transitionDur: 0, sfx: 'impact', shake: 0.45, auto: { ...auto, duration: d, layout: 'full', motion: 'zoom-in' }, why: `Ouverture « ${OPENINGS.splash.label} » : ${OPENINGS.splash.hint.toLowerCase()}`,
-    stage: { treat: 'push', aim: { ...s.rect }, plain: true, full: true, mix: { kind: 'plein', screen: 'first', own: true, was: { path, transition: 'cut', transitionDur: 0, sfx: 'none' } } },
+    ...first, id: first.id + TAG, pageId: g.id, rect: { ...rect }, shape, layout: 'full', framing: 'fit', shared: true, focus: undefined, balloons: undefined, cutout: undefined, inPage: undefined, point: undefined, relief: undefined, match: undefined,
+    duration: d, motion: 'zoom-in', path, transition: 'cut', transitionDur: 0, sfx: 'impact', shake: 0.45, auto: { ...auto, duration: d, layout: 'full', motion: 'zoom-in' }, why: `Ouverture « ${OPENINGS[id].label} » : ${OPENINGS[id].hint.toLowerCase()}`,
+    stage: { treat: 'push', aim: { ...rect }, plain: true, full: true, mix: { kind: 'plein', screen: 'first', own: true, ...more, was: { path, transition: 'cut', transitionDur: 0, sfx: 'none' } } },
   };
+}
+
+/**
+ * The page where the first words are said, whole on the screen from the first frame, then the camera thrown at the
+ * panel that says them: what is heard is what is seen, and the page keeps the strength its author gave it.
+ */
+function pageShot(p: Project, first: Shot): Shot | null {
+  const g = pageOf(p, first), l = g?.panels ?? [], to = aim(first);
+  if (!g?.width || !story(p, first) || g.strip || l.length < 3 || l.some((q) => q.w * q.h > g.width * g.height * 0.6)) return null;
+  // its panels, without the paper around them
+  const x = Math.min(...l.map((q) => q.x)), y = Math.min(...l.map((q) => q.y)), e = g.width * 0.009, r: R = { x: x + e, y: y + e, w: Math.max(...l.map((q) => q.x + q.w)) - x - e * 2, h: Math.max(...l.map((q) => q.y + q.h)) - y - e * 2 };
+  const { w: W, h: H } = FORMATS[p.format], d = splashFor(p, first), at = blowIn(p, d), hit = at ?? r3(Math.min(0.5, d * 0.35));
+  const path = pageCamera(r, to, { aspect: W / H, tight: Math.min(W / 2.2, g.width), d, letters: g.letters, faces: g.faces, at: hit });
+  return { ...opensOn(first, 'page', g, r, d, path, { hit, ...(at === null ? {} : { quiet: true as const }), to: { ...to } }), relief: null };
 }
 
 /** the voice opens on what a character says in the panel shown: « La nuit tombe. » over his balloon */
@@ -113,6 +139,7 @@ export function openingsFor(p0: Project): OpeningId[] {
   const out: OpeningId[] = ['direct'];
   if (!first || p.aroll || !first.pageId || first.diagram || first.titleBg) return out;
   const room = first.duration >= 0.6 && !first.cutout && !(p.overlays ?? []).some((o) => o.start < lenIn(first));
+  if (room && pageShot(p, first)) out.push('page');
   if (room && splashShot(p, first)) out.push('splash');
   if (room && strongest(p, first)) out.push('image');
   if (room && story(p, first)) out.push('detail');
@@ -143,8 +170,8 @@ export function withOpening(p0: Project, id: OpeningId): Project {
     const title: FxItem = { id: TITLE, kind: 'hook', start: 0, duration: 2.4, text: questionOf(p)!.toUpperCase() };
     return { ...p, opening: id, fx: [...(p.fx ?? []), title] };
   }
-  if (id === 'splash') {
-    const first = layoutShots(p)[0].shot, open = splashShot(p, first)!, at = p.shots.findIndex((s) => s.id === first.id);
+  if (id === 'splash' || id === 'page') {
+    const first = layoutShots(p)[0].shot, open = (id === 'page' ? pageShot : splashShot)(p, first)!, at = p.shots.findIndex((s) => s.id === first.id);
     if (!shares(first)) return { ...p, opening: id, openingUnder: first, shots: p.shots.map((s, k) => (k === at ? open : s)) };
     const d = r3(first.duration - open.duration), rest: Shot = { ...first, duration: d, transition: 'cut', transitionDur: 0, ...(first.auto ? { auto: { ...first.auto, duration: d } } : {}) };
     return { ...p, opening: id, shots: [...p.shots.slice(0, at), open, rest, ...p.shots.slice(at + 1)] };
