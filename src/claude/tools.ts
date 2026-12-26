@@ -220,7 +220,7 @@ async function setting(a: Args): Promise<Answer> {
   if (id === 'annuler' || id === 'retablir') { const { past, future } = getState(); if (!(id === 'annuler' ? past : future).length) return say('Il n’y a rien à annuler ou à rétablir.', true); if (id === 'annuler') undo(); else redo(); return say(id === 'annuler' ? 'Dernière étape annulée.' : 'Étape rétablie.'); }
   const c = list.find((x) => x.id === id);
   if (!c) return say(`${id ? `« ${id} » n’est pas dans la liste.\n` : ''}Actions possibles :\n- annuler : annule la dernière étape\n- retablir : la remet\n${list.map((x) => `- ${x.id} : ${x.label}`).join('\n')}`, !!id);
-  c.run();
+  await c.run();
   return say(`Fait : ${c.label}.`);
 }
 
