@@ -102,7 +102,7 @@ export function normalize(channels: Float32Array[], sr: number, target = -14, ce
 }
 
 /** gain then look-ahead peak limiter (5 ms ahead, 80 ms release) and a hard safety clip */
-function limit(channels: Float32Array[], sr: number, gainDb: number, ceilingDb: number): Float32Array[] {
+export function limit(channels: Float32Array[], sr: number, gainDb: number, ceilingDb: number): Float32Array[] {
   const g = Math.pow(10, gainDb / 20);
   const ceil = Math.pow(10, ceilingDb / 20);
   const n = channels[0].length;
@@ -128,4 +128,62 @@ function limit(channels: Float32Array[], sr: number, gainDb: number, ceilingDb: 
     for (let i = 0; i < n; i++) { let v = c[i] * g * env[i]; if (v > ceil) v = ceil; else if (v < -ceil) v = -ceil; o[i] = v; }
     return o;
   });
+}
+
+/* ---------------------------------------------- the same measures on a sound that comes in pieces (an hour never fits whole) */
+
+/** `measureLoudness` fed a piece at a time: same filters, same gates. The loudness range is read every second, as there. */
+export class Meter {
+  private f: { b: number[]; a: number[] }[]; private z: number[][] = []; private hop: number; private at = 0; private acc = 0; private hops: number[] = []; private peak = 0;
+  constructor(sr: number) { this.f = kFilters(sr); this.hop = Math.round(sr * 0.1); }
+  feed(ch: Float32Array[]) {
+    const n = ch[0]?.length ?? 0, [s, h] = this.f, z = this.z;
+    while (z.length < ch.length) z.push([0, 0, 0, 0, 0, 0]);
+    // channel by channel, hop by hop: the energy of a tenth of a second is all that is kept
+    for (let i = 0; i < n;) {
+      const m = Math.min(n - i, this.hop - this.at);
+      for (let c = 0; c < ch.length; c++) {
+        const x = ch[c], q = z[c]; let [x1, x2, y1, y2, w1, w2] = q, acc = 0, peak = this.peak;
+        for (let j = i; j < i + m; j++) {
+          const v = x[j], a = v < 0 ? -v : v; if (a > peak) peak = a;
+          const y = s.b[0] * v + s.b[1] * x1 + s.b[2] * x2 - s.a[0] * y1 - s.a[1] * y2, w = y * h.b[0] + h.b[1] * y1 + h.b[2] * y2 - h.a[0] * w1 - h.a[1] * w2;
+          x2 = x1; x1 = v; y2 = y1; y1 = y; w2 = w1; w1 = w; acc += w * w;
+        }
+        q[0] = x1; q[1] = x2; q[2] = y1; q[3] = y2; q[4] = w1; q[5] = w2; this.acc += acc; this.peak = peak;
+      }
+      this.at += m; i += m;
+      if (this.at === this.hop) { this.hops.push(this.acc); this.acc = 0; this.at = 0; }
+    }
+  }
+  result(): Loudness {
+    const lk = (z: number) => -0.691 + 10 * Math.log10(z), h = this.hops, over = (k: number, step: number) => { const out: number[] = []; for (let i = 0; i + k <= h.length; i += step) { let s = 0; for (let j = i; j < i + k; j++) s += h[j]; out.push(s / (k * this.hop)); } return out; };
+    const abs = over(4, 1).filter((z) => z > 0 && lk(z) > -70), mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
+    let integrated = -Infinity, lra = 0;
+    if (abs.length) { const rel = lk(mean(abs)) - 10, gated = abs.filter((z) => lk(z) > rel); if (gated.length) integrated = lk(mean(gated)); }
+    const st = over(30, 10).filter((z) => z > 0 && lk(z) > -70).map(lk);
+    if (st.length > 2 && Number.isFinite(integrated)) { const g = st.filter((v) => v > integrated - 20).sort((a, b) => a - b); if (g.length > 2) lra = g[Math.floor(g.length * 0.95) - 1] - g[Math.floor(g.length * 0.1)]; }
+    return { integrated, peak: this.peak, peakDb: 20 * Math.log10(this.peak || 1e-9), lra };
+  }
+}
+
+/** `limit` fed a piece at a time: what comes out is five milliseconds late, `end()` gives the rest */
+export class Limiter {
+  private g: number; private ceil: number; private look: number; private rel: number; private cur = 1; private tail: Float32Array[] = [];
+  constructor(sr: number, gainDb: number, ceilingDb = -1.5) { this.g = Math.pow(10, gainDb / 20); this.ceil = Math.pow(10, ceilingDb / 20); this.look = Math.round(sr * 0.005); this.rel = Math.exp(-1 / (sr * 0.08)); }
+  push(ch: Float32Array[]): Float32Array[] { return this.run(ch, false); }
+  end(): Float32Array[] { return this.run(this.tail.map(() => new Float32Array(0)), true); }
+  private run(ch: Float32Array[], last: boolean): Float32Array[] {
+    const all = ch.map((c, i) => { const t = this.tail[i]; if (!t?.length) return c; const o = new Float32Array(t.length + c.length); o.set(t); o.set(c, t.length); return o; });
+    const n = all[0]?.length ?? 0, out = last ? n : Math.max(0, n - this.look), { g, ceil, look, rel } = this, need = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let p = 0; for (const c of all) p = Math.max(p, Math.abs(c[i] * g)); need[i] = p > ceil ? ceil / p : 1; }
+    // the lowest need of the five milliseconds to come
+    const dq = new Int32Array(n); let head = 0, end = 0, cur = this.cur, fed = 0; const env = new Float32Array(out);
+    for (let j = 0; j < out; j++) {
+      for (; fed < n && fed <= j + look; fed++) { while (end > head && need[dq[end - 1]] >= need[fed]) end--; dq[end++] = fed; }
+      while (dq[head] < j) head++;
+      const tgt = need[dq[head]]; cur = tgt < cur ? tgt : tgt - (tgt - cur) * rel; env[j] = cur;
+    }
+    this.cur = cur; this.tail = all.map((c) => c.slice(out));
+    return all.map((c) => { const o = new Float32Array(out); for (let i = 0; i < out; i++) { const v = c[i] * g * env[i]; o[i] = v > ceil ? ceil : v < -ceil ? -ceil : v; } return o; });
+  }
 }

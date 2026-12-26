@@ -216,7 +216,7 @@ export function scheduleSfx(ctx: BaseAudioContext, dest: AudioNode, p: Project, 
     g.gain.value = vol * e.gain * 0.5;
     src.connect(g);
     g.connect(dest);
-    src.start(T0 + Math.max(0, t - t0));
+    src.start(T0 + Math.max(0, Math.round(t * ctx.sampleRate) / ctx.sampleRate - t0));
     nodes.push(src);
   }
   return nodes;

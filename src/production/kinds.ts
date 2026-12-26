@@ -244,22 +244,26 @@ export function registerKinds(q: TaskQueue) {
     key: (p) => `${p.mood}|${p.n}|${p.seconds}|${p.plan?.join() ?? ''}`,
     guard: () => 'bibliotheque',
     run: async (ctx, p) => {
-      const [{ wishFor, heardAs }, { makeMusic }, { addTrack }, { MOOD_FR, usefulPart }, { moodScores }] = await Promise.all([import('../engine/compose'), import('../lib/pcApp'), import('../lib/musicPack'), import('../engine/library'), import('../engine/mediaAI')]);
+      const [{ wishFor, heardAs }, { evenBed }, { wavOf }, { makeMusic }, { addTrack }, { MOOD_FR, usefulPart }, { moodScores }] = await Promise.all([import('../engine/compose'), import('../engine/evenBed'), import('../engine/wav'), import('../lib/pcApp'), import('../lib/musicPack'), import('../engine/library'), import('../engine/mediaAI')]);
       const t0 = Date.now(); let step = 'écriture';
       const tick = setInterval(() => ctx.progress(0, `${step} · ${Math.round((Date.now() - t0) / 1000)} s`), 1000);
       try {
         // Forge listens to what it made: a piece that is not in the mood asked for is played again, twice at most, and the
         // closest one is kept, under the mood it really has
-        let best: { sound: Blob; name: string; heard: ReturnType<typeof heardAs> } | null = null;
-        for (let again = 0; again < 3 && !best?.heard.right; again++) {
+        let best: { sound: Blob; name: string; heard: ReturnType<typeof heardAs>; holes: number } | null = null;
+        for (let again = 0; again < 3 && !(best?.heard.right && best.holes < 4); again++) {
           const { wish, name } = wishFor(p.mood, p.n, p.seconds, again, p.plan);
           step = again ? `nouvel essai (${again + 1} / 3)` : 'écriture';
-          const sound = await makeMusic(wish, ctx.signal);
+          const made = await makeMusic(wish, ctx.signal);
           step = 'écoute';
-          const buf = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await sound.arrayBuffer()), part = usefulPart(buf.getChannelData(0), buf.sampleRate);
+          const raw = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await made.arrayBuffer());
+          // the quiet parts brought up and the silent ends cut: heard under a voice from the first second to the last
+          const even = evenBed(Array.from({ length: raw.numberOfChannels }, (_, i) => raw.getChannelData(i)), raw.sampleRate), sound = wavOf(even.channels, raw.sampleRate);
+          const buf = new AudioBuffer({ length: even.channels[0].length, numberOfChannels: even.channels.length, sampleRate: raw.sampleRate }); even.channels.forEach((c, i) => buf.copyToChannel(new Float32Array(c), i));
+          const part = usefulPart(buf.getChannelData(0), buf.sampleRate);
           // the listening model is not there (never installed, no connection): the piece is kept as it was asked
           const heard = await moodScores(buf, part.from, part.to).then((s) => heardAs(s, p.mood), () => ({ mood: p.mood, right: true, gap: 0 }));
-          if (!best || heard.right || heard.gap > best.heard.gap) best = { sound, name, heard };
+          if (!best || (heard.right && !(best.heard.right && best.holes <= even.holes)) || (!best.heard.right && heard.gap > best.heard.gap)) best = { sound, name, heard, holes: even.holes };
           await ctx.checkpoint();
         }
         const { sound, name, heard } = best!;
@@ -610,7 +614,7 @@ export function registerKinds(q: TaskQueue) {
       const D = await import('../engine/delivery');
       const P = await import('../engine/publish');
       const { exportSrt, exportVtt } = await import('../engine/export');
-      const { zipSync, strToU8 } = await import('fflate');
+      const { bigZip } = await import('../lib/bigZip');
       const project = getState().project;
       const report = r?.report ?? await D.analyzeFile(video);
       ctx.progress(0.4, 'Image de couverture');
@@ -619,31 +623,31 @@ export function registerKinds(q: TaskQueue) {
       const cAt = coverAt(project);
       cAt.t = await D.sharpNear(video, Math.max(0, Math.min(report.duration - 0.05, cAt.t))).catch(() => cAt.t);
       const cover = await D.frameAt(video, Math.max(0, Math.min(report.duration - 0.05, cAt.t)));
-      const files: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = {};
+      const files: Record<string, Blob | string> = {};
       const base = p.name.replace(/\.mp4$/i, '');
-      files[`${base}.mp4`] = [new Uint8Array(await video.arrayBuffer()), { level: 0 }];
-      if (cover) files['couverture.png'] = [new Uint8Array(await cover.arrayBuffer()), { level: 0 }];
+      files[`${base}.mp4`] = video;
+      if (cover) files['couverture.png'] = cover;
       // what the Instagram profile grid shows of it: the middle 3:4
       if (cover && typeof createImageBitmap === 'function' && typeof OffscreenCanvas !== 'undefined') {
         try {
           const bmp = await createImageBitmap(cover);
           const h = Math.min(bmp.height, Math.round((bmp.width * 4) / 3)), oc = new OffscreenCanvas(bmp.width, h);
           oc.getContext('2d')!.drawImage(bmp, 0, (bmp.height - h) / 2, bmp.width, h, 0, 0, bmp.width, h);
-          files['couverture-grille-3x4.png'] = [new Uint8Array(await (await oc.convertToBlob({ type: 'image/png' })).arrayBuffer()), { level: 0 }];
+          files['couverture-grille-3x4.png'] = await oc.convertToBlob({ type: 'image/png' });
         } catch { /* the full cover is enough */ }
       }
-      if (project.subtitles.length) { files[`${base}.srt`] = strToU8(exportSrt(project)); files[`${base}.vtt`] = strToU8(exportVtt(project)); }
+      if (project.subtitles.length) { files[`${base}.srt`] = exportSrt(project); files[`${base}.vtt`] = exportVtt(project); }
       const checks: Record<string, import('../engine/delivery').DeliveryIssue[]> = {};
       const qcLines: string[] = [`Fichier : ${report.width}×${report.height}, ${report.fps.toFixed(2)} i/s, ${report.duration.toFixed(1)} s, ${report.sizeMB.toFixed(1)} Mo, ${report.mbps.toFixed(1)} Mb/s`, `Vidéo : ${report.videoCodec} · Son : ${report.audioCodec ?? 'aucun'}${report.sampleRate ? ` ${report.sampleRate} Hz` : ''}`, `Volume : ${report.lufs?.toFixed(1) ?? '—'} LUFS · crête ${report.truePeakDb?.toFixed(1) ?? '—'} dBTP · ${report.clipped} échantillon(s) saturé(s)`, ''];
       for (const id of p.platforms) {
         checks[id] = D.checkDelivery(report, D.PLATFORMS[id], project);
-        files[`${id}.txt`] = strToU8(P.postText(P.buildPost(project, id)));
+        files[`${id}.txt`] = P.postText(P.buildPost(project, id));
         qcLines.push(`${D.PLATFORMS[id].label} :`, ...checks[id].map((c) => `  ${c.level === 'error' ? '✗' : c.level === 'warn' ? '!' : '✓'} ${c.text}`), '');
       }
       qcLines.push(`Couverture : image à ${cAt.t.toFixed(1)} s (${cAt.why}).`);
-      files['controle-technique.txt'] = strToU8(qcLines.join('\n'));
+      files['controle-technique.txt'] = qcLines.join('\n');
       ctx.progress(0.8, 'Archive');
-      const zip = new Blob([zipSync(files as never)], { type: 'application/zip' });
+      const zip = await bigZip(files);
       const file = `${base}-publication.zip`;
       renders.set(ctx.task.id, zip);
       let saved = false;

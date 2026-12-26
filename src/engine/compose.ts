@@ -43,16 +43,19 @@ export const COLOURS: Record<Mood, Colour[]> = {
   ],
 };
 /* ---------------------------------------------------- written on the story */
-/** what a part of the piece does, for each mood: quiet, usual, rising, at its highest */
+/**
+ * what a part of the piece does, for each mood: held back, usual, rising, at its highest. Never « quiet » nor « low
+ * energy »: measured on a real piece, the model takes it to the letter and leaves eight seconds of near silence
+ */
 const PARTS: Record<Mood, { low: string; mid: string; up: string; top: string }> = {
-  calme: { low: 'Interlude - low energy', mid: 'Main Theme - gentle', up: 'Build - slowly rising', top: 'Main Theme - emotional peak' },
-  tension: { low: 'Interlude - low energy', mid: 'Main Theme - suspenseful', up: 'Build - tense', top: 'Climax - ominous' },
-  epique: { low: 'Interlude - quiet strings', mid: 'Main Theme - majestic', up: 'Build - rising strings', top: 'Climax - powerful' },
-  energique: { low: 'Breakdown', mid: 'Main Theme - groovy', up: 'Build - rising energy', top: 'Drop - high energy' },
+  calme: { low: 'Verse - soft and steady', mid: 'Main Theme - gentle', up: 'Build - slowly rising', top: 'Main Theme - emotional peak' },
+  tension: { low: 'Verse - restrained pulse', mid: 'Main Theme - suspenseful', up: 'Build - tense', top: 'Climax - ominous' },
+  epique: { low: 'Verse - steady strings', mid: 'Main Theme - majestic', up: 'Build - rising strings', top: 'Climax - powerful' },
+  energique: { low: 'Verse - steady drums', mid: 'Main Theme - groovy', up: 'Build - rising energy', top: 'Drop - high energy' },
 };
 /**
  * The plan of a piece that follows the energy of the edit (engine/energy): it is cut where the story changes the most,
- * and each part is asked to be quiet, usual, rising or at its highest. Three to eight parts, the most the engine takes.
+ * and each part is asked to be held back, usual, rising or at its highest. Three to eight parts, the most the engine takes.
  */
 export function planOf(e: Energy, mood: Mood): string[] {
   const n = e.v.length, total = e.end[n - 1] ?? 0;
@@ -65,7 +68,7 @@ export function planOf(e: Energy, mood: Mood): string[] {
   const own = level.map((v, k) => { const q = hi - lo < 0.04 ? 0.5 : (v - lo) / (hi - lo), next = level[k + 1]; return q > 0.72 ? P.top : next !== undefined && (next - v) / Math.max(0.04, hi - lo) > 0.4 && q > 0.12 ? P.up : q < 0.3 ? P.low : P.mid; });
   // it always opens and ends as a piece does
   const last = level[level.length - 1];
-  return [level[0] > lo + (hi - lo) * 0.6 ? 'Intro - strong opening' : 'Intro - quiet', ...own, last > lo + (hi - lo) * 0.6 ? 'Outro - final chord' : 'Outro - fade out'].slice(0, 8).filter((x, i, l) => x !== l[i - 1]);
+  return [level[0] > lo + (hi - lo) * 0.6 ? 'Intro - strong opening' : 'Intro - steady pulse', ...own, last > lo + (hi - lo) * 0.6 ? 'Outro - final chord' : 'Outro - fade out'].slice(0, 8).filter((x, i, l) => x !== l[i - 1]);
 }
 
 export interface Wish { text: string; plan: string; seconds: number; seed: number; bpm: number; key: string }

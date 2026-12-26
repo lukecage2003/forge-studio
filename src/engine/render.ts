@@ -7,7 +7,7 @@ import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
 import { holdTable, lookOf } from './attention';
 import { loadLetters } from './glyphs';
 import { drawLiving, heroFont, groupAt, groupsOf, layGroup, type Block, type Group } from './livingSubs';
-import { busyIn, detailOf, placeCaptions, type CapItem, type Detail, type Hazard, type Spot as CapSpot } from './capPlace';
+import { busyIn, detailOf, passagesOf, placeCaptions, type CapItem, type Detail, type Hazard, type Spot as CapSpot } from './capPlace';
 import { DIAGRAM_3D, FORMATS, type Caption, type Diagram, type FxItem, type Grade, type Layout, type Marked, type Page, type Project, type Rect, type Shot, type Subtitle, type CutoutPlan } from '../types';
 import { toneFilter } from './color';
 import { drawOverlays, otherHalf, splitAt, type OverlayVideoSource } from './overlays';
@@ -2436,12 +2436,14 @@ export function captionPlaces(project: Project): CapPlaces {
   });
   const timed = laidOut(project), over = overlayMode(project);
   // a group that rides over a cut may change place exactly on the cut, where the eye starts afresh
+  let first = 0;
   units = units.flatMap((u) => {
-    const cut = timed.find((x) => x.start > u.s + 0.3 && x.start < u.e - 0.3 && x.shot.start == null);
+    if (over) first = 0; else { while (first > 0 && timed[first - 1].start > u.s + 0.3) first--; while (first < timed.length && timed[first].start <= u.s + 0.3) first++; }
+    let cut: TimedShot | undefined; for (let k = first; k < timed.length && (over || timed[k].start < u.e - 0.3); k++) { const x = timed[k]; if (x.start > u.s + 0.3 && x.start < u.e - 0.3 && x.shot.start == null) { cut = x; break; } }
     return cut ? [{ ...u, e: cut.start - 0.001 }, { ...u, s: cut.start + 0.05 }] : [u];
   });
   const titles = (project.fx ?? []).filter((f) => f.kind === 'hook' && f.text?.trim());
-  const items: CapItem[] = units.map((u) => {
+  const itemOf = (u: (typeof units)[number]): CapItem => {
     const seen: Hazard[][] = [], busy: ((b: Rect) => number)[] = [];
     let holds: ((b: Rect) => number) | undefined;
     let run = '-', y0 = st.y, still = !!st.fixed, under: number | undefined;
@@ -2493,9 +2495,15 @@ export function captionPlaces(project: Project): CapPlaces {
       if (!st.fixed) still = false;
     }
     return { run, w: u.w, h: u.h, y0, still, seen, busy: busy[0], holds, under: st.fixed ? undefined : under };
-  });
-  const spots = placeCaptions(items, W, H, { sides: st.mode === 'vivant' }).map((x, i) => ({ ...x, s: units[i].s, e: units[i].e }));
-  const v: CapPlaces = { spots, at: (t) => { let lo = 0, hi = spots.length - 1, i = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (spots[m].s <= t + 0.0501) { i = m; lo = m + 1; } else hi = m - 1; } return spots[Math.max(0, i)] ?? null; } };
+  };
+  const solve = (a: number, b: number) => placeCaptions(units.slice(a, b).map(itemOf), W, H, { sides: st.mode === 'vivant' }).map((x, i) => ({ ...x, s: units[a + i].s, e: units[a + i].e }));
+  // an hour has thousands of them: they are placed passage by passage, when the passage is seen (a passage begins on a new shot)
+  const starts = passagesOf(units.map((u) => u.s), timed.map((x) => x.start)), parts: CapPlaces['spots'][] = [];
+  const part = (k: number) => (parts[k] ??= solve(starts[k], starts[k + 1] ?? units.length));
+  const v: CapPlaces = {
+    get spots() { return starts.flatMap((_, k) => part(k)); },
+    at: (t) => { let lo = 0, hi = units.length - 1, i = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (units[m].s <= t + 0.0501) { i = m; lo = m + 1; } else hi = m - 1; } if (!units.length) return null; i = Math.max(0, i); const k = starts.findLastIndex((x) => x <= i); return part(k)[i - starts[k]] ?? null; },
+  };
   placeMemo.set(project, { ready: full(), seen: decoded, v });
   return v;
 }

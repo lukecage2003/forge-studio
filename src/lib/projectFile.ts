@@ -1,4 +1,4 @@
-import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { bigZip, readZip } from './bigZip';
 import type { Project } from '../types';
 import { ensureMedia, ensureVideo, mediaBlob, putMediaBlob } from '../engine/media';
 import { APP_VERSION, ENGINE_VERSIONS, SCHEMA_VERSION } from './schema';
@@ -40,7 +40,7 @@ export interface ForgeManifest { schemaVersion: number; appVersion: string; engi
  */
 export interface CarriedHistory { past: Project[]; future: Project[] }
 export async function saveProjectFile(p: Project, opts: { versions?: CarriedVersion[]; history?: CarriedHistory } = {}): Promise<Blob> {
-  const files: Zippable = {};
+  const files: Record<string, Blob | string> = {};
   const types: Record<string, string> = {};
   const versions = opts.versions ?? [];
   const ids = new Set(mediaRefs(p).map((m) => m.id));
@@ -50,36 +50,40 @@ export async function saveProjectFile(p: Project, opts: { versions?: CarriedVers
   for (const id of ids) {
     const b = await mediaBlob(id);
     if (!b) { missing.push(id); continue; }
-    files[`media/${id}`] = [new Uint8Array(await b.arrayBuffer()), { level: 0 }];
+    files[`media/${id}`] = b;
     types[id] = b.type;
   }
-  for (const v of versions) files[`versions/${v.file}`] = strToU8(v.text);
+  for (const v of versions) files[`versions/${v.file}`] = v.text;
   // the undo history (Ctrl+Z after reopening); its media are the project's or its versions' (no new bytes)
-  if (opts.history?.past.length || opts.history?.future.length) files['history.json'] = strToU8(JSON.stringify(opts.history));
+  if (opts.history?.past.length || opts.history?.future.length) files['history.json'] = JSON.stringify(opts.history);
   const manifest: ForgeManifest = { schemaVersion: p.schemaVersion ?? SCHEMA_VERSION, appVersion: APP_VERSION, engineVersions: { ...ENGINE_VERSIONS }, savedAt: new Date().toISOString(), versions: versions.length, media: ids.size - missing.length, missing };
-  files['project.json'] = strToU8(JSON.stringify({ magic: MAGIC2, manifest, project: p, types }));
-  return new Blob([zipSync(files)], { type: 'application/zip' });
+  files['project.json'] = JSON.stringify({ magic: MAGIC2, manifest, project: p, types });
+  return bigZip(files);
 }
 
 /** read a .forge file: zip (version 2 and later) or version 1 (JSON with base64 media) */
 export async function readProjectFile(file: Blob): Promise<{ project: Project; media: Map<string, Blob>; versions: CarriedVersion[]; manifest: ForgeManifest | null; history: CarriedHistory | null }> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
   const media = new Map<string, Blob>();
   const versions: CarriedVersion[] = [];
-  if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
-    const z = unzipSync(bytes);
-    if (!z['project.json']) throw new Error("Ce fichier n'est pas un projet Forge.");
-    const data = JSON.parse(strFromU8(z['project.json']));
+  if (head[0] === 0x50 && head[1] === 0x4b) {
+    // the media stay on the disk: only the project itself is read
+    const z = await readZip(file);
+    if (!z) throw new Error('Ce projet est incomplet : le fichier a été coupé (copie ou téléchargement interrompu).');
+    const main = z.find((e) => e.name === 'project.json'), past = z.find((e) => e.name === 'history.json');
+    if (!main) throw new Error("Ce fichier n'est pas un projet Forge.");
+    const data = JSON.parse(await main.text());
     if (data.magic !== MAGIC2) throw new Error("Ce fichier n'est pas un projet Forge.");
-    for (const [name, b] of Object.entries(z)) {
-      if (name.startsWith('media/')) { const id = name.slice(6); media.set(id, new Blob([b as Uint8Array<ArrayBuffer>], { type: data.types?.[id] ?? '' })); }
-      else if (name.startsWith('versions/') && name.length > 9) versions.push({ file: name.slice(9), text: strFromU8(b as Uint8Array) });
+    for (const e of z) {
+      const name = e.name;
+      if (name.startsWith('media/')) { const id = name.slice(6); media.set(id, await e.blob(data.types?.[id] ?? '')); }
+      else if (name.startsWith('versions/') && name.length > 9) versions.push({ file: name.slice(9), text: await e.text() });
     }
     let history: CarriedHistory | null = null;
-    try { if (z['history.json']) history = JSON.parse(strFromU8(z['history.json'])); } catch { /* unreadable history: the project still opens */ }
+    try { if (past) history = JSON.parse(await past.text()); } catch { /* unreadable history: the project still opens */ }
     return { project: data.project, media, versions, manifest: data.manifest ?? null, history };
   }
-  const data = JSON.parse(strFromU8(bytes));
+  const data = JSON.parse(await file.text());
   if (data.magic !== MAGIC) throw new Error("Ce fichier n'est pas un projet Forge.");
   for (const [id, url] of Object.entries<string>(data.media ?? {})) media.set(id, await (await fetch(url)).blob());
   return { project: data.project, media, versions, manifest: null, history: null };

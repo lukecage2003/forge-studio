@@ -27,18 +27,21 @@ function tiles(v: Float32Array, w: number): Float32Array {
   for (let i = 0; i < v.length; i++) { const k = (Math.floor(i / w) >> 2) * tw + ((i % w) >> 2); sum[k] += v[i]; n[k]++; }
   return sum.map((x, k) => x / n[k]);
 }
+/** what is kept of an image to look for flashes: the light of each of its tiles (a small picture of an hour-long film weighs ten times more) */
+export interface Glance { l: Float32Array; r: Float32Array }
+export function glance(px: Px, width = 32): Glance { const v = light(px); return { l: tiles(v.l, width), r: tiles(v.r, width) }; }
 export interface Flashes { /** moments with more than three flashes in one second */ at: number[]; /** most flashes seen in one second */ most: number }
 /**
  * A flash = the light of a place goes up then down (or the reverse) by a tenth, the darker side not bright itself; it counts
  * when a quarter of the screen does it within the same second. Followed place by place: a drawing that slides fast under the
  * camera lights and darkens the screen at every image too, but never the same places again and again.
  */
-export function flashes(frames: { t: number; px: Px }[], width = 32): Flashes {
+export function flashes(frames: ({ t: number } & ({ px: Px } | Glance))[], width = 32): Flashes {
   const turns: { l: number[][]; r: number[][] } = { l: [], r: [] };
   const state = { l: [] as { dir: number; lo: number; hi: number }[], r: [] as { dir: number; lo: number; hi: number }[] };
   const seen = frames.map((f) => {
-    const v = light(f.px);
-    for (const [pick, step] of [['l', 0.1], ['r', 0.06]] as const) tiles(v[pick], width).forEach((x, k) => {
+    const v = 'px' in f ? glance(f.px, width) : f;
+    for (const [pick, step] of [['l', 0.1], ['r', 0.06]] as const) v[pick].forEach((x, k) => {
       const s = (state[pick][k] ??= { dir: 0, lo: x, hi: x }), t = (turns[pick][k] ??= []);
       s.lo = Math.min(s.lo, x); s.hi = Math.max(s.hi, x);
       const dark = pick === 'r' || s.lo < 0.8;

@@ -17,6 +17,7 @@ import { buttonMenu, contextMenu } from '../lib/menu';
 import { audioMenu, fxMenu, overlayMenu, selectionMenu, shotMenu, timelineMenu } from '../lib/menus';
 import { PANEL_MIME } from '../engine/panelEdit';
 import { clamp, fmtShort, fmtTime } from '../lib/util';
+import { MANY, useVisible } from '../lib/visible';
 
 const LANES: { kind: 'face' | 'video' | 'overlay' | 'text' | 'fx' | AudioKind; label: string; icon: React.ReactNode }[] = [
   { kind: 'face', label: 'Visage', icon: <ScanFace size={14} /> },
@@ -46,6 +47,9 @@ export function Timeline() {
   const adur = project.audio.reduce((m, c) => Math.max(m, c.start + c.duration), 0);
   const total = Math.max(vdur, adur, 10) + 4;
   const width = total * pps;
+  // a long video: only what is near the screen is drawn, and the zoom goes far enough to see it whole
+  const [va, vb] = useVisible(scrollRef, timed.length > MANY || project.subtitles.length > MANY * 2, pps), near = (s: number, e: number) => e >= va && s <= vb;
+  const low = Math.min(8, 1000 / total);
 
   const xToT = (clientX: number) => {
     const el = scrollRef.current!;
@@ -65,7 +69,7 @@ export function Timeline() {
 
   const fitAll = () => {
     const el = scrollRef.current;
-    if (el) setUI({ pxPerSec: clamp((el.clientWidth - 40) / Math.max(vdur, adur, 5), 8, 400) });
+    if (el) setUI({ pxPerSec: clamp((el.clientWidth - 40) / Math.max(vdur, adur, 5), low, 400) });
   };
 
   /* -------- shot drag: reorder / resize */
@@ -181,9 +185,9 @@ export function Timeline() {
   // a lane with nothing on it is not shown: « Ajouter » and the right click bring it back with its first element
   const bare = (k: string) => (k === 'overlay' ? !project.overlays?.length : k === 'text' ? !project.subtitles.length && !project.shots.some((x) => x.caption.text.trim())
     : k === 'fx' ? !project.fx?.length : k === 'voice' || k === 'music' || k === 'sfx' ? !project.audio.some((c) => c.kind === k) : false) ? ' bare' : '';
-  const step = pps > 120 ? 0.5 : pps > 50 ? 1 : pps > 20 ? 5 : 10;
+  const step = pps > 120 ? 0.5 : pps > 50 ? 1 : pps > 20 ? 5 : pps > 4 ? 10 : pps > 1 ? 60 : 300;
   const ticks: number[] = [];
-  for (let t = 0; t <= total; t += step) ticks.push(t);
+  for (let t = Math.max(0, Math.ceil(va / step) * step); t <= Math.min(total, vb); t += step) ticks.push(t);
 
   return (
     <section className={`timeline ${nothing ? 'nothing' : ''}`} aria-label="Timeline">
@@ -195,8 +199,8 @@ export function Timeline() {
         <span className="tl-meta">{project.shots.length} plans · {fmtShort(vdur)}</span>
         <div className="toolbar-spacer" />
         {sel && sel.kind !== 'aroll' && <button className="btn ghost sm menu-btn" aria-haspopup="menu" title="Ce que tu peux faire de l’élément choisi (ou clic droit dessus)" onClick={(e) => buttonMenu(e, selectionMenu())}>Actions <ChevronDown size={13} /></button>}
-        <input className="zoom-range" type="range" min={8} max={400} value={pps}
-          style={{ ['--p' as string]: ((pps - 8) / 392) * 100 + '%' }}
+        <input className="zoom-range" type="range" min={low} max={400} step={low < 8 ? 'any' : 1} value={pps}
+          style={{ ['--p' as string]: ((pps - low) / (400 - low)) * 100 + '%' }}
           onChange={(e) => setUI({ pxPerSec: +e.target.value })} aria-label="Zoom timeline" />
         <button className="icon-btn sm" onClick={fitAll} title="Tout afficher"><Maximize2 size={15} /></button>
       </div>
@@ -221,7 +225,7 @@ export function Timeline() {
 
             {/* face-cam lane (hidden on a faceless channel while the project has no face-cam rush) */}
             {showFace && <div className="tl-lane lane-face" onPointerDown={() => setUI({ selection: project.aroll ? { kind: 'aroll' } : null })}>
-              {segs.map((g, i) => (
+              {segs.map((g, i) => near(g.t, g.t + g.e - g.s) && (
                 <div key={i} className={`face-seg ${sel?.kind === 'aroll' ? 'on' : ''} ${i % 2 ? 'odd' : ''}`} style={{ left: g.t * pps, width: Math.max(1, (g.e - g.s) * pps) }} />
               ))}
               {!project.aroll && <div className="lane-empty">Ton rush face caméra (onglet Rush)</div>}
@@ -229,7 +233,7 @@ export function Timeline() {
 
             {/* video lane */}
             <div className="tl-lane lane-video" onPointerDown={() => setUI({ selection: null })}>
-              {timed.map(({ shot, start, index }, ti) => (
+              {timed.map(({ shot, start, end, index }, ti) => near(start, end) && (
                 <ShotBlock key={shot.id} shot={shot} project={project} left={start * pps} width={shot.duration * pps}
                   on={sel?.kind === 'shot' && sel.id === shot.id} index={overlay ? ti : index}
                   onMove={(e) => startShotDrag(e, shot, index, 'move')} onResize={(e) => startShotDrag(e, shot, index, 'resize')} />
@@ -240,7 +244,7 @@ export function Timeline() {
 
             {/* overlay tracks: three stacked rows, higher track on top of the picture */}
             <div className={`tl-lane lane-overlay${bare('overlay')}`}>
-              {(project.overlays ?? []).map((o) => (
+              {(project.overlays ?? []).map((o) => near(o.start, o.start + o.duration) && (
                 <div key={o.id} className={`ov-chip k-${o.source.kind} ${sel?.kind === 'overlay' && sel.id === o.id ? 'on' : ''}`}
                   style={{ left: o.start * pps, width: Math.max(6, o.duration * pps), top: `${((OVERLAY_TRACKS - o.track) / OVERLAY_TRACKS) * 100}%`, height: `${100 / OVERLAY_TRACKS}%` }}
                   title={`Piste ${o.track} · ${o.source.kind === 'panel' ? 'case' : o.source.kind === 'image' ? 'image' : 'vidéo'} · ${o.duration.toFixed(1)} s`}
@@ -271,10 +275,10 @@ export function Timeline() {
 
             {/* text lane */}
             <div className={`tl-lane lane-text${bare('text')}`}>
-              {project.subtitles.map((sb, i) => (
+              {project.subtitles.map((sb, i) => near(sb.s, sb.e) && (
                 <div key={'sub' + i} className="cap-chip sub" style={{ left: sb.s * pps + 1, width: Math.max(4, (sb.e - sb.s) * pps - 2) }} title={sb.text}>{sb.text}</div>
               ))}
-              {timed.filter((t) => t.shot.caption.text.trim()).map(({ shot, start }) => (
+              {timed.filter((t) => near(t.start, t.end) && t.shot.caption.text.trim()).map(({ shot, start }) => (
                 <div key={shot.id} className={`cap-chip ${sel?.kind === 'shot' && sel.id === shot.id ? 'on' : ''}`}
                   style={{ left: start * pps + 1, width: shot.duration * pps - 2 }}
                   onContextMenu={(e) => contextMenu(e, shotMenu(shot.id), 'Plan')}
@@ -286,7 +290,7 @@ export function Timeline() {
 
             {/* effects lane */}
             <div className={`tl-lane lane-fx${bare('fx')}`}>
-              {(project.fx ?? []).map((f) => (
+              {(project.fx ?? []).map((f) => near(f.start, f.start + f.duration) && (
                 <div key={f.id} className={`fx-chip ${sel?.kind === 'fx' && sel.id === f.id ? 'on' : ''}`}
                   style={{ left: f.start * pps, width: Math.max(6, f.duration * pps) }}
                   onContextMenu={(e) => contextMenu(e, fxMenu(f.id), f.text || FX_LABEL[f.kind])}
@@ -313,8 +317,8 @@ export function Timeline() {
 
             {(['voice', 'music', 'sfx'] as AudioKind[]).map((k) => (
               <div key={k} className={`tl-lane lane-${k}${bare(k)}`}>
-                {project.audio.filter((c) => c.kind === k).map((c) => (
-                  <ClipBlock key={c.id} clip={c} pps={pps} on={sel?.kind === 'audio' && sel.id === c.id}
+                {project.audio.filter((c) => c.kind === k && near(c.start, c.start + c.duration)).map((c) => (
+                  <ClipBlock key={c.id} clip={c} pps={pps} seen={[va, vb]} on={sel?.kind === 'audio' && sel.id === c.id}
                     onDown={(e, m) => startClipDrag(e, c, m)} />
                 ))}
               </div>
@@ -347,7 +351,8 @@ function ShotBlock({ shot, project, left, width, on, index, onMove, onResize }: 
 }) {
   const [over, setOver] = useState(false);
   const page = project.pages.find((p) => p.id === shot.pageId);
-  const a = page && getImage(page.mediaId);
+  // the whole hour on the screen: a shot is a few pixels wide, its colour is enough
+  const a = width > 5 ? page && getImage(page.mediaId) : undefined;
   const H = 52;
   let tiles: React.ReactNode = null;
   if (page && a) {
@@ -379,16 +384,18 @@ function ShotBlock({ shot, project, left, width, on, index, onMove, onResize }: 
   );
 }
 
-function ClipBlock({ clip, pps, on, onDown }: {
-  clip: AudioClip; pps: number; on: boolean; onDown: (e: React.PointerEvent, m: 'move' | 'l' | 'r') => void;
+function ClipBlock({ clip, pps, seen, on, onDown }: {
+  clip: AudioClip; pps: number; seen: [number, number]; on: boolean; onDown: (e: React.PointerEvent, m: 'move' | 'l' | 'r') => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const w = Math.max(4, clip.duration * pps);
+  // a take of an hour: its waveform is drawn near the screen only, as sharp as the one of a short take
+  const from = w > 4000 && Number.isFinite(seen[0]) ? clamp((seen[0] - clip.start) * pps, 0, w) : 0, wide = w > 4000 && Number.isFinite(seen[1]) ? clamp((seen[1] - clip.start) * pps, from + 1, w) - from : w;
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
     const pk = peaks(clip.mediaId);
-    const cw = Math.min(4000, Math.round(w));
+    const cw = Math.min(4000, Math.round(wide));
     c.width = cw;
     c.height = 36;
     const x = c.getContext('2d')!;
@@ -398,16 +405,16 @@ function ClipBlock({ clip, pps, on, onDown }: {
     const style = getComputedStyle(c);
     x.fillStyle = style.color;
     for (let i = 0; i < cw; i += 2) {
-      const tt = clip.offset + (i / cw) * clip.duration;
+      const tt = clip.offset + ((from + (i / cw) * wide) / w) * clip.duration;
       const v = pk[Math.min(pk.length - 1, Math.floor((tt / clip.sourceDuration) * pk.length))] ?? 0;
       const hh = Math.max(1, v * 34);
       x.fillRect(i, 18 - hh / 2, 1.4, hh);
     }
-  }, [clip.mediaId, clip.offset, clip.duration, clip.sourceDuration, w]);
+  }, [clip.mediaId, clip.offset, clip.duration, clip.sourceDuration, w, from, wide]);
   return (
     <div className={`clip-block k-${clip.kind} ${on ? 'on' : ''}`} style={{ left: clip.start * pps, width: w }} onPointerDown={(e) => onDown(e, 'move')}
       onContextMenu={(e) => contextMenu(e, audioMenu(clip.id), clip.name)}>
-      <canvas ref={ref} className="wave" />
+      <canvas ref={ref} className="wave" style={wide < w ? { left: from, right: 'auto', width: wide } : undefined} />
       <span className="clip-name">{clip.name}</span>
       <div className="trim l" onPointerDown={(e) => onDown(e, 'l')} />
       <div className="trim r" onPointerDown={(e) => onDown(e, 'r')} />

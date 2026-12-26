@@ -315,6 +315,13 @@ Forge s'adapte au temps de calcul, pas à la qualité : un PC modeste attend plu
 
 **Masquer sa voix** (`src/engine/disguise.ts`) : clic droit sur la voix → *Masquer ma voix* (Proche, Éloignée, Grave), ou Exporter → *Masquer ma voix*. La hauteur et le timbre changent période par période (TD-PSOLA, écrit dans Forge, sans dépendance) ; mots, durée et sous-titres ne bougent pas. La voix masquée a sa propre finition (graves réguliers, mots en avant, compression légère) à la place de la voix radio, et les consonnes sourdes restent celles de la prise. La prise d'origine reste intacte dans le projet : ne partage pas ce fichier. Si la voix ne peut pas être masquée, l'export s'arrête. Le choix est gardé pour les projets suivants. Ce n'est pas un anonymat total : la façon de parler reste.
 
+**Vidéos de plus d'une heure** (YouTube) : rien n'est jamais chargé en entier, tout avance par passages. Au-delà de 10 minutes, Forge change de façon de travailler sans changer le résultat :
+- **Pages** : seules celles qu'on regarde sont dépliées en mémoire, les autres dorment et se réveillent en quelques millisecondes (`src/engine/pageMemory.ts`).
+- **Voix** : nettoyée et changée de timbre par morceaux de deux minutes coupés dans les silences, avec un seul réglage pour toute la prise (`longTake.ts`). Le résultat reste sur le disque : la voix n'est préparée qu'une fois (`keptVoice.ts`).
+- **Son final** : mixé minute par minute, puis mis à son volume (`longMix.ts`). Mesuré contre le mixage d'un seul bloc : écart de −119 dB, c'est-à-dire le même son.
+- **Fichier vidéo** : écrit sur le disque pendant l'export, jamais gardé en mémoire (`filmFile.ts`). Le fichier de projet et le lot à publier peuvent dépasser 4 Go (`src/lib/bigZip.ts`).
+- **Ligne de temps** : seule la partie visible est dessinée ; « Tout afficher » montre l'heure entière.
+
 ## Parler à l'assistant
 
 *Outils → Assistant de montage* : une vraie conversation. Sans aucune IA branchée, il répond déjà sur le montage (« où je parle de Thor ? »), dit ce qui ne va pas avec les corrections à appliquer, lit les demandes précises (« plan 3 : 4 s, transition fondu ») et ouvre les outils de Forge demandés en français. Avec une IA activée (carte graphique ou offre gratuite), il discute aussi du script. Rien ne change sans ton accord ; « oui » applique ce qu'il vient de proposer.

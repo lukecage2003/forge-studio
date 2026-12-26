@@ -7,11 +7,12 @@ import { amend, getState, redo, undo, update } from '../store';
 import { directEdit, directState, missing, cleanVoice, STEPS } from '../lib/direct';
 import { CLAUDE, panelsOf, timesSaid, withDirected, type CamMove, type Directed, type Show } from '../engine/directed';
 import { overlap, panelOf, plain } from '../engine/corrections';
-import { storySentences, type Sentence } from '../engine/narration';
+import { narration, storySentences, type Sentence } from '../engine/narration';
+import { isBreaking, MOMENT_FR, type Air, type Breaking, type Edge, type MomentKind } from '../engine/moments';
 import { MIX_FR, type MixKind } from '../engine/mix';
 import { withPanel, withStyle } from '../engine/staging';
 import { videoDuration } from '../engine/timeline';
-import { PAGE_KINDS, type PageKind, type Project, type Rect } from '../types';
+import { PAGE_KINDS, type PageKind, type Project, type Rect, type Shot } from '../types';
 
 type Part = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 export interface Answer { content: Part[]; isError?: boolean; /** still at work: the extension asks again before it answers Claude */ encore?: boolean }
@@ -24,8 +25,10 @@ const ROOM = 900_000;
 
 const MOVES: Record<string, CamMove> = { glisser: 'travel', approcher: 'push', reculer: 'open', descendre: 'tilt', tenir: 'card' };
 const MOVE_FR: Record<string, string> = { travel: 'glisse', push: 'approche', open: 'recule', tilt: 'glisse', page: 'recule', card: 'tenu' };
-const STYLES = ['duo', 'pile', 'regard', 'detail', 'plein', 'mur'];
+const STYLES = ['duo', 'pile', 'regard', 'detail', 'plein', 'mur', 'rafale', 'suite'];
+const EDGES = ['casse', 'tremble', 'doux'], AIRS = ['pluie', 'neige', 'braises'];
 const kindOf = (k?: PageKind) => (k ? PAGE_KINDS[k].label.toLowerCase() : 'hors récit');
+const strong = (s: Shot) => { const k = s.stage?.moment?.kind ?? (isBreaking(s.transition) ? s.transition : null); return k ? MOMENT_FR[k].toLowerCase() : ''; };
 const sec = (t: number) => t.toFixed(1).replace('.', ',');
 
 /* ---------------------------------------------------------------- names */
@@ -117,7 +120,7 @@ async function seeEdit(a: Args): Promise<Answer> {
   const want = new Set((Array.isArray(a.plans) && a.plans.length ? a.plans : shots.slice(0, 8).map((s) => s.n)).map(Number)), list = shots.filter((s) => want.has(s.n)).slice(0, 16);
   if (!list.length) return say(`Le montage a ${shots.length} plans.`, true);
   const pics = await fitting((k, q) => sheetPictures(p, list, k, q)), by = new Map(p.shots.map((s) => [s.id, s]));
-  const rows = list.map((s) => { const x = by.get(s.id)!, mix = x.stage?.mix?.kind; return `Plan ${s.n} · ${sec(s.start)}–${sec(s.end)} s · ${x.pageId ? nameOf(panels, x.pageId, panelOf(x)) : 'sans case'}${x.stage ? ` · ${MOVE_FR[x.stage.treat] ?? x.stage.treat}` : ''}${mix ? ` · style ${MIX_FR[mix].toLowerCase()}` : ''} · « ${s.said || 'sans voix'} »`; });
+  const rows = list.map((s) => { const x = by.get(s.id)!, mix = x.stage?.mix?.kind; return `Plan ${s.n} · ${sec(s.start)}–${sec(s.end)} s · ${x.pageId ? nameOf(panels, x.pageId, panelOf(x)) : 'sans case'}${x.stage ? ` · ${MOVE_FR[x.stage.treat] ?? x.stage.treat}` : ''}${mix ? ` · style ${MIX_FR[mix].toLowerCase()}` : ''}${strong(x) ? ` · moment fort : ${strong(x)}` : ''} · « ${s.said || 'sans voix'} »`; });
   return { content: [{ type: 'text', text: `${shots.length} plans en tout. Chaque image est prise au milieu du plan.\n${rows.join('\n')}` }, ...pics] };
 }
 
@@ -183,6 +186,16 @@ async function correct(a: Args): Promise<Answer> {
     if (c.style === 'seule' || STYLES.includes(String(c.style))) {
       const y = withStyle(x, shot.id, c.style === 'seule' ? null : (c.style as MixKind));
       if (y) x = y; else notes.push(`plan ${no} : cette case ne se prête pas au style « ${String(c.style)} », il reste comme avant`);
+    }
+    const asked = String(c.moment ?? '');
+    if (asked === 'aucun' || asked in MOMENT_FR) {
+      const M = await import('../engine/moments'), k = asked === 'aucun' ? null : (asked as MomentKind | Breaking);
+      const base = k && x.shots.find((q) => q.id === shot.id)?.stage?.mix ? withStyle(x, shot.id, null) ?? x : x, y = M.withMoment(base, shot.id, k, narration(base).sentences.flatMap((q) => q.words));
+      if (y) x = y; else notes.push(`plan ${no} : cette case ne se prête pas au moment « ${asked} », elle reste comme avant`);
+    }
+    if (Array.isArray(c.ambiance)) {
+      const { withTouch } = await import('../engine/moments'), l = c.ambiance.map(String);
+      x = withTouch(x, shot.id, { edge: (EDGES.find((k) => l.includes(k)) as Edge) ?? null, air: (AIRS.find((k) => l.includes(k)) as Air) ?? null, hush: l.includes('etouffee'), echo: l.includes('echo'), drums: l.includes('sans_batterie') });
     }
     const show = showOf(c.montrer, at.rect);
     if (show) {

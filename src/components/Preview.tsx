@@ -16,7 +16,7 @@ import { download, fmtTime } from '../lib/util';
 import { buttonMenu, contextMenu, tidy } from '../lib/menu';
 import { shotMenu } from '../lib/menus';
 import { loadSegmenter, segmenterReady } from '../engine/segment';
-import { notifyMedia } from '../engine/media';
+import { notifyMedia, wakeImages } from '../engine/media';
 import { ensureLayers } from '../engine/layers';
 import { shotAt } from '../engine/timeline';
 
@@ -115,6 +115,12 @@ export function Preview() {
     }
   }, [renderer, project, t, mv, fontsReady, playing, ready3D]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { drawMs.current = []; lastFrame.current = 0; setLiveScale(playing ? Math.min(baseScale, playScale.current) : baseScale); }, [playing]);
+
+  // a long film keeps only part of its pages decoded: those of the shots to come are woken before their turn
+  useEffect(() => {
+    const tl = layoutShots(project), cur = shotAt(tl, t, !!project.aroll), i = cur ? tl.indexOf(cur) : -1, of = new Map(project.pages.map((g) => [g.id, g]));
+    void wakeImages(tl.slice(Math.max(0, i), i + 4).flatMap(({ shot }) => { const g = shot.pageId ? of.get(shot.pageId) : null; return g ? [g.mediaId, ...(g.fine ? [g.fine] : [])] : []; }));
+  }, [project, Math.floor(t)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 2.5D layers of the shot on screen (and the next one) are prepared on the fly
   useEffect(() => {

@@ -96,6 +96,21 @@ function candidates(it: CapItem, W: number, H: number, sides: boolean): Cand[] {
   return out.sort((a, b) => a.cost - b.cost).slice(0, 60);
 }
 
+/**
+ * A long edit solved by passages: where each begins (index of its first caption). Up to 600 captions, one passage: the
+ * whole edit at once. Beyond, about sixty captions each, cut where a new shot begins, where a move costs least anyway.
+ */
+export function passagesOf(captions: number[], shots: number[], size = 60): number[] {
+  if (captions.length <= 600) return captions.length ? [0] : [];
+  const out = [0]; let k = 0;
+  for (let i = 1; i < captions.length; i++) {
+    while (k < shots.length && shots[k] <= captions[i - 1] + 1e-6) k++;
+    const fresh = k < shots.length && shots[k] <= captions[i] + 1e-6, long = i - out[out.length - 1];
+    if ((fresh && long >= size) || long >= size * 3) out.push(i);
+  }
+  return out;
+}
+
 /** a place for every caption: the cheapest path through the edit (what is hidden + how much the words move) */
 export function placeCaptions(items: CapItem[], W: number, H: number, opt: { sides?: boolean } = {}): Spot[] {
   if (!items.length) return [];

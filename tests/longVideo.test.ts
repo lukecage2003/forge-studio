@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { limit, Limiter, measureLoudness, Meter } from '../src/engine/loudness';
+import { inPieces, levelTake, takeCuts } from '../src/engine/longTake';
+import { packVoice, unpackVoice, voiceOfKey } from '../src/engine/keptVoice';
+import { pageBudget, toSleep } from '../src/engine/pageMemory';
+import { flashes, glance } from '../src/engine/pictureCheck';
+import { rng } from '../src/engine/rng';
+
+const SR = 48000;
+/** something like a voice over a music: bursts, silences, peaks over the ceiling */
+function sound(sec: number, seed: number): Float32Array {
+  const r = rng(seed), x = new Float32Array(Math.round(sec * SR));
+  for (let i = 0; i < x.length; i++) { const t = i / SR, talk = Math.sin(t * 1.7) > -0.3 ? 1 : 0.02; x[i] = talk * (0.35 * Math.sin(2 * Math.PI * 180 * t) + 0.25 * Math.sin(2 * Math.PI * 2100 * t + Math.sin(t * 9))) + (r() - 0.5) * 0.2 * talk + (i % 31000 < 40 ? 0.5 : 0); }
+  return x;
+}
+const cut = (ch: Float32Array[], sizes: number[]) => { const out: Float32Array[][] = []; let a = 0, k = 0; while (a < ch[0].length) { const n = sizes[k++ % sizes.length]; out.push(ch.map((c) => c.subarray(a, a + n))); a += n; } return out; };
+const join = (parts: Float32Array[][]) => parts[0].map((_, c) => { const n = parts.reduce((s, p) => s + p[c].length, 0), o = new Float32Array(n); let a = 0; for (const p of parts) { o.set(p[c], a); a += p[c].length; } return o; });
+
+describe('the sound of a long film, in pieces', () => {
+  const ch = [sound(14, 3), sound(14, 8)];
+  it('measures the same loudness as the whole sound', () => {
+    const whole = measureLoudness(ch, SR), m = new Meter(SR); for (const p of cut(ch, [SR * 2.5, 7777, SR * 3 + 1])) m.feed(p);
+    const r = m.result();
+    expect(r.integrated).toBeCloseTo(whole.integrated, 3); expect(r.peak).toBe(whole.peak); expect(Math.abs(r.lra - whole.lra)).toBeLessThan(0.1);
+  });
+  it('limits the peaks exactly as on the whole sound, whatever the pieces', () => {
+    const whole = limit(ch, SR, 9, -1.5), L = new Limiter(SR, 9, -1.5), got = join([...cut(ch, [50000, 100, 239, 120001]).map((p) => L.push(p)), L.end()]);
+    expect(got[0].length).toBe(ch[0].length);
+    let worst = 0; for (let c = 0; c < 2; c++) for (let i = 0; i < got[c].length; i++) worst = Math.max(worst, Math.abs(got[c][i] - whole[c][i]));
+    expect(worst).toBeLessThan(1e-5);
+    expect(got[0].every((v) => Math.abs(v) <= 10 ** (-1.5 / 20) + 1e-6)).toBe(true);
+  });
+});
+
+describe('a voice of an hour, a few minutes at a time', () => {
+  const sr = 8000, x = new Float32Array(sr * 60).map((_, i) => { const t = i / sr; return (t % 5 < 4.4 ? 0.3 : 0.0005) * Math.sin(2 * Math.PI * 170 * t); });
+  it('is cut in the silences', () => {
+    const cuts = takeCuts(x, sr, 12, 3);
+    expect(cuts.length).toBe(4);
+    for (const c of cuts) { const u = (c / sr) % 5; expect(u).toBeGreaterThan(4.4); expect(u).toBeLessThan(5); }
+  });
+  it('comes back whole: same length, same instants, no seam', async () => {
+    let n = 0; const got = await inPieces([x], sr, async (p) => { n++; return p.map((c) => c.map((v) => v * 0.5)); }, undefined, takeCuts(x, sr, 12, 3));
+    expect(n).toBe(5); let worst = 0; for (let i = 0; i < x.length; i++) worst = Math.max(worst, Math.abs(got[0][i] - x[i] * 0.5));
+    expect(worst).toBeLessThan(1e-6);
+  });
+  it('reaches its loudness without a copy of the whole', async () => {
+    const y = [sound(40, 5)]; await levelTake(y, SR, -16, -1.5);
+    const l = measureLoudness(y, SR); expect(Math.abs(l.integrated + 16)).toBeLessThan(0.3); expect(l.peakDb).toBeLessThan(-1.49);
+  });
+});
+
+it('a finished voice is kept on the disk and comes back the same', async () => {
+  const x = sound(3, 9).map((v) => v * 0.6), b = packVoice({ ch: [x], sr: SR, about: { report: null, note: 'été' } }), v = (await unpackVoice<{ note: string }>(b))!;
+  expect(v.sr).toBe(SR); expect(v.about.note).toBe('été'); expect(v.ch[0].length).toBe(x.length);
+  let worst = 0; for (let i = 0; i < x.length; i++) worst = Math.max(worst, Math.abs(v.ch[0][i] - x[i]));
+  expect(worst).toBeLessThan(1 / 60000); expect(await unpackVoice(b.slice(0, b.size - 100))).toBeNull(); expect(voiceOfKey('voix:m_1|1|m_1:auto')).toBe('m_1'); expect(voiceOfKey('m_1')).toBeNull();
+});
+
+describe('the pages of a long film', () => {
+  const page = (id: string, used: number) => ({ id, used, bytes: 24e6 });
+  it('sends to sleep the ones nobody looked at for the longest, never the ones about to be filmed', () => {
+    const all = [page('a', 1), page('b', 9), page('c', 3), page('d', 5)];
+    expect(toSleep(all, 50e6)).toEqual(['a', 'c']);
+    expect(toSleep(all, 50e6, new Set(['a']))).toEqual(['c', 'd']);
+    expect(toSleep(all, 200e6)).toEqual([]);
+  });
+  it('a usual video never sleeps: two issues fit in the memory of any recent computer', () => {
+    expect(toSleep(Array.from({ length: 44 }, (_, i) => page('p' + i, i)), pageBudget(8))).toEqual([]);
+    expect(pageBudget(4)).toBeLessThan(pageBudget(8)); expect(pageBudget(null)).toBe(pageBudget(8));
+  });
+});
+
+it('flashes are found the same from what is kept of each image', () => {
+  const px = (v: number) => { const a = new Uint8ClampedArray(32 * 56 * 4); for (let i = 0; i < a.length; i += 4) { a[i] = a[i + 1] = a[i + 2] = v; a[i + 3] = 255; } return a; };
+  const film = Array.from({ length: 60 }, (_, i) => ({ t: i / 30, px: px(i % 4 < 2 ? 20 : 230) }));
+  const a = flashes(film), b = flashes(film.map((f) => ({ t: f.t, ...glance(f.px) })));
+  expect(a.at.length).toBeGreaterThan(0); expect(b).toEqual(a);
+});

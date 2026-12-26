@@ -4,9 +4,9 @@
  * and the last frames are exactly the drawing. Lettering and balloons stay still, as printed.
  * Needs a depth map (engine/vision) and WebGL; without them the panel is simply shown.
  */
-import type { Project, Rect, Shot } from '../types';
+import type { Page, Project, Rect, Shot } from '../types';
 import { drawGlTransition } from './gl';
-import { getImage, notifyMedia } from './media';
+import { getImage, notifyMedia, type ImageAsset } from './media';
 import { depthMap } from './layers';
 
 interface Deep { art: HTMLCanvasElement; depth: HTMLCanvasElement }
@@ -17,7 +17,15 @@ export function deepFor(p: Project, s: Shot): Deep | null { const v = cache.get(
 
 export async function ensureDeep(p: Project, s: Shot, onLoad?: (pr: number) => void): Promise<void> {
   const g = p.pages.find((x) => x.id === s.pageId), k = key(p, s), page = g && getImage(g.mediaId);
-  if (!g || !page || cache.has(k)) return;
+  if (!g || !page) return;
+  const had = cache.get(k);
+  // looked at again: it goes last among those that may leave
+  if (had) { if (typeof had === 'object') { cache.delete(k); cache.set(k, had); } return jobs.get(k); }
+  const job = make3d(p, s, g, page, k, onLoad).finally(() => jobs.delete(k)); jobs.set(k, job);
+  return job;
+}
+const jobs = new Map<string, Promise<void>>();
+async function make3d(p: Project, s: Shot, g: Page, page: ImageAsset, k: string, onLoad?: (pr: number) => void): Promise<void> {
   cache.set(k, 'pending');
   const map = await depthMap(p, s, onLoad).catch(() => null);
   if (!map) { cache.set(k, 'none'); return; }
