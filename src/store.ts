@@ -54,6 +54,8 @@ export interface UIState {
   storyboardOpen?: boolean;
   /** voice-over studio with the prompter */
   recordOpen?: boolean;
+  /** a script on its way from the Encyclopédie, why it did not come, or one just sent (components/EncycloPanel) */
+  encyclo?: { step: 'attente' } | { step: 'echec'; why: import('./lib/encyclopedie').EncycloFail } | { step: 'propose'; title: string; no: () => void };
   /** several projects produced one after the other */
   batchOpen?: boolean;
   /** ready to publish: checks, TikTok + Reels export, hooks, two parts, other language */

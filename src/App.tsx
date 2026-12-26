@@ -54,6 +54,7 @@ import { Opening } from './components/Opening';
 import { installLiveness } from './lib/liveness';
 import { installClaude } from './claude/link';
 import { TwoTabs } from './components/TwoTabs';
+import { EncycloPanel } from './components/EncycloPanel';
 import { ShortcutSheet } from './components/Shortcuts';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { installGlobalHandlers } from './lib/errors';
@@ -131,7 +132,7 @@ export default function App() {
       // opened by « Envoyer à Forge » in the Encyclopédie Comics: its script and pages come in
       // the tools install themselves in the background, a moment after the opening
       void Promise.all([import('./lib/autoInstall'), import('./production/orchestrator')]).then(([a, o]) => a.installSoon(o.forgeBusy, (t) => toast(t))).catch(() => {});
-      try { const { importFromLaunchUrl } = await import('./lib/encyclopedie'); await importFromLaunchUrl(); } catch (e) { console.warn('Encyclopédie :', e); }
+      try { const { importFromLaunchUrl, watchEncyclopedie } = await import('./lib/encyclopedie'); await importFromLaunchUrl(); watchEncyclopedie(); } catch (e) { console.warn('Encyclopédie :', e); }
     })();
   }, []);
 
@@ -269,6 +270,7 @@ export default function App() {
       <Toasts />
       <StaleVersion />
       <TwoTabs />
+      <EncycloPanel />
     </div>
   );
 }

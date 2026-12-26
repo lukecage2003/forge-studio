@@ -1,6 +1,7 @@
 import { getState, setUI, update } from '../store';
 import { toast } from '../components/Toast';
 import { cueLook } from '../engine/sourceHints';
+import { inPcApp } from './pcApp';
 import type { Background, Project } from '../types';
 
 const BACKGROUNDS: Background[] = ['blur', 'color', 'page', 'halftone', 'paper'];
@@ -14,10 +15,30 @@ const BACKGROUNDS: Background[] = ['blur', 'color', 'page', 'halftone', 'paper']
  * « accès au réseau local » permission:
  *  1. fetch from http://127.0.0.1:8777 (works once the permission is granted, and for the manual button);
  *  2. the Studio window that opened Forge hands over the script and the page images itself (postMessage):
- *     no network, no permission. Only messages from the Encyclopédie's own address are accepted.
+ *     no network, no permission. Only messages from a program of this computer are accepted, whatever its port.
+ * The PC app reads it through the program instead (desktop/encyclopedie.cjs): nothing to allow.
  */
 export const ENCYCLO = 'http://127.0.0.1:8777';
-const ENCYCLO_ORIGINS = ['http://localhost:8777', 'http://127.0.0.1:8777'];
+const KEY = 'forge.encyclo', TAKEN = 'forge.encyclo.pris';
+const keep = (k: string, v?: string) => { try { if (v !== undefined) localStorage.setItem(k, v); return localStorage.getItem(k) ?? ''; } catch { return ''; } };
+
+/** « localhost:8790 » → its address, when it is one of this computer (the Encyclopédie is never elsewhere); null otherwise */
+export function localAddress(x: string): string | null {
+  try {
+    const u = new URL(/^[a-z]+:\/\//i.test(x.trim()) ? x.trim() : `http://${x.trim()}`);
+    return /^https?:$/.test(u.protocol) && /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/.test(u.hostname) ? u.origin : null;
+  } catch { return null; }
+}
+/** where it is looked for: the address that last answered (or given by the user), then the usual one, under its two names */
+export const encycloAddresses = () => [...new Set([localAddress(keep(KEY)), ENCYCLO, 'http://localhost:8777'].filter((x): x is string => !!x))];
+export const setEncycloAddress = (x: string) => { const a = localAddress(x); if (a) keep(KEY, a); return a; };
+
+/** in the PC app the program reads it (desktop/encyclopedie.cjs): no permission to ask the browser for */
+const ask = (url: string) => (inPcApp() ? fetch(`/__encyclopedie/?u=${encodeURIComponent(url)}`) : fetch(url, { cache: 'no-store' }));
+
+/** why nothing came: nothing sent from the Studio, no answer, refused by the browser, or an address that is not this computer's */
+export type EncycloFail = 'rien' | 'absent' | 'refus' | 'adresse' | 'vide';
+export class EncycloError extends Error { readonly code: EncycloFail; constructor(code: EncycloFail, message: string) { super(message); this.code = code; } }
 
 export interface EncycloPage { comic_id: number; page: number; label: string; name: string; url: string }
 export interface EncycloSource { label: string; pages: number[]; writers?: string[]; artists?: string[] }
@@ -71,22 +92,43 @@ export function sourceLine(s: EncycloSource): string {
   return `${s.label}, p. ${s.pages.join(', ')}${who ? ` — ${who}` : ''}`;
 }
 
-export async function fetchEncyclopedie(base = ENCYCLO): Promise<EncycloPackage> {
-  let r: Response;
-  try {
-    r = await fetch(`${base}/api/forge/last`, { cache: 'no-store' });
-  } catch {
-    throw new Error('Encyclopédie Comics injoignable : ouvre-la, puis clique « Envoyer à Forge » dans son Studio vidéo (ou autorise l’accès au réseau local quand le navigateur le demande).');
-  }
-  if (r.status === 404) throw new Error('Aucun script reçu : dans l’Encyclopédie, ouvre le Studio vidéo et clique « Envoyer à Forge ».');
-  if (!r.ok) throw new Error(`Encyclopédie Comics : erreur ${r.status}`);
-  const pkg = (await r.json()) as EncycloPackage;
-  if (!pkg.narration?.trim()) throw new Error('Le script reçu est vide.');
-  return pkg;
+/** the browser was told never to let Forge reach this computer (its name changed over the versions of Chrome) */
+async function refused(): Promise<boolean> {
+  if (inPcApp() || typeof navigator === 'undefined' || !navigator.permissions) return false;
+  for (const name of ['local-network-access', 'loopback-network', 'local-network'])
+    try { if ((await navigator.permissions.query({ name: name as PermissionName })).state === 'denied') return true; } catch { /* unknown to this browser */ }
+  return false;
 }
+
+export async function fetchEncyclopedie(base?: string): Promise<EncycloPackage> {
+  let nothing = false;
+  for (const at of base ? [base] : encycloAddresses()) {
+    let pkg: EncycloPackage;
+    try {
+      const r = await ask(`${at}/api/forge/last`);
+      if (r.status === 404) { nothing = true; continue; }
+      if (!r.ok) continue;
+      pkg = (await r.json()) as EncycloPackage;
+    } catch { continue; }  // closed, or another program at this address
+    if (!pkg?.narration?.trim()) throw new EncycloError('vide', 'Le script reçu est vide.');
+    if (!base) setEncycloAddress(at);
+    return pkg;
+  }
+  if (nothing) throw new EncycloError('rien', 'Aucun script reçu : dans l’Encyclopédie, ouvre le Studio vidéo et clique « Envoyer à Forge ».');
+  if (await refused()) throw new EncycloError('refus', 'Ton navigateur empêche Forge de parler à l’Encyclopédie.');
+  throw new EncycloError('absent', 'Encyclopédie Comics injoignable : ouvre-la, puis clique « Envoyer à Forge » dans son Studio vidéo (ou autorise l’accès au réseau local quand le navigateur le demande).');
+}
+/** a page of the last script, from the address that gave it */
+export async function encycloImage(pg: EncycloPage): Promise<Blob | null> {
+  const r = await ask(new URL(pg.url, encycloAddresses()[0]).href);
+  return r.ok ? r.blob() : null;
+}
+/** one « Envoyer à Forge », to know it again */
+const stamp = (p: EncycloPackage) => `${p.sent_at ?? ''}|${p.title ?? ''}|${p.narration.length}`;
 
 /** Puts a received script and its pages in the open project (undoable; pages already there are not doubled). */
 export async function applyEncyclopedie(pkg: EncycloPackage, getImage: (pg: EncycloPage, i: number) => Promise<Blob | null>, o: { prompter?: boolean } = {}) {
+  keep(TAKEN, stamp(pkg));
   // the video speaks the script's language (transcription, subtitles, publication text)
   const { detectLang } = await import('../engine/lang');
   const lang = /^en/i.test(pkg.lang ?? '') ? 'en' : /^fr/i.test(pkg.lang ?? '') ? 'fr' : detectLang(pkg.narration);
@@ -112,41 +154,85 @@ export async function applyEncyclopedie(pkg: EncycloPackage, getImage: (pg: Ency
   return { pages: files.length, missing, words };
 }
 
-/** Manual button / Ctrl+K: reads the last script from the Encyclopédie over the local network. */
-export async function importFromEncyclopedie(base = ENCYCLO): Promise<boolean> {
+/** what the user sees meanwhile (components/EncycloPanel): on its way, or why it did not come */
+const failed = (e: unknown) => setUI({ encyclo: { step: 'echec', why: e instanceof EncycloError ? e.code : 'absent' } });
+
+/** Manual button / Ctrl+K: reads the last script from the Encyclopédie. */
+export async function importFromEncyclopedie(): Promise<boolean> {
+  setUI({ encyclo: { step: 'attente' } });
   let pkg: EncycloPackage;
-  try { pkg = await fetchEncyclopedie(base); } catch (e) { toast((e as Error).message, 'error'); return false; }
-  await applyEncyclopedie(pkg, async (pg) => { const r = await fetch(base + pg.url); return r.ok ? r.blob() : null; });
+  try { pkg = await fetchEncyclopedie(); } catch (e) { failed(e); return false; }
+  setUI({ encyclo: undefined });
+  await applyEncyclopedie(pkg, encycloImage);
   return true;
 }
 
-/** Asks the Studio window that opened Forge for its script; resolves null when no answer comes. */
-function receiveFromOpener(timeoutMs = 20000): Promise<{ pkg: EncycloPackage; images: (Blob | null)[] } | null> {
+type Handed = { pkg: EncycloPackage; images: (Blob | null)[] };
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** The Studio window that opened Forge hands its script over, whatever its address on this computer. */
+function fromOpener(): { got: Promise<Handed | EncycloError>; stop: () => void } | null {
   const opener = window.opener as Window | null;
-  if (!opener) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    const done = (v: { pkg: EncycloPackage; images: (Blob | null)[] } | null) => { window.removeEventListener('message', onMsg); clearTimeout(timer); resolve(v); };
+  if (!opener) return null;
+  let stop = () => {};
+  const got = new Promise<Handed | EncycloError>((resolve) => {
+    // « ready » says nothing about the user: it may go to any address. It is said again to a Studio still getting its pages ready.
+    const say = () => { try { opener.postMessage({ type: 'forge:pret' }, '*'); } catch { /* closed */ } };
+    const again = [2500, 8000].map((ms) => window.setTimeout(say, ms));
     const onMsg = (e: MessageEvent) => {
-      if (!ENCYCLO_ORIGINS.includes(e.origin) || e.source !== opener) return;
       const d = e.data as { type?: string; pkg?: EncycloPackage; images?: (Blob | null)[] };
-      if (d?.type === 'encyclopedie:paquet' && d.pkg?.narration) done({ pkg: d.pkg, images: d.images ?? [] });
+      if (e.source !== opener || d?.type !== 'encyclopedie:paquet' || !d.pkg?.narration?.trim()) return;
+      stop();
+      if (!setEncycloAddress(e.origin)) { resolve(new EncycloError('adresse', e.origin)); return; }
+      resolve({ pkg: d.pkg, images: d.images ?? [] });
     };
-    const timer = window.setTimeout(() => done(null), timeoutMs);
+    stop = () => { window.removeEventListener('message', onMsg); again.forEach(clearTimeout); };
     window.addEventListener('message', onMsg);
-    // the target origin must match exactly: one of the two is the Encyclopédie, the other message is dropped
-    for (const o of ENCYCLO_ORIGINS) { try { opener.postMessage({ type: 'forge:pret' }, o); } catch { /* closed */ } }
+    say();
   });
+  return { got, stop };
 }
 
 /** Opened from the Encyclopédie (?depuis=encyclopedie): import once, then clean the address. */
 export async function importFromLaunchUrl(): Promise<void> {
   const u = new URL(window.location.href);
   if (u.searchParams.get('depuis') !== 'encyclopedie') return;
+  setUI({ encyclo: { step: 'attente' } });
+  // 1. the Studio window hands the script over directly (no network permission needed); 2. else this computer's network
+  const hand = fromOpener(), never = new Promise<never>(() => {});
+  const net = wait(hand ? 6000 : 0).then(() => fetchEncyclopedie()).then((pkg) => ({ pkg }), (e: unknown) => (e instanceof EncycloError ? e : new EncycloError('absent', String(e))));
+  let r: Handed | { pkg: EncycloPackage } | EncycloError = await Promise.race([hand?.got ?? never, net]);
+  if (r instanceof EncycloError && r.code !== 'adresse' && hand) { const no = r; r = await Promise.race([hand.got, wait(12000).then(() => no)]); }
+  hand?.stop();
+  if (r instanceof EncycloError) { failed(r); return; }   // the address stays: reloading the page tries again
+  forgetLaunch();
+  setUI({ encyclo: undefined });
+  const images = 'images' in r ? r.images : null;
+  await applyEncyclopedie(r.pkg, images ? async (_pg, i) => images[i] ?? null : encycloImage);
+}
+/** the script came, or the user closed the window that says why it did not */
+export function forgetLaunch() {
+  const u = new URL(window.location.href);
+  if (!u.searchParams.has('depuis')) return;
   u.searchParams.delete('depuis');
   window.history.replaceState(null, '', u.toString());
-  // 1. the Studio window hands the script over directly (no network permission needed)
-  const got = await receiveFromOpener();
-  if (got) { await applyEncyclopedie(got.pkg, async (_pg, i) => got.images[i] ?? null); return; }
-  // 2. else the local network
-  await importFromEncyclopedie();
+}
+
+/**
+ * The PC app: « Envoyer à Forge » opens the website, not the app. So the app looks by itself when it comes back to the
+ * front, and offers the script that was just sent (never one already taken, declined or old).
+ */
+export function watchEncyclopedie() {
+  if (!inPcApp()) return;
+  let last = 0;
+  const look = async () => {
+    if (Date.now() - last < 1000 || getState().ui.encyclo) return;
+    last = Date.now();
+    const pkg = await fetchEncyclopedie().catch(() => null);
+    const age = Date.now() - Date.parse(pkg?.sent_at ?? '');
+    if (!pkg || !(age < 3 * 3600e3) || stamp(pkg) === keep(TAKEN) || getState().ui.encyclo) return;
+    setUI({ encyclo: { step: 'propose', title: pkg.title || pkg.topic, no: () => keep(TAKEN, stamp(pkg)) } });
+  };
+  window.addEventListener('focus', () => void look());
+  void look();
 }
