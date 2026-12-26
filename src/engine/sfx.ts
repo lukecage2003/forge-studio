@@ -1,10 +1,12 @@
-import { landsAt } from './mix';
+import { arrivesAt, dominoHits, landsAt } from './mix';
+import { MOSAIC } from './mosaic';
+import { crossing } from './soundStage';
 import { faint } from './loudness';
 import { lowNote, tuneRate } from './tune';
 import { timeWall, WALL } from './viz/wall';
 import { isAlone } from './alone';
 import type { Project, Shot } from '../types';
-import { DROP_HIT, TITLE_TIME } from './moments';
+import { DROP_HIT, SAGA_TIME, stopOf, TITLE_TIME } from './moments';
 import { layoutShots } from './timeline';
 import { hashSeed, rng } from './rng';
 import { TRANSITION } from './effects';
@@ -118,7 +120,7 @@ function synth(ctx: BaseAudioContext, kind: Kind): AudioBuffer {
 }
 
 
-export interface SfxEvent { t: number; kind: Kind; gain: number; /** the recorded sound it plays */ sound?: Sound; /** written in the drawing: neither replaced nor counted in the budget of the transitions */ drawn?: boolean; /** paper laid down, barely heard: it takes the place of no other sound */ soft?: boolean; }
+export interface SfxEvent { t: number; kind: Kind; gain: number; /** the recorded sound it plays */ sound?: Sound; /** written in the drawing: neither replaced nor counted in the budget of the transitions */ drawn?: boolean; /** paper laid down, barely heard: it takes the place of no other sound */ soft?: boolean; /** one of a series that is seen one by one: never thinned out */ each?: boolean; /** from one ear to the other: -1 left … 1 right, in so many seconds */ pan?: [number, number, number]; }
 
 /** when the voice starts again after a silence (seconds on the timeline) */
 export function phraseStarts(p: Project): number[] {
@@ -128,9 +130,25 @@ export function phraseStarts(p: Project): number[] {
 
 /** the sounds of a strong moment (engine/moments), or null: what breaks, what falls, the page that turns; before a blow, what rises stops with the picture, then falls very low */
 function momentSounds(start: number, s: Shot): SfxEvent[] | null {
-  const m = s.stage?.moment, k = s.transition, hit = s.sfx === 'impact', td = Math.min(s.transitionDur, s.duration * 0.9), out: SfxEvent[] = [], add = (t: number, kind: Kind, gain: number) => out.push({ t: start + t, kind, gain, soft: true });
-  if (k === 'eclats') { add(0.02, 'glass', 0.8); add(0, hit ? 'impact' : 'punch', 0.75); }
+  const m = s.stage?.moment, k = s.transition, hit = s.sfx === 'impact', td = Math.min(s.transitionDur, s.duration * 0.9), out: SfxEvent[] = [], add = (t: number, kind: Kind, gain: number, o: Partial<SfxEvent> = {}) => out.push({ t: start + t, kind, gain, soft: true, ...o }), across = crossing(s.id), mix = s.stage?.mix, n = mix?.with?.length ?? 0;
+  // a blow passes from one ear to the other
+  if (k === 'eclats') { add(0.02, 'glass', 0.8, { pan: across }); add(0, hit ? 'impact' : 'punch', 0.75, { pan: across }); }
   if (k === 'tombe') add(td * DROP_HIT, 'boom', 0.75);
+  if (k === 'dechire' && hit) add(0.05, 'impact', 0.7);
+  if (k === 'oeil') { add(0.12, 'whoosh', 0.55); add(td * 0.5, 'drop', 0.4); }
+  if (k === 'visage') add(td * 0.4, 'whoosh', 0.35, { pan: across });
+  if (m?.kind === 'ombre') { add(m.at ?? 0, 'impact', hit ? 0.8 : 0.5); }
+  if (m?.kind === 'couleur') add((m.at ?? 0) + 0.1, 'whoosh', 0.4);
+  if (m?.kind === 'popup') { add(0.12, 'page', 0.9); add(0.85, 'card', 0.5); }
+  if (m?.kind === 'saga') { add(0.1, 'whoosh', 0.4); add(SAGA_TIME - 0.75, 'whoosh', 0.55, { each: true }); }
+  if (m?.kind === 'loupe') add(stopOf(m, s.duration).found + 0.1, 'swish', 0.5);
+  if (mix?.kind === 'dominos') dominoHits(n).forEach((t, i) => add(t, i === n - 1 ? 'impact' : 'card', i === n - 1 ? 0.7 : 0.55 + 0.05 * i, { each: true, pan: [-0.7 + (1.4 * i) / Math.max(1, n - 1), -0.7 + (1.4 * i) / Math.max(1, n - 1), 0.1] }));
+  if (mix?.kind === 'couloir') { add(0.35, 'whoosh', 0.4, { pan: [0.8, -0.8, 0.6] }); add(arrivesAt(s) - 0.1, 'card', 0.5); }
+  if (mix?.kind === 'diagonale') add(0.12, 'whoosh', 0.45, { pan: across });
+  if (mix?.kind === 'vote') { add(0.12, 'whoosh', 0.4, { pan: across }); add(0.34, 'impact', 0.6); }
+  if (mix?.kind === 'mosaique') { add(0.2, 'whoosh', 0.45); add(MOSAIC.out + 0.15, 'boom', 0.45); }
+  // each blow told takes from the bar of the one who gets it
+  if (s.stage?.bars?.at !== undefined) add(s.stage.bars.at, 'punch', 0.6, { pan: s.stage.bars.left[1] < s.stage.bars.left[0] ? [0.8, -0.8, 0.35] : [-0.8, 0.8, 0.35] });
   if (k === 'tourne') add(0.1, 'page', 0.9);
   if (m?.kind === 'sort' || m?.kind === 'bruit') { if (hit) add(0, 'impact', 0.8); else add(m.at ?? 0, 'whoosh', 0.45); }
   if (m?.kind === 'trainee') add(m.at ?? 0, 'whoosh', 0.6);
@@ -155,10 +173,12 @@ export function sfxEvents(p: Project): SfxEvent[] {
     // a strong moment brings its own sounds, at the instant it is seen
     const own = momentSounds(ts.start, s);
     if (own) { ev.push(...own); continue; }
-    if (s.sfx === 'impact') { ev.push({ t: ts.start, kind: 'impact', gain: 0.8 }); continue; }
+    if (s.sfx === 'impact') { ev.push({ t: ts.start, kind: 'impact', gain: 0.8, pan: p.staging === 'cases' ? crossing(s.id) : undefined }); continue; }
     if (s.sfx === 'whoosh') { ev.push({ t: ts.start - 0.18, kind: 'whoosh', gain: 0.7 }); continue; }
     const whoosh = TRANSITION[s.transition]?.sfx ?? 0;
-    if (whoosh > 0) ev.push({ t: ts.start - 0.18, kind: 'whoosh', gain: whoosh });
+    // what comes in from a side is heard from there
+    const way = s.transition === 'slide' && s.stage?.way?.[0];
+    if (whoosh > 0) ev.push({ t: ts.start - 0.18, kind: 'whoosh', gain: whoosh, ...(way ? { pan: [0.8 * way, -0.4 * way, 0.45] as [number, number, number] } : {}) });
     else if (s.transition === 'glide' && !isAlone(p, s)) ev.push({ t: ts.start - 0.05, kind: 'swish', gain: 0.25 });
     // on the investigation wall, each card laid down is heard, and each stamp when it lands
     if (s.diagram?.visual && s.diagram.comp === WALL && s.diagram.kind === 'network') {
@@ -194,12 +214,21 @@ export function budget(ev: SfxEvent[], perMin?: number): SfxEvent[] {
   const last: Partial<Record<Kind, number>> = {};
   for (const e of ev) {
     if (e.drawn) { out.push(e); last[e.kind] = e.t; continue; }
+    if (e.each) { out.push(e); last[e.kind] = e.t; continue; }
     if (e.t - (last[e.kind] ?? -1e9) < 1.2) continue;
     if (perMin != null && !e.soft && out.filter((x) => !x.drawn && !x.soft && x.t > e.t - 60).length >= Math.max(1, perMin)) continue;
     out.push(e);
     last[e.kind] = e.t;
   }
   return out;
+}
+
+/** a place between the two ears that moves: `pan` from, to, in so many seconds after `t`. On one speaker nothing is lost */
+export function panned(ctx: BaseAudioContext, dest: AudioNode, [a, b, d]: [number, number, number], t: number, t0: number, T0: number): AudioNode {
+  const n = ctx.createStereoPanner(), at = (u: number) => a + (b - a) * Math.min(1, Math.max(0, (u - t) / d));
+  n.pan.setValueAtTime(at(t0), T0);
+  if (a !== b && t + d > t0) { if (t > t0) n.pan.setValueAtTime(a, T0 + t - t0); n.pan.linearRampToValueAtTime(b, T0 + t + d - t0); }
+  n.connect(dest); return n;
 }
 
 export function scheduleSfx(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0: number, T0: number, until = Infinity) {
@@ -216,7 +245,7 @@ export function scheduleSfx(ctx: BaseAudioContext, dest: AudioNode, p: Project, 
     const g = ctx.createGain();
     g.gain.value = vol * e.gain * 0.5;
     src.connect(g);
-    g.connect(dest);
+    g.connect(e.pan ? panned(ctx, dest, e.pan, e.t, t0, T0) : dest);
     src.start(T0 + Math.max(0, Math.round(t * ctx.sampleRate) / ctx.sampleRate - t0));
     nodes.push(src);
   }

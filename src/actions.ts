@@ -730,8 +730,8 @@ export async function prepareMotion(opts: { quiet?: boolean; step?: (i: number, 
   amend((x) => (x.shots.some(changed) ? { ...x, shots: x.shots.map((s) => (changed(s) ? { ...s, balloons: withBalloons.get(s.id) } : s)) } : x));
   // the strong moments made of a figure: each one is really cut out, or another is chosen in its place
   if (p.staging === 'cases') {
-    const { settleMoments } = await import('./engine/momentsSettle'), before = getState().project, after = await settleMoments(before, opts.step);
-    if (after !== before) amend((x) => (x.shots === before.shots ? { ...x, shots: after.shots, audio: after.audio, subtitles: after.subtitles } : x));
+    const { settleMoments, settlePauses } = await import('./engine/momentsSettle'), before = getState().project, after = await settlePauses(await settleMoments(before, opts.step));
+    if (after !== before) amend((x) => (x.shots === before.shots ? { ...x, shots: after.shots, audio: after.audio, subtitles: after.subtitles, fx: after.fx, subtitleStyle: after.subtitleStyle, ...(after.emphasis ? { emphasis: after.emphasis } : {}) } : x));
   }
   if (p.look?.parallax === false) return;
   const todo = getState().project.shots.filter((s) => s.pageId && !s.zone && s.layout === 'full');

@@ -20,7 +20,7 @@ export const TYPE_VOICES: { id: TypeVoice; label: string; desc: string }[] = [
   { id: 'roman', label: 'Roman', desc: 'Italique à empattements : drame, mystère, tragédie' },
 ];
 
-const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').replace(/[^a-z0-9? ]+/g, ' ').replace(/\s+/g, ' ')} `;
+const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’']/g, ' ').replace(/[^a-z0-9? ]+/g, ' ').replace(/\s+/g, ' ')} `;
 const SHOCK = / (meur[ts]?|meurent|mourir|mort[es]?|tu(e|er|ee?s?)|detrui\w*|destruction|explos\w*|abat\w*|assassin\w*|massacr\w*|ecras\w*|percut\w*|collision|disparait\w*|disparaissent|sacrifi\w*|guerre|fin|jamais|impossible|die[sd]?|dead|death|kill\w*|destroy\w*|explode\w*|crash\w*|murder\w*|war|never|end) /;
 /** words that carry no picture: never set in big */
 const SOFT = new Set('tout tous toute toutes seul seule premier derniere premiere dernier tellement vraiment simplement maintenant pourtant toujours aussi alors depuis encore pendant plusieurs quelque quelques certains certaines beaucoup comme parce ensuite avant apres contre entre leurs autre autres meme memes etait etaient avait avaient avoir seront serait faire always only first last every everyone really because before after while about there their would could should other another'.split(' '));

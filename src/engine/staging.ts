@@ -16,7 +16,10 @@
 import { FORMATS } from '../types';
 import type { Format, FxItem, Motion, Overlay, Page, Pointed, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
 import { alone, isTogether, mixStyles, styled, together, type MixKind } from './mix';
-import { calm, matchLooks, planMoments, type MomentBy } from './moments';
+import { planFights, withoutBars } from './fight';
+import { heroesSaid } from './heroes';
+import { calm, matchLooks, planMoments, withMoment, type Breaking, type MomentBy, type MomentKind } from './moments';
+import { closePauses, openPause, pauseOf } from './pauses';
 import { withBreaths as openSilences, type Breath } from './breaths';
 import { caseCamera, caseMove, caseMusic, coverCamera, CASE_FR, HITS, PUSH_EVERY, shapeOf, wayTo, type CaseHit, type CaseMove, type CaseSay } from './cases';
 import { CLAUDE, styledShots } from './directed';
@@ -76,7 +79,7 @@ export const isStagingId = (v: unknown): v is StagingId => typeof v === 'string'
 /** the cut comes this long before the word: seen at the moment it is heard */
 const LEAD = 0.05;
 
-const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').replace(/[^a-z0-9? ]+/g, ' ').replace(/\s+/g, ' ')} `;
+const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’']/g, ' ').replace(/[^a-z0-9? ]+/g, ' ').replace(/\s+/g, ' ')} `;
 /* what an idea is about: French first, English for the copies in the other language */
 const SAYS = {
   shock: / (meur[ts]?|meurent|mort[es]?|tu(e|er|ee?s?)|detrui\w*|explos\w*|abat\w*|assassin\w*|massacr\w*|ecras\w*|percut\w*|disparait|disparaissent|sacrifi\w*|die[sd]?|dead|kill\w*|destroy\w*|explode\w*|crash\w*|murder\w*) /,
@@ -99,7 +102,7 @@ const LIST = /,[^,]+(,| et | and )/;
 /* ------------------------------------------------------------------ ideas */
 
 const LINK = /^(et|mais|puis|donc|car|ou|qui|que|qu|pour|quand|alors|sauf|parce|avant|apres|sous|dans|and|but|then|so|or|who|that|when|because|before|after|with|avec)$/;
-const bare = (w: string) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’'].*$/, '').replace(/[^a-z0-9]/g, '');
+const bare = (w: string) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’'].*$/, '').replace(/[^a-z0-9]/g, '');
 
 export interface Idea { words: Word[]; text: string }
 const spanOf = (a: Word[]) => a[a.length - 1].e - a[0].s;
@@ -506,22 +509,76 @@ function wayAcross(move: CaseMove, eye: { x: number; y: number }, wide: boolean,
 }
 const tightOf = (W: number) => (pg: Page) => Math.min(W / (STAGE_UPSCALE * (pg.fine ? FINE_CLOSER : 1)), pg.width);
 /** « Case par case » with other styles here and there, chosen by the story (engine/mix); an edit already made keeps its cuts and its times */
-export function withStyles(p: Project): Project {
+export function withStyles(p0: Project): Project {
+  const p = closePauses(p0, (s) => !(s.stage?.moment?.pause ? s.stage.moment.own : s.stage?.mix?.own));
   const { w: W, h: H } = FORMATS[p.format], timed = layoutShots(p), words = narration(p).sentences.flatMap((s) => s.words);
   // the moments sit on the shots as they are: taken off first, chosen again afterwards (`withMoments`)
   const base = { ...p, shots: p.shots.map((s) => (s.stage?.moment && !s.stage.moment.own ? calm(s) : s)) };
-  return { ...p, shots: mixStyles(base, timed, { aspect: W / H, tight: tightOf(W), says: saysOf, said: (t) => words.filter((w) => w.s >= t.start - 0.06 && w.s < t.end - 0.06).map((w) => w.w).join(' ') }) };
+  return { ...p, shots: mixStyles(base, timed, { aspect: W / H, tight: tightOf(W), says: saysOf, heroes: rivals(p), said: (t) => words.filter((w) => w.s >= t.start - 0.06 && w.s < t.end - 0.06).map((w) => w.w).join(' ') }) };
 }
 /** the strong moments and the light touches of the story (engine/moments), then the eye led from one face to the next; `flat`: shots whose figure could not be cut out */
-export function withMoments(p: Project, flat?: ReadonlySet<string>): Project {
-  if (p.staging !== 'cases') return p;
+export function withMoments(p0: Project, flat?: ReadonlySet<string>): Project {
+  if (p0.staging !== 'cases') return p0;
+  // the pauses these moments had asked for are closed first, and opened again for those chosen now
+  const p = closePauses(p0, (s) => !!s.stage?.moment?.pause && !s.stage.moment.own);
   const { w: W, h: H } = FORMATS[p.format], level = p.moments ?? 1, aspect = W / H;
-  const plan = (x: Project) => { const by: MomentBy = { words: narration(x).sentences.flatMap((s) => s.words), aspect, says: saysOf, level, flat }; return { ...x, shots: planMoments(x, layoutShots(x), by) }; };
+  const plan = (x: Project) => { const by: MomentBy = { words: narration(x).sentences.flatMap((s) => s.words), aspect, says: saysOf, level, flat }; const timed = layoutShots(x), shots = planMoments(x, timed, by); return { ...x, shots: planFights(x, timed, level ? by.words : [], shots) ?? shots }; };
   let x = plan(p);
   // the instant everything stops before a blow needs a silence: one is opened between two words, where the voice already leaves a little room
   const holds = level ? silencesBefore(x) : [];
   if (holds.length) x = plan(openSilences(p, holds));
-  return { ...x, shots: matchLooks(x, aspect) };
+  return withPauses({ ...x, shots: matchLooks(x, aspect) });
+}
+/** the characters named around a shot, the most named first */
+const rivals = (p: Project) => {
+  let all: ReturnType<typeof heroesSaid> | null = null, at: Map<string, [number, number]> | null = null;
+  return (s: Shot): string[] => {
+    all ??= heroesSaid(p, narration(p).sentences.flatMap((q) => q.words)); at ??= new Map(layoutShots(p).map((t) => [t.shot.id, [t.start, t.end]]));
+    const [a, b] = at.get(s.id) ?? [0, 0], n = new Map<string, number>();
+    for (const h of all) if (h.s >= a - 8 && h.s < b + 0.5) n.set(h.name, (n.get(h.name) ?? 0) + (h.s >= a ? 3 : 1));
+    return [...n].sort((x, y) => y[1] - x[1]).map((q) => q[0]);
+  };
+};
+/** seconds of silence after a question put to the ones who watch, and before a hidden detail */
+const ANSWER = 3, LOOKED = 2;
+/**
+ * The silences that a shot asks for, opened where the voice already stops: « Tu l'as vu ? » leaves two seconds to look
+ * before the glass comes, « Qui gagne ? » three to answer. Never in the middle of a word; when the voice leaves no room
+ * for one, the automatic choice is taken back.
+ */
+export function withPauses(p: Project): Project {
+  let x = p;
+  for (const s of p.shots) {
+    const look = s.stage?.moment?.kind === 'loupe', vote = s.stage?.mix?.kind === 'vote';
+    if ((!look && !vote) || pauseOf(s)) continue;
+    const ts = layoutShots(x).find((t) => t.shot.id === s.id)!, words = narration(x).sentences.flatMap((q) => q.words), last = (t: number) => words.findLastIndex((w) => w.e <= t + 0.02);
+    // where the voice stops: at the end of a sentence of this shot, else at its last word; the times of the words are
+    // rounded, so a comma counts, and the sound itself decides afterwards (engine/momentsSettle)
+    const ends: { t: number; room: number; full: boolean }[] = [];
+    for (let i = Math.max(0, last(ts.start)); i < words.length && words[i].e <= ts.end + 0.02; i++) {
+      const w = words[i], room = (words[i + 1]?.s ?? Infinity) - w.e; if (w.e < ts.start + 0.3 || (room < 0.09 && !/[.!?…,;:]["”’)]?$/.test(w.w))) continue;
+      ends.push({ t: Math.min(ts.end - 0.001, w.e + Math.min(room * 0.55, 0.16)), room, full: /[.!?…]["”’)]?$/.test(w.w) });
+    }
+    const best = ends.filter((q) => q.full).pop() ?? ends.pop(), at = !words.length ? ts.end - 0.001 : vote ? (best && ts.end - best.t < 0.45 ? best.t : undefined) : best?.t;
+    if (x.aroll || at === undefined) { if (!(s.stage!.moment?.own || s.stage!.mix?.own)) x = { ...x, shots: x.shots.map((q) => (q.id === s.id ? (look ? calm(q) : alone(q)) : q)) }; continue; }
+    const rest = ts.end - at;
+    x = openPause(x, s.id, at - ts.start, vote ? Math.max(0.1, ANSWER - rest) : rest >= 1.3 ? LOOKED : LOOKED + 1.5 - rest);
+    if (look) x = { ...x, shots: x.shots.map((q) => (q.id === s.id ? { ...q, stage: { ...q.stage!, moment: { ...q.stage!.moment!, at: r3(at - ts.start) } } } : q)) };
+  }
+  return x;
+}
+/** one shot given a strong moment by hand, or back to its panel (`null`), with the silence it asks for; null when the panel does not lend itself to it */
+export function withMomentAt(p0: Project, id: string, kind: MomentKind | Breaking | null): Project | null {
+  const p = closePauses(p0, (s) => s.id === id), base = kind && p.shots.find((s) => s.id === id)?.stage?.mix ? withStyle(p, id, null) ?? p : p, x = withMoment(base, id, kind, narration(base).sentences.flatMap((q) => q.words));
+  const y = x && withPauses(x), s = y?.shots.find((q) => q.id === id);
+  // the glass comes after a silence, or not at all
+  return s?.stage?.moment?.kind === 'loupe' && !s.stage.moment.pause ? null : y;
+}
+/** the life bars of the fight told around a shot, laid by hand or taken away; null when no fight between two characters is told there */
+export function withFight(p: Project, id: string, on: boolean): Project | null {
+  if (!on) return withoutBars(p, id);
+  const shots = planFights(p, layoutShots(p), narration(p).sentences.flatMap((s) => s.words), p.shots, id);
+  return shots && { ...p, shots };
 }
 /** seconds everything stops before a blow */
 const HOLD = 0.34;
@@ -540,8 +597,8 @@ function silencesBefore(p: Project): Breath[] {
   return out;
 }
 /** one shot put in a style by hand, or back to its panel alone (`null`); null when the panel does not lend itself to it */
-export function withStyle(p: Project, id: string, kind: MixKind | null): Project | null {
-  const n = p.shots.findIndex((s) => s.id === id), { w: W, h: H } = FORMATS[p.format];
+export function withStyle(p0: Project, id: string, kind: MixKind | null): Project | null {
+  const n = p0.shots.findIndex((s) => s.id === id), { w: W, h: H } = FORMATS[p0.format], near0 = new Set(p0.shots.slice(Math.max(0, n - 4), n + 6).map((s) => s.id)), p = closePauses(p0, (s) => near0.has(s.id));
   if (n < 0 || !p.shots[n].stage?.plain) return null;
   const old = p.shots[n].stage?.mix, shots = [...p.shots];
   // a style and a moment on the same panel would fight
@@ -550,16 +607,16 @@ export function withStyle(p: Project, id: string, kind: MixKind | null): Project
   let a = n, b = n;
   if (old && isTogether(old.kind)) { a = n - (old.i ?? 0); b = a + (old.with?.length ?? 0); }
   for (let k = Math.max(0, a); k <= Math.min(b, shots.length - 1); k++) if (shots[k].stage?.mix?.kind === old?.kind) shots[k] = alone(shots[k]);
-  if (!kind) return { ...p, shots };
+  if (!kind) return withPauses({ ...p, shots });
   const own = (s: Shot): Shot => ({ ...s, stage: { ...s.stage!, mix: { ...s.stage!.mix!, own: true } } }), fits = (k: number) => { const s = shots[k]; return !!s?.stage?.plain && !!s.pageId && !s.stage.mix; };
   if (isTogether(kind)) {
     let len = 1; while (len < (kind === 'duo' ? 2 : kind === 'suite' ? 5 : 4) && fits(n + len) && shots.slice(n, n + len).every((q) => q.pageId !== shots[n + len].pageId || !near(q.rect, shots[n + len].rect))) len++;
     if (len < (kind === 'duo' ? 2 : 3)) return null;
     shots.splice(n, len, ...together(shots, n, len, kind).map(own)); b = n + len - 1;
-  } else { const s = styled({ ...p, shots }, shots, n, kind, { aspect: W / H, tight: tightOf(W) }); if (!s) return null; shots[n] = own(s); b = n; }
+  } else { const s = styled({ ...p, shots }, shots, n, kind, { aspect: W / H, tight: tightOf(W), heroes: rivals(p) }); if (!s) return null; shots[n] = own(s); b = n; }
   const after = shots[b + 1];
   if (after?.transition === 'glide' && !after.stage?.mix) shots[b + 1] = { ...after, transition: 'cut', transitionDur: 0 };
-  return { ...p, shots };
+  return withPauses({ ...p, shots });
 }
 /** an edit whose panels are cut out one by one (« Case par case ») */
 export const cutOut = (p: Project) => p.shots.filter((s) => s.stage?.plain).length * 2 > p.shots.length;

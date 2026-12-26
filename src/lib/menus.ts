@@ -1,7 +1,7 @@
 import { WALL } from '../engine/viz/wall';
 import { CINE } from '../engine/cine';
 import { HAND } from '../engine/sfxPack';
-import { getState, setUI, update } from '../store';
+import { amend, getState, setUI, update } from '../store';
 import {
   addCine, addDiagram, addFx, addSound, addTitleCard, analyzeComics, aiRecut, classifyWithGoogle, clearPage, confirmMatch, deleteSelection, describePanels, duplicateShot, importAudioFiles,
   mergeWithNext, movePanel, moveShot, overlaySelectedPanel, patchFx, patchOverlay, redetect, redetectClassic, removePage, researchComics, setCameraMode, setOverlaySound,
@@ -9,7 +9,8 @@ import {
 } from '../actions';
 import { TRANSITION } from '../engine/effects';
 import { MIX_FR, type MixKind } from '../engine/mix';
-import { AIR_FR, EDGE_FR, isBreaking, MOMENT_FR, type Air, type Breaking, type Edge, type MomentKind } from '../engine/moments';
+import { AIR_FR, EDGE_FR, FIGURE, isBreaking, MOMENT_FR, PLACE_FR, type Air, type Breaking, type Edge, type MomentKind, type Place } from '../engine/moments';
+import { comicNames } from '../engine/lexicon';
 import { hasGoogle } from '../engine/google';
 import { layoutShots } from '../engine/timeline';
 import { play, seek } from '../engine/transport';
@@ -52,28 +53,41 @@ function framing(s: Shot): MenuItem[] {
 /** « Case par case »: the panel alone, or one of the other styles (engine/mix); the menu says so when the panel does not lend itself to it */
 function styles(s: Shot): MenuItem[] {
   if (!s.stage?.plain) return [];
-  const put = (kind: MixKind | null) => void import('../engine/staging').then((m) => { const p = m.withStyle(getState().project, s.id, kind); if (p) update(() => p); else toast(`« ${MIX_FR[kind!]} » ne convient pas à cette case : ${WHY[kind!]}.`); });
+  const put = (kind: MixKind | null) => void import('../engine/staging').then((m) => { const p = m.withStyle(getState().project, s.id, kind); if (p) { update(() => p); quiet(); } else toast(`« ${MIX_FR[kind!]} » ne convient pas à cette case : ${WHY[kind!]}.`); });
   return [{ label: 'Style de la case', items: [{ label: 'Case seule', checked: !s.stage.mix, run: () => put(null) }, ...(Object.keys(MIX_FR) as MixKind[]).map((k) => ({ label: MIX_FR[k], checked: s.stage?.mix?.kind === k, run: () => put(k) }))] }];
 }
-const WHY: Record<MixKind, string> = { duo: 'il faut une autre case juste après', pile: 'il faut trois cases différentes à la suite', regard: 'il faut un visage assez grand', detail: 'il faut une case large avec un visage, et deux secondes', plein: 'trop de dessin serait coupé', mur: 'il faut six cases déjà montrées, et deux secondes', rafale: 'il faut quatre cases déjà montrées, et presque deux secondes', suite: 'il faut au moins trois cases différentes à la suite' };
+const WHY: Record<MixKind, string> = { duo: 'il faut une autre case juste après', pile: 'il faut trois cases différentes à la suite', regard: 'il faut un visage assez grand', detail: 'il faut une case large avec un visage, et deux secondes', plein: 'trop de dessin serait coupé', mur: 'il faut six cases déjà montrées, et deux secondes', rafale: 'il faut quatre cases déjà montrées, et presque deux secondes', suite: 'il faut au moins trois cases différentes à la suite', dominos: 'il faut quatre cases déjà montrées, et deux secondes et demie', couloir: 'il faut cinq cases déjà montrées, et deux secondes et demie', diagonale: 'il faut une autre case juste avant, et deux secondes', vote: 'il faut une autre case avant celle-ci', mosaique: 'il faut huit cases déjà montrées, deux secondes, et la couverture du comics' };
+const NOT: Partial<Record<MomentKind | Breaking, string>> = { bruit: 'aucun bruit dessiné n’y est écrit', torche: 'il faut un visage à éclairer', saga: 'il faut au moins trois numéros dans la vidéo, et trois secondes', popup: 'elle est trop large pour tenir debout', oeil: 'il faut un visage assez grand dans la case d’avant, montrée seule', visage: 'il faut un visage net dans les deux cases, montrées seules', loupe: 'la voix ne s’arrête pas dans ce plan' };
 
 /** « Case par case »: the one strong moment of the panel, and the light touches around it (engine/moments) */
 function moments(s: Shot): MenuItem[] {
   if (!s.stage?.plain || !s.pageId) return [];
   const m = s.stage.moment, now: string | undefined = m?.kind ?? (isBreaking(s.transition) ? s.transition : undefined);
-  const put = (kind: MomentKind | Breaking | null) => void Promise.all([import('../engine/staging'), import('../engine/moments'), import('../engine/narration')]).then(([S, M, N]) => {
-    const p = getState().project, base = kind && s.stage?.mix ? S.withStyle(p, s.id, null) ?? p : p, x = M.withMoment(base, s.id, kind, N.narration(base).sentences.flatMap((q) => q.words));
-    if (x) { update(() => x); seekShot(s.id); } else toast(`« ${MOMENT_FR[kind!]} » ne convient pas à cette case : ${kind === 'bruit' ? 'aucun bruit dessiné n’y est écrit' : isBreaking(kind!) ? 'c’est la première' : 'aucun mot fort n’est dit à cet endroit'}.`);
-  });
+  const put = (kind: MomentKind | Breaking | null) => {
+    // the glass needs to know where to look: the detail is framed on the picture
+    if (kind === 'loupe' && !s.point?.length) { seekShot(s.id); setUI({ mode: 'preview', pen: 'loupe' }); return; }
+    void import('../engine/staging').then((S) => {
+      const x = S.withMomentAt(getState().project, s.id, kind);
+      if (x) { update(() => x); seekShot(s.id); quiet(); if (kind && FIGURE.has(kind)) void import('../engine/momentsSettle').then((m) => m.cutOut(getState().project, s.id)).then((ok) => { if (!ok) toast('Forge n’arrive pas à détacher un personnage dans cette case : elle reste comme elle est.'); }); } else toast(`« ${MOMENT_FR[kind!]} » ne convient pas à cette case : ${getState().project.shots[0]?.id === s.id && isBreaking(kind!) ? 'c’est la première' : NOT[kind!] ?? 'aucun mot fort n’est dit à cet endroit'}.`);
+    });
+  };
+  const fight = (on: boolean) => void import('../engine/staging').then((S) => { const x = S.withFight(getState().project, s.id, on); if (x) update(() => x); else toast('Je n’entends pas ici un combat entre deux personnages nommés.'); });
+  const heroes = [...new Set([...(s.chars ?? []), ...(s.stage.bars?.names ?? []), ...comicNames(getState().project).filter((n) => n.strong).map((n) => n.name)])].slice(0, 7);
   const touch = (t: Parameters<typeof import('../engine/moments').withTouch>[2]) => () => void import('../engine/moments').then((M) => update((p) => M.withTouch(p, s.id, t)));
   const one = <T extends string>(names: Record<T, string>, on: T | undefined, key: 'edge' | 'air'): MenuItem[] => (Object.keys(names) as T[]).map((k) => ({ label: names[k], checked: on === k, run: touch({ [key]: on === k ? null : k }) }));
   return [
     { label: 'Moment fort', title: 'Un seul par case : garde-les pour les grands instants', items: [{ label: 'Aucun', checked: !now, run: () => put(null) }, '-', ...(Object.keys(MOMENT_FR) as (MomentKind | Breaking)[]).map((k) => ({ label: MOMENT_FR[k], checked: now === k, run: () => put(k) }))] },
     { label: 'Ambiance de la case', items: [...one<Edge>(EDGE_FR, m?.edge, 'edge'), '-', ...one<Air>(AIR_FR, m?.air, 'air'), '-',
       { label: 'Musique étouffée', checked: !!m?.hush, run: touch({ hush: !m?.hush }) }, { label: 'Le dernier mot résonne', checked: !!m?.echo, run: touch({ echo: !m?.echo }) }, { label: 'La batterie s’arrête juste avant', checked: !!m?.drums, run: touch({ drums: !m?.drums }) },
+      '-', { label: 'Sol mouillé qui reflète la case', checked: !!m?.wet, run: touch({ wet: !m?.wet }) },
+      ...(Object.keys(PLACE_FR) as Place[]).map((k) => ({ label: PLACE_FR[k], checked: m?.place === k, run: touch({ place: m?.place === k ? null : k }) })),
+      ...(heroes.length ? [{ label: 'Thème du héros', title: 'Quelques notes à lui, les mêmes à chaque fois', items: [{ label: 'Aucun', checked: !m?.theme, run: touch({ theme: null }) }, ...heroes.map((n) => ({ label: n, checked: m?.theme === n, run: touch({ theme: n }) }))] }] : []),
+      { label: 'Barres de vie du combat', checked: !!s.stage.bars, run: () => fight(!s.stage?.bars) },
       ...(inPcApp() ? ['-' as const, { label: 'Créer le bruitage de cette case…', title: 'Un son fait exprès, sur ta carte graphique', run: () => void import('./noises').then((n) => n.noiseOfShot(s.id)) }] : [])] },
   ];
 }
+/** a silence just opened goes exactly where the voice is silent, once it has been listened to */
+const quiet = () => void import('../engine/momentsSettle').then(async (m) => { const p = getState().project, x = await m.settlePauses(p); if (x !== p) amend((q) => (q.shots === p.shots ? x : q)); });
 const seekShot = (id: string) => { const t = layoutShots(getState().project).find((x) => x.shot.id === id); if (t) seek(t.start + 0.001); };
 
 /** a hand draws on the detail at the word being said (engine/pointing); a board of several panels has no single place for it */

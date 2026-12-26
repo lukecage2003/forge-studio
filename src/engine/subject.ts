@@ -31,7 +31,7 @@ export const SUBJECTS: Record<SubjectId, Subject> = {
 export const SUBJECT_IDS = Object.keys(SUBJECTS) as SubjectId[];
 export const isSubjectId = (v: unknown): v is SubjectId => typeof v === 'string' && Object.prototype.hasOwnProperty.call(SUBJECTS, v);
 
-const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ')} `;
+const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’']/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ')} `;
 /* French first, English for the copies in the other language; each sentence counts once per kind */
 const SAYS: Record<Exclude<SubjectId, 'recit'>, RegExp> = {
   explication: / (c est a dire|autrement dit|signifie\w*|definition|concept\w*|principe\w*|fonctionn\w*|comment (ca|cela)|en gros|concretement|par exemple|pour comprendre|comprendre|compren\w*|explique\w*|expliqu\w*|theoreme|dimension\w*|notion\w*|mecanisme\w*|loi (de|du|des)|physique|quantique\w*|scientifique\w*|equivaut|correspond\w*|resulte\w*|consequence\w*|imagine[zs]? (un|une|que|deux)|prend(s|re|ons|ez) l exemple|means?|works?|concept|principle|for example|in other words|explain\w*|understand|dimensions?) /,

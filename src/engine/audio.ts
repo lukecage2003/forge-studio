@@ -7,9 +7,10 @@ export function voiceOf(p: Project): VoiceProcessing {
   return { denoise: p.mix?.denoise ?? 'auto', preset, mic: p.mix?.mic ?? 'studio', eq: p.mix?.voiceEq, rich: !!p.mix?.rich, disguise: p.mix?.disguise };
 }
 import { segmentsOf } from './timeline';
-import { loadSfxPack, scheduleSfx } from './sfx';
+import { loadSfxPack, panned, scheduleSfx } from './sfx';
 import { scheduleBeds } from './ambience';
 import { soundPlan, withoutDrums } from './soundMoments';
+import { caveOf, hissOf, soundOf, speaker, stagePlan } from './soundStage';
 
 type KF = [number, number];
 
@@ -52,10 +53,13 @@ function duckKfs(p: Project, level = p.duckLevel): KF[] {
   return k;
 }
 
+/** only the heart is heard: the rest goes in a fifth of a second and comes back in a third */
+const muteKfs = (spans: [number, number][]): KF[] => (spans.length ? [[0, spans[0][0] <= 0.2 ? 0 : 1] as KF, ...spans.flatMap(([a, b]): KF[] => [[Math.max(0, a - 0.2), a <= 0.2 ? 0 : 1], [a, 0], [b, 0], [b + 0.35, 1]])] : []);
+
 /** the level a clip is really played at: its volume, its fades and, for the music, its curve and the lowering under the voice */
 export function musicGainAt(p: Project, c: AudioClip, t: number): number {
   const g = valueAt(fadeKfs(c), t);
-  return c.kind === 'music' ? g * (p.musicCurve?.length ? valueAt(p.musicCurve, t) : 1) * (p.ducking ? valueAt(duckKfs(p), t) : 1) : g;
+  return c.kind === 'music' ? g * valueAt(muteKfs(stagePlan(p).mute), t) * (p.musicCurve?.length ? valueAt(p.musicCurve, t) : 1) * (p.ducking ? valueAt(duckKfs(p), t) : 1) : g;
 }
 
 /** sound effects stay under the voice too (less than the music: they are short accents) */
@@ -90,6 +94,30 @@ function hushKfs(param: AudioParam, spans: [number, number][], t0: number, T0: n
   // the ear hears pitch as ratios: each ramp is an exponential one
   const at = valueAt(k, t0); param.setValueAtTime(Math.max(40, at), T0);
   for (const [t, v] of k) if (t > t0) param.exponentialRampToValueAtTime(v, T0 + (t - t0));
+}
+
+/**
+ * The voice in the place it speaks of: in a cave it comes back from the walls, in a radio it goes through a small
+ * speaker, with its hiss. Outside these passages it goes straight through, untouched. Returns the node the voice enters.
+ */
+function placed(ctx: BaseAudioContext, dest: AudioNode, places: { a: number; b: number; kind: 'grotte' | 'radio' }[], t0: number, T0: number, until: number, nodes: AudioBufferSourceNode[]): AudioNode {
+  const into = ctx.createGain(), dry = ctx.createGain(), E = 0.025, on = (kind: string, v: number, off: number): KF[] => [[0, off], ...places.filter((q) => q.kind === kind).flatMap((q): KF[] => [[Math.max(0, q.a - E), off], [q.a + E, v], [Math.max(q.a + E, q.b - E), v], [q.b + E, off]])];
+  into.connect(dry); dry.connect(dest);
+  // its own level is a little lower in a cave, nothing of it is left behind the radio
+  const d: KF[] = [[0, 1], ...places.flatMap((q): KF[] => { const v = q.kind === 'grotte' ? 0.86 : 0; return [[Math.max(0, q.a - E), 1], [q.a + E, v], [Math.max(q.a + E, q.b - E), v], [q.b + E, 1]]; })].sort((x, y) => x[0] - y[0]) as KF[];
+  applyKfs(dry.gain, d, t0, T0);
+  if (places.some((q) => q.kind === 'grotte' && q.b + 2.3 > t0 && q.a < until)) {
+    const send = ctx.createGain(), hp = ctx.createBiquadFilter(), room = ctx.createConvolver(); hp.type = 'highpass'; hp.frequency.value = 240; room.normalize = false; room.buffer = caveOf(ctx);
+    applyKfs(send.gain, on('grotte', 0.34, 0), t0, T0); into.connect(send); send.connect(hp); hp.connect(room); room.connect(dest);
+  }
+  if (places.some((q) => q.kind === 'radio' && q.b > t0 - 1 && q.a < until)) {
+    const send = ctx.createGain(), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), sp = ctx.createWaveShaper(), hp2 = ctx.createBiquadFilter(), mid = ctx.createBiquadFilter(), out = ctx.createGain();
+    hp.type = hp2.type = 'highpass'; hp.frequency.value = hp2.frequency.value = 420; hp.Q.value = hp2.Q.value = 0.8; lp.type = 'lowpass'; lp.frequency.value = 3300; mid.type = 'peaking'; mid.frequency.value = 1700; mid.Q.value = 1; mid.gain.value = 5; sp.curve = speaker(); out.gain.value = 0.62;
+    applyKfs(send.gain, on('radio', 1, 0), t0, T0); into.connect(send); send.connect(hp); hp.connect(mid); mid.connect(sp); sp.connect(lp); lp.connect(hp2); hp2.connect(out); out.connect(dest);
+    const hiss = hissOf(ctx), L = hiss.duration;
+    for (const q of places) { if (q.kind !== 'radio' || q.b <= t0 || q.a >= until) continue; const g = ctx.createGain(), s = ctx.createBufferSource(), a = Math.max(q.a, t0), z = Math.min(q.b, until); s.buffer = hiss; s.loop = true; applyKfs(g.gain, [[q.a, 0], [q.a + 0.04, 0.035], [q.b - 0.04, 0.035], [q.b, 0]], t0, T0); s.connect(g); g.connect(dest); s.start(T0 + a - t0, (((Math.round(a * ctx.sampleRate) - Math.round(q.a * ctx.sampleRate)) / ctx.sampleRate) % L + L) % L); s.stop(T0 + z - t0); nodes.push(s); }
+  }
+  return into;
 }
 
 /* ---- the drums that stop: the passage of the music without them is worked out once, before it is played */
@@ -138,7 +166,8 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
   // radio: the processed take is already finished; natural: the light live chain; off: as recorded
   const radioReady = (id?: string) => !!id && voiceReady(id, voiceOf(p));
   const vpre = voiceOf(p).preset;
-  const voiceIn = o.raw ? dest : vpre === 'natural' || (vpre === 'radio' && !radioReady(p.aroll?.mediaId ?? p.audio.find((c) => c.kind === 'voice')?.mediaId)) ? voiceChain(ctx, dest) : dest;
+  const voiceOut = o.raw ? dest : vpre === 'natural' || (vpre === 'radio' && !radioReady(p.aroll?.mediaId ?? p.audio.find((c) => c.kind === 'voice')?.mediaId)) ? voiceChain(ctx, dest) : dest;
+  const stage = stagePlan(p), voiceIn = o.raw || !stage.places.length ? voiceOut : placed(ctx, voiceOut, stage.places, t0, T0, until, nodes), mute = muteKfs(stage.mute);
   const vp = voiceOf(p), plan = soundPlan(p), grid = (t: number) => Math.round(t * ctx.sampleRate) / ctx.sampleRate;
   for (const c of p.audio) {
     const buf = c.kind === 'voice' ? (o.raw ? getAudio(c.repairedFrom ?? c.mediaId) ?? getAudio(c.mediaId) : voiceBuffer(c.mediaId, vp)) : getAudio(c.mediaId);
@@ -158,6 +187,7 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
       tail.connect(mg);
       tail = mg;
     }
+    if (mute.length && c.kind === 'music') { const qg = ctx.createGain(); applyKfs(qg.gain, mute, t0, T0); tail.connect(qg); tail = qg; }
     if (duck && c.kind === 'music') {
       const dg = ctx.createGain();
       applyKfs(dg.gain, duck, t0, T0);
@@ -225,8 +255,18 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
   // sound effects: one bus, lowered while someone speaks
   const sfxBus = ctx.createGain();
   if (voiceIntervals(p).length) applyKfs(sfxBus.gain, duckKfs(p, SFX_UNDER_VOICE), t0, T0);
-  sfxBus.connect(dest);
+  if (mute.length) { const qg = ctx.createGain(); applyKfs(qg.gain, mute, t0, T0); sfxBus.connect(qg); qg.connect(dest); } else sfxBus.connect(dest);
   nodes.push(...scheduleSfx(ctx, sfxBus, p, t0, T0, until));
+  // what Forge plays itself: the heart, the countdown, the notes of a hero (engine/soundStage)
+  if (p.autoSfx?.on && stage.events.length) {
+    const own = ctx.createGain(), vol = p.autoSfx.volume ?? 0.6; if (voiceIntervals(p).length) applyKfs(own.gain, duckKfs(p, SFX_UNDER_VOICE), t0, T0); own.connect(dest);
+    for (const e of stage.events) {
+      const buf = soundOf(ctx, e, p.autoSfx.key), at = grid(e.t), from = takenUp(at, t0, buf.sampleRate, ctx.sampleRate), z = Math.min(at + buf.duration, until);
+      if (z <= from) continue;
+      const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf; g.gain.value = vol * e.gain * 0.8; src.connect(g); g.connect(e.pan ? panned(ctx, own, e.pan, e.t, t0, T0) : own);
+      src.start(T0 + (from - t0), from - at, z - from); nodes.push(src);
+    }
+  }
   // the sound of the places, on the same lowered bus
   nodes.push(...scheduleBeds(ctx, sfxBus, p, t0, T0, until));
   return nodes;

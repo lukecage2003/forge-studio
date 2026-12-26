@@ -13,7 +13,7 @@ import { layoutShots } from './timeline';
 import { withPanelsAlone } from './alone';
 import { DARK, untouched, withPageReveal } from './pro';
 
-const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ')} `;
+const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’']/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ')} `;
 /** the sentence carries on what was just seen */
 const LINK = / (puis|ensuite|alors|soudain|aussitot|pendant que|en meme temps|juste apres|face a|repond|replique|contre|poursuit|then|next|suddenly|meanwhile|while|right after|against|answers|replies|chases) /;
 /** something moves: a gesture, a fight, a flight */

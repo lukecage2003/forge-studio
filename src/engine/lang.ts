@@ -16,6 +16,8 @@ const T = {
   network: { fr: 'Qui est lié à qui', en: 'Who is connected to whom' },
   scale: { fr: 'Échelle', en: 'Scale' },
   versus: { fr: 'contre', en: 'vs' },
+  seenIt: { fr: 'Tu l’as vu ?', en: 'Did you see it?' },
+  vote: { fr: 'Vote en commentaire', en: 'Vote in the comments' },
   quote: { fr: 'Citation', en: 'Quote' },
   places: { fr: 'Les lieux', en: 'The places' },
   featuring: { fr: 'Noms cités', en: 'Featuring' },

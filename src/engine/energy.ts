@@ -9,10 +9,12 @@ import { layoutShots } from './timeline';
 import { isBreaking } from './moments';
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
+const HELD: ReadonlySet<string> = new Set(['coeur', 'torche', 'popup', 'loupe', 'ombre']);
 /** what one shot weighs by itself, 0..1 */
 export function weightOf(s: Shot, said = ''): number {
   const pace = clamp((4.2 - s.duration) / 3.2), word = beatWeight(beatOf(said)) / 2, m = s.stage?.moment;
-  const event = (m?.kind || m?.ink !== undefined ? 0.6 : 0) + (isBreaking(s.transition) ? 0.7 : s.transition !== 'cut' && s.transition !== 'glide' && s.transition !== 'fade' ? 0.25 : 0) + (s.stage?.mix ? 0.35 : 0) + (s.sfx === 'impact' ? 0.4 : 0) + (s.sound ? 0.3 : 0) + (s.shake > 0.3 ? 0.3 : 0) + (s.diagram ? 0.4 : 0);
+  // a moment that holds its breath is no blow
+  const event = (m?.kind && HELD.has(m.kind) ? 0.12 : m?.kind || m?.ink !== undefined ? 0.6 : 0) + (isBreaking(s.transition) ? 0.7 : s.transition !== 'cut' && s.transition !== 'glide' && s.transition !== 'fade' ? 0.25 : 0) + (s.stage?.mix ? 0.35 : 0) + (s.stage?.bars ? 0.3 : 0) + (s.sfx === 'impact' ? 0.4 : 0) + (s.sound ? 0.3 : 0) + (s.shake > 0.3 ? 0.3 : 0) + (s.diagram ? 0.4 : 0);
   return clamp(0.36 * pace + 0.26 * word + 0.5 * clamp(event));
 }
 export interface Energy { /** middle of each shot, seconds */ t: number[]; /** 0..1, smoothed over about four seconds */ v: number[]; /** what each shot weighs alone */ own: number[]; start: number[]; end: number[] }

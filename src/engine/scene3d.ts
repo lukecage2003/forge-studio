@@ -26,8 +26,10 @@ export function ensure3D(): Promise<THREE | null> {
 export const has3D = () => !!T;
 /** three.js when it is there */
 export const three = () => T;
-/** three.js is needed by this edit: a diagram in space, or the issue that opens */
-export const needs3D = (p: Pick<Project, 'shots'>) => p.shots.some((s) => (s.diagram && DIAGRAM_3D.includes(s.diagram.kind)) || s.stage?.moment?.kind === 'numero');
+/** the moments and the styles drawn in space (engine/comic3d, engine/stage3d) */
+const IN_SPACE = new Set<string>(['numero', 'saga', 'popup', 'dominos', 'couloir']);
+/** three.js is needed by this edit: a diagram in space, the issue that opens, the corridor of panels… */
+export const needs3D = (p: Pick<Project, 'shots'>) => p.shots.some((s) => (s.diagram && DIAGRAM_3D.includes(s.diagram.kind)) || IN_SPACE.has(s.stage?.moment?.kind ?? '') || IN_SPACE.has(s.stage?.mix?.kind ?? ''));
 
 interface Built { key: string; scene: THREE_NS.Scene; cam: THREE_NS.PerspectiveCamera; cards: THREE_NS.Object3D[]; stars: THREE_NS.Points; pillars: THREE_NS.Mesh[] }
 let renderer: THREE_NS.WebGLRenderer | null = null;

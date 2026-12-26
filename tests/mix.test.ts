@@ -60,7 +60,8 @@ describe('mélange des styles : le choix', () => {
 
 describe('mélange des styles : à la main', () => {
   it('chaque style se pose sur une case qui s’y prête, et se retire', () => {
-    for (const k of Object.keys(MIX_FR) as MixKind[]) { const { p, shot } = wear(edit(), k); expect(shot.stage!.mix).toMatchObject({ kind: k, own: true }); const back = withStyle(p, shot.id, null)!; expect(back.shots.some((s) => s.stage?.mix)).toBe(false); }
+    const e = edit(), whole = { ...e, pages: [...e.pages, { ...e.pages[3], id: 'couv', kind: 'cover' as const }] };
+    for (const k of Object.keys(MIX_FR) as MixKind[]) { const { p, shot } = wear(whole, k); expect(shot.stage!.mix).toMatchObject({ kind: k, own: true }); const back = withStyle(p, shot.id, null)!; expect(back.shots.some((s) => s.stage?.mix)).toBe(false); expect(back.shots.map((s) => s.duration)).toEqual(whole.shots.map((s) => s.duration)); }
   });
   it('un choix fait à la main n’est pas défait par le mélange automatique', () => {
     const { p, shot } = wear(edit(), 'regard'); expect(withStyles(p).shots.find((s) => s.id === shot.id)!.stage!.mix).toEqual(shot.stage!.mix);

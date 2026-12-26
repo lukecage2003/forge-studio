@@ -23,7 +23,7 @@ export const PLACES: Record<PlaceId, Place> = {
   ville: { label: 'ville', says: / (ville|rues?|new york|quartier\w*|immeubles?|gratte ciel|metro|city|streets?|downtown|buildings?) /, gain: 0.7 },
 };
 export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];
-const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’'-]/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ')} `;
+const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’'-]/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ')} `;
 export const placeOf = (text: string): PlaceId | null => { const t = plain(text); return PLACE_IDS.find((k) => PLACES[k].says.test(t) && !PLACES[k].not?.test(t)) ?? null; };
 
 export interface Bed { place: PlaceId; start: number; end: number }

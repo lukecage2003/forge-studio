@@ -1,7 +1,7 @@
 import { WALL } from '../engine/viz/wall';
 import { pickFiles } from './util';
 import { inPcApp } from './pcApp';
-import { getState, redo, setUI, undo, update } from '../store';
+import { amend, getState, redo, setUI, undo, update } from '../store';
 import { CINE } from '../engine/cine';
 import { canTake } from '../engine/cuts';
 import { addCine, addDiagram, addFx, addTitleCard, classifyWithGoogle } from '../actions';
@@ -51,7 +51,7 @@ export function commands(): Cmd[] {
     })),
     { id: 'melange', studios: ['editing', 'finishing'], label: 'Mélanger les styles de cases', group: 'Montage', run: () => {
       if (!getState().project.shots.some((s) => s.stage?.plain)) { toast('Choisis d’abord la mise en scène « Case par case ».'); return; }
-      void import('../engine/staging').then((m) => update((p) => m.withMoments(m.withStyles(p))));
+      void import('../engine/staging').then((m) => update((p) => m.withMoments(m.withStyles(p)))).then(() => import('../engine/momentsSettle')).then(async (m) => { const p = getState().project, q = await m.settlePauses(p); if (q !== p && getState().project === p) amend(() => q); });
     } },
     { id: 'export', studios: ['publishing','finishing'], label: 'Exporter la vidéo', group: 'Montage', run: () => setUI({ exportOpen: true }) },
     { id: 'play', label: 'Lecture / pause', group: 'Montage', keys: 'Espace', run: toggle },

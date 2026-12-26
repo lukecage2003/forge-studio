@@ -7,10 +7,10 @@ import { amend, getState, redo, undo, update } from '../store';
 import { directEdit, directState, missing, cleanVoice, STEPS } from '../lib/direct';
 import { CLAUDE, panelsOf, timesSaid, withDirected, type CamMove, type Directed, type Show } from '../engine/directed';
 import { overlap, panelOf, plain } from '../engine/corrections';
-import { narration, storySentences, type Sentence } from '../engine/narration';
-import { isBreaking, MOMENT_FR, type Air, type Breaking, type Edge, type MomentKind } from '../engine/moments';
+import { storySentences, type Sentence } from '../engine/narration';
+import { isBreaking, MOMENT_FR, type Air, type Breaking, type Edge, type MomentKind, type Place } from '../engine/moments';
 import { MIX_FR, type MixKind } from '../engine/mix';
-import { withPanel, withStyle } from '../engine/staging';
+import { withFight, withMomentAt, withPanel, withStyle } from '../engine/staging';
 import { videoDuration } from '../engine/timeline';
 import { PAGE_KINDS, type PageKind, type Project, type Rect, type Shot } from '../types';
 
@@ -25,8 +25,8 @@ const ROOM = 900_000;
 
 const MOVES: Record<string, CamMove> = { glisser: 'travel', approcher: 'push', reculer: 'open', descendre: 'tilt', tenir: 'card' };
 const MOVE_FR: Record<string, string> = { travel: 'glisse', push: 'approche', open: 'recule', tilt: 'glisse', page: 'recule', card: 'tenu' };
-const STYLES = ['duo', 'pile', 'regard', 'detail', 'plein', 'mur', 'rafale', 'suite'];
-const EDGES = ['casse', 'tremble', 'doux'], AIRS = ['pluie', 'neige', 'braises'];
+const STYLES: string[] = Object.keys(MIX_FR);
+const EDGES = ['casse', 'tremble', 'doux'], AIRS = ['pluie', 'neige', 'braises'], PLACES = ['grotte', 'radio'];
 const kindOf = (k?: PageKind) => (k ? PAGE_KINDS[k].label.toLowerCase() : 'hors récit');
 const strong = (s: Shot) => { const k = s.stage?.moment?.kind ?? (isBreaking(s.transition) ? s.transition : null); return k ? MOMENT_FR[k].toLowerCase() : ''; };
 const sec = (t: number) => t.toFixed(1).replace('.', ',');
@@ -187,20 +187,22 @@ async function correct(a: Args): Promise<Answer> {
       const y = withStyle(x, shot.id, c.style === 'seule' ? null : (c.style as MixKind));
       if (y) x = y; else notes.push(`plan ${no} : cette case ne se prête pas au style « ${String(c.style)} », il reste comme avant`);
     }
-    const asked = String(c.moment ?? '');
-    if (asked === 'aucun' || asked in MOMENT_FR) {
-      const M = await import('../engine/moments'), k = asked === 'aucun' ? null : (asked as MomentKind | Breaking);
-      const base = k && x.shots.find((q) => q.id === shot.id)?.stage?.mix ? withStyle(x, shot.id, null) ?? x : x, y = M.withMoment(base, shot.id, k, narration(base).sentences.flatMap((q) => q.words));
-      if (y) x = y; else notes.push(`plan ${no} : cette case ne se prête pas au moment « ${asked} », elle reste comme avant`);
-    }
-    if (Array.isArray(c.ambiance)) {
-      const { withTouch } = await import('../engine/moments'), l = c.ambiance.map(String);
-      x = withTouch(x, shot.id, { edge: (EDGES.find((k) => l.includes(k)) as Edge) ?? null, air: (AIRS.find((k) => l.includes(k)) as Air) ?? null, hush: l.includes('etouffee'), echo: l.includes('echo'), drums: l.includes('sans_batterie') });
-    }
+    // before the moment: the glass needs the detail
     const show = showOf(c.montrer, at.rect);
     if (show) {
       const { settleShow } = await import('../engine/findThing'), mark = await settleShow(x, at.pageId, at.rect, show);
       if (mark) x = { ...x, shots: x.shots.map((q) => (q.id === shot.id ? { ...q, point: [mark] } : q)) };
+    }
+    const asked = String(c.moment ?? '');
+    if (asked === 'aucun' || asked in MOMENT_FR) {
+      const y = withMomentAt(x, shot.id, asked === 'aucun' ? null : (asked as MomentKind | Breaking));
+      if (y) x = y; else notes.push(`plan ${no} : cette case ne se prête pas au moment « ${asked} »${asked === 'loupe' ? ' (il faut « montrer » le détail, et une voix qui s’arrête)' : ''}, elle reste comme avant`);
+    }
+    if (Array.isArray(c.ambiance)) {
+      const { withTouch } = await import('../engine/moments'), l = c.ambiance.map(String);
+      x = withTouch(x, shot.id, { edge: (EDGES.find((k) => l.includes(k)) as Edge) ?? null, air: (AIRS.find((k) => l.includes(k)) as Air) ?? null, hush: l.includes('etouffee'), echo: l.includes('echo'), drums: l.includes('sans_batterie'), wet: l.includes('sol_mouille'), place: (PLACES.find((k) => l.includes(k)) as Place) ?? null });
+      const fight = l.includes('barres_de_vie'), had = !!x.shots.find((q) => q.id === shot.id)?.stage?.bars;
+      if (fight !== had) { const y = withFight(x, shot.id, fight); if (y) x = y; else notes.push(`plan ${no} : la voix n’y raconte pas un combat entre deux personnages nommés, pas de barres de vie`); }
     }
     if (x !== was) touched.push(no);
     // kept for the next edit too: the first shot of a sentence is the one that carries its choice
