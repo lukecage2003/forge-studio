@@ -1,4 +1,5 @@
 import { ORT_CARD } from './aiLibs';
+import { FORMATS } from '../types';
 import type { Page, Project, Rect } from '../types';
 import { noteDevice } from './hardware';
 import { HF_FILE, hfKept, hfUrl } from './hfModel';
@@ -36,7 +37,7 @@ export function zoomOf(p: Project, pageId: string, outW = 1080): number {
 export const canEnlarge = async () => navigator.onLine || hfKept(URL_);
 /** pages of the edit too small for how close the camera goes, the most enlarged first; as many as this computer can hold */
 export function pagesToEnlarge(p: Project, memoryGb = 8): Page[] {
-  const used = p.pages.filter((g) => !g.skip && !g.fine && g.width < 1800).map((g) => ({ g, z: Math.min(2.2, zoomOf(p, g.id)) })).filter((x) => x.z > 1.15).sort((a, b) => b.z - a.z);
+  const used = p.pages.filter((g) => !g.skip && !g.fine && g.width < 1800).map((g) => ({ g, z: Math.min(2.2, zoomOf(p, g.id, FORMATS[p.format]?.w)) })).filter((x) => x.z > 1.15).sort((a, b) => b.z - a.z);
   return used.slice(0, memoryGb >= 8 ? 40 : memoryGb >= 4 ? 12 : 4).map((x) => x.g);
 }
 

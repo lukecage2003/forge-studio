@@ -1,4 +1,4 @@
-import type { PageKind } from '../types';
+import type { PageKind, Rect } from '../types';
 import type { PageCut } from './detect';
 
 /**
@@ -247,6 +247,16 @@ export function wordsToLines(words: TBox[]): TBox[] {
     const x1 = Math.max(...l.map((b) => b.x + b.w)), y1 = Math.max(...l.map((b) => b.y + b.h));
     return { t: l.map((b) => b.t).join(' '), x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   });
+}
+
+/**
+ * A cover is one drawing. The publisher's banner printed across its foot or its head (logo, address, © line) is cut
+ * apart like a panel: it is not one, and would be shown while the story is told. Pure.
+ */
+export function withoutBanner<T extends { rect: Rect }>(parts: T[], pg: { width: number; height: number }): T[] {
+  const area = (r: Rect) => (r.w * r.h) / (pg.width * pg.height);
+  if (!parts.some((x) => area(x.rect) > 0.5)) return parts;
+  return parts.filter(({ rect: r }) => !(r.w > pg.width * 0.8 && r.h < pg.height * 0.16 && (r.y < pg.height * 0.04 || r.y + r.h > pg.height * 0.96)));
 }
 
 /**

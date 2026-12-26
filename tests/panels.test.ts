@@ -210,6 +210,16 @@ describe('lecture PaddleOCR : regroupement des lignes', () => {
   });
 });
 
+describe('couverture', async () => {
+  const { withoutBanner } = await import('../src/engine/classify');
+  const pg = { width: 1400, height: 2150 }, r = (x: number, y: number, w: number, h: number) => ({ rect: { x, y, w, h } }), art = r(0, 10, 1400, 1930), foot = r(0, 1920, 1400, 230);
+  it('le bandeau de l’éditeur sous le dessin n’est pas une case', () => {
+    expect(withoutBanner([art, foot], pg)).toEqual([art]); expect(withoutBanner([r(0, 0, 1400, 200), r(0, 210, 1400, 1940)], pg)).toHaveLength(1);
+    // a cover drawn in parts keeps them all, and one that is only a strip keeps it
+    const parts = [r(0, 0, 1400, 700), r(0, 710, 1400, 700), r(0, 1420, 1400, 730)]; expect(withoutBanner(parts, pg)).toEqual(parts); expect(withoutBanner([foot], pg)).toEqual([foot]);
+  });
+});
+
 describe('pages qui ne sont pas de la BD', () => {
   const W = 1000, H = 1540, line = (text: string, x: number, y: number, w: number, h: number) => ({ text, conf: 0.95, x, y, w, h });
   it('courrier des lecteurs en colonnes, même pris pour 3 cases et 4 bulles', async () => {

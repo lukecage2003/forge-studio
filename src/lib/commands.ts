@@ -46,7 +46,7 @@ export function commands(): Cmd[] {
     { id: 'auto', studios: ['editing'], label: 'Lancer le montage automatique', group: 'Montage', keys: 'A', run: () => setUI({ autoOpen: true }) },
     ...([['cases', 'Case par case'], ['cinema', 'Cinéma'], ['percutant', 'Percutant'], ['pose', 'Posé'], ['classique', 'Classique']] as const).map(([v, l]) => ({
       id: `mise-en-scene-${v}`, studios: ['editing' as const, 'finishing' as const], label: `Mise en scène : ${l}`, group: 'Montage',
-      run: () => import('./stagingChoice').then((m) => { m.rememberStaging(v); update((p) => m.withStagingChoice(p, v)); }),
+      run: () => import('./stagingChoice').then((m) => { m.rememberStaging(v); update((p) => m.withStagingChoice(p, m.stagingFor(p, v))); }),
     })),
     { id: 'alterner', studios: ['editing', 'finishing'], label: 'Montage simple : alterner cases encadrées et plein écran', group: 'Montage', run: () => import('../actions').then((m) => m.setEffects('simple')) },
     { id: 'melange', studios: ['editing', 'finishing'], label: 'Mélanger les styles de cases (tous les effets)', group: 'Montage', run: () => import('../actions').then((m) => m.setEffects('riches')) },

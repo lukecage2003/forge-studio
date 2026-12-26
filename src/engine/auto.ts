@@ -1,4 +1,5 @@
 import { visualFor } from './viz/tokens';
+import { withoutBanner } from './classify';
 import type { CaptionAnim, CaptionPreset, Layout, Motion, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
 import { bestFrame, lookOf } from './attention';
 import { FORMATS } from '../types';
@@ -454,6 +455,7 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
       list = cut.rects.map((rect, i) =>
         newShot(proj, { pageId: pg.id, rect, zone: cut.kind === 'panels' ? undefined : cut.kind, caption: old[i]?.caption ?? { text: '', ...proj.defaultCaption } }));
     }
+    if (pg.kind === 'cover' && !pg.locked) list = withoutBanner(list, pg);
     raw.push(...list.map((s) => ({ ...s })));
   }
   const hasFace = !!proj.aroll && segmentsOf(proj.aroll).length > 0;
@@ -602,7 +604,10 @@ export async function autoMontage(p: Project, o: AutoOptions): Promise<{ project
       const goesOn = now?.id === firstId && Math.abs((now.start ?? 0) + now.duration - ws) < 0.05 && now.duration + len <= 3;
       const holds = ('fixed' in a && a.fixed) || ('quote' in a && a.quote); // the panel the user picked, or whose balloon the voice repeats, is shown again if it was already
       if (used.has(firstId) && !goesOn && !holds) {
-        const alt = sameMoment(i, firstId, order, (id) => byId.get(id)?.shot.pageId, (id) => !used.has(id) && onCue(id), plan.fit);
+        const base = (s: Shot) => order.find((id) => s.id === id || s.id.startsWith(`${id}_`)) ?? s.id; // shown again, a panel has its own ending
+        let secs = len;
+        for (let k = out.length - 1; k >= 0 && base(out[k]) === firstId; k--) secs += out[k].duration;
+        const alt = sameMoment(i, firstId, order, (id) => byId.get(id)?.shot.pageId, (id) => !used.has(id) && onCue(id), plan.fit, now && base(now) === firstId ? { secs, last: out.slice(-2).map(base) } : undefined);
         if (alt) { firstId = alt; swapped++; } else if (!cuePage) repeated++;
       }
       // a page held for long gives way to another one (engine/pageStay); a picture chosen by the user never moves

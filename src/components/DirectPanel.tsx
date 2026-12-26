@@ -12,7 +12,7 @@ import { tightPoints, withTightening } from '../engine/tighten';
 import { voiceCuts, voiceLevel, voicesMeasured } from '../engine/voiceClean';
 import { isOpeningId, OPENING_IDS, OPENINGS, openingsFor } from '../engine/identity';
 import { ANGLE_IDS, ANGLES, type AngleId } from '../engine/angle';
-import { openedOn, STAGING_IDS, STAGINGS } from '../engine/staging';
+import { canStage, openedOn, STAGING_IDS, STAGINGS } from '../engine/staging';
 import { canTake } from '../engine/cuts';
 import { isSubjectId, SUBJECT_IDS, SUBJECTS, subjectOf } from '../engine/subject';
 import { setEffects, setMoments } from '../actions';
@@ -199,10 +199,10 @@ function Finishing() {
           rememberStaging(v);
           update((p) => withStagingChoice(p, v));
           const now = getState().project;
-          if (v !== 'classique' && now.staging !== v) { toast('Ce montage garde sa propre mise en scène (vidéo large, face caméra ou script de l’Encyclopédie).'); return; }
+          if (v !== 'classique' && now.staging !== v) { toast('Ce montage garde sa propre mise en scène (face caméra ou montage décidé dans l’Encyclopédie).'); return; }
           toast(v === 'classique' ? 'Mise en scène classique (Ctrl+Z pour revenir).' : `Mise en scène « ${STAGINGS[v].label} » : ${now.shots.length} plans (Ctrl+Z pour revenir).`);
         }}>
-          {STAGING_IDS.map((v) => <option key={v} value={v} title={STAGINGS[v].hint}>{STAGINGS[v].label}</option>)}
+          {STAGING_IDS.filter((v) => v === 'cases' || v === project.staging || canStage(project)).map((v) => <option key={v} value={v} title={STAGINGS[v].hint}>{STAGINGS[v].label}</option>)}
           <option value="classique">Classique</option>
         </select></label>}
         {style && project.staging === 'cases' && <label className="alone" title="Simple : une case encadrée, une case en plein écran, et rien d’autre. C’est le choix de Forge pour raconter une histoire.">Effets <select value={looksSimple(project) ? 'simple' : 'riches'} onChange={(e) => void setEffects(e.target.value as 'simple' | 'riches')}>

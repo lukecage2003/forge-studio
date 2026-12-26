@@ -23,6 +23,7 @@ import { closePauses, openPause, pauseOf } from './pauses';
 import { withBreaths as openSilences, type Breath } from './breaths';
 import { caseCamera, caseMove, caseMusic, coverCamera, CASE_FR, HITS, PUSH_EVERY, shapeOf, wayTo, type CaseHit, type CaseMove, type CaseSay } from './cases';
 import { CLAUDE, styledShots } from './directed';
+import { decidesEdit } from './sourceHints';
 import { SUB_ANIMS, withBreaths, withOpening, withoutOpening, type OpeningId } from './identity';
 import { leaning, type Theme } from './angle';
 import { glideTime, keepInside, withArcs, type CamKey } from './camerapath';
@@ -252,8 +253,11 @@ function halfOf(g: Geo, pg: Page, r: Rect, tall: boolean, focus?: { x: number; y
 
 /* ---------------------------------------------------------------- staging */
 
-/** a vertical video on comics only: the face camera and wide videos keep their own direction */
-export const canStage = (p: Project) => !p.aroll && FORMATS[p.format].h > FORMATS[p.format].w && !p.scriptCues?.length && !p.twin?.picks.length;
+/**
+ * comics only: the face camera, the edit decided in the Encyclopédie and the copy in another language keep their own
+ * direction. « Case par case » suits every shape of video, each panel framed for it; the other stagings are vertical ones.
+ */
+export const canStage = (p: Project, id?: StagingId) => !p.aroll && (id === 'cases' || FORMATS[p.format].h > FORMATS[p.format].w) && !p.scriptCues?.some(decidesEdit) && !p.twin?.picks.length;
 
 const FR: Record<Treat, string> = {
   travel: 'la caméra voyage dans la page', push: 'lente avancée vers le regard', open: 'du détail vers l’ensemble', page: 'la page, puis la plongée dans la case',
@@ -280,7 +284,7 @@ interface Beat { at: number; end: number; text: string; words: Word[]; base: Sho
 /** the edit put on stage; unchanged when there is no voice to follow or nothing of it to stage */
 export function withStaging(p: Project, id: StagingId): Project {
   const V = suited(leaning(STAGINGS[id], p.angle), subjectOf(p)), { sentences } = narration(p);
-  if (!canStage(p) || !sentences.length) return p;
+  if (!canStage(p, id) || !sentences.length) return p;
   const f = FORMATS[p.format], g: Geo = { W: f.w, H: f.h, A: f.w / f.h }, rtl = p.readingOrder === 'rtl';
   const timed = layoutShots(p), pages = new Map(p.pages.map((x) => [x.id, x]));
   if (!timed.length || !timed.some((t) => ours(t.shot))) return p;
@@ -720,6 +724,15 @@ export function withFormat(p: Project, format: Format): Project {
 function alternating(p: Project, deep: boolean): Project {
   const x = { ...p, shots: alternate(p, layoutShots(p), alternationOf(p)) };
   return clearOfWords(deep ? withRelief(x) : x);
+}
+/**
+ * Pages drawn twice as large since the edit was made: panels that would have been blurred can now fill the screen, and
+ * the alternation is decided again. `null` when nothing is gained; what the user chose stays (engine/alternate).
+ */
+export function withLargerPages(p: Project): { project: Project; more: number } | null {
+  if (p.staging !== 'cases' || !simplyTold(p) || !p.shots.some(ruled)) return null;
+  const large = (l: Shot[]) => l.filter((s) => s.stage?.mix?.screen).length, x = alternating(p, p.shots.some((s) => s.relief)), more = large(x.shots) - large(p.shots);
+  return more > 0 ? { project: x, more } : null;
 }
 /** the edit with this opening; a splash or a page fills the screen, so the panels of a story alternate again after it */
 export function openedOn(p: Project, id: OpeningId): Project {
