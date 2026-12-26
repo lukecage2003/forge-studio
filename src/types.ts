@@ -445,7 +445,7 @@ export interface Project {
   /** the staging written in plain French, as last played on this edit (engine/sceneScript) */
   scene?: { v: number; text: string };
   /** how the first seconds are shown (engine/identity) */
-  opening?: 'direct' | 'image' | 'detail' | 'fin' | 'question';
+  opening?: 'direct' | 'splash' | 'image' | 'detail' | 'fin' | 'question';
   /** a first shot too short to share its time: kept here while the opening stands in its place */
   openingUnder?: Shot;
   /** the opening Forge chose by itself; another `opening` was set by hand */

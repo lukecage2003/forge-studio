@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { clearPart, OPENING, screenCamera, simplyTold, SOFT } from '../src/engine/alternate';
 import { evalPath } from '../src/engine/camerapath';
 import { cardAt } from '../src/engine/render';
-import { clearOfWords, withFormat, withMoments, withStyle, withStyles } from '../src/engine/staging';
+import { openingsFor, withOpening, withoutOpening } from '../src/engine/identity';
+import { clearOfWords, openedOn, withFormat, withMoments, withStyle, withStyles } from '../src/engine/staging';
 import { layoutShots } from '../src/engine/timeline';
 import type { Project, Rect, Shot } from '../src/types';
 import { say } from './stagedEdit';
@@ -96,5 +97,27 @@ describe('la caméra d’une case en plein écran', () => {
     expect(q.x).toBeGreaterThanOrEqual(200 + ((q.y + q.h) / 1800) * 400 - 40); expect(Math.min(q.w, q.h * A)).toBeGreaterThan(700);
     const over = { x: 870, y: 620, w: 480, h: 530 }, s = clearPart({ x: 0, y: 860, w: 1430, h: 950 }, A, undefined, [over, { x: 0, y: 860, w: 1430, h: 950 }]);
     expect(s.x + s.w <= over.x || s.y >= over.y + over.h).toBe(true); expect(Math.min(s.w, s.h * A)).toBeGreaterThan(450);
+  });
+});
+
+describe('un récit s’ouvre sur un splash', () => {
+  // the great page of the issue is only shown later
+  const e = edit(), p = clearOfWords(withMoments(withStyles({ ...e, shots: e.shots.map((s, i) => (i ? s : { ...s, transition: 'cut' as const, transitionDur: 0 })) }))), x = openedOn(p, 'splash'), f = x.shots[0], len = (q: Project) => q.shots.reduce((n, s) => n + s.duration, 0);
+  it('la première image est la grande planche, déjà plein écran, avec un coup ; la durée et la voix ne bougent pas', () => {
+    expect(openingsFor(p)).toContain('splash'); expect(x.opening).toBe('splash'); expect(f.pageId).toBe('pg2'); expect(f.sfx).toBe('impact'); expect(len(x)).toBeCloseTo(len(p), 2);
+    for (const [W, H, q] of [[1080, 1920, x], [1920, 1080, withFormat(x, '16:9')]] as const) for (const k of [0, 0.03, 0.2, 0.6, 1]) {
+      const { view: v, card: c } = cardAt(q, q.shots[0], k, W, H), r = q.shots[0].rect;
+      expect(c.w / v.w).toBeGreaterThan(0.995); expect(c.h / v.h).toBeGreaterThan(0.995); expect(v.x).toBeGreaterThanOrEqual(r.x - 0.5); expect(v.y + v.h).toBeLessThanOrEqual(r.y + r.h + 0.5);
+    }
+  });
+  it('elle laisse la place entre deux mots, et la suite repart encadrée', () => {
+    const at = f.duration, w = x.audio[0].words!; expect(at).toBeGreaterThanOrEqual(0.6); expect(w.some((q) => q.s < at - 0.09 && q.e > at + 0.09 && at < q.s + 0.05)).toBe(false);
+    expect(x.shots[1].id).toBe(p.shots[0].id); expect(large(x.shots[1])).toBe(false);
+  });
+  it('la retirer rend le montage exact, refaire le montage la garde', () => {
+    expect(openedOn(x, 'direct').shots).toEqual(p.shots); expect(withStyles(x).shots).toEqual(x.shots); expect(withoutOpening(withOpening(p, 'splash')).shots).toEqual(p.shots);
+  });
+  it('sans grande planche, pas de splash : jamais une petite case étirée', () => {
+    const small = { ...p, pages: p.pages.map((g) => (g.id === 'pg2' ? { ...g, kind: 'cover' as const } : g)) }; expect(openingsFor(small)).not.toContain('splash');
   });
 });

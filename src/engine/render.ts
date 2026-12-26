@@ -515,7 +515,7 @@ function blowOf(project: Project, prev: Shot | null, W: number, H: number): { x:
 }
 
 /** the share of the frame a panel takes on the channel's ground: a strong moment grows to the whole of it, at once */
-const cardOf = (shot: Shot, p: number) => (!shot.stage?.full ? CARD : shot.stage.mix?.screen === 'stays' ? 1 : lerp(CARD, 1, EASE.enter(clamp((p * shot.duration) / (shot.stage.mix?.screen === 'opens' ? OPENING : 0.28), 0, 1))));
+const cardOf = (shot: Shot, p: number) => (!shot.stage?.full ? CARD : shot.stage.mix?.screen === 'stays' || shot.stage.mix?.screen === 'first' ? 1 : lerp(CARD, 1, EASE.enter(clamp((p * shot.duration) / (shot.stage.mix?.screen === 'opens' ? OPENING : 0.28), 0, 1))));
 /** the part of the page a panel shows at one moment of its shot (page px): what the moments are measured on (engine/momentsSettle) */
 export function cardAt(project: Project, shot: Shot, p: number, W: number, H: number): { view: Rect; card: Rect } {
   const v = fullView(project, shot, p, W / H), h = v.vw * (H / W), k = project.background === 'chaine' && shot.stage?.plain ? cardOf(shot, p) : 1, r = shot.rect;

@@ -23,7 +23,7 @@ import { closePauses, openPause, pauseOf } from './pauses';
 import { withBreaths as openSilences, type Breath } from './breaths';
 import { caseCamera, caseMove, caseMusic, coverCamera, CASE_FR, HITS, PUSH_EVERY, shapeOf, wayTo, type CaseHit, type CaseMove, type CaseSay } from './cases';
 import { CLAUDE, styledShots } from './directed';
-import { SUB_ANIMS, withBreaths, withOpening, withoutOpening } from './identity';
+import { SUB_ANIMS, withBreaths, withOpening, withoutOpening, type OpeningId } from './identity';
 import { leaning, type Theme } from './angle';
 import { glideTime, keepInside, withArcs, type CamKey } from './camerapath';
 import { narration } from './narration';
@@ -657,7 +657,7 @@ function filmed(s: Shot, pg: Page, W: number, A: number): CamKey[] {
   const r = s.rect, tight = tightOf(W)(pg), e = aimAt(pg, r), eye = { x: (e.x - r.x) / r.w, y: (e.y - r.y) / r.h };
   const move = (Object.keys(AS) as CaseMove[]).find((m) => AS[m] === s.stage!.treat) ?? 'avance', look = { aspect: A, tight, d: s.duration, letters: pg.letters, faces: pg.faces, bodies: pg.bodies };
   const { from, to } = wayAcross(move, eye, shapeOf(r, A, tight).wide);
-  return (s.stage!.mix?.screen ? screenCamera(clearPart(r, A, s.shape, pg.panels), eye, { ...look, back: move === 'recule', hit: s.sfx === 'impact' }) : s.stage!.mix?.kind === 'plein' ? coverCamera(r, eye, look) : null) ?? caseCamera(r, move, from, to, look);
+  return (s.stage!.mix?.screen ? screenCamera(clearPart(r, A, s.shape, pg.panels), eye, { ...look, back: move === 'recule', hit: s.sfx === 'impact', anyway: s.stage!.mix.own }) : s.stage!.mix?.kind === 'plein' ? coverCamera(r, eye, look) : null) ?? caseCamera(r, move, from, to, look);
 }
 /**
  * another panel for one shot, picked by hand or by an AI: its time and its words stay, the camera is made for the new
@@ -711,8 +711,17 @@ export function withFormat(p: Project, format: Format): Project {
   });
   if (p.staging === 'cases' && p.subtitleStyle.y === wordsAt(p.format)) x.subtitleStyle = { ...p.subtitleStyle, y: wordsAt(format) };
   if (!again) return x;
-  const y = { ...x, shots: alternate(x, layoutShots(x), alternationOf(x)) };
-  return clearOfWords(p.shots.some((s) => s.relief) ? withRelief(y) : y);
+  return alternating(x, p.shots.some((s) => s.relief));
+}
+/** the panels alternate again around what changed */
+function alternating(p: Project, deep: boolean): Project {
+  const x = { ...p, shots: alternate(p, layoutShots(p), alternationOf(p)) };
+  return clearOfWords(deep ? withRelief(x) : x);
+}
+/** the edit with this opening; a splash fills the screen, so the panels of a story alternate again after it */
+export function openedOn(p: Project, id: OpeningId): Project {
+  const x = withOpening(p, id), turn = p.staging === 'cases' && simplyTold(p) && (x.opening === 'splash' || p.opening === 'splash');
+  return turn ? alternating(x, p.shots.some((s) => s.relief)) : x;
 }
 function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: string }) => number }, enterEvery: number, lean: Partial<Record<CaseMove, number>>): Shot[] {
   const out: Shot[] = [], moves: CaseMove[] = [], count = new Map<string, number>();
@@ -837,7 +846,7 @@ export function withStagedFinish(p0: Project, id: StagingId): Project {
     const curve = caseMusic(hits);
     x = { ...x, fx: (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap|epic)_/.test(f.id)), autoSfx: { on: true, ...(x.autoSfx ?? {}), volume: 0.45, perMin: 3 }, ambience: x.ambience ?? { on: true }, musicCurve: curve.length ? curve : undefined, loopEnd: undefined };
     if (x.subtitles.length) x = withWords(x, !!p0.staging);
-    return p0.opening ? withOpening(x, p0.opening) : x;
+    return p0.opening ? openedOn(x, p0.opening) : x;
   }
   const V = suited(STAGINGS[id], subjectOf(p));
   const fx = (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap|epic)_/.test(f.id));

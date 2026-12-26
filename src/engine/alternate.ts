@@ -58,7 +58,7 @@ export function clearPart(r: Rect, aspect: number, shape?: Pt[], panels: Rect[] 
   return left;
 }
 
-export interface ScreenLook extends CaseLook { /** where the camera already is (the same panel, seen just before) */ from?: View; /** the panel was already on the whole screen */ stays?: boolean; /** a blow: the camera jumps closer at once */ hit?: boolean; /** starts on what matters and shows the rest */ back?: boolean; /** nearly still: what is written in the drawing keeps its place */ calm?: boolean }
+export interface ScreenLook extends CaseLook { /** where the camera already is (the same panel, seen just before) */ from?: View; /** the panel was already on the whole screen */ stays?: boolean; /** a blow: the camera jumps closer at once */ hit?: boolean; /** starts on what matters and shows the rest */ back?: boolean; /** nearly still: what is written in the drawing keeps its place */ calm?: boolean; /** wanted large even when the screen holds only a part of it */ anyway?: boolean }
 /** the camera of a panel on the whole screen; `null` when the drawing would be blurred or lose what it tells */
 export function screenCamera(r: Rect, eye: { x: number; y: number }, o: ScreenLook): CamKey[] | null {
   const A = o.aspect, vw = Math.min(r.w, r.h * A), vh = vw / A, tight = o.tight * SOFT;
@@ -89,7 +89,7 @@ export function screenCamera(r: Rect, eye: { x: number; y: number }, o: ScreenLo
   if (o.calm) { a = wide; b = part(Math.max(least, vw * 0.94)); }
   // what is never seen: too much of the panel, and the shot told only a corner of it
   const w = Math.max(a.vw, b.vw), seen = ((Math.abs(a.cx - b.cx) + w) * (Math.abs(a.cy - b.cy) + w / A)) / (r.w * r.h);
-  if (!opens && !o.stays && Math.min(1, seen) < 0.5) return null;
+  if (!opens && !o.stays && !o.anyway && Math.min(1, seen) < 0.5) return null;
   const key = (t: number, v: View, ease: CamKey['ease'] = 'smooth'): CamKey => ({ t: Math.round(t * 1000) / 1000, cx: v.cx, cy: v.cy, vw: v.vw, ease, straight: true });
   // it goes on the way it was going; as near as it may, it comes back slowly
   if (o.stays && o.from) return [key(0, o.from), key(1, o.from.vw > least * 1.1 ? part(Math.max(least, o.from.vw * 0.88)) : wide)];

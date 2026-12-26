@@ -10,9 +10,9 @@ import { onRawVoice, rawVoicePreview } from '../engine/audio';
 import { play, seek, voiceAB } from '../engine/transport';
 import { tightPoints, withTightening } from '../engine/tighten';
 import { voiceCuts, voiceLevel, voicesMeasured } from '../engine/voiceClean';
-import { isOpeningId, OPENING_IDS, OPENINGS, openingsFor, withOpening } from '../engine/identity';
+import { isOpeningId, OPENING_IDS, OPENINGS, openingsFor } from '../engine/identity';
 import { ANGLE_IDS, ANGLES, type AngleId } from '../engine/angle';
-import { STAGING_IDS, STAGINGS } from '../engine/staging';
+import { openedOn, STAGING_IDS, STAGINGS } from '../engine/staging';
 import { canTake } from '../engine/cuts';
 import { isSubjectId, SUBJECT_IDS, SUBJECTS, subjectOf } from '../engine/subject';
 import { setEffects, setMoments } from '../actions';
@@ -221,9 +221,9 @@ function Finishing() {
           {ANGLE_IDS.map((a) => <option key={a} value={a} title={ANGLES[a].hint}>{ANGLES[a].label}</option>)}
           <option value="">Aucun</option>
         </select></label>}
-        {style && project.staging && <label className="alone" title="Ce qu’on voit dans la première seconde. Forge évite celles de tes deux dernières vidéos.">Ouverture <select value={project.opening ?? 'direct'} onChange={(e) => {
+        {style && project.staging && <label className="alone" title="Ce qu’on voit dans la première seconde. Un récit s’ouvre sur la plus grande planche du numéro ; sinon Forge évite les ouvertures de tes deux dernières vidéos.">Ouverture <select value={project.opening ?? 'direct'} onChange={(e) => {
           const o = e.target.value; if (!isOpeningId(o)) return;
-          update((p) => withOpening(p, o)); toast(`Ouverture « ${OPENINGS[o].label} » : ${OPENINGS[o].hint} (Ctrl+Z pour revenir).`);
+          update((p) => openedOn(p, o)); toast(`Ouverture « ${OPENINGS[o].label} » : ${OPENINGS[o].hint} (Ctrl+Z pour revenir).`);
         }}>
           {OPENING_IDS.map((o) => <option key={o} value={o} title={OPENINGS[o].hint} disabled={!openings.includes(o)}>{OPENINGS[o].label}</option>)}
         </select></label>}
