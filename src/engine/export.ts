@@ -18,7 +18,7 @@ import { detectLang } from './lang';
 import { setFrench } from './french';
 import { loadSegmenter } from './segment';
 import { flashes, glance, restless, ssim, type Glance } from './pictureCheck';
-import { closeParts, exportKey, foundOn, openParts, partsOf, savedFound, withFound, type PartOpts, type PartStore } from './exportParts';
+import { closeParts, exportKey, foundOn, oddParts, openParts, partsOf, savedFound, withFound, type PartOpts, type PartStore } from './exportParts';
 
 /** the video codec asked for: H.264 (plays everywhere, the default), H.265 or AV1 (same picture in a smaller file, by the graphics card when it can) */
 export type CodecPref = 'avc' | 'hevc' | 'av1';
@@ -41,6 +41,8 @@ export interface ExportOpts {
   onPicture?: (c: PictureCheck) => void;
   /** loudness of the exported mix, once measured */
   onMix?: (info: MixInfo) => void;
+  /** parts of the film that could not be joined to the others and were drawn again: how many, out of how many */
+  onRedrawn?: (n: number, of: number) => void;
   /** keep the finished parts on this computer: the same export, stopped, starts again where it was (engine/exportParts) */
   resume?: boolean;
   /** awaited between frames: pause point and a turn for the interface (production orchestrator) */
@@ -222,7 +224,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
   await output.start();
 
   /** the sound of a long film, added as the picture goes */
-  let sound: AsyncGenerator<AudioBuffer> | null = null, heard = 0;
+  let sound: AsyncGenerator<AudioBuffer> | null = null, dropSound = async () => {}, heard = 0;
   const hear = async (until: number) => { while (sound && heard < until) { const r = await sound.next(); if (r.done) { audio!.close(); sound = null; } else { heard += r.value.duration; await audio!.add(r.value); } } };
   let store: PartStore | null = null, mine = false;
   // small copies of what is drawn: compared with the finished file, and searched for flashes
@@ -238,7 +240,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
         const say = setInterval(() => { const k = [...voiceWork.values()]; if (k.length) o.onProgress(0.01, `Voix : nettoyage et timbre ${Math.round(Math.min(...k) * 100)} %…`); }, 1000);
         try { await prepareVoices(project); } finally { clearInterval(say); }
         const m = await longMix(project, duration, 48000, (k) => o.onProgress(0.01 + 0.02 * k, `Mixage et volume ${Math.round(k * 100)} %…`), () => o.signal.aborted);
-        o.onMix?.(m.info); sound = m.play();
+        o.onMix?.(m.info); sound = m.play(); dropSound = m.drop;
       } else {
         const { buffer, info } = await masterMix(project, duration);
         o.onMix?.(info);
@@ -250,16 +252,17 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
     let parts = partsOf(frames, o.fps);
     if (key) { store = await openParts(key, parts.length, `${vcodec} ${hw} ${W}x${H} ${mbps}`, foundOn(project), partOpts(o)); mine = !!store; }
     const blobs: (Blob | null)[] = parts.map(() => null);
-    let head: { config: VideoDecoderConfig; id: string } | null = null;
+    const idsOf = async () => { const ids: (string | null)[] = []; for (const b of blobs) ids.push(b && ((await headOf(b))?.id ?? null)); return ids; };
     // the parts of a stopped export: read back and checked before being trusted
-    if (store?.count) for (let i = 0; i < parts.length; i++) {
-      const got = await store.get(i), h = got && await headOf(got);
-      if (h && (!head || h.id === head.id)) { head ??= h; blobs[i] = got; }
+    if (store?.count) {
+      for (let i = 0; i < parts.length; i++) blobs[i] = (await store.get(i)) ?? null;
+      for (const i of oddParts(await idsOf())) blobs[i] = null;
     }
 
     // the finished file is compared with what was drawn once a part, two hundred times at most
     const every = Math.ceil(parts.length / 200);
     const jumpy = o.onPicture ? restless(lightEvents(project), duration) : () => false;
+    let redone = 0;
     const draw = async (only: number[]) => {
       const todo = only.flatMap((i) => Array.from({ length: parts[i][1] - parts[i][0] }, (_, k) => parts[i][0] + k)), skipped = frames - todo.length;
       // face cam frames, decoded in order with WebCodecs (frame-exact)
@@ -332,7 +335,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
             if (jumpy(t)) light.push({ t, ...glance(glimpse(canvas)) });
             await enc.add((f - first) * dt, dt);
             await o.step?.();
-            if (f % 6 === 0) o.onProgress(0.03 + 0.95 * ((skipped + n0) / frames), `Rendu image ${skipped + n0 + 1} / ${frames}${skipped ? ' · reprise' : ''}`);
+            if (f % 6 === 0) o.onProgress(0.03 + 0.95 * ((skipped + n0) / frames), `Rendu image ${skipped + n0 + 1} / ${frames}${redone ? ' · morceau refait' : skipped ? ' · reprise' : ''}`);
           }
           enc.close();
           await part.finalize();
@@ -347,13 +350,23 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
       shut(input);
     };
     await draw(blobs.flatMap((b, i) => (b ? [] : [i])));
-    // an encoder that describes its parts differently (new driver since the stop): all is drawn again, by the same one,
-    // then in one piece if it still does
-    const alike = async () => { const heads: Awaited<ReturnType<typeof headOf>>[] = []; for (const b of blobs) heads.push(await headOf(b!)); head = heads[0]; return !!head && heads.every((h) => h?.id === head!.id); };
-    if (!(await alike())) {
-      await store?.clear(); store = null; seen.length = light.length = 0;
-      if (onDisk && parts.length > 1) { blobs.fill(null); await draw(parts.map((_, i) => i)); }
-      if (!onDisk || !(await alike())) { parts = [[0, frames]]; blobs.length = 0; blobs.push(null); seen.length = light.length = 0; await draw([0]); }
+    // a part that can't be joined to the others is drawn again, alone: an hour of film is never started over for one of them.
+    // Still different: the encoder itself changed (new driver since the stop), so every part follows what it says now;
+    // and in one piece if it never says the same twice
+    const again = async (which: number[]) => {
+      const gone = (t: number) => which.some((i) => t >= parts[i][0] * dt - 1e-6 && t < parts[i][1] * dt - 1e-6);
+      for (const l of [seen, light] as { t: number }[][]) l.splice(0, l.length, ...l.filter((x) => !gone(x.t)));
+      for (const i of which) blobs[i] = null;
+      redone += which.length; o.onRedrawn?.(which.length, parts.length);
+      await draw(which);
+    };
+    let odd = oddParts(await idsOf());
+    if (odd.length) {
+      const one = odd[0]; await again(odd);
+      if ((odd = oddParts(await idsOf())).length) {
+        const now = (await headOf(blobs[one]!))?.id; await again(oddParts(await idsOf(), now));
+        if (oddParts(await idsOf()).length) { await store?.clear(); store = null; parts = [[0, frames]]; blobs.length = 0; blobs.push(null); await again([0]); }
+      }
     }
     const film0 = await headOf(blobs[0]!);
     if (!film0) throw new Error('La vidéo encodée est illisible : relance l’export, ou choisis un autre codec.');
@@ -374,7 +387,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
     await output.finalize();
   } catch (e) {
     await output.cancel().catch(() => {});
-    await onDisk?.drop();
+    await onDisk?.drop(); await dropSound();
     if (mine) await closeParts(key, false);
     throw e;
   }

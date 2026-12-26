@@ -7,6 +7,7 @@
  */
 import type { AudioClip, Project, Shot, Word } from '../types';
 import { isFiller } from './speech';
+import { ownWords } from './takes';
 
 export interface Tight { t: number; d: number; before: string; after: string; why: string; kind?: 'blanc' | 'hésitation' | 'répétition' }
 
@@ -256,10 +257,10 @@ export function removeSpan(p: Project, t: number, d: number): Project {
     const f0 = a.offset + (t - a.start), f1 = a.offset + (t1 - a.start);
     const words = a.words?.map((w) => (w.s < f0 && w.e > f0 ? { ...w, e: +f0.toFixed(3) } : w.s >= f0 && w.s < f1 && w.e > f1 ? { ...w, s: +f1.toFixed(3) } : w));
     const b = words ? { ...a, words } : a;
-    if (a.start < t) audio.push({ ...b, duration: r(t - a.start), fadeOut: 0 });
+    if (a.start < t) audio.push(ownWords({ ...b, duration: r(t - a.start), fadeOut: 0 }));
     if (end > t1) {
       const k = t1 - a.start;
-      audio.push({ ...b, id: a.start < t ? a.id + '_t' + Math.round(t * 1000) : a.id, start: r(t), offset: r(a.offset + k), duration: r(a.duration - k), fadeIn: 0 });
+      audio.push(ownWords({ ...b, id: a.start < t ? a.id + '_t' + Math.round(t * 1000) : a.id, start: r(t), offset: r(a.offset + k), duration: r(a.duration - k), fadeIn: 0 }));
     }
   }
   const subtitles = p.subtitles.flatMap((s) => {

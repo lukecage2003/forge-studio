@@ -5,6 +5,8 @@ import { packVoice, unpackVoice, voiceOfKey } from '../src/engine/keptVoice';
 import { pageBudget, toSleep } from '../src/engine/pageMemory';
 import { flashes, glance } from '../src/engine/pictureCheck';
 import { rng } from '../src/engine/rng';
+import { removeSpan } from '../src/engine/tighten';
+import { newProject } from '../src/store';
 
 const SR = 48000;
 /** something like a voice over a music: bursts, silences, peaks over the ceiling */
@@ -88,4 +90,24 @@ it('flashes are found the same from what is kept of each image', () => {
   const film = Array.from({ length: 60 }, (_, i) => ({ t: i / 30, px: px(i % 4 < 2 ? 20 : 230) }));
   const a = flashes(film), b = flashes(film.map((f) => ({ t: f.t, ...glance(f.px) })));
   expect(a.at.length).toBeGreaterThan(0); expect(b).toEqual(a);
+});
+
+describe('a take of an hour, cut hundreds of times', () => {
+  const words = Array.from({ length: 10000 }, (_, i) => ({ w: 'mot' + i, s: i * 0.36, e: i * 0.36 + 0.3 }));
+  const clip = (n: number) => ({ id: 'a', kind: 'voice' as const, name: 'voix', mediaId: 'm', start: 0, offset: 0, duration: n * 0.36, sourceDuration: n * 0.36, volume: 1, fadeIn: 0, fadeOut: 0, words: words.slice(0, n) });
+  const cut = (n: number, times: number) => { let p = { ...newProject(), audio: [clip(n)] }; for (let i = 0; i < times; i++) p = removeSpan(p, 5 + i * 8, 0.3) as typeof p; return p.audio; };
+  it('each piece carries the words around it, not the whole take: the project stays light', () => {
+    const pieces = cut(10000, 300);
+    expect(pieces).toHaveLength(301);
+    expect(pieces.reduce((n, a) => n + a.words!.length, 0)).toBeLessThan(150_000); // three millions before
+    // every word said in a piece is there, and half a minute on both sides
+    for (const a of pieces) {
+      const heard = words.filter((w) => w.s >= a.offset + 0.31 && w.e <= a.offset + a.duration - 0.31);
+      const has = new Set(a.words!.map((w) => w.w)); expect(heard.every((w) => has.has(w.w))).toBe(true);
+    }
+    const mid = pieces[150]; expect(mid.words![0].s).toBeLessThan(mid.offset - 25); expect(mid.words!.at(-1)!.e).toBeGreaterThan(mid.offset + mid.duration + 25);
+  });
+  it('a usual video keeps every word in every piece, as before', () => {
+    expect(cut(600, 10).every((a) => a.words!.length === 600)).toBe(true);
+  });
 });

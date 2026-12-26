@@ -29,6 +29,7 @@ import { informative } from './lib/mediaLibrary';
 import { layoutShots } from './engine/timeline';
 import { fixRepeats, insertAtTime, suggestionElement } from './engine/suggest';
 import { toast } from './components/Toast';
+import { ownWords } from './engine/takes';
 
 
 /** Pages from images, PDF or CBZ files; panels are cut right away (with a safe fallback). */
@@ -932,7 +933,7 @@ export function splitAtPlayhead(): boolean {
     const c = project.audio.find((x) => x.id === sel.id);
     if (!c || !inside(c.start, c.duration)) { toast('Place le curseur dans le son à couper.', 'error'); return false; }
     const a = t - c.start;
-    update((p) => ({ ...p, audio: p.audio.flatMap((x) => (x.id === c.id ? [{ ...x, duration: a, fadeOut: 0.05 }, { ...x, id: uid('a_'), start: t, offset: x.offset + a, duration: x.duration - a, fadeIn: 0.05, words: x.words }] : [x])) }));
+    update((p) => ({ ...p, audio: p.audio.flatMap((x) => (x.id === c.id ? [ownWords({ ...x, duration: a, fadeOut: 0.05 }), ownWords({ ...x, id: uid('a_'), start: t, offset: x.offset + a, duration: x.duration - a, fadeIn: 0.05 })] : [x])) }));
     return true;
   }
   if (sel.kind === 'fx') {

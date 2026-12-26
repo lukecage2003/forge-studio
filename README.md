@@ -318,11 +318,12 @@ Forge s'adapte au temps de calcul, pas à la qualité : un PC modeste attend plu
 **Vidéos de plus d'une heure** (YouTube) : rien n'est jamais chargé en entier, tout avance par passages. Au-delà de 10 minutes, Forge change de façon de travailler sans changer le résultat :
 - **Pages** : seules celles qu'on regarde sont dépliées en mémoire, les autres dorment et se réveillent en quelques millisecondes (`src/engine/pageMemory.ts`).
 - **Voix** : nettoyée et changée de timbre par morceaux de deux minutes coupés dans les silences, avec un seul réglage pour toute la prise (`longTake.ts`). Le résultat reste sur le disque : la voix n'est préparée qu'une fois (`keptVoice.ts`).
-- **Son final** : mixé minute par minute, puis mis à son volume (`longMix.ts`). Mesuré contre le mixage d'un seul bloc : écart de −119 dB, c'est-à-dire le même son.
+- **Son final** : mixé minute par minute, chaque minute dans un fichier provisoire sur le disque, puis mis à son volume (`longMix.ts`). Mesuré contre le mixage d'un seul bloc : écart de −119 dB, c'est-à-dire le même son.
 - **Fichier vidéo** : écrit sur le disque pendant l'export, jamais gardé en mémoire (`filmFile.ts`). Le fichier de projet et le lot à publier peuvent dépasser 4 Go (`src/lib/bigZip.ts`).
 - **Ligne de temps** : seule la partie visible est dessinée ; « Tout afficher » montre l'heure entière.
+- **Projet** : après des centaines de coupes, chaque morceau de voix ne garde que les mots autour de lui (6 Mo au lieu de 179 pour une heure).
 
-Vérifié sur un film de 60 minutes fabriqué d'un bout à l'autre, en petite image (270 × 480, 5 images par seconde) : son et image calés à moins d'un centième de seconde, −14,3 LUFS, aucun trou, fichier relu par un autre programme. Mémoire au plus haut : 9 Go sur une machine de 16 Go. En pleine image, l'export prend bien plus longtemps ; il reprend là où il en était si l'ordinateur s'arrête.
+Vérifié sur un film de 60 minutes parlé d'un bout à l'autre, en petite image (270 × 480, 5 images par seconde) : son et image calés à moins d'un centième de seconde, −14,0 LUFS sur l'ensemble et entre −13,8 et −14,2 dans chacune des 22 parties, aucun trou, fichier relu par un autre programme. Il faut environ 10 minutes la première fois (5 pour préparer la voix), 5 ensuite. Mémoire au plus haut : 8,4 Go sur une machine de 16 Go. En pleine image, l'export prend bien plus longtemps ; il reprend là où il en était si l'ordinateur s'arrête. Il faut de la place sur le disque : deux fois le poids du film, plus 1,4 Go par heure de son (la fenêtre d'export prévient s'il en manque).
 
 ## Parler à l'assistant
 
