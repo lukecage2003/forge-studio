@@ -5,6 +5,7 @@ import { cardAt } from '../src/engine/render';
 import { openingsFor, withOpening, withoutOpening } from '../src/engine/identity';
 import { clearOfWords, openedOn, withFormat, withMoments, withStyle, withStyles } from '../src/engine/staging';
 import { trimmed } from '../src/engine/alone';
+import { withIdentity } from '../src/lib/identity';
 import { sfxEvents } from '../src/engine/sfx';
 import { layoutShots } from '../src/engine/timeline';
 import type { Project, Rect, Shot } from '../src/types';
@@ -146,6 +147,10 @@ describe('un récit dont un personnage dit les premiers mots', () => {
   it('la retirer rend le montage exact, et changer de format aller-retour aussi', () => {
     expect(openedOn(x, 'direct').shots).toEqual(p.shots); expect(withFormat(withFormat(x, '16:9'), '9:16').shots[0].path).toEqual(f.path);
     const w = withFormat(x, '16:9'); for (const k of [0, 0.5, 1]) { const { view: v, card: c } = cardAt(w, w.shots[0], k, 1920, 1080); expect(c.w / v.w).toBeGreaterThan(0.995); expect(c.h / v.h).toBeGreaterThan(0.995); }
+  });
+  it('Forge la choisit tout seul pour un récit ; une ouverture choisie à la main reste', () => {
+    const y = withIdentity(p); expect([y.opening, y.autoOpening]).toEqual(['page', 'page']); expect(y.shots[0].stage!.mix!.to).toEqual(r0);
+    const hand = withIdentity({ ...p, opening: 'direct', autoOpening: 'page' }); expect(hand.opening).toBe('direct'); expect(hand.shots[0].stage?.mix?.to).toBeUndefined();
   });
   it('une case encadrée est coupée juste à l’intérieur de son trait : aucun filet de papier au bord', () => {
     const y = { ...x, background: 'chaine' as const }, i = y.shots.findIndex((s, k) => k > 0 && s.stage?.plain && !s.shape && !s.stage.mix), s = y.shots[i], r = s.rect, t = trimmed(y, s), e = t.x - r.x;
