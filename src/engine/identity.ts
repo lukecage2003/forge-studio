@@ -17,7 +17,7 @@ import { layoutShots } from './timeline';
 export type OpeningId = 'direct' | 'page' | 'splash' | 'image' | 'detail' | 'fin' | 'question';
 export const OPENINGS: Record<OpeningId, { label: string; hint: string }> = {
   direct: { label: 'Direct', hint: 'La première phrase sur son image, sans détour' },
-  page: { label: 'La page', hint: 'Dès la première image, la page entière en plein écran, puis la caméra plonge sur la case où c’est dit' },
+  page: { label: 'La page', hint: 'Dès la première image, les cases de la page découpées en plein écran, puis la caméra plonge sur celle où c’est dit, seule' },
   splash: { label: 'Splash', hint: 'Dès la première image, la plus grande planche du numéro en plein écran, avec un coup' },
   image: { label: 'Image choc', hint: 'Une seconde sur la plus forte case de la vidéo, puis le début' },
   detail: { label: 'Détail', hint: 'Tout près d’un détail de la première image, puis on découvre' },
@@ -123,9 +123,16 @@ function opensOn(first: Shot, id: 'page' | 'splash', g: Page, rect: R, d: number
 function pageShot(p: Project, first: Shot): Shot | null {
   const g = pageOf(p, first), l = g?.panels ?? [], to = aim(first);
   if (!g?.width || !story(p, first) || g.strip || l.length < 3 || l.some((q) => q.w * q.h > g.width * g.height * 0.6)) return null;
+  // each is cut out of the paper: they must stand apart, and hold most of the page
+  const over = (a: R, b: R) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  if (l.some((a, i) => l.some((b, j) => j > i && over(a, b) > 0.02 * Math.min(a.w * a.h, b.w * b.h)))) return null;
   // its panels, without the paper around them
   const x = Math.min(...l.map((q) => q.x)), y = Math.min(...l.map((q) => q.y)), e = g.width * 0.009, r: R = { x: x + e, y: y + e, w: Math.max(...l.map((q) => q.x + q.w)) - x - e * 2, h: Math.max(...l.map((q) => q.y + q.h)) - y - e * 2 };
-  const { w: W, h: H } = FORMATS[p.format], d = splashFor(p, first), at = blowIn(p, d), hit = at ?? r3(Math.min(0.5, d * 0.35));
+  const { w: W, h: H } = FORMATS[p.format], d = splashFor(p, first), at = blowIn(p, d);
+  // upright, a little of the dark above and below rather than a balloon cut at the side
+  const said = g.letters ?? [], wide = said.length ? Math.max(...said.map((q) => q.x + q.w)) - Math.min(...said.map((q) => q.x)) + g.width * 0.012 : 0, grow = Math.min(r.h * 0.03, Math.max(0, (Math.min(wide, r.w) * H) / W - r.h) / 2, r.y, g.height - r.y - r.h);
+  r.y -= grow; r.h += grow * 2;
+  const hit = at ?? r3(Math.min(0.5, d * 0.35));
   const path = pageCamera(r, to, { aspect: W / H, tight: Math.min(W / 2.2, g.width), d, letters: g.letters, faces: g.faces, at: hit });
   return { ...opensOn(first, 'page', g, r, d, path, { hit, ...(at === null ? {} : { quiet: true as const }), to: { ...to } }), relief: null };
 }

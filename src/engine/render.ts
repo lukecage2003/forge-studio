@@ -2271,6 +2271,21 @@ function makeBuf(W: number, H: number) {
   return c;
 }
 
+/**
+ * A whole page with its panels cut out (engine/identity « La page »): nothing of the paper between them is seen, and once
+ * the camera is thrown at the one that speaks, the others go dark: it stays alone.
+ */
+function drawCutOut(ctx: Ctx, page: Rect, panels: Rect[], to: Rect, since: number) {
+  const e = page.w * CUT_IN, out = since <= 0 ? 0 : EASE.enter(clamp(since / 0.24, 0, 1)), mine = (r: Rect) => Math.abs(r.x - to.x) + Math.abs(r.y - to.y) + Math.abs(r.w - to.w) + Math.abs(r.h - to.h) < 4;
+  const hole = (r: Rect) => ctx.rect(r.x + e, r.y + e, r.w - e * 2, r.h - e * 2);
+  ctx.save(); ctx.fillStyle = PLAIN;
+  ctx.beginPath(); ctx.rect(page.x - 4, page.y - 4, page.w + 8, page.h + 8); panels.forEach(hole); ctx.fill('evenodd');
+  if (out > 0) { ctx.globalAlpha = out; ctx.beginPath(); for (const r of panels) if (!mine(r)) ctx.rect(r.x, r.y, r.w, r.h); ctx.fill(); }
+  ctx.restore();
+}
+/** how far inside its frame a panel is cut, for no white to stay on its edge (a share of the page's width) */
+const CUT_IN = 0.011;
+
 /** impact shake: a damped spring (position + a touch of rotation), not random jitter */
 function shakeOffset(shot: Shot, at: number, W: number): [number, number, number] {
   const local = sinceHit(shot, at);
@@ -2494,7 +2509,8 @@ export function captionPlaces(project: Project): CapPlaces {
       // (a character needs no air around: the words may stand right under the panel he fills)
       const map = (r: Rect, kind: Hazard['kind'], air = kind === 'body' ? 0 : pad): Hazard => ({ kind, x: W / 2 + (r.x - v.cx) * k - air, y: H / 2 + (r.y - v.cy) * k - air, w: r.w * k + 2 * air, h: r.h * k + 2 * air });
       // cut out of its page: what the neighbours hold is not on screen, and the words go under the panel when there is room
-      const cut = shot.stage?.plain ? shot.rect : null, shows = (r: Rect) => !cut || (r.x + r.w / 2 > cut.x && r.x + r.w / 2 < cut.x + cut.w && r.y + r.h / 2 > cut.y && r.y + r.h / 2 < cut.y + cut.h);
+      // (a page whose panels went dark but one: only that one is left)
+      const alone = shot.stage?.mix?.to, cut = alone && sinceHit(shot, t - ts.start) > 0.12 ? alone : shot.stage?.plain ? shot.rect : null, shows = (r: Rect) => !cut || (r.x + r.w / 2 > cut.x && r.x + r.w / 2 < cut.x + cut.w && r.y + r.h / 2 > cut.y && r.y + r.h / 2 < cut.y + cut.h);
       if (cut && n === 1) { const under = (H / 2 + (cut.y + cut.h - v.cy) * k + u.h / 2 + U * 0.02) / H; if (under < 0.76) y0 = Math.max(y0, under);
         // …and never across an edge of it: over the drawing, under it or above it
         const edges = [H / 2 + (cut.y + cut.h - v.cy) * k, H / 2 + (cut.y - v.cy) * k].filter((e) => e > 0 && e < H), slack = U * 0.006; if (edges.length) busy.push((b) => (edges.some((e) => b.y < e - slack && b.y + b.h > e + slack) ? 1 : 0)); }
@@ -2781,7 +2797,8 @@ export function createRenderer(W: number, H: number): Renderer {
         const since = now - (mo?.at ?? 0), hero = () => { const f = pg0?.faces?.filter((q) => q.x + q.w / 2 > card1.x && q.x + q.w / 2 < card1.x + card1.w && q.y + q.h / 2 > card1.y && q.y + q.h / 2 < card1.y + card1.h).sort((a, b) => b.w * b.h - a.w * a.h)[0]; return f ? { x: f.x + f.w / 2, y: f.y + f.h / 2 } : { x: card1.x + card1.w / 2, y: card1.y + card1.h * 0.42 }; };
         const over = mo?.kind === 'ombre' && acts?.f && since < REVEAL_TIME ? veil((x) => { const b = acts.f!.box, r = acts.r; drawShadow(x, acts.L, r, card1, u1, clamp(since / REVEAL_TIME, 0, 1), { x: r.x + (b.x + b.w / 2) * r.w, y: r.y + (b.y + b.h * 0.3) * r.h }, hues.base, hues.light); })
           : mo?.kind === 'torche' && mo.spots?.length ? veil((x) => drawTorch(x, card1, u1, mo.spots!, now, shot.duration - now))
-          : mo?.kind === 'couleur' && since < COLOUR_TIME ? veil((x) => drawColourless(x, card1, hero(), clamp(since / COLOUR_TIME, 0, 1), shot.id), 'saturation') : undefined;
+          : mo?.kind === 'couleur' && since < COLOUR_TIME ? veil((x) => drawColourless(x, card1, hero(), clamp(since / COLOUR_TIME, 0, 1), shot.id), 'saturation')
+          : shot.stage?.mix?.to && !override ? (c: Ctx) => drawCutOut(c, shot.rect, pg0?.panels ?? [], shot.stage!.mix!.to!, sinceHit(shot, local)) : undefined;
         // everything is silent: the panel beats like a heart
         const beat = mo?.kind === 'coeur' ? pulseAt(now).s : 1, midY = box1.y + box1.h / 2;
         if (beat !== 1) { ctx.save(); ctx.translate(W / 2, midY); ctx.scale(beat, beat); ctx.translate(-W / 2, -midY); }

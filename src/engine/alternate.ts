@@ -110,10 +110,13 @@ export function thrownAt(path: CamKey[], at: number, d: number): CamKey[] {
 export function pageCamera(r: Rect, to: Rect, o: ScreenLook & { at: number }): CamKey[] {
   const A = o.aspect, vw = Math.min(r.w, r.h * A), cen = (q: Rect) => ({ x: q.x + q.w / 2, y: q.y + q.h / 2 }), own = (q: Rect) => { const m = cen(q); return m.x > to.x && m.x < to.x + to.w && m.y > to.y && m.y < to.y + to.h; };
   const said = (o.letters ?? []).filter(own), far = (f: Rect) => (said.length ? Math.min(...said.map((q) => Math.hypot(cen(q).x - cen(f).x, cen(q).y - cen(f).y))) : -f.w * f.h), who = (o.faces ?? []).filter(own).sort((a, b) => far(a) - far(b))[0];
-  const all = who ? [...said, who] : [to], x0 = Math.min(...all.map((q) => q.x)), y0 = Math.min(...all.map((q) => q.y)), u: Rect = { x: x0, y: y0, w: Math.max(...all.map((q) => q.x + q.w)) - x0, h: Math.max(...all.map((q) => q.y + q.h)) - y0 }, pad = Math.min(to.w, to.h) * 0.2;
+  const all = who ? [...said, who] : [to], x0 = Math.min(...all.map((q) => q.x)), y0 = Math.min(...all.map((q) => q.y)), u: Rect = { x: x0, y: y0, w: Math.max(...all.map((q) => q.x + q.w)) - x0, h: Math.max(...all.map((q) => q.y + q.h)) - y0 }, pad = Math.min(to.w, to.h) * 0.12;
   const least = Math.min(vw, o.tight * SOFT), near = clamp(Math.max(u.w + pad * 2, (u.h + pad * 2) * A), least, Math.max(least, vw * 0.7));
   const view = (w: number, q: Rect, t: number, ease: CamKey['ease']): CamKey => ({ t, cx: r1(clamp(cen(q).x, r.x + w / 2, r.x + r.w - w / 2)), cy: r1(clamp(cen(q).y, r.y + w / A / 2, r.y + r.h - w / A / 2)), vw: r1(w), ease, straight: true });
-  return thrownAt([view(vw, { ...r, y: to.y, h: to.h }, 0, 'out'), view(near, u, Math.min(0.4, 0.22 / o.d), 'out'), view(Math.max(least, near * 0.9), u, 1, 'smooth')], o.at, o.d);
+  // a strip in an upright frame stands low in it: the dark above it is for the words
+  const low = (w: number): Rect => (to.h < (w / A) * 0.6 ? { ...u, y: Math.min(u.y, cen(to).y - (w / A) * 0.14 - u.h / 2) } : u);
+  const end = Math.max(least, near * 0.9);
+  return thrownAt([view(vw, { ...r, y: to.y, h: to.h }, 0, 'out'), view(near, low(near), Math.min(0.4, 0.22 / o.d), 'out'), view(end, low(end), 1, 'smooth')], o.at, o.d);
 }
 
 const WHY = { opens: 'la case s’ouvre en plein écran', stays: 'toujours en plein écran', large: 'en plein écran, pour alterner avec les cases encadrées' };
