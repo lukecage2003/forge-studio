@@ -156,8 +156,11 @@ describe('d’une case à la suivante', () => {
 describe('le même montage en vertical et en 16:9', () => {
   const p = withStaging(edit(), 'cases'), wide = withFormat({ ...p, subtitleStyle: { ...p.subtitleStyle, y: 0.72 } }, '16:9');
   it('ne change que le cadrage : ni la durée, ni l’ordre, ni les sons', () => {
-    const rest = (x: typeof p) => x.shots.map(({ path: _p, stage: _s, ...s }) => s);
-    expect(wide.format).toBe('16:9'); expect(rest(wide)).toEqual(rest(p)); expect(wide.subtitleStyle.y).toBe(0.86);
+    const rest = (x: typeof p) => x.shots.map(({ path: _p, stage: _s, ...s }) => s), all = withStaging({ ...edit(), effects: 'riches' }, 'cases');
+    expect(rest(withFormat(all, '16:9'))).toEqual(rest(all));
+    // a story: other panels fill a wide screen, on the same cuts
+    const told = (x: typeof p) => x.shots.map((s) => [s.id, s.pageId, s.rect, s.duration, s.match]);
+    expect(wide.format).toBe('16:9'); expect(told(wide)).toEqual(told(p)); expect(wide.subtitleStyle.y).toBe(0.86);
     expect(withFormat(p, p.format)).toBe(p); expect(cutOut(p)).toBe(true); expect(cutOut(withStaging(edit(), 'cinema'))).toBe(false);
   });
   it('une grande case tient debout dans une vidéo large', () => {
@@ -167,7 +170,7 @@ describe('le même montage en vertical et en 16:9', () => {
     expect(caseWidth({ ...r, w: 1400, h: 500 }, A, 600)).toBeLessThanOrEqual(1400 * 1.04); expect(caseWidth(r, 9 / 16, 400)).toBeCloseTo(900, 0);
   });
   it('revient au premier cadrage, même corrigé à la main', () => {
-    const own = { ...p, shots: p.shots.map((s, i) => (i === 1 ? { ...s, path: [{ ...s.path![0], vw: 777 }, s.path![1]] } : s)) }, back = withFormat(withFormat(own, '16:9'), '9:16');
+    const all = withStaging({ ...edit(), effects: 'riches' }, 'cases'), own = { ...all, shots: all.shots.map((s, i) => (i === 1 ? { ...s, path: [{ ...s.path![0], vw: 777 }, s.path![1]] } : s)) }, back = withFormat(withFormat(own, '16:9'), '9:16');
     expect(back.shots.map((s) => s.path)).toEqual(own.shots.map((s) => s.path));
     // a panel changed meanwhile is framed anew, never with the old frame
     const moved = withFormat(own, '16:9'), r = { ...moved.shots[1].rect, y: moved.shots[1].rect.y + 300 }, again = withFormat({ ...moved, shots: moved.shots.map((s, i) => (i === 1 ? { ...s, rect: r } : s)) }, '9:16');

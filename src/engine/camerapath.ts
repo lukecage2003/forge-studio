@@ -14,7 +14,7 @@ import { zoomBetween } from '../vendor/d3-interpolate/zoom';
  */
 
 type Ease = 'smooth' | 'linear' | 'in' | 'out';
-export interface CamKey { t: number; cx: number; cy: number; vw: number; /** stillness on this key (fraction of the shot) */ hold?: number; /** how the move that LEAVES this key accelerates */ ease?: Ease; /** the way out of this key steps back before it closes in, this much (0..√2); absent: straight on */ arc?: number }
+export interface CamKey { t: number; cx: number; cy: number; vw: number; /** stillness on this key (fraction of the shot) */ hold?: number; /** how the move that LEAVES this key accelerates */ ease?: Ease; /** the way out of this key goes straight to the next one, never past it (what surrounds a panel on the whole screen would be seen) */ straight?: true; /** the way out of this key steps back before it closes in, this much (0..√2); absent: straight on */ arc?: number }
 const EASES: Record<Ease, (x: number) => number> = { smooth: (x) => x * x * (3 - 2 * x), linear: (x) => x, in: (x) => x * x, out: (x) => 1 - (1 - x) * (1 - x) };
 export interface View { cx: number; cy: number; vw: number }
 
@@ -42,7 +42,7 @@ export function evalPath(keys: CamKey[], p: number): View {
   const u = (EASES[a.ease ?? 'smooth'] ?? smooth)(clamp((q - start) / Math.max(1e-6, b.t - start), 0, 1));
   // the way a map flies from a town to another: it feels even, however far the next view is
   if (a.arc) return zoomBetween(a, b, a.arc).at(u);
-  const k0 = keys[Math.max(0, i - 1)], k3 = keys[Math.min(keys.length - 1, i + 2)];
+  const k0 = a.straight ? a : keys[Math.max(0, i - 1)], k3 = a.straight ? b : keys[Math.min(keys.length - 1, i + 2)];
   // zoom interpolated in log space: a zoom of ×2 feels the same speed as ×0.5
   const lw = (k: CamKey) => Math.log(k.vw);
   return {

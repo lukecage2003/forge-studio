@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { clearPart, OPENING, screenCamera, simplyTold, SOFT } from '../src/engine/alternate';
 import { evalPath } from '../src/engine/camerapath';
 import { cardAt } from '../src/engine/render';
-import { clearOfWords, withMoments, withStyle, withStyles } from '../src/engine/staging';
+import { clearOfWords, withFormat, withMoments, withStyle, withStyles } from '../src/engine/staging';
 import { layoutShots } from '../src/engine/timeline';
 import type { Project, Rect, Shot } from '../src/types';
 import { say } from './stagedEdit';
@@ -23,7 +23,16 @@ function edit(more: Partial<Project> = {}): Project {
   });
   return { id: 'essai', name: 'essai', format: '9:16', pages, shots, fx: [], overlays: [], staging: 'cases', background: 'chaine', autoSfx: { on: true, volume: 0.5 }, look: {}, subtitleStyle: { y: 0.72, mode: 'vivant', preset: 'tiktok' }, audio: [{ id: 'v', kind: 'voice', name: 'v', mediaId: 'mv', start: 0, offset: 0, duration: T, sourceDuration: T, volume: 1, fadeIn: 0, fadeOut: 0, words }], subtitles: [{ s: 0, e: T, text: '', words }], ...more } as unknown as Project;
 }
-const large = (s: Shot) => !!s.stage?.mix?.screen, tight = 1080 / 2.2;
+const large = (s: Shot) => !!s.stage?.mix?.screen;
+
+/** once open, frame by frame: only the panel, sharp enough */
+function fills(p: Project, W: number, H: number) {
+  for (const t of layoutShots(p).filter((q) => large(q.shot))) for (let k = OPENING + 0.02; k < t.shot.duration; k += 1 / 30) {
+    const { view: v, card: c } = cardAt(p, t.shot, k / t.shot.duration, W, H), r = t.shot.rect;
+    expect(c.w / v.w).toBeGreaterThan(0.995); expect(c.h / v.h).toBeGreaterThan(0.995); expect(v.w).toBeGreaterThanOrEqual((W / 2.2) * SOFT - 1);
+    expect(v.x).toBeGreaterThanOrEqual(r.x - 0.5); expect(v.y).toBeGreaterThanOrEqual(r.y - 0.5); expect(v.x + v.w).toBeLessThanOrEqual(r.x + r.w + 0.5); expect(v.y + v.h).toBeLessThanOrEqual(r.y + r.h + 0.5);
+  }
+}
 
 describe('un récit raconté simplement : encadré, plein écran, encadré', () => {
   const p = withMoments(withStyles(edit())), l = p.shots.map(large);
@@ -37,13 +46,12 @@ describe('un récit raconté simplement : encadré, plein écran, encadré', () 
   });
   it('chaque choix dit pourquoi, et refaire le montage donne le même', () => {
     for (const s of p.shots.filter(large)) expect(s.why).toMatch(/plein écran/);
-    const again = withMoments(withStyles(p)); expect(again.shots.map((s) => [s.path, s.stage, s.transition])).toEqual(p.shots.map((s) => [s.path, s.stage, s.transition]));
+    const again = withMoments(withStyles(p)); expect(again.shots).toEqual(p.shots);
   });
-  it('à l’image, la case remplit vraiment l’écran, sans jamais montrer autre chose qu’elle', () => {
-    for (const t of layoutShots(p).filter((q) => large(q.shot))) for (const k of [0.6, 0.8, 1]) {
-      const { view: v, card: c } = cardAt(p, t.shot, k, 1080, 1920); expect(c.w / v.w).toBeGreaterThan(0.995); expect(c.h / v.h).toBeGreaterThan(0.995);
-      expect(v.w).toBeGreaterThanOrEqual(tight * SOFT - 1);
-    }
+  it('à l’image, la case remplit vraiment l’écran, sans jamais montrer autre chose qu’elle', () => fills(p, 1080, 1920));
+  it('en 16:9 aussi : les cases qui remplissent un écran large ne sont pas les mêmes, et revenir au vertical rend le même montage', () => {
+    const v = clearOfWords(p), w = withFormat(v, '16:9'), k = w.shots.map(large); expect(k).not.toEqual(l); expect(k.filter(Boolean).length).toBeGreaterThanOrEqual(3); fills(w, 1920, 1080);
+    const back = withFormat(w, '9:16'); expect(back.shots.map((s) => [s.path, s.stage!.mix, s.transition])).toEqual(v.shots.map((s) => [s.path, s.stage!.mix, s.transition]));
   });
   it('une case déjà à l’écran s’ouvre depuis là où elle est', () => {
     const n = p.shots.findIndex((s) => s.stage?.mix?.screen === 'opens'), a = p.shots[n - 1], b = p.shots[n];
@@ -54,9 +62,13 @@ describe('un récit raconté simplement : encadré, plein écran, encadré', () 
     expect(withStyles(edit({ effects: 'riches' })).shots.some(large)).toBe(false);
     const mine = withStyle(edit(), 's11', 'plein')!, x = withStyles(mine); expect(x.shots[11].stage!.mix).toEqual(mine.shots[11].stage!.mix); expect(x.shots[11].path).toEqual(mine.shots[11].path);
   });
-  it('revenir aux effets rend chaque plan comme il était', () => {
-    const src = edit(), back = withStyles({ ...withStyles(src), effects: 'riches' }), none = back.shots.filter((s) => !s.stage?.mix); expect(none.length).toBeGreaterThan(0);
-    for (const s of none) { const o = src.shots.find((q) => q.id === s.id)!; expect(s.path).toEqual(o.path); expect(s.shake).toBe(o.shake); expect(s.stage?.full).toBe(o.stage?.full); }
+  it('une caméra corrigée à la main reste, même quand Forge refait l’alternance', () => {
+    const i = l.indexOf(true), mine = { ...p, shots: p.shots.map((s, k) => (k === i ? { ...s, path: [{ ...s.path![0], vw: s.path![0].vw - 9 }, s.path![1]] } : s)) }, x = withStyles(mine);
+    expect(x.shots[i].path).toEqual(mine.shots[i].path); expect(large(x.shots[i])).toBe(true); const w = withFormat(mine, '16:9'); fills(w, 1920, 1080); const b = withFormat(w, '9:16').shots[i]; expect([b.path, b.stage!.mix, b.transition]).toEqual([mine.shots[i].path, mine.shots[i].stage!.mix, 'cut']);
+  });
+  it('revenir aux effets donne le même montage que si on ne les avait jamais quittés', () => {
+    const src = edit(), rich = (p: Project) => withStyles({ ...p, effects: 'riches' }).shots.map(({ path, transition, transitionDur, shake, sfx, stage }) => ({ path, transition, transitionDur, shake, sfx, stage }));
+    expect(rich(withStyles(src))).toEqual(rich(src));
   });
 });
 describe('les mots ne se lisent jamais sur une bulle ou un visage', () => {

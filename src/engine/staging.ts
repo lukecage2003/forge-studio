@@ -25,7 +25,7 @@ import { caseCamera, caseMove, caseMusic, coverCamera, CASE_FR, HITS, PUSH_EVERY
 import { CLAUDE, styledShots } from './directed';
 import { SUB_ANIMS, withBreaths, withOpening, withoutOpening } from './identity';
 import { leaning, type Theme } from './angle';
-import { evalPath, glideTime, keepInside, withArcs, type CamKey } from './camerapath';
+import { glideTime, keepInside, withArcs, type CamKey } from './camerapath';
 import { narration } from './narration';
 import { heroFocus } from './pageFaces';
 import { cachedLines } from './paddleOcr';
@@ -35,7 +35,7 @@ import { darkMoments, musicCurve, spotlights, untouched, withSpotCamera } from '
 import { withRelief } from './relief';
 import { epicMoments } from './epic';
 import { subjectOf, suited } from './subject';
-import { alternate, calmer, clearPart, screenCamera, simplyTold } from './alternate';
+import { alternate, calmer, clearPart, goesOn, handled, ruled, screenCamera, simplyTold, unruled } from './alternate';
 import { captionPlaces, cutoutBoxes, FINE_CLOSER, STAGE_UPSCALE } from './render';
 import { drawnSound } from './sfxPack';
 import { chunksOf, leaves } from './simpleSubs';
@@ -514,7 +514,7 @@ export function withStyles(p0: Project): Project {
   const p = closePauses(p0, (s) => !(s.stage?.moment?.pause ? s.stage.moment.own : s.stage?.mix?.own));
   const timed = layoutShots(p), by = alternationOf(p);
   // the moments sit on the shots as they are: taken off first, chosen again afterwards (`withMoments`)
-  const base = { ...p, shots: p.shots.map((s) => (s.stage?.moment && !s.stage.moment.own ? calm(s) : s)) };
+  const base = { ...p, shots: p.shots.map((s0) => { const s = s0.stage?.came ? unruled(s0) : s0; return s.stage?.moment && !s.stage.moment.own ? calm(s) : s; }) };
   // a story: a panel in its frame, the next on the whole screen, and nothing else
   if (simplyTold(p)) { const x = { ...p, shots: alternate(base, timed, by) }; return p.shots.some((s) => s.relief) ? withRelief(x) : x; }
   return { ...p, shots: mixStyles(base, timed, by) };
@@ -530,7 +530,7 @@ function alternationOf(p: Project): MixBy {
  */
 export function clearOfWords(p0: Project): Project {
   if (!p0.shots.some((s) => s.stage?.mix?.screen)) return p0;
-  const by = alternationOf(p0), still = new Set<string>(), kept = new Set<string>(), ruled = (s: Shot) => !!s.stage?.mix?.screen && !s.stage.mix.own;
+  const by = alternationOf(p0), still = new Set<string>(), kept = new Set<string>();
   let p = p0;
   for (let round = 0; round < 5; round++) {
     const timed = layoutShots(p), spots = captionPlaces(p).spots;
@@ -541,8 +541,7 @@ export function clearOfWords(p0: Project): Project {
     for (const id of hides) if (still.has(id) || !calmer(p, id, by)) { kept.add(id); still.delete(id); again = true; } else still.add(id);
     let shots = again ? alternate(p0, layoutShots(p0), by, kept) : p.shots;
     for (const id of still) { const s = calmer({ ...p, shots }, id, by); if (s) shots = shots.map((q) => (q.id === id ? s : q)); }
-    // what goes on from a panel that now holds still starts where it is
-    shots = shots.map((s, i, l) => { const a = l[i - 1]; return s.stage?.mix?.screen === 'stays' && a && still.has(a.id) ? { ...s, path: [{ t: 0, ...evalPath(a.path!, 1), ease: 'smooth' }, { t: 1, ...evalPath(a.path!, 1), vw: evalPath(a.path!, 1).vw * 0.97, ease: 'smooth' }] } : s; });
+    shots = shots.map((s, i, l) => (s.stage?.mix?.screen === 'stays' && still.has(l[i - 1]?.id) ? goesOn(s, l[i - 1]) : s));
     p = { ...p, shots };
   }
   return p === p0 ? p0 : p0.shots.some((s) => s.relief) ? withRelief(p) : p;
@@ -698,15 +697,22 @@ export function withDirectedStyles(p: Project): Project {
 export function withFormat(p: Project, format: Format): Project {
   if (format === p.format) return p;
   const { w: W, h: H } = FORMATS[format], A = W / H, x: Project = { ...p, format };
-  x.shots = p.shots.map((s) => {
+  // which panels fill the screen depends on its shape: they go back to their frame, and are chosen again
+  const again = p.staging === 'cases' && simplyTold(p) && p.shots.some((s) => ruled(s) || handled(s) || s.stage?.paths?.[format]?.mix);
+  x.shots = p.shots.map((s0) => {
+    const s = again ? unruled(s0, true) : s0;
     const pg = p.pages.find((q) => q.id === s.pageId);
     if (!s.stage?.plain || !s.path?.length || !pg?.width) return s;
-    const r = s.rect, kept = s.stage.paths?.[format], stage = { ...s.stage, paths: { ...s.stage.paths, [p.format]: { r, path: s.path } } };
+    const r = s.rect, kept = s.stage.paths?.[format], stage = { ...s.stage, paths: { ...s.stage.paths, [p.format]: { r, path: s.path, ...(again && handled(s0) ? { path: s0.path!, mix: s0.stage!.mix } : {}) } } };
+    // large, with a camera the user had moved: as it was left
+    if (again && kept?.mix && near(kept.r, r)) return { ...s, path: kept.path, transition: 'cut', transitionDur: 0, relief: undefined, ...(kept.mix.screen === 'opens' && s.sfx === 'none' ? { sfx: 'auto' as const } : {}), stage: { ...stage, full: true, mix: kept.mix } };
     if (kept && near(kept.r, r)) return { ...s, stage, path: kept.path };
     return { ...s, stage, path: filmed(s, pg, W, A) };
   });
   if (p.staging === 'cases' && p.subtitleStyle.y === wordsAt(p.format)) x.subtitleStyle = { ...p.subtitleStyle, y: wordsAt(format) };
-  return x;
+  if (!again) return x;
+  const y = { ...x, shots: alternate(x, layoutShots(x), alternationOf(x)) };
+  return clearOfWords(p.shots.some((s) => s.relief) ? withRelief(y) : y);
 }
 function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: string }) => number }, enterEvery: number, lean: Partial<Record<CaseMove, number>>): Shot[] {
   const out: Shot[] = [], moves: CaseMove[] = [], count = new Map<string, number>();

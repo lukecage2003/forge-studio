@@ -90,7 +90,7 @@ export function screenCamera(r: Rect, eye: { x: number; y: number }, o: ScreenLo
   // what is never seen: too much of the panel, and the shot told only a corner of it
   const w = Math.max(a.vw, b.vw), seen = ((Math.abs(a.cx - b.cx) + w) * (Math.abs(a.cy - b.cy) + w / A)) / (r.w * r.h);
   if (!opens && !o.stays && Math.min(1, seen) < 0.5) return null;
-  const key = (t: number, v: View, ease: CamKey['ease'] = 'smooth'): CamKey => ({ t: Math.round(t * 1000) / 1000, cx: v.cx, cy: v.cy, vw: v.vw, ease });
+  const key = (t: number, v: View, ease: CamKey['ease'] = 'smooth'): CamKey => ({ t: Math.round(t * 1000) / 1000, cx: v.cx, cy: v.cy, vw: v.vw, ease, straight: true });
   // it goes on the way it was going; as near as it may, it comes back slowly
   if (o.stays && o.from) return [key(0, o.from), key(1, o.from.vw > least * 1.1 ? part(Math.max(least, o.from.vw * 0.88)) : wide)];
   if (opens) return [key(0, o.from!), key(Math.min(0.6, OPENING / o.d), a, 'out'), key(1, b)];
@@ -102,9 +102,21 @@ export function screenCamera(r: Rect, eye: { x: number; y: number }, o: ScreenLo
 const WHY = { opens: 'la case s’ouvre en plein écran', stays: 'toujours en plein écran', large: 'en plein écran, pour alterner avec les cases encadrées' };
 const FORCED = -1e6;
 
+const signed = (k: CamKey[]) => k.map((q) => [q.t, q.cx, q.cy, q.vw].join(' ')).join('|');
+/** a panel put on the whole screen by the alternation; not one the user chose, nor one whose camera the user moved since */
+export const ruled = (s: Shot): boolean => { const m = s.stage?.mix; return !!m?.screen && !m.own && !!s.path && m.cam === signed(s.path); };
+/** a large panel whose camera the user moved: it stays so, in the shape of video it was made for */
+export const handled = (s: Shot): boolean => !!s.stage?.mix?.screen && !s.stage.mix.own && !ruled(s);
+/** a shot as it was before the panels alternated; `all`: even one whose camera the user moved */
+export function unruled(s0: Shot, all?: boolean): Shot {
+  const m = s0.stage?.mix, s = m && !m.own && (all || !m.screen || ruled(s0)) ? alone(s0) : s0, was = s.stage?.came;
+  if (!was) return s;
+  const { came: _c, ...stage } = s.stage!;
+  return { ...s, ...(s.transition === 'cut' ? was : {}), stage };
+}
 /** the panels in their frame and those on the whole screen, one after the other; what was chosen by hand stays; `kept`: shots that must stay in their frame */
 export function alternate(p: Project, timed: TimedShot[], by: Pick<MixBy, 'said' | 'says' | 'tight' | 'aspect'>, kept?: ReadonlySet<string>): Shot[] {
-  const shots = p.shots.map((s) => (s.stage?.mix && !s.stage.mix.own ? alone(s) : s)), T = timed.length, pages = new Map(p.pages.map((g) => [g.id, g]));
+  const shots = p.shots.map((s) => unruled(s)), T = timed.length, pages = new Map(p.pages.map((g) => [g.id, g]));
   if (!T) return shots;
   const pageOf = (s: Shot): Page | undefined => pages.get(s.pageId ?? ''), same = (i: number) => i > 0 && !!shots[i].pageId && shots[i].pageId === shots[i - 1].pageId && near(shots[i].rect, shots[i - 1].rect);
   const plain = (i: number) => !!shots[i]?.pageId && !!shots[i].stage?.plain && !!shots[i].path?.length && !shots[i].diagram;
@@ -151,7 +163,7 @@ export function alternate(p: Project, timed: TimedShot[], by: Pick<MixBy, 'said'
     const s = shots[i], before = shots[i - 1];
     if (!on[i] || !free(i)) {
       // the panel after a large one does not grow out of it
-      if (on[i - 1] && before?.stage?.mix?.screen && s.transition === 'glide' && !same(i) && !s.stage?.mix) shots[i] = { ...s, transition: 'cut', transitionDur: 0 };
+      if (on[i - 1] && before?.stage?.mix?.screen && s.transition === 'glide' && !same(i) && s.stage && !s.stage.mix) shots[i] = { ...s, transition: 'cut', transitionDur: 0, stage: { ...s.stage!, came: { transition: s.transition, transitionDur: s.transitionDur } } };
       continue;
     }
     const follows = same(i) && !!before.path?.length, stays = follows && on[i - 1] && (!!before.stage?.mix?.screen || !!before.stage?.full), opens = follows && !stays && !before.stage?.mix;
@@ -165,18 +177,23 @@ export function alternate(p: Project, timed: TimedShot[], by: Pick<MixBy, 'said'
     const scrolls = !!pageOf(s)?.strip && s.transition === 'slide' && !stays && !opens && !hit;
     shots[i] = {
       ...s, path, ...(scrolls ? {} : { transition: 'cut' as Transition, transitionDur: 0 }), ...(opens && s.sfx === 'none' ? { sfx: 'auto' as const } : {}), relief: undefined, why: s.why ? `${s.why} · ${why}` : why,
-      stage: { ...stage, ...(scrolls && way ? { way } : {}), full: true, mix: { kind: 'plein', screen: stays ? 'stays' : opens ? 'opens' : 'large', was: { path: s.path, transition: s.transition, transitionDur: s.transitionDur, sfx: s.sfx, shake: s.shake, ...(s.relief !== undefined ? { relief: s.relief } : {}), ...(full ? { full } : {}), ...(way ? { way } : {}) } } },
+      stage: { ...stage, ...(scrolls && way ? { way } : {}), full: true, mix: { kind: 'plein', screen: stays ? 'stays' : opens ? 'opens' : 'large', cam: signed(path), was: { path: s.path, transition: s.transition, transitionDur: s.transitionDur, sfx: s.sfx, shake: s.shake, ...(s.why ? { why: s.why } : {}), ...(s.relief !== undefined ? { relief: s.relief } : {}), ...(full ? { full } : {}), ...(way ? { way } : {}) } } },
       ...(hit ? { shake: Math.max(s.shake, 0.3) } : {}),
     };
   }
   return shots;
 }
 
+/** what goes on from a panel that now holds still starts where it is */
+export function goesOn(s: Shot, before: Shot): Shot {
+  const a = evalPath(before.path!, 1), path: CamKey[] = [{ t: 0, ...a, ease: 'smooth' }, { t: 1, ...a, vw: r1(a.vw * 0.97), ease: 'smooth' }];
+  return { ...s, path, stage: { ...s.stage!, mix: { ...s.stage!.mix!, cam: signed(path) } } };
+}
 /** one panel of the alternation nearly still, so that what is written in it keeps away from the words; `null`: it goes back to its frame */
 export function calmer(p: Project, id: string, by: Pick<MixBy, 'tight' | 'aspect'>): Shot | null {
   const s = p.shots.find((q) => q.id === id), g = s && p.pages.find((q) => q.id === s.pageId), m = s?.stage?.mix;
   if (!s || !g || !m?.screen || m.screen === 'stays' || m.calm) return null;
   const q = clearPart(s.rect, by.aspect, s.shape, g.panels), from = m.screen === 'opens' ? evalPath(s.path!, 0) : undefined;
   const path = screenCamera(q, heroFocus(q, g) ?? { x: 0.5, y: 0.45 }, { aspect: by.aspect, tight: by.tight(g), d: s.duration, letters: g.letters, faces: g.faces, bodies: g.bodies, from, calm: true });
-  return path && { ...s, path, relief: undefined, stage: { ...s.stage!, mix: { ...m, calm: true } } };
+  return path && { ...s, path, relief: undefined, stage: { ...s.stage!, mix: { ...m, cam: signed(path), calm: true } } };
 }
