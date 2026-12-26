@@ -52,13 +52,23 @@ describe('l’image suit ce qui est dit, pas la place dans la page', () => {
   });
   it('une case déjà vue laisse la place à celle de la même page qui répond le mieux', () => {
     const free = (id: string) => id !== 'a2';
-    expect(sameMoment(0, 'a2', o, pageOf, free, fit([0.2, 3, 0.1, 2, 9, 9, 9]))).toBe('a4');
+    expect(sameMoment(0, 'a2', o, pageOf, free, fit([0.2, 3, 0.1, 2.6, 9, 9, 9]))).toBe('a4');
     // as good within a hair: the nearest one, the eye does not cross the page for nothing
-    expect(sameMoment(0, 'a2', o, pageOf, free, fit([0, 3, 1, 1.1, 0, 0, 0]))).toBe('a3');
+    expect(sameMoment(0, 'a2', o, pageOf, free, fit([0, 3, 2.7, 2.8, 0, 0, 0]))).toBe('a3');
     // no model could be loaded: the nearest, forward first
     expect(sameMoment(0, 'a2', o, pageOf, free)).toBe('a3');
     expect(sameMoment(0, 'a2', o, pageOf, (id) => id === 'a1')).toBe('a1');
     expect(sameMoment(0, 'c1', o, pageOf, () => true, fit([1, 1, 1, 1, 1, 1, 1]))).toBeNull();
+  });
+  it('la bonne case remontrée vaut mieux qu’une nouvelle à côté du sujet, mais elle ne traîne pas', () => {
+    const o = ['a1', 'a2', 'a3', 'a4', 'b1', 'b2', 'c1'], none = () => false, all = () => true;
+    // nothing new answers nearly as well: the panel comes back
+    expect(sameMoment(0, 'a2', o, pageOf, all, fit([0, 3, 1, 1.1, 0, 0, 0]))).toBeNull();
+    // on screen for 6 s in a row: a seen panel of the page takes over, never one of the last two shots
+    const row = { secs: 6, last: ['a3', 'a2'] };
+    expect(sameMoment(0, 'a2', o, pageOf, none, fit([0.5, 3, 2.9, 1.1, 0, 0, 0]), row)).toBe('a4');
+    expect(sameMoment(0, 'a2', o, pageOf, none, fit([0.5, 3, 2.9, 1.1, 0, 0, 0]), { ...row, secs: 4 })).toBeNull();
+    expect(sameMoment(0, 'a2', o, pageOf, none, fit([-2, 3, 2.9, -1, 0, 0, 0]), row)).toBeNull();
   });
   it('le récit saute une page dont un dessin montre mieux la phrase : elle la prend', () => {
     const go = (over: { conf?: number; drawn?: number[] | null; used?: string[]; next?: ReturnType<typeof as>[]; before?: string | null; now?: string } = {}) =>

@@ -24,20 +24,24 @@ export const outstayed = (stay: number, conf: number, panel?: number) => (panel 
 /** nothing new left on this page: every other panel of it was already on screen */
 export const allSeen = (now: string, order: string[], pageOf: PageOf, used: Set<string>) => !order.some((id) => id !== now && !used.has(id) && pageOf(id) === pageOf(now));
 
+/** how much less a panel not seen yet may answer and still take the place of the one already shown (on the scale of the match) */
+export const NEW_FOR = 0.5;
+/** seconds one panel may stay in a row before another one of its page is wanted, even seen, and how much less that one may answer */
+export const IN_A_ROW = 5, SEEN_FOR = 3;
+
 /**
  * the panel asked for was already shown: another one of the same page, not seen yet, the one that answers the sentence
- * best (a panel far away on the page a little less); without the models, the nearest, forward first
+ * best (a panel far away on the page a little less), as long as it answers nearly as well: shown again after a while, the
+ * right picture is worth more than a new one beside the point (eleven minutes of voice over 25 pages: 135 ideas right of
+ * 225 when it always gave way, 145 with this). Just on screen and too long already, it gives way to a seen one too.
+ * Without the models, the nearest, forward first.
  */
-export function sameMoment(i: number, now: string, order: string[], pageOf: PageOf, free: (id: string) => boolean, fit?: Fit): string | null {
-  const at = order.indexOf(now), row = fit?.all[i];
-  const rate = (id: string) => { const k = order.indexOf(id), far = Math.abs(k - at); return row ? row[fit!.ids.indexOf(id)] - 0.2 * far : -far + (k > at ? 0.5 : 0); };
-  let best: string | null = null, top = -Infinity;
-  for (const id of order) {
-    if (id === now || pageOf(id) !== pageOf(now) || !free(id)) continue;
-    const v = rate(id);
-    if (v > top) { top = v; best = id; }
-  }
-  return best;
+export function sameMoment(i: number, now: string, order: string[], pageOf: PageOf, free: (id: string) => boolean, fit?: Fit, row?: { secs: number; last: string[] }): string | null {
+  const at = order.indexOf(now), rates = fit?.all[i], of = (id: string) => rates![fit!.ids.indexOf(id)];
+  const rate = (id: string) => { const k = order.indexOf(id), far = Math.abs(k - at); return rates ? of(id) - 0.2 * far : -far + (k > at ? 0.5 : 0); };
+  const best = (ok: (id: string) => boolean) => order.reduce<string | null>((b, id) => (id !== now && pageOf(id) === pageOf(now) && ok(id) && (b === null || rate(id) > rate(b)) ? id : b), null);
+  return best((id) => free(id) && (!rates || of(id) >= of(now) - NEW_FOR))
+    ?? (rates && row && row.secs > IN_A_ROW ? best((id) => !row.last.includes(id) && of(id) >= of(now) - SEEN_FOR) : null);
 }
 
 /**

@@ -5,7 +5,7 @@ import { embed, meaningFor } from './embed';
 import { dot, embedImages } from './clip';
 import { ensureMedia, getImage } from './media';
 import { CLAUDE, directedPlan, panelsOf } from './directed';
-import { fitOf, inContext, linesOf, matchMeaning, phrasesOf, repeatsBalloon, type Clue, type Fit } from './storyMatch';
+import { fitOf, inContext, linesOf, matchMeaning, namesSaid, onlyNames, phrasesOf, repeatsBalloon, type Clue, type Fit } from './storyMatch';
 import { geminiMatchStory, hasGoogle, type SchemaIdea } from './google';
 import { applySourceHints } from './sourceHints';
 import { look as lookAtPages, type Choice, type EyePanel, type Move } from './eye';
@@ -71,7 +71,7 @@ async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs
   let quoted = new Map<number, number>();
   const says = new Map<number, { said: string; line: string }>();
 
-  const panelText = docs.map((d) => (d.text.trim().length > 2 ? d.text.slice(0, 1000) : ''));
+  const names = namesSaid(said), panelText = docs.map((d) => (d.text.trim().length > 2 && !onlyNames(d.text, names) ? d.text.slice(0, 1000) : ''));
   const pageText = pageIds.map((id) => [p.pages.find((g) => g.id === id)?.summary, ...panels.filter((s) => (s.pageId ?? '') === id).map((s) => [s.text, s.desc ?? s.seen].filter(Boolean).join(' '))].filter(Boolean).join(' ').slice(0, 2000));
   if (pageText.some(Boolean)) {
     const had = clues.length;
@@ -106,8 +106,10 @@ async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs
     else missing.push('regarder les dessins');
   } catch { missing.push('regarder les dessins'); /* offline: the balloons alone */ }
   const list = panels.map((s) => ({ id: s.id, page: s.pageId ?? '' }));
+  // a picture lasts until the next sentence begins
+  const secs = sentences.map((s, i) => Math.max(0, (sentences[i + 1]?.s ?? s.e) - s.s));
   // what the user or an AI chose wins over a repeated balloon
-  const place = (known?: Map<number, number>) => matchMeaning(clues, list, new Map([...quoted, ...(known ?? [])])).map((a) => (quoted.has(a.sentence) && panels[quoted.get(a.sentence)!].id === a.shotId ? { ...a, conf: 0.95, quote: true as const, says: says.get(a.sentence) } : a));
+  const place = (known?: Map<number, number>) => matchMeaning(clues, list, new Map([...quoted, ...(known ?? [])]), secs).map((a) => (quoted.has(a.sentence) && panels[quoted.get(a.sentence)!].id === a.shotId ? { ...a, conf: 0.95, quote: true as const, says: says.get(a.sentence) } : a));
   return clues.length ? { place, fit: fitOf(clues, list) } : null;
 }
 
