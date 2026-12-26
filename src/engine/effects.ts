@@ -87,6 +87,9 @@ TRANSITIONS.push(
 TRANSITIONS.push(
   { id: 'eclats', label: 'La case vole en éclats', category: 'action', desc: 'La case se brise en vrais morceaux du dessin, la suivante est derrière.', moves: true, sfx: 0, ease: 'linear', minDur: 0.6, params: [] },
   { id: 'tourne', label: 'Page qui se tourne', category: 'comic', desc: 'La page s’enroule et part, comme on tourne un comics.', moves: true, sfx: 0, ease: 'linear', minDur: 0.6, gl: 'PageTurn', params: [{ key: 'roll', label: 'Rondeur du pli', min: 0.04, max: 0.4, step: 0.01, def: 0.17 }, { key: 'lean', label: 'Inclinaison', min: -0.6, max: 0.6, step: 0.02, def: 0.24 }] },
+  { id: 'oeil', label: 'À travers l’œil', category: 'cinematic', desc: 'La caméra plonge dans l’œil du personnage et ressort dans la case suivante.', moves: true, sfx: 0, ease: 'linear', minDur: 0.7, params: [] },
+  { id: 'dechire', label: 'La page déchirée', category: 'action', desc: 'La case se déchire en deux, la suivante est derrière.', moves: true, sfx: 0, ease: 'linear', minDur: 0.6, params: [] },
+  { id: 'visage', label: 'Deux époques, un visage', category: 'cinematic', desc: 'Le même héros passe d’un dessin à l’autre, visage sur visage.', moves: true, sfx: 0, ease: 'linear', minDur: 0.7, params: [] },
   { id: 'tombe', label: 'La case tombe', category: 'action', desc: 'La case suivante tombe de tout son poids, rebondit, et chasse celle d’avant.', moves: true, sfx: 0, ease: 'linear', minDur: 0.5, params: [] },
 );
 

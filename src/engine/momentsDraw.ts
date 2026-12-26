@@ -64,14 +64,17 @@ export function drawTrail(ctx: Ctx, L: Layers, panel: Rect, clip: Rect, side: nu
   }
   ctx.restore();
 }
-const ghosts = new WeakMap<Layers, { tint: string; c: HTMLCanvasElement }>();
-/** the outline of the figure in one flat colour (small: it is only seen passing) */
-function ghost(L: Layers, tint: string): HTMLCanvasElement {
-  const had = ghosts.get(L);
-  if (had?.tint === tint) return had.c;
-  const k = Math.min(1, 900 / Math.max(L.fg.width, L.fg.height)), c = document.createElement('canvas'); c.width = Math.max(2, Math.round(L.fg.width * k)); c.height = Math.max(2, Math.round(L.fg.height * k));
-  const x = c.getContext('2d')!; x.drawImage(L.fg, 0, 0, c.width, c.height); x.globalCompositeOperation = 'source-in'; x.fillStyle = tint; x.fillRect(0, 0, c.width, c.height);
-  ghosts.set(L, { tint, c });
+const ghosts = new WeakMap<Layers, Map<string, HTMLCanvasElement>>();
+/** the outline of the figure in one flat colour (small when it is only seen passing); `edge`: grown by so many of its pixels, for a rim of light or of cut paper */
+export function ghost(L: Layers, tint: string, most = 900, edge = 0): HTMLCanvasElement {
+  const id = `${tint}:${most}:${edge}`, all = ghosts.get(L) ?? new Map<string, HTMLCanvasElement>(), had = all.get(id);
+  if (had) return had;
+  const k = Math.min(1, most / Math.max(L.fg.width, L.fg.height)), c = document.createElement('canvas'); c.width = Math.max(2, Math.round(L.fg.width * k)); c.height = Math.max(2, Math.round(L.fg.height * k));
+  const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high';
+  if (edge) for (let i = 0; i < 20; i++) x.drawImage(L.fg, Math.cos((i / 20) * Math.PI * 2) * edge, Math.sin((i / 20) * Math.PI * 2) * edge, c.width, c.height);
+  x.drawImage(L.fg, 0, 0, c.width, c.height); x.globalCompositeOperation = 'source-in'; x.fillStyle = tint; x.fillRect(0, 0, c.width, c.height);
+  all.set(id, c); if (all.size > 4) all.delete(all.keys().next().value!);
+  ghosts.set(L, all);
   return c;
 }
 

@@ -10,6 +10,11 @@
  *   mur     another place, another day : the wall of the panels already told, then down into the next one
  *   rafale  « tous ceux qui… » : the panels already told flash by, faster and faster, then the shot's own holds
  *   suite   a scene told in one breath : the camera travels from panel to panel without a cut
+ *   dominos the panels already told fall one on another, up to the strongest, which stays up (in space)
+ *   couloir we walk between the panels hung on the walls and stop in front of the right one (in space)
+ *   diagonale « pendant ce temps » : two scenes at once on a screen cut in two, then one takes the whole of it
+ *   vote    « qui gagne ? » : two heroes, three seconds to answer
+ *   mosaique the last shot : every panel of the video comes together and makes the cover
  * What is said and what is drawn choose; two of them never follow each other, the same one comes back late.
  * Pure data and geometry, deterministic: no canvas here (engine/render draws the cards), preview = export.
  */
@@ -22,8 +27,10 @@ import { heroFocus } from './pageFaces';
 import { hashSeed } from './rng';
 import type { TimedShot } from './timeline';
 
-export type MixKind = 'duo' | 'pile' | 'regard' | 'detail' | 'plein' | 'mur' | 'rafale' | 'suite';
-export const MIX_FR: Record<MixKind, string> = { duo: 'Face à face', pile: 'Cases empilées', regard: 'Bande sur le regard', detail: 'Case et détail', plein: 'Plein écran', mur: 'Mur des cases', rafale: 'Rafale de cases', suite: 'Plan-séquence' };
+export type MixKind = 'duo' | 'pile' | 'regard' | 'detail' | 'plein' | 'mur' | 'rafale' | 'suite' | 'dominos' | 'couloir' | 'diagonale' | 'vote' | 'mosaique';
+export const MIX_FR: Record<MixKind, string> = { duo: 'Face à face', pile: 'Cases empilées', regard: 'Bande sur le regard', detail: 'Case et détail', plein: 'Plein écran', mur: 'Mur des cases', rafale: 'Rafale de cases', suite: 'Plan-séquence', dominos: 'Les dominos', couloir: 'Le couloir de cases', diagonale: 'Pendant ce temps', vote: '« Qui gagne ? »', mosaique: 'La mosaïque finale' };
+/** said in the « pourquoi » of a shot, for the styles the story asked for by name */
+const MIX_WHY: Partial<Record<MixKind, string>> = { dominos: 'les cases tombent une à une, la plus forte reste debout', couloir: 'on avance entre les cases déjà racontées, jusqu’à celle-ci', diagonale: 'deux scènes au même moment : l’écran coupé en deux', vote: '« qui gagne ? » : trois secondes pour répondre', mosaique: 'toutes les cases de la vidéo forment la couverture' };
 /** the styles held over several shots */
 export type Together = 'duo' | 'pile' | 'suite';
 export const isTogether = (k?: MixKind | null): k is Together => k === 'duo' || k === 'pile' || k === 'suite';
@@ -38,6 +45,8 @@ export interface Mix {
   clash?: true;
   /** « pile »: the panels fall with all their weight */
   heavy?: true;
+  /** « vote »: the voice is silent so long for it, at the end of the shot (engine/pauses) */
+  pause?: { at: number; d: number };
   /** the shot as it was, to go back to the panel alone */
   was: { path?: CamKey[]; full?: true; transition: Transition; transitionDur: number; way?: [number, number]; sfx: Shot['sfx'] };
 }
@@ -60,7 +69,9 @@ export function piecesOf(p: Project, s: Shot): Piece[] {
 }
 const pieceOf = (s: Shot): Piece => ({ pageId: s.pageId!, rect: s.rect, ...(s.shape ? { shape: s.shape } : {}) });
 /** a shot drawn as several cards, or as a card of its own shape (the others keep the camera of the shot) */
-export const isBoard = (s?: Shot | null): boolean => !!s?.pageId && !!s.stage?.mix && s.stage.mix.kind !== 'plein' && s.stage.mix.kind !== 'mur';
+export const isBoard = (s?: Shot | null): boolean => !!s?.pageId && !!s.stage?.mix && !OPENS.has(s.stage.mix.kind);
+/** the styles that end on the panel filmed as usual: they are only the way to it */
+const OPENS: ReadonlySet<MixKind> = new Set<MixKind>(['plein', 'mur', 'dominos', 'couloir', 'diagonale', 'mosaique']);
 
 /* ------------------------------------------------------------ where the cards go */
 
@@ -159,6 +170,12 @@ export function boardAt(p: Project, s: Shot, local: number, W: number, H: number
     if (i === 0) { const e = go(local, 0.12, 0.42), b = cards[1].box; cards[1].box = { ...b, x: lerp(W * 1.05, b.x, e) }; }
     return i ? cards : [cards[1], cards[0]];
   }
+  if (m.kind === 'vote' && l.length === 2) {
+    // the two in frames of the same shape, each around his face: neither looks smaller than the other
+    // both come in from their sides and stay, breathing a little; nobody is in the shade: it is not decided
+    const same = (r: Rect): Rect => ({ ...r, h: r.w / clamp(r.w / r.h, H > W ? 1.35 : 0.8, H > W ? 1.75 : 1.15) }), boxes = duoBoxes(same(l[0].rect), same(l[1].rect), W, H), e = go(local, 0, 0.36), row = boxes[0].y + boxes[0].h <= boxes[1].y + 1;
+    return l.map((piece, k): Card => { const b = boxes[k], way = k ? 1 : -1; return { piece, view: shrink(part(piece, b), 1 - 0.05 * at), box: { ...b, x: b.x + (row ? way * W * 1.05 : 0) * (1 - e), y: b.y + (row ? 0 : way * H * 0.8) * (1 - e) }, rot: way * (1 + 4 * (1 - e)), dim: 0 }; });
+  }
   if (m.kind === 'pile') {
     const boxes = pileBoxes(l.map((q) => q.rect), W, H), strips = boxes.every((b) => !b.rot), light = go(local, 0, 0.2);
     return l.slice(0, i + 1).map((piece, k): Card => {
@@ -204,6 +221,46 @@ export function boardAt(p: Project, s: Shot, local: number, W: number, H: number
   return [];
 }
 
+/** seconds until the camera is on the panel: after the fall of the dominoes, at the end of the corridor */
+export const DOMINO_TIME = 1.9, CORRIDOR_TIME = 2.1;
+/** the dominoes: when the first falls, how long after the next one, and how long each takes (s) */
+export const FIRST = 0.16, STEP = 0.15, FALL = 0.36;
+/** seconds at which each hits the ground, for the sound */
+export const dominoHits = (n: number) => Array.from({ length: n }, (_, k) => +(FIRST + k * STEP + FALL).toFixed(3));
+/** the scenes in space, and how long each lasts before the panel is filmed as usual */
+export const arrivesAt = (s: Shot): number => (s.stage?.mix?.kind === 'dominos' ? DOMINO_TIME : s.stage?.mix?.kind === 'couloir' ? CORRIDOR_TIME : 0);
+/** « vote »: three seconds to answer, at the end of the shot */
+export const COUNT = 3;
+export const countAt = (s: Shot, local: number): number => COUNT - (s.duration - local);
+
+/* « diagonale »: both scenes fill the screen, cut by a slanted line; then the shot's own takes the whole place */
+export interface Half { card: Card; /** what is seen of it (screen px) */ clip: { x: number; y: number }[] }
+/** the share of the shot during which both are there, and how long the other takes to leave (s) */
+export const splitTime = (d: number) => ({ hold: Math.max(0.9, d * 0.55), go: Math.min(0.55, d * 0.2) });
+/** the two halves at one moment, the other scene first; null once the shot's own has the whole screen. `view`, `card`: what the shot shows by itself (page px) */
+export function splitAt2(p: Project, s: Shot, local: number, W: number, H: number, view: Rect, card: Rect): { halves: Half[]; line: { x: number; y: number }[]; open: number } | null {
+  const m = s.stage?.mix, other = m?.with?.[0];
+  if (m?.kind !== 'diagonale' || !other) return null;
+  const { hold, go: g } = splitTime(s.duration), e = EASE.push(clamp((local - hold) / g, 0, 1)), come = EASE.push(clamp(local / 0.34, 0, 1));
+  if (e >= 1) return null;
+  const tall = H > W, near0 = clamp(local / s.duration, 0, 1), page = (q: Piece) => p.pages.find((x) => x.id === q.pageId), own: Piece = pieceOf(s);
+  // on a phone one above the other, on a wide screen side by side; the line leans, then runs off the screen
+  const mid = tall ? H * 0.5 : W * 0.5, lean = tall ? H * 0.085 : W * 0.09, off = lerp(tall ? H : W, 0, come), c = lerp(mid, -lean * 1.2, e) + off;
+  const line = tall ? [{ x: -4, y: c + lean }, { x: W + 4, y: c - lean }] : [{ x: c + lean, y: -4 }, { x: c - lean, y: H + 4 }];
+  const first = tall ? [{ x: -4, y: -4 }, { x: W + 4, y: -4 }, line[1], line[0]] : [{ x: -4, y: -4 }, line[0], line[1], { x: -4, y: H + 4 }], second = tall ? [line[0], line[1], { x: W + 4, y: H + 4 }, { x: -4, y: H + 4 }] : [line[0], { x: W + 4, y: -4 }, { x: W + 4, y: H + 4 }, line[1]];
+  // a little larger than the screen: no edge of theirs is seen on its sides
+  const o = Math.min(W, H) * 0.02, box0 = tall ? { x: -o, y: -o, w: W + o * 2, h: mid + lean + o } : { x: -o, y: -o, w: mid + lean + o, h: H + o * 2 }, box1 = tall ? { x: -o, y: mid - lean, w: W + o * 2, h: H - mid + lean + o } : { x: mid - lean, y: -o, w: W - mid + lean + o, h: H + o * 2 };
+  const part = (q: Piece, b: Rect) => { const g2 = page(q); return partOf(q.rect, b.w / b.h, eyeIn(g2, q.rect), g2?.letters, g2?.faces, undefined, g2?.bodies); };
+  const k = W / view.w, home = { x: (card.x - view.x) * k, y: (card.y - view.y) * k, w: card.w * k, h: card.h * k }, slow = shrink(part(own, box1), 1 - 0.05 * near0), slide = tall ? { x: 0, y: off } : { x: off, y: 0 };
+  const away = -e * (tall ? H : W) * 0.18;
+  return {
+    line, open: e, halves: [
+      { card: { piece: other, view: shrink(part(other, box0), 0.95 + 0.05 * (1 - near0)), box: { ...box0, x: box0.x + (tall ? 0 : away), y: box0.y + (tall ? away : 0) }, rot: 0, dim: 0 }, clip: first },
+      { card: { piece: own, view: between(slow, card, e), box: between({ ...box1, x: box1.x + slide.x, y: box1.y + slide.y }, home, e), rot: 0, dim: 0 }, clip: second },
+    ],
+  };
+}
+
 /** seconds: the two panels of a duel meet; a heavy panel falls; the camera goes from one panel to the next without a cut */
 export const CLASH = 0.24, HEAVY = 0.62, TRAVEL = 0.62;
 /** when each panel of a burst comes on screen (s): shorter and shorter, the last one keeps the rest of the shot */
@@ -231,7 +288,7 @@ export function boardFloor(p: Project, s: Shot, W: number, H: number): number {
 /** when a card lands in its shot (s), for the sound of paper laid down; null when nothing arrives */
 export function landsAt(s: Shot): number | null {
   const m = s.stage?.mix;
-  return m?.kind === 'pile' ? (m.heavy ? Math.min(HEAVY, s.duration * 0.8) * 0.46 : Math.min(0.2, s.duration * 0.35)) : m?.kind === 'duo' && !m.i ? (m.clash ? CLASH : 0.36) : m?.kind === 'detail' ? Math.min(0.6, s.duration * 0.22) + 0.3 : null;
+  return m?.kind === 'pile' ? (m.heavy ? Math.min(HEAVY, s.duration * 0.8) * 0.46 : Math.min(0.2, s.duration * 0.35)) : m?.kind === 'vote' ? 0.24 : m?.kind === 'duo' && !m.i ? (m.clash ? CLASH : 0.36) : m?.kind === 'detail' ? Math.min(0.6, s.duration * 0.22) + 0.3 : null;
 }
 
 /** « mur »: how far the camera is from the wall (1 = on the panel), and where the panels already told hang (screen px, camera on the panel) */
@@ -256,7 +313,7 @@ export function wallCards(p: Project, s: Shot, W: number, H: number): Card[] {
 
 /* ------------------------------------------------------------ the choice */
 
-const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').replace(/[^a-z0-9? ]+/g, ' ').replace(/\s+/g, ' ')} `;
+const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’']/g, ' ').replace(/[^a-z0-9? ]+/g, ' ').replace(/\s+/g, ' ')} `;
 const ANSWER = / (repond\w*|replique\w*|retorque\w*|refuse\w*|dit non|n a jamais|answers?|replies|refuses?|said no|says no) /;
 const ASK = /( (demande\w*|dit|lance|rappelle\w*|propose\w*|menace\w*|promis|supplie\w*|asks?|tells?|says?|offers?) )|\?/;
 const FEEL = / (paniqu\w*|peur|colere|triste\w*|larmes?|pleur\w*|sourit|sourire|regard\w*|yeux|visage|choque\w*|fier\w*|seul|seule|jamais|promis|afraid|angry|tears?|cr(y|ies)|smiles?|eyes|face|looks?|never|alone) /;
@@ -264,11 +321,19 @@ const FEEL = / (paniqu\w*|peur|colere|triste\w*|larmes?|pleur\w*|sourit|sourire|
 const SEVERAL = / (ils|elles|eux|tous|toutes|deux|trois|quatre|cinq|six|(les|des) (\w+ )?(plus|hommes|femmes|gens|autres|jeunes|heros|soldats|gardiens|enfants)|they|them|all|both|two|three|four|five|six|men|women|people|heroes|soldiers) /;
 const ELSEWHERE = /^ ?(pendant ce temps|au meme moment|le lendemain|plus tard|ailleurs|ce soir la|des annees|\w+ (ans|jours|mois|heures|annees) (plus tard|apres|avant)|il y a \w+ ans|le probleme|meanwhile|elsewhere|the next day|later|years ago) /;
 
+const FALLS = / (un par un|une par une|les uns apres les autres|tour a tour|tombent|domino\w*|elimin\w*|le plus (fort|puissant|dangereux)|la plus (forte|puissante|dangereuse)|one by one|one after (the other|another)|they fall|strongest|most (powerful|dangerous)) /;
+const WALK = / (cherch\w*|parcour\w*|travers\w*|chemin\w*|couloirs?|remont\w*|reven(ons|ir)|jusqu a|on arrive|enfin|search\w*|journey|walks?|through|path|back to|finally) /;
+const MEANWHILE = / (pendant ce temps|au meme moment|en meme temps|de son cote|de leur cote|en parallele|tandis que|meanwhile|at the same time|on (his|her|their) side) /;
+const VOTE = / (qui (va )?(gagne\w*|l emporte\w*)|qui (est|serait|sera) (vraiment )?(le|la) plus (fort|forte|puissant|puissante)|pour qui (tu )?votes?|ton favori|votre favori|who (would |will )?wins?|who is (the )?stronge\w*|who s (the )?stronge\w*|your favou?rite) /;
+/** the voice asks who would win */
+export const asksVote = (text: string) => VOTE.test(plain(text));
+
 export interface MixBy {
   /** what the voice says while a shot is on screen */ said: (t: TimedShot) => string;
   says: (text: string) => Set<CaseSay>;
   /** the narrowest view of a page still sharp (page px) */ tight: (pg: Page) => number;
   aspect: number;
+  /** the characters named around a shot, the most named first */ heroes?: (s: Shot) => string[];
 }
 interface Choice { kind: MixKind; at: number; n: number; score: number }
 /** seconds between two styles, and before the same one comes back */
@@ -282,7 +347,7 @@ export function alone(s: Shot): Shot {
   return { ...s, path: w.path ?? s.path, transition: w.transition, transitionDur: w.transitionDur, sfx: w.sfx, stage: { ...stage, ...(w.full ? { full: true as const } : {}), ...(w.way ? { way: w.way } : {}) } };
 }
 /** the shot in a style; `null` when its panel does not lend itself to it */
-export function styled(p: Project, shots: Shot[], n: number, kind: MixKind, by: Pick<MixBy, 'tight' | 'aspect'>): Shot | null {
+export function styled(p: Project, shots: Shot[], n: number, kind: MixKind, by: Pick<MixBy, 'tight' | 'aspect' | 'heroes'>): Shot | null {
   const s = shots[n], pg = p.pages.find((g) => g.id === s.pageId), stage = s.stage;
   if (!pg || !stage?.plain) return null;
   const was: Mix['was'] = { transition: s.transition, transitionDur: s.transitionDur, sfx: s.sfx, ...(stage.full ? { full: true } : {}), ...(stage.way ? { way: stage.way } : {}) };
@@ -295,15 +360,25 @@ export function styled(p: Project, shots: Shot[], n: number, kind: MixKind, by: 
     const glide = s.transition === 'glide';
     return { ...s, ...(glide ? cut : {}), path, stage: { ...stage, full: true, mix: { kind, was: { ...was, path: s.path } } } };
   }
+  // the panels already told, the latest first, each once
+  const told = (most: number): Piece[] => { const l: Piece[] = []; for (let k = n - 1; k >= 0 && l.length < most; k--) { const q = shots[k]; if (q.pageId && q.stage?.plain && !(q.pageId === s.pageId && near(q.rect, s.rect)) && !l.some((x) => x.pageId === q.pageId && near(x.rect, q.rect))) l.push(pieceOf(q)); } return l; };
+  if (kind === 'dominos') { const l = told(6); return l.length >= 4 && s.duration >= DOMINO_TIME + 0.4 ? put({ kind, with: l.reverse(), i: l.length }) : null; }
+  if (kind === 'couloir') { const l = told(8); return l.length >= 5 && s.duration >= CORRIDOR_TIME + 0.4 ? put({ kind, with: l, i: 0 }) : null; }
+  if (kind === 'diagonale') { const l = told(1); return l.length && s.duration >= 2 ? put({ kind, with: l, i: 1 }) : null; }
+  if (kind === 'vote') {
+    // the two heroes named, each in a panel of his own, else the one before; the later half of the screen is the shot's
+    const names = by.heroes?.(s) ?? [], own = names.find((x) => (s.chars ?? []).includes(x)), rival = names.find((x) => x !== own), l = told(40), hero = (q: Piece) => !!faceIn(p.pages.find((g) => g.id === q.pageId), q.rect);
+    const other = (rival && l.find((q) => shots.some((x) => x.pageId === q.pageId && near(x.rect, q.rect) && x.chars?.includes(rival) && !(own && x.chars.includes(own))))) || l.find(hero) || l[0];
+    return other ? put({ kind, with: [other], i: 1 }) : null;
+  }
+  if (kind === 'mosaique') { const l = told(90); return l.length >= 8 && s.duration >= 2 && p.pages.some((g) => g.kind === 'cover' || g.kind === 'variant') ? put({ kind, with: l, i: 0 }) : null; }
   if (kind === 'mur') {
-    const seen: Piece[] = [];
-    for (let k = n - 1; k >= 0 && seen.length < 14; k--) { const q = shots[k]; if (q.pageId && q.stage?.plain && !(q.pageId === s.pageId && near(q.rect, s.rect)) && !seen.some((x) => x.pageId === q.pageId && near(x.rect, q.rect))) seen.push({ pageId: q.pageId, rect: q.rect, ...(q.shape ? { shape: q.shape } : {}) }); }
+    const seen = told(14);
     return seen.length >= 6 && s.duration >= 1.9 ? put({ kind, with: seen, i: 0 }) : null;
   }
   if (kind === 'rafale') {
     // what has been told, the latest first in memory and the oldest first on screen
-    const seen: Piece[] = [];
-    for (let k = n - 1; k >= 0 && seen.length < 6; k--) { const q = shots[k]; if (q.pageId && q.stage?.plain && !(q.pageId === s.pageId && near(q.rect, s.rect)) && !seen.some((x) => x.pageId === q.pageId && near(x.rect, q.rect))) seen.push(pieceOf(q)); }
+    const seen = told(6);
     return seen.length >= 4 && s.duration >= 1.7 ? put({ kind, with: seen.reverse(), i: seen.length }) : null;
   }
   const f = faceIn(pg, s.rect);
@@ -355,6 +430,9 @@ export function mixStyles(p: Project, timed: TimedShot[], by: MixBy): Shot[] {
     const many = SEVERAL.test(text[i]);
     if (d >= 1 && d <= 3.4 && !many && can('regard')) add('regard', i, 1, 1 + (FEEL.test(text[i]) ? 1 : 0) + (k.has('look') || k.has('shock') ? 0.5 : 0));
     if (!many && can('detail')) add('detail', i, 1, 1.35 + (k.has('look') ? 0.3 : 0));
+    if (d >= DOMINO_TIME + 0.4 && FALLS.test(text[i]) && can('dominos')) add('dominos', i, 1, 2.8);
+    if (d >= CORRIDOR_TIME + 0.4 && (WALK.test(text[i]) || k.has('reveal')) && can('couloir')) add('couloir', i, 1, WALK.test(text[i]) ? 2.4 : 1.5);
+    if (d >= 2 && MEANWHILE.test(text[i]) && can('diagonale')) add('diagonale', i, 1, 4);
     if (d >= 1.7 && asksCrowd(text[i]) && can('rafale')) add('rafale', i, 1, 2.6);
     if (d >= 1.8 && can('plein')) add('plein', i, 1, 1.1 + (k.has('place') ? 0.5 : 0) + (k.has('reveal') ? 0.7 : 0));
   }
@@ -364,10 +442,14 @@ export function mixStyles(p: Project, timed: TimedShot[], by: MixBy): Shot[] {
     while (n < 6 && free(i + n) && d < 16) { const e = timed[i + n].end - timed[i + n].start; if (e < 1.3 || e > 5 || shots[i + n].sfx === 'impact' || (n && (!other(shots[i + n - 1], shots[i + n]) || ELSEWHERE.test(text[i + n])))) break; d += e; n++; }
     if (n >= 4 && d >= 8) add('suite', i, n, 1.7 + (n === 5 ? 0.3 : 0) + (shots.slice(i, i + n).every((q) => q.pageId === shots[i].pageId) ? 0.4 : 0));
   }
+  // two that may be the last shot of the video: the question put to the ones who watch, the panels that make the cover
+  const lone = (i: number) => { const s = shots[i]; return !!s?.pageId && !!s.stage?.plain && !s.stage.mix && !s.diagram && !!s.path?.length && !(s.match?.heard && !s.match.heard.off) && timed[i].start > 4; }, ask = timed.findLastIndex((_, i) => lone(i) && VOTE.test(text[i]));
+  if (ask > 0 && !p.aroll && styled({ ...p, shots }, shots, ask, 'vote', by)) add('vote', ask, 1, 4);
+  if (T > 12 && ask !== T - 1 && lone(T - 1) && timed[T - 1].end - timed[T - 1].start >= 2.4 && styled({ ...p, shots }, shots, T - 1, 'mosaique', by)?.stage!.mix!.with!.length! >= 11) add('mosaique', T - 1, 1, 2.6);
   const kept: Choice[] = [], end = (c: Choice) => timed[c.at + c.n - 1].end, start = (c: Choice) => timed[c.at].start;
     // the same drawing never gets the same style twice
   const again = (c: Choice, q: Choice) => q.kind === c.kind && q.n === 1 && c.n === 1 && c.kind !== 'mur' && !other(shots[c.at], shots[q.at]);
-  const fits = (c: Choice) => kept.every((q) => { if (again(c, q)) return false; const gap = Math.max(start(c) - end(q), start(q) - end(c)); return gap >= MIX_GAP && (Math.max(c.at - q.at - q.n, q.at - c.at - c.n) >= 1) && (q.kind !== c.kind || gap >= (c.kind === 'suite' ? 55 : c.kind === 'mur' || c.kind === 'rafale' ? 28 : MIX_AGAIN)); });
+  const fits = (c: Choice) => kept.every((q) => { if (again(c, q)) return false; const gap = Math.max(start(c) - end(q), start(q) - end(c)); return gap >= MIX_GAP && (Math.max(c.at - q.at - q.n, q.at - c.at - c.n) >= 1) && (q.kind !== c.kind || gap >= (c.kind === 'suite' || c.kind === 'dominos' || c.kind === 'couloir' ? 55 : c.kind === 'mur' || c.kind === 'rafale' ? 28 : MIX_AGAIN)); });
   while (list.length) {
     // what has been seen a lot waits for its turn
     const used = (c: Choice) => kept.filter((q) => q.kind === c.kind).length, worth = (c: Choice) => c.score - 0.55 * used(c);
@@ -375,9 +457,9 @@ export function mixStyles(p: Project, timed: TimedShot[], by: MixBy): Shot[] {
     list.splice(list.indexOf(c), 1);
     if (fits(c) && kept.reduce((t, q) => t + end(q) - start(q), end(c) - start(c)) <= total * 0.5) kept.push(c);
   }
-  for (const c of kept) {
+  for (const c of kept.sort((a, b) => a.at - b.at)) {
     if (isTogether(c.kind)) shots.splice(c.at, c.n, ...together(shots, c.at, c.n, c.kind));
-    else { const s = styled(p, shots, c.at, c.kind, by); if (!s) continue; shots[c.at] = s; }
+    else { const s = styled({ ...p, shots }, shots, c.at, c.kind, by); if (!s) continue; const t = MIX_WHY[c.kind]; shots[c.at] = t ? { ...s, why: s.why && !s.why.includes(t) ? `${s.why} · ${t}` : s.why ?? t } : s; }
     // the panel after a board does not grow out of it
     const after = shots[c.at + c.n];
     if (after?.transition === 'glide' && !after.stage?.mix) shots[c.at + c.n] = { ...after, transition: 'cut', transitionDur: 0 };

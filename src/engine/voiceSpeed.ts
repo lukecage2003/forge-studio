@@ -3,7 +3,7 @@
  * shots, overlays, effects and music keep their place on the voice. The speed is always
  * computed from the ORIGINAL take (never a copy of a copy), and ×1 gives that take back.
  */
-import type { AudioClip, Project, Word } from '../types';
+import type { AudioClip, Project, Shot, Word } from '../types';
 import { MAX_SPEED, MIN_SPEED } from './stretch';
 
 const r = (v: number) => +v.toFixed(4);
@@ -17,6 +17,15 @@ export const clampSpeed = (k: number) => Math.round(Math.min(MAX_SPEED, Math.max
 /** the takes to compute: the original of every voice clip */
 export const voiceSources = (p: Project) => [...new Set(p.audio.filter((a) => a.kind === 'voice').map((a) => a.spedFrom ?? a.mediaId))];
 
+/** what a shot does at a given instant of itself, at the new speed */
+function stageAt(s: Shot, t: (v: number) => number): Partial<Shot> {
+  const st = s.stage; if (!st || (!st.moment && !st.mix?.pause && !st.bars)) return {};
+  const pause = (q?: { at: number; d: number }) => (q ? { pause: { at: t(q.at), d: t(q.d) } } : {}), m = st.moment;
+  return { stage: { ...st,
+    ...(m ? { moment: { ...m, ...(m.at !== undefined ? { at: t(m.at) } : {}), ...(m.ink !== undefined ? { ink: t(m.ink) } : {}), ...(m.ramp !== undefined ? { ramp: t(m.ramp) } : {}), ...(m.spots ? { spots: m.spots.map((q) => ({ ...q, at: t(q.at) })) } : {}), ...pause(m.pause) } } : {}),
+    ...(st.mix?.pause ? { mix: { ...st.mix, ...pause(st.mix.pause) } } : {}),
+    ...(st.bars ? { bars: { ...st.bars, ...(st.bars.at !== undefined ? { at: t(st.bars.at) } : {}) } } : {}) } };
+}
 /**
  * The project with its voice at speed `k`; `made` gives, for each original take, its copy at
  * that speed (nothing needed for ×1). Every time of the edit is divided by the same ratio.
@@ -46,7 +55,7 @@ export function withVoiceSpeed(p: Project, k: number, made: Map<string, string>)
     ...p, audio,
     shots: p.shots.map((s) => {
       const duration = t(s.duration);
-      return { ...s, duration, transitionDur: Math.min(s.transitionDur, r(duration * 0.45)), ...(s.start != null ? { start: t(s.start) } : {}), ...(s.auto ? { auto: { ...s.auto, duration: t(s.auto.duration) } } : {}) };
+      return { ...s, ...stageAt(s, t), duration, transitionDur: Math.min(s.transitionDur, r(duration * 0.45)), ...(s.start != null ? { start: t(s.start) } : {}), ...(s.auto ? { auto: { ...s.auto, duration: t(s.auto.duration) } } : {}) };
     }),
     subtitles: p.subtitles.map((l) => ({ ...word(l), words: l.words.map(word) })),
     fx: p.fx.map((f) => ({ ...f, start: t(f.start), duration: t(f.duration) })),

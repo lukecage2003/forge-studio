@@ -312,3 +312,26 @@ export async function renderBlue(): Promise<Record<string, string>> {
   for (const [k, v] of [['air', 'pluie'], ['air', 'neige'], ['air', 'braises'], ['edge', 'casse'], ['edge', 'tremble'], ['edge', 'doux']]) shoot(v, withTouch(one, one.shots[0].id, { [k]: v }), 2.2);
   return out;
 }
+
+/** the strong pictures: one panel that lives, a panel that gives way to the next, several panels together (engine/spectacle, stage3d, mix, mosaic) */
+export async function renderSpectacle(): Promise<Record<string, string>> {
+  const [{ BLUE }, { withTouch }, { withMomentAt, withStyle }, { ensure3D }] = await Promise.all([import('../../src/engine/shades'), import('../../src/engine/moments'), import('../../src/engine/staging'), import('../../src/engine/scene3d')]);
+  await ensure3D();
+  const s0 = await buildScene({ handheld: 0 }, ['cut']), R: Rect[] = [{ x: 30, y: 30, w: 740, h: 360 }, { x: 30, y: 420, w: 360, h: 360 }, { x: 410, y: 420, w: 360, h: 360 }, { x: 30, y: 810, w: 740, h: 360 }], out: Record<string, string> = {};
+  const faces = [{ x: 420, y: 90, w: 190, h: 240, score: 1 }, { x: 120, y: 500, w: 170, h: 220, score: 1 }, { x: 500, y: 500, w: 170, h: 220, score: 1 }, { x: 300, y: 860, w: 190, h: 240, score: 1 }], story = s0.pages.slice(0, 3);
+  const base = { ...s0, fx: [], subtitles: [], audio: [], accent: BLUE.accent, background: 'chaine', staging: 'cases', brand: { shades: true, ink: BLUE.accent, bg: BLUE.bg, tint: BLUE.accent, name: 'moncompte', ground: 'noms' },
+    pages: [{ ...story[0], id: 'couv', kind: 'cover', source: 'Essai #1' }, ...story.map((g, i) => ({ ...g, faces, panels: R, source: `Essai #${i + 1}` }))],
+    shots: Array.from({ length: 13 }, (_, i) => { const r = R[(i * 3) % 4]; return { ...s0.shots[0], id: 'n' + i, pageId: story[Math.floor(i / 2) % 3].id, rect: r, duration: 4, layout: 'full', framing: 'fit', motion: 'static', shake: 0, transition: 'cut', transitionDur: 0, sfx: 'none', chars: ['Atlas'], stage: { treat: 'case', plain: true, aim: r }, point: [{ pageId: story[Math.floor(i / 2) % 3].id, rect: { x: r.x + r.w * 0.6, y: r.y + r.h * 0.6, w: 50, h: 40 }, form: 'cercle', own: true }], path: [0, 1].map((t) => ({ t, cx: r.x + r.w / 2, cy: r.y + r.h / 2, vw: r.w * 1.05 })) }; }) } as unknown as Project;
+  const at = (p: Project, i: number, t: number) => layoutShots(p)[i].start + t;
+  for (const format of ['9:16', '16:9'] as const) {
+    const [W, H] = format === '9:16' ? [270, 480] : [480, 270], p = { ...base, format }, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d')!;
+    const shoot = (name: string, q: Project | null, i: number, t: number) => { if (!q) throw new Error(`${name} : refusé`); createRenderer(W, H).draw(x, q, at(q, i, t)); out[`fort-${name}-${format === '9:16' ? 'haut' : 'large'}`] = c.toDataURL('image/png'); };
+    const m = (k: Parameters<typeof withMomentAt>[2], i = 6) => withMomentAt(p, p.shots[i].id, k), y = (k: Parameters<typeof withStyle>[2], i = 9) => withStyle(p, p.shots[i].id, k);
+    shoot('torche', m('torche'), 6, 1.4); shoot('couleur', m('couleur'), 6, 0.75); shoot('coeur', m('coeur'), 6, 0.06); shoot('question', m('loupe'), 6, 4.9); shoot('loupe', m('loupe'), 6, 6.9); shoot('saga', m('saga'), 6, 1.1);
+    shoot('oeil', m('oeil', 5), 5, 0.7); shoot('dechire', m('dechire'), 6, 0.4); shoot('visage', m('visage', 5), 5, 0.4);
+    shoot('dominos', y('dominos'), 9, 0.85); shoot('couloir', y('couloir'), 9, 1.1); shoot('diagonale', y('diagonale'), 9, 1); shoot('vote', y('vote'), 9, 4.6); shoot('mosaique', y('mosaique', 12), 12, 1.6); shoot('mosaique-fin', y('mosaique', 12), 12, 3.8);
+    shoot('sol', withTouch(p, 'n6', { air: 'pluie', wet: true }), 6, 2.2);
+    shoot('barres', { ...p, shots: p.shots.map((s, i) => (i === 6 ? { ...s, stage: { ...s.stage!, bars: { names: ['Atlas', 'Nova'] as [string, string], left: [0.8, 0.8] as [number, number], right: [0.7, 0.4] as [number, number], at: 0.5 } } } : s)) }, 6, 0.8);
+  }
+  return out;
+}

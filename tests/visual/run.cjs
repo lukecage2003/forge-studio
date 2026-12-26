@@ -42,6 +42,7 @@ function png(dataUrl) { return Buffer.from(dataUrl.split(',')[1], 'base64'); }
       if (S.renderGrid) Object.assign(res, await S.renderGrid());
       if (S.renderViz) Object.assign(res, await S.renderViz());
       if (S.renderBlue) Object.assign(res, await S.renderBlue());
+      if (S.renderSpectacle) Object.assign(res, await S.renderSpectacle());
       return res;
     });
     await browser.close();

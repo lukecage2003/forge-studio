@@ -12,20 +12,32 @@
 import type { Page, Project, Rect, Shot, Transition } from '../types';
 import { evalPath } from './camerapath';
 import { CARD } from './ground';
+import { heroesSaid, shows } from './heroes';
 import { STRESS } from './lettering';
 import { hashSeed } from './rng';
 import type { TimedShot } from './timeline';
 
-export type MomentKind = 'sort' | 'trainee' | 'bruit' | 'mot' | 'mot3d' | 'titre' | 'numero' | 'relief';
+export type MomentKind = 'sort' | 'trainee' | 'bruit' | 'mot' | 'mot3d' | 'titre' | 'numero' | 'relief' | 'ombre' | 'torche' | 'couleur' | 'popup' | 'saga' | 'coeur' | 'loupe';
 export type Edge = 'casse' | 'tremble' | 'doux';
 export type Air = 'pluie' | 'neige' | 'braises';
+/** where the voice is heard (engine/soundStage) */
+export type Place = 'grotte' | 'radio';
 /** the transitions made of the panels themselves */
-export type Breaking = 'eclats' | 'tourne' | 'tombe';
+export type Breaking = 'eclats' | 'tourne' | 'tombe' | 'oeil' | 'dechire' | 'visage';
+/** a place of the panel the light goes to (page px), when it is there (s in the shot) */
+export interface Spot { x: number; y: number; r: number; at: number }
 export interface Moment {
   /** the strong moment of the shot, one at most */
   kind?: MomentKind;
   /** when it happens, seconds in the shot */
   at?: number;
+  /** `torche`: where the light goes, in order; `loupe`: the detail */
+  spots?: Spot[];
+  /** the voice is silent so long for it: opened in the edit, closed again with the moment (engine/pauses) */
+  pause?: { at: number; d: number };
+  /** the ground is wet: the panel is reflected under it */ wet?: true;
+  /** the voice sounds as if it were there */ place?: Place;
+  /** a few notes that belong to this hero (engine/soundStage) */ theme?: string;
   /** the word shown (`mot`, `mot3d`, `titre`) */
   text?: string;
   /** ink thrown behind the panel, seconds in the shot */
@@ -46,20 +58,28 @@ export interface Moment {
 
 export const MOMENT_FR: Record<MomentKind | Breaking, string> = {
   sort: 'Le héros sort de sa case', trainee: 'Traînée de vitesse', bruit: 'Le bruit dessiné jaillit', mot: 'Mot géant derrière le héros', mot3d: 'Mot en relief dans la scène', titre: 'Titre rempli par le dessin', numero: 'Le numéro s’ouvre en 3D', relief: 'La case se creuse en relief',
-  eclats: 'La case vole en éclats', tourne: 'La page se tourne', tombe: 'La case tombe de tout son poids',
+  ombre: 'L’ombre d’abord', torche: 'La lampe torche', couleur: 'La couleur qui arrive', popup: 'Le livre pop-up', saga: 'La saga vue de loin', coeur: 'Le cœur qui bat', loupe: '« Tu l’as vu ? »',
+  eclats: 'La case vole en éclats', tourne: 'La page se tourne', tombe: 'La case tombe de tout son poids', oeil: 'À travers l’œil', dechire: 'La page déchirée', visage: 'Deux époques, un visage',
 };
+export const PLACE_FR: Record<Place, string> = { grotte: 'Ma voix dans une grotte', radio: 'Ma voix à la radio' };
 export const EDGE_FR: Record<Edge, string> = { casse: 'Bord brisé (colère)', tremble: 'Bord tremblé (peur)', doux: 'Bord doux (souvenir)' };
 export const AIR_FR: Record<Air, string> = { pluie: 'Pluie', neige: 'Neige', braises: 'Braises' };
 /** a figure cut out of its scenery is needed */
-export const FIGURE: ReadonlySet<string> = new Set<MomentKind>(['sort', 'trainee', 'bruit', 'mot', 'mot3d']);
-export const isBreaking = (k: string): k is Breaking => k === 'eclats' || k === 'tourne' || k === 'tombe';
+export const FIGURE: ReadonlySet<string> = new Set<MomentKind>(['sort', 'trainee', 'bruit', 'mot', 'mot3d', 'ombre', 'popup']);
+export const isBreaking = (k: string): k is Breaking => k in BREAK_TIME;
 /** seconds */
 export const TITLE_TIME = { read: 0.85, through: 0.6 };
-export const BREAK_TIME: Record<Breaking, number> = { eclats: 0.7, tourne: 0.75, tombe: 0.62 };
+export const BREAK_TIME: Record<Breaking, number> = { eclats: 0.7, tourne: 0.75, tombe: 0.62, oeil: 0.95, dechire: 0.8, visage: 0.95 };
+/** « Tu l'as vu ? »: everything stops this long, then the glass comes; the colour takes this long to fill the panel; a beat of the heart */
+/** « Tu l'as vu ? »: when the picture stops, and when the glass comes in (s in the shot) */
+export const stopOf = (m: Moment, d: number): { from: number; found: number } => { const from = m.at ?? 0; return { from, found: from + Math.min(LOOK_TIME, Math.max(0.6, d - from - 1.2)) }; };
+export const LOOK_TIME = 2, COLOUR_TIME = 1.15, BEAT = 0.92, REVEAL_TIME = 0.55;
+/** seconds until the camera is on the panel, once it has seen every issue */
+export const SAGA_TIME = 2.6;
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const r3 = (v: number) => +v.toFixed(3);
-const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').replace(/[^a-z0-9? ]+/g, ' ').replace(/\s+/g, ' ')} `;
+const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’']/g, ' ').replace(/[^a-z0-9? ]+/g, ' ').replace(/\s+/g, ' ')} `;
 
 /* ------------------------------------------------------------ the time of the camera */
 
@@ -69,6 +89,7 @@ const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u03
  */
 export function cameraTime(s: Shot, p: number): number {
   const m = s.stage?.moment;
+  if (m?.kind === 'loupe') return Math.min(p, (m.at ?? 0) / Math.max(0.05, s.duration));
   if (!m || (m.ramp === undefined && !m.still)) return p;
   const d = Math.max(0.05, s.duration), stop = m.still ? clamp(1 - m.still / d, 0.4, 1) : 1, q = clamp(p / stop, 0, 1);
   if (m.ramp === undefined) return q;
@@ -261,13 +282,21 @@ const ELSEWHERE = / (pendant ce temps|au meme moment|le lendemain|plus tard|aill
 const ANGER = / (colere|rage|furieu\w*|haine|hait|hurl\w*|crie\w*|veng\w*|trahi\w*|menac\w*|anger|angry|furious|hate\w*|screams?|yells?|betray\w*|revenge) /;
 const FEAR = / (peur|terreur|terrifi\w*|horreur|panique\w*|trembl\w*|cauchemar\w*|angoiss\w*|effray\w*|hant\w*|fear|terror|terrified|horror|panic\w*|nightmare\w*|scared) /;
 const MEMORY = / (souvien\w*|souvenir\w*|enfance|enfant|autrefois|jadis|passe|il y a longtemps|se rappelle\w*|a l epoque|remember\w*|memor\w*|childhood|long ago|once|past) /;
+const DARK = / (sombre\w*|obscur\w*|tenebres?|nuit|cherch\w*|fouill\w*|enquet\w*|mystere\w*|mysterieu\w*|secret\w*|indices?|dans le noir|decouvr\w*|dark\w*|night|search\w*|myster\w*|clues?|hidden|discover\w*) /;
+const LIFE = / (en vie|vivant\w*|la vie|renai\w*|espoir|se reveill\w*|reveil|pouvoirs?|lumiere|couleurs?|retrouv\w*|transform\w*|guerit?|sauv\w*|alive|life|hope|awak\w*|powers?|light|colou?rs?|reborn|heals?|saves?|saved) /;
+const TALE = / (histoires?|racont\w*|legend\w*|livres?|contes?|mythe\w*|origines?|il etait une fois|story|stories|tells?|books?|tales?|myth\w*|origins?|once upon) /;
+const HEART = / (coeurs?|battements?|souffle|dernier souffle|retient son|entre la vie|agoni\w*|hearts?|heartbeat|breath|dying) /, HUSHED = / (silence|plus rien|seul|seule|dernier\w*|derniere\w*|survi\w*|silent|nothing left|alone|surviv\w*) /;
+const EYE = / (yeux|oeil|regard\w*|vision\w*|dans sa tete|dans son esprit|pens(e|ent|ait)|rev(e|es|ent|ait)|imagin\w*|eyes?|visions?|in (his|her) mind|thinks?|dreams?|imagines?) /;
+const TEAR = / (dechir\w*|separ\w*|rompt|rompu\w*|rupture|divis\w*|quitt\w*|trahi\w*|abandonn\w*|tears?|torn|split\w*|divid\w*|leaves|betray\w*|abandon\w*) /;
+const LOOK = / (regard\w* bien|(l |vous l |tu l )?a(s|vez) (deja )?(vu|remarque)|remarqu\w*|details?|cache\w*|au fond|en arriere plan|easter egg|look closely|did you (see|notice)|notice\w*|hidden|in the background) /;
+const CAVE = / (grottes?|cavernes?|caves?|tunnels?|cryptes?|cathedrales?|temples?|souterrain\w*|gouffre|caverns?|crypt|cathedral|underground) /, RADIO = / (radio|transmission|communicat\w*|haut parleurs?|telephone|au bout du fil|talkie|message enregistre|speaker|phone|transmission|recorded message) /;
 const RAIN = / (pluie|pleut|averse|orage|tempete|deluge|rain\w*|storm\w*) /, SNOW = / (neige\w*|glace\w*|glacial\w*|blizzard|hiver|snow\w*|frozen|winter) /, FIRE = / (feu|flamm\w*|brul\w*|incendi\w*|enfer|braise\w*|cendre\w*|volcan\w*|lave|fire|flames?|burn\w*|hell|ash\w*|ember\w*) /;
 
 export interface Said { w: string; s: number; e: number }
 export interface MomentBy { /** the words of the voice, in order (seconds of the video) */ words: Said[]; aspect: number; says: (text: string) => Set<string>; /** 0 none, 1 a few, 2 more */ level: 0 | 1 | 2; /** panels where a figure could not be cut out (shot ids) */ flat?: ReadonlySet<string> }
 
 const SMALL = new Set('bonjour salut bonsoir hello bienvenue merci video videos alors ainsi apres avant avec avoir bien cela celle celui cette comme dans depuis donc elle elles encore entre etait etre fait faire leur leurs mais meme moins nous parce pendant pour pourtant quand quelque sans sera sont sous tout toute toutes tous tres vers voila votre vous about after again also because been before being could does from have into just more only over some than that their them then there these they this those very what when where which while with would your'.split(' '));
-const bare = (w: string) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(l|d|j|m|t|s|n|c|qu)[’']/, '').replace(/[^a-z0-9-]/g, '');
+const bare = (w: string) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/^(l|d|j|m|t|s|n|c|qu)[’']/, '').replace(/[^a-z0-9-]/g, '');
 /** the word worth writing large in what is said, and when it is said */
 export function strongWord(words: Said[]): { text: string; s: number; score: number } | null {
   let best: { text: string; s: number; score: number } | null = null;
@@ -289,6 +318,9 @@ export function calm(s: Shot): Shot {
   return { ...s, stage: { ...stage, ...(w?.full ? { full: true as const } : {}) }, ...(w ? { transition: w.transition, transitionDur: w.transitionDur, sfx: w.sfx, relief: w.relief ?? undefined } : {}) };
 }
 /** the shot with a moment; what it already had is kept beside it */
+const WHOLE: ReadonlySet<MomentKind> = new Set(['ombre', 'torche', 'couleur', 'popup', 'saga', 'numero', 'coeur']);
+/** the moments that make a sound of their own (engine/sfx): « Case par case » keeps its panels silent, not these */
+const HEARD: ReadonlySet<MomentKind> = new Set(['sort', 'trainee', 'bruit', 'titre', 'numero', 'ombre', 'couleur', 'popup', 'saga', 'loupe']);
 export function moved(s: Shot, m: Omit<Moment, 'was'>, o: { transition?: Breaking; relief?: Shot['relief'] } = {}): Shot {
   const was: Moment['was'] = s.stage?.moment?.was ?? { transition: s.transition, transitionDur: s.transitionDur, sfx: s.sfx, relief: s.relief ?? null, ...(s.stage?.full ? { full: true as const } : {}) };
   const next: Moment = { ...s.stage?.moment, ...m, was };
@@ -296,14 +328,31 @@ export function moved(s: Shot, m: Omit<Moment, 'was'>, o: { transition?: Breakin
   const { full, ...stage } = s.stage!, whole = full && next.kind !== 'sort' && !next.edge && next.ink === undefined;
   return {
     ...s, stage: { ...stage, ...(whole ? { full } : {}), moment: next },
+    // what changes the whole panel from its first instant: the camera would arrive on it as it is, then everything would jump
+    ...(!o.transition && s.transition === 'glide' && next.kind && WHOLE.has(next.kind) ? { transition: 'cut' as const, transitionDur: 0 } : {}),
     ...(o.transition ? { transition: o.transition, transitionDur: r3(Math.min(BREAK_TIME[o.transition], s.duration * 0.45)), sfx: s.sfx === 'impact' ? s.sfx : 'auto' as const } : {}),
+    ...(!o.transition && m.kind && HEARD.has(m.kind) && s.sfx === 'none' ? { sfx: 'auto' as const } : {}),
     ...(o.relief ? { relief: o.relief } : {}),
   };
 }
 
+/** what surrounds a panel without being its strong moment */
+export const TOUCHES = ['edge', 'air', 'hush', 'echo', 'drums', 'wet', 'place', 'theme'] as const;
+/** the detail under the glass: its middle and how much is seen around it (page px) */
+const spotOn = (q: Rect, panel: Rect): Spot => ({ x: Math.round(q.x + q.w / 2), y: Math.round(q.y + q.h / 2), r: Math.round(clamp(Math.max(q.w, q.h) * 0.62, Math.min(panel.w, panel.h) * 0.07, Math.max(Math.min(panel.w, panel.h) * 0.5, Math.max(panel.w, panel.h) * 0.3))), at: 0 });
+/** where a torch goes in a panel: what is drawn beside him first, then the hero; nothing to look for, no torch */
+export function spotsIn(pg: Page | undefined, s: Shot, d: number): Spot[] {
+  const r = s.rect, faces = (pg?.faces ?? []).filter((f) => within(f, r)).sort((a, b) => b.w * b.h - a.w * a.h), least = Math.min(r.w, r.h) * 0.15, most = Math.min(r.w, r.h) * 0.36;
+  const hero = faces[0]; if (!hero) return [];
+  const spot = (q: Rect, k: number): Omit<Spot, 'at'> => ({ x: Math.round(q.x + q.w / 2), y: Math.round(q.y + q.h / 2), r: Math.round(clamp(Math.max(q.w, q.h) * k, least, most)) }), x = hero.x + hero.w / 2;
+  const others = faces.slice(1).filter((f) => Math.hypot(f.x + f.w / 2 - x, f.y - hero.y) > r.w * 0.2).slice(0, 2).map((f) => spot(f, 1));
+  // alone in his panel: the light starts on the other side, on the scenery
+  const l = others.length ? others : [{ x: Math.round(x < r.x + r.w / 2 ? r.x + r.w * 0.78 : r.x + r.w * 0.22), y: Math.round(r.y + r.h * 0.62), r: Math.round((least + most) / 2) }], all = [...l, spot(hero, 0.95)];
+  return all.map((q, i) => ({ ...q, at: r3(0.3 + (i / Math.max(1, all.length - 1)) * Math.max(0.5, d * 0.52 - 0.3)) }));
+}
 /** a figure needs room and a picture large enough: the panel of the shot, whole */
 const cutOf = (s: Shot): NonNullable<Shot['relief']> => ({ rect: { ...s.rect }, k: 1 });
-interface Idea { i: number; what: MomentKind | Breaking | 'clash' | 'encre'; score: number; at?: number; text?: string; why: string }
+interface Idea { i: number; what: MomentKind | Breaking | 'clash' | 'encre'; score: number; at?: number; text?: string; spots?: Spot[]; why: string }
 /** seconds between two strong moments, and how many a video holds */
 export const MOMENT_GAP = { 1: 8, 2: 5 } as const;
 export const momentsFor = (seconds: number, level: 0 | 1 | 2) => (!level ? 0 : seconds < 20 ? level : Math.round(seconds <= 75 ? 3 * (level === 2 ? 1.7 : 1) : (3 + (seconds - 75) / 32) * (level === 2 ? 1.6 : 1)));
@@ -324,13 +373,20 @@ export function planMoments(p: Project, timed: TimedShot[], by: MomentBy): Shot[
   // the words of each shot: both lists go forward together, however long the video
   let w = 0;
   const words = timed.map((t) => { while (w < by.words.length && by.words[w].s < t.start - 0.06) w++; const from = w; let e = w; while (e < by.words.length && by.words[e].s < t.end - 0.06) e++; return by.words.slice(from, e); });
+  // who is named: a hero is shown in shadow only the first time, and gets his few notes when he comes back often
+  const heard = heroesSaid(p, by.words), firsts = new Map<string, number>(), times = new Map<string, number>();
+  heard.forEach((h) => { if (!firsts.has(h.name)) firsts.set(h.name, h.s); times.set(h.name, (times.get(h.name) ?? 0) + 1); });
+  let hh = 0;
+  const named = timed.map((t) => { while (hh < heard.length && heard[hh].s < t.start - 0.06) hh++; const from = hh; let e = hh; while (e < heard.length && heard[e].s < t.end - 0.06) e++; return heard.slice(from, e); });
   const text = words.map((l) => plain(l.map((q) => q.w).join(' '))), says = text.map((t) => by.says(t)), len = timed.map((t) => t.end - t.start);
   const face = (s: Shot) => (page(s)?.faces ?? []).filter((f) => within(f, s.rect)).sort((a, b) => b.w * b.h - a.w * a.h)[0], big = (s: Shot) => { const f = face(s); return !!f && f.h > s.rect.h * 0.13; };
   const someone = (s: Shot) => !by.flat?.has(s.id) && (big(s) || (page(s)?.bodies ?? []).some((b) => within(b, s.rect) && b.h > s.rect.h * 0.45)), inside = (i: number, t: number) => r3(clamp(t - timed[i].start, 0.12, Math.max(0.12, len[i] - 0.6)));
 
-  const ideas: Idea[] = [], add = (i: number, what: Idea['what'], score: number, why: string, o: { at?: number; text?: string } = {}) => ideas.push({ i, what, score: score + 0.7 * taste(what + i), why, ...o });
+  const ideas: Idea[] = [], add = (i: number, what: Idea['what'], score: number, why: string, o: { at?: number; text?: string; spots?: Spot[] } = {}) => ideas.push({ i, what, score: score + 0.7 * taste(what + i), why, ...o });
   for (let i = 1; i < T; i++) {
     const s = shots[i], prev = shots[i - 1], d = len[i], x = text[i], k = says[i], hit = s.sfx === 'impact', strong = strongWord(words[i]), at = strong ? inside(i, strong.s) : 0.25;
+    // the voice asks to look, and Forge knows where: everything stops, then a glass on it
+    if (timed[i].start >= 2.4 && !!s.stage?.plain && !s.stage.mix && !s.stage.moment?.own && s.point?.length && s.point[0].pageId === s.pageId && LOOK.test(x) && !p.aroll && d >= 0.9) add(i, 'loupe', 3.3, '« tu l’as vu ? » : la vidéo s’arrête, puis la loupe montre le détail', { spots: [spotOn(s.point[0].rect, s.rect)] });
     if (timed[i].start < 2.4 || !free(s)) continue;
     if (s.stage!.mix) { if (s.stage!.mix.kind === 'duo' && s.stage!.mix.i === 0 && !s.stage!.mix.own && (DUEL.test(x) || DUEL.test(text[i + 1] ?? '') || k.has('oppose'))) add(i, 'clash', 2.7, 'deux cases qui se percutent : un duel'); continue; }
     // from one panel to the next, over a cut: something breaks, falls, or the page turns
@@ -338,6 +394,10 @@ export function planMoments(p: Project, timed: TimedShot[], by: MomentBy): Shot[
       if (BREAK.test(x)) add(i, 'eclats', 3.1, 'ça casse dans l’histoire, la case aussi'); else if (hit) add(i, 'eclats', 2.2, 'le choc casse la case d’avant');
       if (FALL.test(x)) add(i, 'tombe', 2.7, 'la case tombe avec ce que tu dis'); else if (hit) add(i, 'tombe', 1.9, 'le choc, de tout son poids');
       if (ELSEWHERE.test(x) && s.pageId !== prev.pageId) add(i, 'tourne', 2.3, 'on change de moment : la page se tourne');
+      const a = face(prev), b = face(s), both = named[i].concat(named[i - 1]).map((h) => h.name).find((n) => shows(prev, n) && shows(s, n)) ?? (s.chars ?? []).find((n) => shows(prev, n));
+      if (a && a.h > prev.rect.h * 0.24 && (EYE.test(x) || EYE.test(text[i - 1]))) add(i, 'oeil', 3, 'on passe par ses yeux');
+      if (TEAR.test(x)) add(i, 'dechire', 2.8, 'ça se déchire dans l’histoire, la case aussi');
+      if (a && b && both && prev.pageId !== s.pageId && Math.min(a.h / prev.rect.h, b.h / s.rect.h) > 0.14) add(i, 'visage', 2.6 + (page(prev)?.source !== page(s)?.source ? 0.6 : 0) + (ELSEWHERE.test(x) || MEMORY.test(x) ? 0.4 : 0), `${both}, d’un dessin à l’autre : visage sur visage`);
     }
     const still0 = quiet(s, by.aspect), noise = by.flat?.has(s.id) ? null : noiseIn(page(s), s.rect);
     if (noise && d >= 1 && seen(s, noise, by.aspect)) add(i, 'bruit', hit || k.has('shock') ? 3.4 : 2.5, 'le bruit dessiné jaillit de la case', { at: hit ? 0.1 : r3(Math.min(0.5, d * 0.3)) });
@@ -348,6 +408,16 @@ export function planMoments(p: Project, timed: TimedShot[], by: MomentBy): Shot[
       const word = strongWord(words[i].filter((q) => q.s < timed[i].end - 1));
       if (word && word.score >= 2.2 && d >= 1.6) { add(i, 'mot', 1.15 + word.score * 0.18 + (k.has('reveal') ? 0.4 : 0), `le mot fort derrière lui : « ${word.text} »`, { at: inside(i, word.s), text: word.text }); if (d >= 1.9) add(i, 'mot3d', 1 + word.score * 0.16, `le mot fort posé dans la scène : « ${word.text} »`, { at: inside(i, word.s), text: word.text }); }
     }
+    if (still0 && d >= 1.5 && someone(s)) {
+      const h = named[i].find((q) => firsts.get(q.name) === q.s && q.s - timed[i].start >= 0.35 && q.s - timed[i].start <= d - 0.75);
+      if (h) add(i, 'ombre', 3.1, `${h.name} : une ombre, puis la lumière quand tu dis son nom`, { at: r3(h.s - timed[i].start) });
+      if (d >= 2.6 && TALE.test(x) && s.rect.w < s.rect.h * 1.9) add(i, 'popup', 2.5, 'on raconte une histoire : la case se dresse comme un livre pop-up', { at: 0 });
+    }
+    if (d >= 2.2 && DARK.test(x) && !hit) { const spots = spotsIn(page(s), s, d); if (spots.length) add(i, 'torche', 2.5, 'dans le noir : la lumière suit ce que tu racontes', { at: 0, spots }); }
+    if (d >= 2 && LIFE.test(x) && !by.flat?.has(s.id)) add(i, 'couleur', 2.7, 'la couleur revient avec lui', { at: inside(i, strong?.s ?? timed[i].start + 0.4) });
+    if (d >= 1.9 && !hit && (HEART.test(x) || (HUSHED.test(x) && big(s)))) add(i, 'coeur', HEART.test(x) ? 3 : 1.7, 'tout se tait : on n’entend plus que son cœur', { at: 0 });
+    // from one issue to the next: all of them side by side
+    if (d >= 3.2 && page(s)?.source && page(prev)?.source && page(s)!.source !== page(prev)!.source && new Set(p.pages.map((g) => g.source).filter(Boolean)).size >= 3) add(i, 'saga', ISSUE.test(x) ? 3.2 : 2.3, 'on change de numéro : toute la saga vue de loin', { at: 0 });
     if (d >= 3.1 && ISSUE.test(x) && !ideas.some((q) => q.what === 'numero')) add(i, 'numero', 3, 'tu parles du numéro : il s’ouvre et on plonge dans la page', { at: 0 });
     // a quiet picture with someone in it: it lives by its depth
     if (still0 && d >= 2.3 && !hit && someone(s)) add(i, 'relief', 1.5 + Math.min(0.5, (d - 2.3) * 0.25), 'plan calme : le dessin prend de la profondeur', { at: 0 });
@@ -369,11 +439,11 @@ export function planMoments(p: Project, timed: TimedShot[], by: MomentBy): Shot[
     if (c.what === 'clash') shots[c.i] = why({ ...s, stage: { ...s.stage!, mix: { ...s.stage!.mix!, clash: true } } }, c.why);
     else if (c.what === 'encre') shots[c.i] = why(moved(s, { ink: 0 }), c.why);
     else if (isBreaking(c.what)) shots[c.i] = why(moved(s, c.what === 'tombe' ? { ink: r3(BREAK_TIME.tombe * DROP_HIT) } : {}, { transition: c.what }), c.why);
-    else shots[c.i] = why(moved(s, { kind: c.what, at: c.at ?? 0.2, ...(c.text ? { text: c.text } : {}) }, c.what === 'bruit' ? { relief: noiseCut(noiseIn(page(s), s.rect)!) } : FIGURE.has(c.what) ? { relief: cutOf(s) } : {}), c.why);
+    else shots[c.i] = why(moved(s, { kind: c.what, at: c.at ?? 0.2, ...(c.text ? { text: c.text } : {}), ...(c.spots ? { spots: c.spots } : {}) }, c.what === 'bruit' ? { relief: noiseCut(noiseIn(page(s), s.rect)!) } : FIGURE.has(c.what) ? { relief: cutOf(s) } : {}), c.why);
   }
   // a second of the voice's silence before a blow: everything stops with it
   for (const i of strongAt) {
-    const s = shots[i], a = shots[i - 1], hard = s.sfx === 'impact' || s.transition === 'eclats' || s.transition === 'tombe' || says[i].has('shock');
+    const s = shots[i], a = shots[i - 1], hard = s.sfx === 'impact' || s.transition === 'eclats' || s.transition === 'tombe' || s.transition === 'dechire' || says[i].has('shock');
     if (!hard || !a || !panelAlone(a) || a.stage!.moment || len[i - 1] < 0.9) continue;
     const last = words[i - 1][words[i - 1].length - 1], quiet = Math.min(0.42, timed[i].start - (last?.e ?? timed[i].start - 0.3));
     if (quiet >= 0.12) shots[i - 1] = why(moved(a, { still: r3(quiet) }), 'tout s’arrête juste avant le choc');
@@ -385,13 +455,22 @@ export function planMoments(p: Project, timed: TimedShot[], by: MomentBy): Shot[
     if (s.stage!.moment && t >= 9 && t - drums >= 38 && (s.sfx === 'impact' || isBreaking(s.transition) || says[i].has('reveal'))) { shots[i] = why(moved(s, { drums: r3(Math.min(3.6, t - 1)) }), 'la batterie s’arrête puis revient ici'); drums = t; }
     if (a && last && t - echo >= 40 && panelAlone(a) && !a.stage!.moment?.still && next - last.e >= 0.42) { shots[i - 1] = why(moved(a, { echo: true }), 'le dernier mot résonne'); echo = t; }
   }
+  /* where the voice is heard, and the few notes of a hero who comes back: both rare */
+  let place = -99, theme = -99; const themes = new Map<string, number>();
+  for (let i = 0; i < T; i++) {
+    const s = shots[i], t = timed[i].start, x = text[i], where: Place | null = CAVE.test(x) ? 'grotte' : RADIO.test(x) ? 'radio' : null;
+    if (!panelAlone(s)) continue;
+    if (where && t >= 3 && t - place >= 40 && len[i] >= 1.2 && len[i] <= 9) { shots[i] = why(moved(s, { place: where }), where === 'grotte' ? 'ta voix résonne comme dans une grotte' : 'ta voix passe par une radio'); place = t; }
+    const h = named[i].find((q) => (times.get(q.name) ?? 0) >= 3 && t - (themes.get(q.name) ?? -99) >= 45);
+    if (h && t >= 2 && t - theme >= 24 && !shots[i].stage!.moment?.kind && s.sfx !== 'impact') { shots[i] = why(moved(shots[i], { theme: h.name }), `le thème de ${h.name}`); theme = t; themes.set(h.name, t); }
+  }
   /* the light touches */
   let ramp = -9, edge = -99, air = -99;
   for (let i = 1; i < T; i++) {
     const s = shots[i], t = timed[i].start, x = text[i], near0 = strongAt.has(i) || strongAt.has(i - 1);
     if (!panelAlone(s)) continue;
     const m = s.stage!.moment, strong = strongWord(words[i]), seen = plain(`${s.desc ?? ''}`), sky: Air | null = RAIN.test(x) || RAIN.test(seen) ? 'pluie' : SNOW.test(x) || SNOW.test(seen) ? 'neige' : FIRE.test(x) || FIRE.test(seen) ? 'braises' : null;
-    if (sky && len[i] >= 1.3 && t - air >= 25 && !m?.kind) { shots[i] = why(moved(shots[i], { air: sky }, someone(s) ? { relief: s.relief ?? cutOf(s) } : {}), { pluie: 'il pleut dans la case', neige: 'il neige dans la case', braises: 'des braises montent dans la case' }[sky]); air = t; }
+    if (sky && len[i] >= 1.3 && t - air >= 25 && !m?.kind) { shots[i] = why(moved(shots[i], { air: sky, ...(sky === 'pluie' ? { wet: true as const } : {}) }, someone(s) ? { relief: s.relief ?? cutOf(s) } : {}), { pluie: 'il pleut dans la case, et le sol la reflète', neige: 'il neige dans la case', braises: 'des braises montent dans la case' }[sky]); air = t; }
     const mood: Edge | null = ANGER.test(x) ? 'casse' : FEAR.test(x) ? 'tremble' : MEMORY.test(x) ? 'doux' : null;
     if (mood && len[i] >= 0.9 && t - edge >= 16 && m?.kind !== 'sort') { shots[i] = why(moved(shots[i], { edge: mood }), { casse: 'bord brisé : la colère', tremble: 'bord tremblé : la peur', doux: 'bord doux : un souvenir' }[mood]); edge = t; }
     if (!near0 && strong && strong.score >= 3 && len[i] >= 1.5 && t - ramp >= 7 && s.path!.length === 2 && !shots[i].stage!.moment?.kind) {
@@ -414,12 +493,23 @@ export function withMoment(p: Project, id: string, what: MomentKind | Breaking |
   const n = p.shots.findIndex((s) => s.id === id), s = p.shots[n];
   if (n < 0 || !s.stage?.plain || !s.pageId) return null;
   // what surrounds the panel (edge, weather, sound) is not the strong moment: it stays
-  const m = s.stage.moment, touches: Omit<Moment, 'was'> | null = m && (m.edge || m.air || m.hush || m.echo || m.drums) ? { ...(m.edge ? { edge: m.edge } : {}), ...(m.air ? { air: m.air } : {}), ...(m.hush ? { hush: true } : {}), ...(m.echo ? { echo: true } : {}), ...(m.drums ? { drums: m.drums } : {}), ...(m.own ? { own: true } : {}) } : null;
+  const m = s.stage.moment, kept = m ? Object.fromEntries(TOUCHES.filter((k) => m[k]).map((k) => [k, m[k]])) as Pick<Moment, (typeof TOUCHES)[number]> : {}, touches: Omit<Moment, 'was'> | null = Object.keys(kept).length ? { ...kept, ...(m!.own ? { own: true } : {}) } : null;
   const base = touches ? moved(calm(s), touches, m!.air && s.relief ? { relief: s.relief } : {}) : calm(s), put = (x: Shot) => ({ ...p, shots: p.shots.map((q, i) => (i === n ? x : q)) });
   if (!what) return put(base);
-  if (isBreaking(what)) return n ? put(moved(base, { own: true }, { transition: what })) : null;
+  if (isBreaking(what)) {
+    // through an eye, from one face to the same face: they have to be there
+    const faced = (q: Shot) => (p.pages.find((g) => g.id === q.pageId)?.faces ?? []).some((f) => within(f, q.rect) && f.h > q.rect.h * (what === 'oeil' ? 0.2 : 0.1)), a = p.shots[n - 1];
+    return n && !((what === 'oeil' || what === 'visage') && (!faced(a) || (a.stage?.mix && a.stage.mix.kind !== 'plein'))) && !(what === 'visage' && !faced(s)) ? put(moved(base, { own: true }, { transition: what })) : null;
+  }
   if (what === 'relief') return put(moved(base, { kind: what, own: true, at: 0 }));
-  if (what === 'numero') return put(moved(base, { kind: what, own: true, at: 0 }));
+  if (what === 'numero' || what === 'coeur') return put(moved(base, { kind: what, own: true, at: 0 }));
+  const pg = p.pages.find((g) => g.id === s.pageId), start0 = layoutStart(p, n);
+  if (what === 'saga') return new Set(p.pages.map((g) => g.source).filter(Boolean)).size >= 3 && pg?.source && s.duration >= SAGA_TIME + 0.3 ? put(moved(base, { kind: what, own: true, at: 0 })) : null;
+  if (what === 'loupe') { const q = s.point?.find((x) => x.pageId === s.pageId); return q && !p.aroll ? put(moved(base, { kind: what, own: true, at: 0, spots: [spotOn(q.rect, s.rect)] })) : null; }
+  if (what === 'torche') { const spots = spotsIn(pg, s, s.duration); return spots.length ? put(moved(base, { kind: what, own: true, at: 0, spots })) : null; }
+  if (what === 'couleur') return put(moved(base, { kind: what, own: true, at: r3(Math.min(0.5, s.duration * 0.2)) }));
+  if (what === 'popup') return s.rect.w > s.rect.h * 1.9 ? null : put(moved(base, { kind: what, own: true, at: 0 }, { relief: cutOf(s) }));
+  if (what === 'ombre') { const h = heroesSaid(p, words).find((q) => q.s >= start0 && q.s < start0 + s.duration - 0.4); return put(moved(base, { kind: what, own: true, at: r3(h ? Math.max(0.35, h.s - start0) : Math.min(1.1, s.duration * 0.4)) }, { relief: cutOf(s) })); }
   if (what === 'bruit') { const q = noiseIn(p.pages.find((g) => g.id === s.pageId), s.rect); return q ? put(moved(base, { kind: what, own: true, at: 0.2 }, { relief: noiseCut(q) })) : null; }
   if (what === 'sort' || what === 'trainee') return put(moved(base, { kind: what, own: true, at: 0.2 }, { relief: cutOf(s) }));
   const start = layoutStart(p, n), strong = strongWord(words.filter((q) => q.s < start + s.duration - 0.8)) ?? strongWord(words), text = (what === 'titre' && s.caption?.text) || strong?.text;
@@ -430,10 +520,10 @@ export function withMoment(p: Project, id: string, what: MomentKind | Breaking |
 /** when a shot starts, for an edit without a face-cam */
 const layoutStart = (p: Project, n: number) => (p.shots[n].start ?? p.shots.slice(0, n).reduce((t, s) => t + s.duration, 0));
 /** the light touches by hand: edge and weather of one panel */
-export function withTouch(p: Project, id: string, t: { edge?: Edge | null; air?: Air | null; hush?: boolean; echo?: boolean; drums?: boolean }): Project {
+export function withTouch(p: Project, id: string, t: { edge?: Edge | null; air?: Air | null; hush?: boolean; echo?: boolean; drums?: boolean; wet?: boolean; place?: Place | null; theme?: string | null }): Project {
   return { ...p, shots: p.shots.map((s): Shot => {
     if (s.id !== id || !s.stage?.plain) return s;
-    const m = s.stage.moment ?? {}, { edge = m.edge ?? null, air = m.air ?? null, hush = !!m.hush, echo = !!m.echo, drums = !!m.drums } = t, { edge: _e, air: _a, hush: _h, echo: _o, drums: _d, ...rest } = m;
-    return moved({ ...s, stage: { ...s.stage, moment: rest } }, { ...(edge ? { edge } : {}), ...(air ? { air } : {}), ...(hush ? { hush } : {}), ...(echo ? { echo } : {}), ...(drums ? { drums: m.drums ?? 1.2 } : {}), own: true }, air && !s.relief ? { relief: cutOf(s) } : {});
+    const m = s.stage.moment ?? {}, { edge = m.edge ?? null, air = m.air ?? null, hush = !!m.hush, echo = !!m.echo, drums = !!m.drums, wet = !!m.wet, place = m.place ?? null, theme = m.theme ?? null } = t, { edge: _e, air: _a, hush: _h, echo: _o, drums: _d, wet: _w, place: _p, theme: _t, ...rest } = m;
+    return moved({ ...s, stage: { ...s.stage, moment: rest } }, { ...(edge ? { edge } : {}), ...(air ? { air } : {}), ...(hush ? { hush } : {}), ...(echo ? { echo } : {}), ...(drums ? { drums: m.drums ?? 1.2 } : {}), ...(wet ? { wet: true as const } : {}), ...(place ? { place } : {}), ...(theme ? { theme } : {}), own: true }, air && !s.relief ? { relief: cutOf(s) } : {});
   }) };
 }

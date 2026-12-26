@@ -1,7 +1,10 @@
 import { aloneRect, aloneView, isAlone } from './alone';
 import { plainLift, wayTo } from './cases';
-import { boardAt, boardFloor, CLASH, HEAVY, isBoard, TRAVEL, WALL_TIME, wallCards, wallZoom, type Card } from './mix';
-import { cameraTime, DROP_HIT, FIGURE, isBreaking, keptBy, leapOf, stillness, TITLE_TIME, wordPlace, type Edge, type Figure, type Leap } from './moments';
+import { arrivesAt, boardAt, boardFloor, CLASH, COUNT, countAt, HEAVY, isBoard, splitAt2, splitTime, TRAVEL, WALL_TIME, wallCards, wallZoom, type Card } from './mix';
+import { drawMosaic, MOSAIC } from './mosaic';
+import { drawColourless, drawGlass, drawHeart, drawLife, drawQuestion, drawSameFace, drawShadow, drawSlant, drawTear, drawThroughEye, drawTorch, drawVote, drawWet, eyeOf, glassOver, pulseAt } from './spectacle';
+import { drawCorridor, drawDominos, drawPopup, drawSaga } from './stage3d';
+import { cameraTime, COLOUR_TIME, DROP_HIT, FIGURE, isBreaking, keptBy, leapOf, REVEAL_TIME, SAGA_TIME, stillness, stopOf, TITLE_TIME, wordPlace, type Edge, type Figure, type Leap } from './moments';
 import { drawAir, drawClash, drawCracks, drawDrop, drawFigure, drawInk, drawShards, drawSolidWord, drawTitle, drawTrail, drawWord, edgeOf, featherEdge, figureIn, jolt, leapTime, noiseTime, ONE, wordBox } from './momentsDraw';
 import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
 import { holdTable, lookOf } from './attention';
@@ -517,6 +520,10 @@ export function cardAt(project: Project, shot: Shot, p: number, W: number, H: nu
   const x = Math.max(r.x, v.cx - (v.vw * k) / 2), y = Math.max(r.y, v.cy - (h * k) / 2);
   return { view: { x: v.cx - v.vw / 2, y: v.cy - h / 2, w: v.vw, h }, card: { x, y, w: Math.min(r.x + r.w, v.cx + (v.vw * k) / 2) - x, h: Math.min(r.y + r.h, v.cy + (h * k) / 2) - y } };
 }
+/** the largest face a panel shows (page px) */
+const bigFace = (p: Project, s: Shot): Rect | null => p.pages.find((g) => g.id === s.pageId)?.faces?.filter((f) => f.x + f.w / 2 > s.rect.x && f.x + f.w / 2 < s.rect.x + s.rect.w && f.y + f.h / 2 > s.rect.y && f.y + f.h / 2 < s.rect.y + s.rect.h).sort((a, b) => b.w * b.h - a.w * a.h)[0] ?? null;
+/** the issue the video was in just before this shot */
+const sourceBefore = (p: Project, s: Shot): string | undefined => { const n = p.shots.findIndex((q) => q.id === s.id); for (let k = n - 1; k >= 0; k--) { const g = p.shots[k].pageId && p.pages.find((q) => q.id === p.shots[k].pageId); if (g) return g.source; } return undefined; };
 /** a panel cut out, alone in the frame */
 const panelOnly = (project: Project, s?: Shot | null) => !!s?.stage?.plain && !!s.pageId && effectiveLayout(s, !!project.aroll) === 'full';
 
@@ -699,7 +706,7 @@ function drawReading(ctx: Ctx, r: Reading) {
 
 const boundsOf = (l: { x: number; y: number }[]): Rect => { const x = Math.min(...l.map((q) => q.x)), y = Math.min(...l.map((q) => q.y)); return { x, y, w: Math.max(...l.map((q) => q.x)) - x, h: Math.max(...l.map((q) => q.y)) - y }; };
 
-interface PanelOpts { /** the cited balloon lights up with the voice */ read?: Reading; hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; /** laid as a card on the channel's ground: the colour of its edge, the share of the frame it takes */ card?: { tint: string; share: number; edge?: number; /** closed in further than the frame of the camera (page px) */ cut?: Rect }; /** in the shade, 0..1: another panel has the light */ dim?: number; /** a line around a part of the drawing (page px) */ mark?: Rect; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; /** the figure of a panel moving in front of its page */ lifted?: { L: Layers; rect: Rect; dx: number; dy: number; s: number; blur: number }; /** a moment of the panel (engine/moments): the figure taken off its scenery, something between the two */ inside?: { L?: Layers; rect: Rect; figure?: boolean; between?: (c: Ctx) => void }; /** the outline of the card made alive by what is said */ edge?: { kind: Edge; t: number; since: number; seed: string }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] }
+interface PanelOpts { /** laid over the art, inside the panel, in page px: a shadow, a torch, what is still without colour */ over?: (c: Ctx) => void; /** the cited balloon lights up with the voice */ read?: Reading; hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; /** laid as a card on the channel's ground: the colour of its edge, the share of the frame it takes */ card?: { tint: string; share: number; edge?: number; /** closed in further than the frame of the camera (page px) */ cut?: Rect }; /** in the shade, 0..1: another panel has the light */ dim?: number; /** a line around a part of the drawing (page px) */ mark?: Rect; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; /** the figure of a panel moving in front of its page */ lifted?: { L: Layers; rect: Rect; dx: number; dy: number; s: number; blur: number }; /** a moment of the panel (engine/moments): the figure taken off its scenery, something between the two */ inside?: { L?: Layers; rect: Rect; figure?: boolean; between?: (c: Ctx) => void }; /** the outline of the card made alive by what is said */ edge?: { kind: Edge; t: number; since: number; seed: string }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] }
 
 /** Draw a panel of a page inside `box`, seen through `view`, clipped to `clip`. */
 function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view: View, clip: Rect, opts: PanelOpts = {}) {
@@ -801,6 +808,7 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
     ctx.filter = `blur(${Math.max(8, Math.min(r.w, r.h) * 0.12)}px)`; ctx.drawImage(art.img, 0, 0, asset.width, asset.height); ctx.restore();
   }
   if (opts.balloons) drawBalloons(ctx, { ...asset, ...art }, opts.balloons);
+  opts.over?.(ctx);
   if (opts.read?.pageId === pageId) drawReading(ctx, opts.read);
   if (opts.dim) { ctx.fillStyle = `rgba(7,7,9,${opts.dim})`; ctx.fillRect(clip.x, clip.y, clip.w, clip.h); }
   if (opts.mark && opts.card) { ctx.strokeStyle = opts.card.tint; ctx.lineWidth = (opts.card.edge ?? 2) / s; ctx.strokeRect(opts.mark.x, opts.mark.y, opts.mark.w, opts.mark.h); }
@@ -2462,6 +2470,11 @@ export function captionPlaces(project: Project): CapPlaces {
       if (!ts || !shot || lay !== 'full') return;
       const pg = project.pages.find((x) => x.id === shot.pageId);
       if (!pg) return;
+      // the screen cut in two: what each half shows
+      const two = shot.stage?.mix?.kind === 'diagonale' ? (() => { const c = cardAt(project, shot, clamp((t - ts.start) / Math.max(0.01, shot.duration), 0, 1), W, H); return splitAt2(project, shot, t - ts.start, W, H, c.view, c.card); })() : null;
+      if (two) { seen.push(onCards(project, two.halves.map((h) => h.card), W, H, U * 0.012)); return; }
+      // the cover made of every panel, the pop-up book: the words stand under it
+      if (shot.stage?.mix?.kind === 'mosaique' || (shot.stage?.moment?.kind === 'popup' && shot.stage.plain)) { if (n === 1) under = Math.max(tall ? 0.775 : 0.88, st.y - u.h / 2 / H); return; }
       if (isBoard(shot)) {
         // several cards: what each one shows, and the words under them, never on them
         seen.push(onCards(project, boardAt(project, shot, t - ts.start, W, H), W, H, U * 0.012));
@@ -2521,7 +2534,9 @@ export function createRenderer(W: number, H: number): Renderer {
   /** the figure of the shot on screen, drawn again where it is: what comes in volume passes behind it */
   let lastFigure: { id: string; draw: (c: Ctx) => void } | null = null;
   // the picture on its own: seen through the letters of a title, its edges fading away (engine/moments)
-  let third: { c: HTMLCanvasElement; x: Ctx } | null = null, soft: { c: HTMLCanvasElement; x: Ctx } | null = null;
+  const sheets: { c: HTMLCanvasElement; x: Ctx }[] = [];
+  /** a clean transparent sheet as large as the frame: 0 the picture on its own, 1 the panel alone, 2 what is laid over it */
+  const sheet = (k: number) => { const b = (sheets[k] ??= (() => { const c = makeBuf(W, H); return { c, x: c.getContext('2d')! }; })()); b.x.setTransform(1, 0, 0, 1, 0, 0); b.x.globalAlpha = 1; b.x.globalCompositeOperation = 'source-over'; b.x.clearRect(0, 0, W, H); return b; };
 
   const blockMemo = new WeakMap<Group, { key: string; ready: boolean; b: Block }>();
   /* « Lettreur »: the voice lettered phrase by phrase in a comic caption box (engine/lettering) */
@@ -2540,6 +2555,12 @@ export function createRenderer(W: number, H: number): Renderer {
     }
     for (const tt of [a, (a + b) / 2, b]) {
       const at = clamp(tt - ts.start, 0, shot.duration);
+      // two scenes at the same moment: the faces and balloons of both, each where it is seen
+      const c2 = shot.stage?.mix?.kind === 'diagonale' ? cardAt(project, shot, at / Math.max(0.01, shot.duration), W, H) : null, two = c2 && splitAt2(project, shot, at, W, H, c2.view, c2.card);
+      if (two) { for (const q of onCards(project, two.halves.map((h) => h.card), W, H, 0)) if (q.kind !== 'body') (q.kind === 'face' ? faces : boxes).push(q); continue; }
+      // the glass, and what it shows
+      const mo = shot.stage?.moment;
+      if (mo?.kind === 'loupe' && mo.spots?.length && at >= stopOf(mo, shot.duration).found - 0.2) { const v = fullView(project, shot, at / Math.max(0.01, shot.duration), W / H), { x, y, R } = glassOver(mo.spots[0], v, W, H); boxes.push({ x: x - R * 1.1, y: y - R * 1.1, w: R * 2.6, h: R * 2.6 }); }
       const v = fullView(project, shot, at / Math.max(0.01, shot.duration), W / H);
       const k = W / v.vw;
       const map = (r: Rect) => ({ x: W / 2 + (r.x - v.cx) * k, y: H / 2 + (r.y - v.cy) * k, w: r.w * k, h: r.h * k });
@@ -2653,27 +2674,43 @@ export function createRenderer(W: number, H: number): Renderer {
         }
         // what the picture does when the story asks for more (engine/moments); nothing moves any more once everything is suspended
         const mo = !override && shot.stage?.plain && !shot.stage.mix ? shot.stage.moment : undefined, now = mo?.still ? Math.min(local, shot.duration - mo.still) : local;
+        const solo = () => { if (project.background === 'chaine') channelGround(ctx, project, full); else if (!bare) { ctx.fillStyle = PLAIN; ctx.fillRect(0, 0, W, H); } }, hues = tones ?? shadesOf(project.accent), mk = !override && shot.stage?.plain ? shot.stage.mix?.kind : undefined;
+        // a scene in space comes first, until `until`: the camera ends on the panel, and the shot as it is filmed comes through
+        const arrive = (until: number, draw: () => boolean): boolean => {
+          if (now >= until) return false;
+          solo();
+          if (!draw()) return false;
+          const k = clamp((now - until + 0.24) / 0.24, 0, 1);
+          if (k > 0) {
+            const b = sheet(0);
+            renderShot(b.x, project, { ...ts, shot: { ...shot, stage: { ...shot.stage!, moment: undefined, mix: undefined } } }, t, face, segs);
+            ctx.save(); ctx.globalAlpha = EASE.standard(k); ctx.drawImage(b.c, 0, 0); ctx.restore();
+          }
+          return true;
+        };
         if (mo?.kind === 'titre' && mo.text && now < TITLE_TIME.read + TITLE_TIME.through) {
-          const b = (third ??= (() => { const c = makeBuf(W, H); return { c, x: c.getContext('2d')! }; })());
-          b.x.setTransform(1, 0, 0, 1, 0, 0); b.x.globalAlpha = 1; b.x.clearRect(0, 0, W, H);
+          const b = sheet(0);
           renderShot(b.x, project, { ...ts, shot: { ...shot, stage: { ...shot.stage!, moment: undefined }, caption: { ...shot.caption, text: '' } } }, t, face, segs);
-          if (project.background === 'chaine') channelGround(ctx, project, full); else if (!bare) { ctx.fillStyle = PLAIN; ctx.fillRect(0, 0, W, H); }
+          solo();
           drawTitle(ctx, b.c, mo.text.toUpperCase(), W / 2, H * 0.46, W * 0.94, H * 0.34, now, groundOf(project).tint);
           break;
         }
-        if (mo?.kind === 'numero' && now < COMIC_TIME) {
-          if (project.background === 'chaine') channelGround(ctx, project, full); else if (!bare) { ctx.fillStyle = PLAIN; ctx.fillRect(0, 0, W, H); }
-          if (drawComic(ctx, project, shot, cardAt(project, shot, clamp(COMIC_TIME / shot.duration, 0, 1), W, H).view, W, H, now)) {
-            // the panel leaves its page as the camera reaches it
-            const k = clamp((now - COMIC_TIME + 0.24) / 0.24, 0, 1);
-            if (k > 0) {
-              const b = (third ??= (() => { const c = makeBuf(W, H); return { c, x: c.getContext('2d')! }; })());
-              b.x.setTransform(1, 0, 0, 1, 0, 0); b.x.globalAlpha = 1; b.x.clearRect(0, 0, W, H);
-              renderShot(b.x, project, { ...ts, shot: { ...shot, stage: { ...shot.stage!, moment: undefined } } }, t, face, segs);
-              ctx.save(); ctx.globalAlpha = EASE.standard(k); ctx.drawImage(b.c, 0, 0); ctx.restore();
-            }
-            break;
-          }
+        // the panel leaves its page as the camera reaches it
+        if (mo?.kind === 'numero' && arrive(COMIC_TIME, () => drawComic(ctx, project, shot, cardAt(project, shot, clamp(COMIC_TIME / shot.duration, 0, 1), W, H).view, W, H, now))) break;
+        // from one issue to another, all of them side by side in between
+        if (mo?.kind === 'saga' && arrive(SAGA_TIME, () => drawSaga(ctx, project, shot, sourceBefore(project, shot), W, H, now, hues))) break;
+        // the dominoes, the corridor
+        if ((mk === 'dominos' || mk === 'couloir') && now < arrivesAt(shot)) {
+          const until = arrivesAt(shot), c = cardAt(project, shot, clamp(until / shot.duration, 0, 1), W, H);
+          if (arrive(until, () => (mk === 'dominos' ? drawDominos : drawCorridor)(ctx, project, shot, shot.stage!.mix!.with ?? [], c.view, c.card, W, H, now, hues))) break;
+        }
+        // the whole shot is a pop-up book
+        if (mo?.kind === 'popup' && L && shot.relief) { solo(); if (drawPopup(ctx, L, shot.relief.rect, shot.id, W, H, now, shot.duration, hues)) break; }
+        // every panel of the video, and together the cover
+        if (mk === 'mosaique') {
+          solo();
+          const { view: v, card } = cardAt(project, shot, 0, W, H), k = W / v.w;
+          if (drawMosaic(ctx, project, shot, card, { x: (card.x - v.x) * k, y: (card.y - v.y) * k, w: card.w * k, h: card.h * k }, W, H, now, edgeTint(project))) break;
         }
         const acts = L && mo?.kind && FIGURE.has(mo.kind) && shot.relief ? { L, r: shot.relief.rect, f: figureIn(L), since: now - (mo.at ?? 0) } : undefined;
         const lifted = L && project.look?.parallax !== false && shot.relief && shot.path?.length && !alone0 && !acts ? { L, rect: shot.relief.rect, ...reliefAt(shot, shot.relief, p, pinsOf(project.shots).get(shot.id) ?? 0), ...(hasLetters(project, shot, shot.relief.rect) ? { blur: 0 } : {}) } : undefined;
@@ -2693,12 +2730,21 @@ export function createRenderer(W: number, H: number): Renderer {
         const ground = shot.stage?.plain && !onChannel && project.background !== 'color' && project.background !== 'halftone' ? { ...project, background: 'color' as const, bgColor: PLAIN } : project;
         // several panels at once, a band on a look: cards on the same ground
         const mixed = !!shot.stage?.mix && !override, onGround = () => { if (!onChannel && !bare) drawBackground(ctx, ground, full, shot.pageId!, shot.rect); };
+        // two scenes at the same moment, the screen cut in two; then this one takes the whole place
+        const two = mk === 'diagonale' ? (() => { const c = cardAt(project, shot, clamp(p, 0, 1), W, H); return splitAt2(project, shot, now, W, H, c.view, c.card); })() : null;
+        if (two) {
+          onGround();
+          two.halves.forEach((h, i) => { ctx.save(); ctx.beginPath(); h.clip.forEach((q, n) => (n ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.closePath(); ctx.clip(); drawCards(ctx, project, [h.card], Math.min(W, H), i ? readingAt(project, shot, local) : undefined); ctx.restore(); });
+          drawSlant(ctx, two.line, Math.min(W, H), hues.light, two.open);
+          break;
+        }
         if (mixed && isBoard(shot)) {
           onGround();
           // two panels that run into each other, one that falls with all its weight: they jolt, the ground does not
           const mx = shot.stage!.mix!, U = Math.min(W, H), cards = boardAt(project, shot, local, W, H), hit = mx.clash && !mx.i ? CLASH : mx.heavy ? Math.min(HEAVY, shot.duration * 0.8) * DROP_HIT : null, [jx, jy] = hit === null ? [0, 0] : jolt(local - hit, U, mx.clash ? 1.3 : 0.8);
           ctx.save(); ctx.translate(jx, jy); drawCards(ctx, project, cards, U, readingAt(project, shot, local)); ctx.restore();
           if (mx.clash && !mx.i && cards.length === 2) { const c = cards.map((q) => ({ x: q.box.x + q.box.w / 2, y: q.box.y + q.box.h / 2 })); drawClash(ctx, (c[0].x + c[1].x) / 2, (c[0].y + c[1].y) / 2, U, local - CLASH, groundOf(project).tint, shot.id); }
+          if (mx.kind === 'vote' && cards.length === 2) { const c = cards.map((q) => ({ x: q.box.x + q.box.w / 2, y: q.box.y + q.box.h / 2 })); drawVote(ctx, W, H, { x: (c[0].x + c[1].x) / 2, y: (c[0].y + c[1].y) / 2 }, local, countAt(shot, local), COUNT, { vs: 'VS', call: tr(project, 'vote'), y: Math.min(H * (H > W ? 0.8 : 0.9), boardFloor(project, shot, W, H) + U * 0.1), tint: hues.light, deep: hues.deep, ink: '#ffffff' }); }
           break;
         }
         const far = mixed ? wallZoom(shot, local) : 1;
@@ -2716,10 +2762,27 @@ export function createRenderer(W: number, H: number): Renderer {
         // the edges of the card close in behind the figure, which stays where it is drawn
         const leap = hollow && !words ? leapOf(card1, act!.r, { x: view.cx - view.vw / 2, y: view.cy - H / kk1 / 2, w: view.vw, h: H / kk1 }, act!.f!, keptBy(pg0, act!.f!, act!.r)) : null, came = leap ? leapTime(act!.since, shot.duration - local) : 0;
         const closed = leap ? { x: lerp(card1.x, leap.cut.x, came), y: lerp(card1.y, leap.cut.y, came), w: lerp(card1.w, leap.cut.w, came), h: lerp(card1.h, leap.cut.h, came) } : undefined;
-        const feather = mo?.edge === 'doux', dc = feather ? (soft ??= (() => { const c = makeBuf(W, H); return { c, x: c.getContext('2d')! }; })()) : null;
-        if (dc) { onGround(); dc.x.setTransform(1, 0, 0, 1, 0, 0); dc.x.globalAlpha = 1; dc.x.globalCompositeOperation = 'source-over'; dc.x.clearRect(0, 0, W, H); }
-        drawPanelIn(dc?.x ?? ctx, ground, shot.pageId!, full, view, clipR, { inside, edge: mo?.edge ? { kind: mo.edge, t: now, since: now, seed: shot.id } : undefined, read: override ? undefined : readingAt(project, shot, local), bg: !onChannel && far === 1 && !bare && !inked && !dc, card: onChannel && shot.stage?.plain ? { tint: edgeTint(project), share: override ? CARD : cardOf(shot, p), cut: closed } : closed ? { tint: edgeTint(project), share: 1, cut: closed } : undefined, hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
-        if (dc) { featherEdge(dc.x, { x: W / 2 + (card1.x - view.cx) * kk1, y: H / 2 + (card1.y - view.cy) * kk1, w: card1.w * kk1, h: card1.h * kk1 }, U1 * 0.12, W, H); ctx.drawImage(dc.c, 0, 0); }
+        const box1 = { x: W / 2 + (card1.x - view.cx) * kk1, y: H / 2 + (card1.y - view.cy) * kk1, w: card1.w * kk1, h: card1.h * kk1 };
+        // the panel alone on nothing: its edges fade away, or the wet ground shows it again
+        const feather = mo?.edge === 'doux', wet = !!mo?.wet && H - box1.y - box1.h > U1 * 0.06, dc = feather || wet ? sheet(1) : null;
+        if (dc) onGround();
+        // over the art, on a sheet of their own: the hero is only a shape, everything is in the dark but one round of light, the colour is not there yet
+        const u1 = U1 / kk1, veil = (draw: (x: Ctx) => void, how: GlobalCompositeOperation = 'source-over') => (c: Ctx) => {
+          const b = sheet(2);
+          b.x.translate(W / 2, H / 2); b.x.scale(kk1, kk1); b.x.translate(-view.cx, -view.cy); draw(b.x);
+          c.save(); c.globalCompositeOperation = how; c.drawImage(b.c, view.cx - view.vw / 2, view.cy - H / kk1 / 2, view.vw, H / kk1); c.restore();
+        };
+        const since = now - (mo?.at ?? 0), hero = () => { const f = pg0?.faces?.filter((q) => q.x + q.w / 2 > card1.x && q.x + q.w / 2 < card1.x + card1.w && q.y + q.h / 2 > card1.y && q.y + q.h / 2 < card1.y + card1.h).sort((a, b) => b.w * b.h - a.w * a.h)[0]; return f ? { x: f.x + f.w / 2, y: f.y + f.h / 2 } : { x: card1.x + card1.w / 2, y: card1.y + card1.h * 0.42 }; };
+        const over = mo?.kind === 'ombre' && acts?.f && since < REVEAL_TIME ? veil((x) => { const b = acts.f!.box, r = acts.r; drawShadow(x, acts.L, r, card1, u1, clamp(since / REVEAL_TIME, 0, 1), { x: r.x + (b.x + b.w / 2) * r.w, y: r.y + (b.y + b.h * 0.3) * r.h }, hues.base, hues.light); })
+          : mo?.kind === 'torche' && mo.spots?.length ? veil((x) => drawTorch(x, card1, u1, mo.spots!, now, shot.duration - now))
+          : mo?.kind === 'couleur' && since < COLOUR_TIME ? veil((x) => drawColourless(x, card1, hero(), clamp(since / COLOUR_TIME, 0, 1), shot.id), 'saturation') : undefined;
+        // everything is silent: the panel beats like a heart
+        const beat = mo?.kind === 'coeur' ? pulseAt(now).s : 1, midY = box1.y + box1.h / 2;
+        if (beat !== 1) { ctx.save(); ctx.translate(W / 2, midY); ctx.scale(beat, beat); ctx.translate(-W / 2, -midY); }
+        drawPanelIn(dc?.x ?? ctx, ground, shot.pageId!, full, view, clipR, { inside, over, edge: mo?.edge ? { kind: mo.edge, t: now, since: now, seed: shot.id } : undefined, read: override ? undefined : readingAt(project, shot, local), bg: !onChannel && far === 1 && !bare && !inked && !dc, card: onChannel && shot.stage?.plain ? { tint: edgeTint(project), share: override ? CARD : cardOf(shot, p), cut: closed } : closed ? { tint: edgeTint(project), share: 1, cut: closed } : undefined, hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
+        if (dc) { if (feather) featherEdge(dc.x, box1, U1 * 0.12, W, H); ctx.drawImage(dc.c, 0, 0); if (wet) drawWet(ctx, dc.c, box1, U1, clock, H, shot.id); }
+        if (beat !== 1) ctx.restore();
+        if (mo?.kind === 'coeur') drawHeart(ctx, W, H, now, midY);
         if (far < 1) ctx.restore();
         if (act && hollow) onPage(ctx, () => {
           const { L: l, r, f, since } = act, left = shot.duration - local, e = (U1 * 0.0023) / kk1;
@@ -2742,7 +2805,25 @@ export function createRenderer(W: number, H: number): Renderer {
         if (held > 0) { ctx.save(); if (!bare) { ctx.globalCompositeOperation = 'saturation'; ctx.globalAlpha = 0.55 * held; ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, W, H); } ctx.globalCompositeOperation = bare ? 'source-atop' : 'source-over'; ctx.globalAlpha = 0.16 * held; ctx.fillStyle = '#07070a'; ctx.fillRect(0, 0, W, H); ctx.restore(); }
         // the hand that shows what the voice points at, over the panel and its edge
         const marks = override ? undefined : onTheWords(project).marks.get(shot.id);
-        if (marks) { const k = W / view.vw; ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-view.cx, -view.cy); for (const m of marks) { ctx.globalAlpha = m.out ? clamp((m.out - local) / 0.16, 0, 1) : 1; drawMark(ctx, m, local - m.at, m.pen, project.accent || '#FFE500'); } ctx.restore(); }
+        // « Tu l'as vu ? »: the picture stops, then a glass finds the detail (what a hand would have circled)
+        if (mo?.kind === 'loupe' && mo.spots?.length) {
+          const { from, found } = stopOf(mo, shot.duration), k = clamp((now - from) / (found - from), 0, 1), q = mo.spots[0];
+          drawQuestion(ctx, W, H, tr(project, 'seenIt').toUpperCase(), k, hues.base, '#ffffff');
+          if (now >= found) {
+            const e = EASE.enter(clamp((now - found) / 0.5, 0, 1)), { x: tx, y: ty, R, m } = glassOver(q, view, W, H);
+            const x = lerp(W + R * 1.4, tx, e), y = lerp(H * 0.86, ty, e), drift = { x: Math.sin((now - found) * 1.3) * q.r * 0.05 * e, y: Math.cos((now - found) * 1.1) * q.r * 0.05 * e };
+            // on its way it shows what it passes over
+            const px = lerp(view.cx + (x - W / 2) / kk1, q.x, e) + drift.x, py = lerp(view.cy + (y - H / 2) / kk1, q.y, e) + drift.y, as = pg0 && getImage(pg0.mediaId);
+            ctx.save(); ctx.globalAlpha = 0.38 * e; ctx.fillStyle = '#02050d'; ctx.fillRect(0, 0, W, H); ctx.restore();
+            if (as) drawGlass(ctx, x, y, R, hues.light, (c) => {
+              c.save(); c.fillStyle = '#04070f'; c.fillRect(x - R, y - R, R * 2, R * 2); c.translate(x, y); c.scale(m, m); c.translate(-px, -py); c.imageSmoothingQuality = SMOOTH;
+              if (pg0.tone) c.filter = toneFilter(pg0.tone);
+              c.drawImage(sharpest(pg0, as).img, 0, 0, as.width, as.height); c.filter = 'none';
+              if (pg0.hide?.length) { c.fillStyle = '#04070f'; for (const h of pg0.hide) c.fillRect(h.x, h.y, h.w, h.h); }
+              c.restore();
+            });
+          }
+        } else if (marks) { const k = W / view.vw; ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-view.cx, -view.cy); for (const m of marks) { ctx.globalAlpha = m.out ? clamp((m.out - local) / 0.16, 0, 1) : 1; drawMark(ctx, m, local - m.at, m.pen, project.accent || '#FFE500'); } ctx.restore(); }
         break;
       }
       case 'pip': {
@@ -2934,7 +3015,12 @@ export function createRenderer(W: number, H: number): Renderer {
     }
     drawGrading(ctx, project.look?.color);
     drawLook(ctx, project, W, H, t);
-    if (project.sourceTag && st.kind === 'shot' && st.ts.shot.pageId) {
+    const bars = st.kind === 'shot' ? st.ts.shot.stage?.bars : undefined;
+    if (bars && st.kind === 'shot') {
+      const local = t - st.ts.start, d = st.ts.shot.duration, c = tones ?? shadesOf(project.accent);
+      drawLife(ctx, W, H, { names: bars.names, left: bars.left, right: bars.right, since: local - (bars.at ?? 0.1), on: Math.min(bars.first ? clamp(local / 0.32, 0, 1) : 1, bars.last ? clamp((d - local) / 0.28, 0, 1) : 1) }, { tint: c.base, deep: c.deep, ink: '#ffffff' });
+    }
+    if (project.sourceTag && !bars && st.kind === 'shot' && st.ts.shot.pageId) {
       const pg = project.pages.find((x) => x.id === st.ts.shot.pageId);
       if (pg) drawSourceTag(ctx, W, H, sourceLabel(project, pg), t - st.ts.start, project);
     }
@@ -3002,10 +3088,12 @@ export function createRenderer(W: number, H: number): Renderer {
         if (ts.shot.shake > 0 && local < 0.35) return true;
         // cards coming in, the dive from the wall of panels
         const mix = ts.shot.stage?.mix?.kind;
-        if (mix && mix !== 'plein' && mix !== 'rafale' && local < (mix === 'mur' ? WALL_TIME : mix === 'detail' ? 1.05 : mix === 'suite' ? TRAVEL : 0.55)) return true;
+        if (mix && mix !== 'plein' && mix !== 'rafale' && local < (mix === 'mur' ? WALL_TIME : mix === 'detail' ? 1.05 : mix === 'suite' ? TRAVEL : mix === 'mosaique' ? MOSAIC.out + 0.2 : arrivesAt(ts.shot) || 0.55)) return true;
+        if (mix === 'diagonale') { const q = splitTime(ts.shot.duration); if (local >= q.hold && local < q.hold + q.go) return true; }
         // the picture itself moves
         const mo = ts.shot.stage?.moment;
-        if (mo && ((mo.kind === 'numero' && local < COMIC_TIME) || (mo.kind && mo.kind !== 'titre' && local >= (mo.at ?? 0) && local < (mo.at ?? 0) + 0.5) || (mo.kind === 'titre' && local > TITLE_TIME.read && local < TITLE_TIME.read + TITLE_TIME.through) || (mo.ink !== undefined && local >= mo.ink && local < mo.ink + 0.3) || (mo.ramp !== undefined && local >= mo.ramp && local < mo.ramp + 0.2))) return true;
+        if (mo?.kind === 'loupe') { const q = stopOf(mo, ts.shot.duration); return local >= q.found && local < q.found + 0.5; }
+        if (mo && (((mo.kind === 'numero' || mo.kind === 'saga') && local < (mo.kind === 'saga' ? SAGA_TIME : COMIC_TIME)) || (mo.kind === 'popup' && local < 1.3) || (mo.kind && mo.kind !== 'titre' && local >= (mo.at ?? 0) && local < (mo.at ?? 0) + 0.5) || (mo.kind === 'titre' && local > TITLE_TIME.read && local < TITLE_TIME.read + TITLE_TIME.through) || (mo.ink !== undefined && local >= mo.ink && local < mo.ink + 0.3) || (mo.ramp !== undefined && local >= mo.ramp && local < mo.ramp + 0.2))) return true;
       }
       return false;
     },
@@ -3087,7 +3175,7 @@ export function createRenderer(W: number, H: number): Renderer {
       }
       // on the channel's ground, a panel cut out is pushed by the next one; the ground does not move with them
       const pushed = (shot.transition === 'slide' || shot.transition === 'glide') && panelOnly(project, shot) && panelOnly(project, prevShot);
-      const breaks = isBreaking(shot.transition) && shot.transition !== 'tourne', apart = breaks && panelOnly(project, shot) && panelOnly(project, prevShot);
+      const breaks = isBreaking(shot.transition) && shot.transition !== 'tourne' && shot.transition !== 'oeil', apart = breaks && panelOnly(project, shot) && panelOnly(project, prevShot);
       const laid = project.background === 'chaine' && pushed;
       bare = laid || apart;
       if (apart) for (const c of [actx, bctx]) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); }
@@ -3097,7 +3185,8 @@ export function createRenderer(W: number, H: number): Renderer {
       } finally { bare = false; }
       if (apart && project.background !== 'chaine') drawBackground(ctx, project.background === 'color' || project.background === 'halftone' ? project : { ...project, background: 'color', bgColor: PLAIN }, { x: 0, y: 0, w: W, h: H }, shot.pageId!, shot.rect);
       else pageBlur(ctx, project, { x: 0, y: 0, w: W, h: H }, shot.pageId, shot.pageId ? shot.rect : null);
-      const kind = shot.transition === 'glide' ? 'slide' : shot.transition;
+      const kind = shot.transition === 'glide' ? 'slide' : shot.transition, U0 = Math.min(W, H);
+      const onScreen = (p: Project, s: Shot, q: number): Rect => { const { view: v, card } = cardAt(p, s, q, W, H), k = W / v.w; return { x: (card.x - v.x) * k, y: (card.y - v.y) * k, w: card.w * k, h: card.h * k }; };
       const def = TRANSITION[shot.transition];
       const e = EASE.standard(a);
       const amt = tp(shot, 'amount');
@@ -3122,6 +3211,29 @@ export function createRenderer(W: number, H: number): Renderer {
         case 'tombe': {
           const [jx, jy] = jolt(local - td * DROP_HIT, Math.min(W, H));
           ctx.save(); ctx.translate(jx, jy); drawDrop(ctx, A, B, a, hashSeed(shot.id) % 2 ? 1 : -1); ctx.restore();
+          if (apart) drawPaper(ctx, W, H, project.look?.paper ?? 0);
+          break;
+        }
+        case 'dechire': {
+          ctx.drawImage(B, 0, 0);
+          const c = prevShot?.pageId && prevShot.stage?.plain && !isBoard(prevShot) ? onScreen(project, prevShot, 1) : { x: 0, y: 0, w: W, h: H };
+          drawTear(ctx, A, a, c, c.x + c.w * (0.42 + 0.16 * (hashSeed(shot.id) % 2)), shot.id, sheet(0).c, sheet(1).c);
+          if (apart) drawPaper(ctx, W, H, project.look?.paper ?? 0);
+          break;
+        }
+        case 'oeil': {
+          const f = prevShot ? bigFace(project, prevShot) : null, pg = f && project.pages.find((g) => g.id === prevShot!.pageId), as = pg && getImage(pg.mediaId);
+          if (!f || !pg || !as || isBoard(prevShot)) { ctx.drawImage(A, 0, 0); ctx.globalAlpha = EASE.soft(a); ctx.drawImage(B, 0, 0); break; }
+          const v = fullView(project, prevShot!, 1, W / H), k = W / v.vw, art = sharpest(pg, as), e = eyeOf(art.img, art.k, f, pg.fine ?? pg.mediaId), c = cardAt(project, prevShot!, 1, W, H).card, m = (U0 * 0.004) / k;
+          // the page itself under the zoom, as sharp as it was scanned, where the frame drawn for the screen would blur
+          const sharp = (x: Ctx) => { x.translate(W / 2, H / 2); x.scale(k, k); x.translate(-v.cx, -v.cy); x.beginPath(); x.rect(c.x + m, c.y + m, c.w - m * 2, c.h - m * 2); x.clip(); if (pg.tone) x.filter = toneFilter(pg.tone); x.drawImage(art.img, 0, 0, as.width, as.height); x.filter = 'none'; };
+          drawThroughEye(ctx, A, B, { x: W / 2 + (e.x - v.cx) * k, y: H / 2 + (e.y - v.cy) * k, r: e.r * k }, a, sharp);
+          break;
+        }
+        case 'visage': {
+          const fa = prevShot ? bigFace(project, prevShot) : null, fb = bigFace(project, shot), put = (s: Shot, f: Rect, q: number): Rect => { const v = fullView(project, s, q, W / H), k = W / v.vw; return { x: W / 2 + (f.x - v.cx) * k, y: H / 2 + (f.y - v.cy) * k, w: f.w * k, h: f.h * k }; };
+          if (!fa || !fb || isBoard(prevShot) || isBoard(shot)) { ctx.drawImage(A, 0, 0); ctx.globalAlpha = EASE.soft(a); ctx.drawImage(B, 0, 0); }
+          else drawSameFace(ctx, A, B, put(prevShot!, fa, 1), put(shot, fb, clamp(local / shot.duration, 0, 1)), a, sheet(0).c);
           if (apart) drawPaper(ctx, W, H, project.look?.paper ?? 0);
           break;
         }

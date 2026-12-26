@@ -22,8 +22,8 @@ export function HandPen() {
       onPointerMove={(e) => { if (drag) { const q = at(e); setDrag({ ...drag, x1: q.x, y1: q.y }); } }}
       onPointerUp={() => { setDrag(null); if (area && drawnByHand(pen, area)) setUI({ pen: undefined }); }}
       onContextMenu={(e) => { e.preventDefault(); setUI({ pen: undefined }); }}>
-      {area && <span className={`hand-box ${pen}`} style={{ left: `${area.x * 100}%`, top: `${area.y * 100}%`, width: `${area.w * 100}%`, height: `${area.h * 100}%` }} />}
-      {!drag && <span className="hand-hint">{pen === 'trait' ? 'Encadre les mots à souligner' : 'Encadre le détail à montrer'} · Échap pour arrêter</span>}
+      {area && <span className={`hand-box ${pen === 'loupe' ? 'cercle' : pen}`} style={{ left: `${area.x * 100}%`, top: `${area.y * 100}%`, width: `${area.w * 100}%`, height: `${area.h * 100}%` }} />}
+      {!drag && <span className="hand-hint">{pen === 'trait' ? 'Encadre les mots à souligner' : pen === 'loupe' ? 'Encadre le détail caché' : 'Encadre le détail à montrer'} · Échap pour arrêter</span>}
     </div>
   );
 }
