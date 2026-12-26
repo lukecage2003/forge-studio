@@ -34,7 +34,7 @@ export function stagePlan(p: Project): StagePlan {
       for (let k = 0; k * BEAT + 0.42 < d; k++) add(start + k * BEAT + 0.02, 'heart', 1);
     }
     if (m?.place) { const last = plan.places[plan.places.length - 1]; if (last && last.kind === m.place && start - last.b < 0.3) last.b = r3(end); else plan.places.push({ a: r3(start), b: r3(end), kind: m.place }); }
-    if (m?.theme && s.sfx !== 'none') add(start + 0.06, 'theme', 0.5, { who: m.theme });
+    if (m?.theme) add(start + 0.06, 'theme', 0.5, { who: m.theme });
     if (m?.kind === 'torche') add(start + 0.03, 'click', 0.5);
     if (m?.kind === 'loupe') { const q = stopOf(m, d); if (m.pause) { add(start + q.from + 0.05, 'last', 0.45); for (let k = 1; k * 0.5 < q.found - q.from - 0.1; k++) add(start + q.from + k * 0.5, 'tick', 0.22); } }
     if (s.stage?.mix?.kind === 'vote') for (let k = 0; k < COUNT; k++) { const at = k - countAt(s, 0); if (at > 0.1) add(start + at, k === COUNT - 1 ? 'last' : 'tick', 0.5); }

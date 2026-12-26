@@ -128,6 +128,11 @@ export function phraseStarts(p: Project): number[] {
   return ws.filter((w, i) => !i || w.s - ws[i - 1].e >= 0.12).map((w) => w.s);
 }
 
+/** each blow told is heard on the side of the one who gets it, while his bar goes down (engine/fight) */
+function barHit(start: number, s: Shot): SfxEvent | null {
+  const q = s.stage?.bars; if (q?.at === undefined) return null;
+  return { t: start + q.at, kind: 'punch', gain: 0.6, soft: true, pan: q.left[1] < q.left[0] ? [0.8, -0.8, 0.35] : [-0.8, 0.8, 0.35] };
+}
 /** the sounds of a strong moment (engine/moments), or null: what breaks, what falls, the page that turns; before a blow, what rises stops with the picture, then falls very low */
 function momentSounds(start: number, s: Shot): SfxEvent[] | null {
   const m = s.stage?.moment, k = s.transition, hit = s.sfx === 'impact', td = Math.min(s.transitionDur, s.duration * 0.9), out: SfxEvent[] = [], add = (t: number, kind: Kind, gain: number, o: Partial<SfxEvent> = {}) => out.push({ t: start + t, kind, gain, soft: true, ...o }), across = crossing(s.id), mix = s.stage?.mix, n = mix?.with?.length ?? 0;
@@ -147,8 +152,7 @@ function momentSounds(start: number, s: Shot): SfxEvent[] | null {
   if (mix?.kind === 'diagonale') add(0.12, 'whoosh', 0.45, { pan: across });
   if (mix?.kind === 'vote') { add(0.12, 'whoosh', 0.4, { pan: across }); add(0.34, 'impact', 0.6); }
   if (mix?.kind === 'mosaique') { add(0.2, 'whoosh', 0.45); add(MOSAIC.out + 0.15, 'boom', 0.45); }
-  // each blow told takes from the bar of the one who gets it
-  if (s.stage?.bars?.at !== undefined) add(s.stage.bars.at, 'punch', 0.6, { pan: s.stage.bars.left[1] < s.stage.bars.left[0] ? [0.8, -0.8, 0.35] : [-0.8, 0.8, 0.35] });
+  const bar = barHit(start, s); if (bar) out.push(bar);
   if (k === 'tourne') add(0.1, 'page', 0.9);
   if (m?.kind === 'sort' || m?.kind === 'bruit') { if (hit) add(0, 'impact', 0.8); else add(m.at ?? 0, 'whoosh', 0.45); }
   if (m?.kind === 'trainee') add(m.at ?? 0, 'whoosh', 0.6);
@@ -169,7 +173,7 @@ export function sfxEvents(p: Project): SfxEvent[] {
     // a sound chosen in the storyboard (or by hand) wins over the automatic one
     // the sound the drawing itself makes, at the moment it is seen: it stands alone
     if (s.sound && p.autoSfx.pack !== 'synth') { ev.push({ t: ts.start + (s.sound.t ?? 0), kind: 'impact', gain: s.sound.gain ?? 0.7, sound: { id: s.sound.id, at: s.sound.at }, drawn: true }); continue; }
-    if (s.sfx === 'none') continue;
+    if (s.sfx === 'none') { const bar = barHit(ts.start, s); if (bar) ev.push(bar); continue; }
     // a strong moment brings its own sounds, at the instant it is seen
     const own = momentSounds(ts.start, s);
     if (own) { ev.push(...own); continue; }

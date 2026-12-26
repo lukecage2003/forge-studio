@@ -319,6 +319,8 @@ export function calm(s: Shot): Shot {
 }
 /** the shot with a moment; what it already had is kept beside it */
 const WHOLE: ReadonlySet<MomentKind> = new Set(['ombre', 'torche', 'couleur', 'popup', 'saga', 'numero', 'coeur']);
+/** the moments that make a sound of their own (engine/sfx): « Case par case » keeps its panels silent, not these */
+const HEARD: ReadonlySet<MomentKind> = new Set(['sort', 'trainee', 'bruit', 'titre', 'numero', 'ombre', 'couleur', 'popup', 'saga', 'loupe']);
 export function moved(s: Shot, m: Omit<Moment, 'was'>, o: { transition?: Breaking; relief?: Shot['relief'] } = {}): Shot {
   const was: Moment['was'] = s.stage?.moment?.was ?? { transition: s.transition, transitionDur: s.transitionDur, sfx: s.sfx, relief: s.relief ?? null, ...(s.stage?.full ? { full: true as const } : {}) };
   const next: Moment = { ...s.stage?.moment, ...m, was };
@@ -329,6 +331,7 @@ export function moved(s: Shot, m: Omit<Moment, 'was'>, o: { transition?: Breakin
     // what changes the whole panel from its first instant: the camera would arrive on it as it is, then everything would jump
     ...(!o.transition && s.transition === 'glide' && next.kind && WHOLE.has(next.kind) ? { transition: 'cut' as const, transitionDur: 0 } : {}),
     ...(o.transition ? { transition: o.transition, transitionDur: r3(Math.min(BREAK_TIME[o.transition], s.duration * 0.45)), sfx: s.sfx === 'impact' ? s.sfx : 'auto' as const } : {}),
+    ...(!o.transition && m.kind && HEARD.has(m.kind) && s.sfx === 'none' ? { sfx: 'auto' as const } : {}),
     ...(o.relief ? { relief: o.relief } : {}),
   };
 }

@@ -92,6 +92,18 @@ describe('les pauses de la voix', () => {
   });
 });
 
+describe('un effet s’entend, même sur une case muette', () => {
+  it('« Case par case » laisse ses cases sans bruit ; l’ombre, la couleur, la loupe, le thème et les coups gardent le leur', () => {
+    const p = { ...bare, autoSfx: { on: true, volume: 0.5 }, shots: bare.shots.map((s) => ({ ...s, sfx: 'none' as const })) } as Project, i = p.shots.findIndex((s, k) => k > 1 && !!s.pageId && s.duration > 1.6), id = p.shots[i].id, near = (x: Project) => sfxEvents(x).filter((e) => e.t >= at(x, id).start - 0.01 && e.t <= at(x, id).end);
+    expect(near(p)).toEqual([]);
+    for (const k of ['ombre', 'couleur'] as const) { const x = withMoment(p, id, k)!; expect(near(x).length, k).toBeGreaterThan(0); expect(calm(x.shots[i]).sfx).toBe('none'); }
+    // silenced by hand afterwards, it stays silent, whatever is added around
+    const off = withMoment(p, id, 'ombre')!, mute = { ...off, shots: off.shots.map((s) => (s.id === id ? { ...s, sfx: 'none' as const } : s)) }; expect(near(withTouch(mute, id, { edge: 'doux' }))).toEqual([]);
+    expect(stagePlan(withTouch(p, id, { theme: 'Atlas' })).events.map((e) => e.kind)).toEqual(['theme']);
+    expect(near({ ...p, shots: p.shots.map((s) => (s.id === id ? { ...s, stage: { ...s.stage!, bars: { names: ['Atlas', 'Nova'], left: [1, 0.7], right: [1, 1], at: 0.5 } } } : s)) }).map((e) => e.kind)).toEqual(['punch']);
+  });
+});
+
 describe('la loupe', () => {
   it('montre tout le détail, petit ou grand, toujours agrandi et entier dans l’image', () => {
     for (const r of [8, 40, 120, 220]) for (const [W, H] of [[1080, 1920], [1920, 1080]]) {
