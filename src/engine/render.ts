@@ -10,7 +10,7 @@ import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
 import { holdTable, lookOf } from './attention';
 import { loadLetters } from './glyphs';
 import { drawLiving, heroFont, groupAt, groupsOf, layGroup, type Block, type Group } from './livingSubs';
-import { busyIn, detailOf, passagesOf, placeCaptions, type CapItem, type Detail, type Hazard, type Spot as CapSpot } from './capPlace';
+import { badgeSpot, busyIn, detailOf, passagesOf, placeCaptions, type CapItem, type Detail, type Hazard, type Spot as CapSpot } from './capPlace';
 import { DIAGRAM_3D, FORMATS, type Caption, type Diagram, type FxItem, type Grade, type Layout, type Marked, type Page, type Project, type Rect, type Shot, type Subtitle, type CutoutPlan } from '../types';
 import { toneFilter } from './color';
 import { drawOverlays, otherHalf, splitAt, type OverlayVideoSource } from './overlays';
@@ -2456,8 +2456,10 @@ export function captionPlaces(project: Project): CapPlaces {
     let holds: ((b: Rect) => number) | undefined;
     let run = '-', y0 = st.y, still = !!st.fixed, under: number | undefined;
     // three instants while the words are read; a group that rides over a cut sees both pictures
+    const main = shotAt(timed, (u.s + u.e) / 2, over);
     [0.08, 0.5, 0.95].forEach((q, n) => {
-      const t = lerp(u.s, u.e, q), ts = shotAt(timed, t, over), shot = ts?.shot;
+      // an instant that spills over a cut by a hair is read on this picture, not on the one before or after
+      const at0 = lerp(u.s, u.e, q), t = main && !over ? clamp(at0, at0 < main.start && main.start - at0 < 0.3 ? main.start : -Infinity, at0 >= main.end && at0 - main.end < 0.3 ? main.end - 0.001 : Infinity) : at0, ts = shotAt(timed, t, over), shot = ts?.shot;
       const lay = shot?.pageId ? effectiveLayout(shot, !!project.aroll) : null;
       if (n === 1) {
         run = shot?.id ?? '-';
@@ -2490,8 +2492,8 @@ export function captionPlaces(project: Project): CapPlaces {
       // cut out of its page: what the neighbours hold is not on screen, and the words go under the panel when there is room
       const cut = shot.stage?.plain ? shot.rect : null, shows = (r: Rect) => !cut || (r.x + r.w / 2 > cut.x && r.x + r.w / 2 < cut.x + cut.w && r.y + r.h / 2 > cut.y && r.y + r.h / 2 < cut.y + cut.h);
       if (cut && n === 1) { const under = (H / 2 + (cut.y + cut.h - v.cy) * k + u.h / 2 + U * 0.02) / H; if (under < 0.76) y0 = Math.max(y0, under);
-        // …and never across its lower edge: over the drawing or under it
-        const edge = H / 2 + (cut.y + cut.h - v.cy) * k, slack = U * 0.006; if (edge < H) busy.push((b) => (b.y < edge - slack && b.y + b.h > edge + slack ? 1 : 0)); }
+        // …and never across an edge of it: over the drawing, under it or above it
+        const edges = [H / 2 + (cut.y + cut.h - v.cy) * k, H / 2 + (cut.y - v.cy) * k].filter((e) => e > 0 && e < H), slack = U * 0.006; if (edges.length) busy.push((b) => (edges.some((e) => b.y < e - slack && b.y + b.h > e + slack) ? 1 : 0)); }
       const on = [...lettersOf(project, shot).filter(shows).map((r) => map(r, 'text')), ...(pg.faces ?? []).filter(shows).map((r) => map(r, 'face')), ...(pg.bodies ?? []).filter(shows).map((r) => map(r, 'body')), ...(onTheWords(project).marks.get(shot.id) ?? []).filter((m) => m.at < t - ts.start + 1).map((m) => map(roomOf(m, m.pen), 'text'))].filter((r) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H);
       // no face to keep clear: the words stay off what holds the eye in the panel
       const h = n === 1 && !on.some((r) => r.kind !== 'text') ? holdFor(pg, shot.rect) : null;
@@ -2744,7 +2746,7 @@ export function createRenderer(W: number, H: number): Renderer {
           const mx = shot.stage!.mix!, U = Math.min(W, H), cards = boardAt(project, shot, local, W, H), hit = mx.clash && !mx.i ? CLASH : mx.heavy ? Math.min(HEAVY, shot.duration * 0.8) * DROP_HIT : null, [jx, jy] = hit === null ? [0, 0] : jolt(local - hit, U, mx.clash ? 1.3 : 0.8);
           ctx.save(); ctx.translate(jx, jy); drawCards(ctx, project, cards, U, readingAt(project, shot, local)); ctx.restore();
           if (mx.clash && !mx.i && cards.length === 2) { const c = cards.map((q) => ({ x: q.box.x + q.box.w / 2, y: q.box.y + q.box.h / 2 })); drawClash(ctx, (c[0].x + c[1].x) / 2, (c[0].y + c[1].y) / 2, U, local - CLASH, groundOf(project).tint, shot.id); }
-          if (mx.kind === 'vote' && cards.length === 2) { const c = cards.map((q) => ({ x: q.box.x + q.box.w / 2, y: q.box.y + q.box.h / 2 })); drawVote(ctx, W, H, { x: (c[0].x + c[1].x) / 2, y: (c[0].y + c[1].y) / 2 }, local, countAt(shot, local), COUNT, { vs: 'VS', call: tr(project, 'vote'), y: Math.min(H * (H > W ? 0.8 : 0.9), boardFloor(project, shot, W, H) + U * 0.1), tint: hues.light, deep: hues.deep, ink: '#ffffff' }); }
+          if (mx.kind === 'vote' && cards.length === 2) { const c = cards.map((q) => ({ x: q.box.x + q.box.w / 2, y: q.box.y + q.box.h / 2 })), set = boardAt(project, shot, Math.max(0, shot.duration - COUNT / 2), W, H), off = set.length === 2 ? badgeSpot(set[0].box, set[1].box, U * 0.115, onCards(project, set, W, H, 0)) : { x: 0, y: 0 }; drawVote(ctx, W, H, { x: (c[0].x + c[1].x) / 2 + off.x, y: (c[0].y + c[1].y) / 2 + off.y }, local, countAt(shot, local), COUNT, { vs: 'VS', call: tr(project, 'vote'), y: Math.min(H * (H > W ? 0.8 : 0.9), boardFloor(project, shot, W, H) + U * 0.1), tint: hues.light, deep: hues.deep, ink: '#ffffff' }); }
           break;
         }
         const far = mixed ? wallZoom(shot, local) : 1;

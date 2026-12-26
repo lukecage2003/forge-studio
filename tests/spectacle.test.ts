@@ -3,13 +3,13 @@ import { hitIn } from '../src/engine/fight';
 import { heroesSaid } from '../src/engine/heroes';
 import { arrivesAt, COUNT, countAt, dominoHits, DOMINO_TIME, splitTime, type MixKind } from '../src/engine/mix';
 import { calm, stopOf, spotsIn, withMoment, withTouch } from '../src/engine/moments';
-import { quietAt } from '../src/engine/momentsSettle';
+import { quietAt, wordShown } from '../src/engine/momentsSettle';
 import { placeTiles } from '../src/engine/mosaic';
 import { narration } from '../src/engine/narration';
 import { closePauses, openPause, pauseOf, removeSilence } from '../src/engine/pauses';
 import { sfxEvents } from '../src/engine/sfx';
 import { crossing, stagePlan, themeOf } from '../src/engine/soundStage';
-import { glassOver, pulseAt, torchAt } from '../src/engine/spectacle';
+import { darkLeft, glassOver, pulseAt, torchAt } from '../src/engine/spectacle';
 import { withFight, withMomentAt, withMoments, withPauses, withStagedFinish, withStyle } from '../src/engine/staging';
 import { layoutShots } from '../src/engine/timeline';
 import { withVoiceSpeed } from '../src/engine/voiceSpeed';
@@ -89,6 +89,20 @@ describe('les pauses de la voix', () => {
   });
   it('à une autre vitesse de voix, la pause et la loupe suivent', () => {
     const f = withVoiceSpeed(x, 1.25, new Map(x.audio.map((a) => [a.mediaId, a.mediaId + 'v']))), t = f.shots.find((k) => k.id === id)!; expect(t.duration).toBeCloseTo(s.duration / 1.25, 2); expect(pauseOf(t)!.at).toBeCloseTo(q.at / 1.25, 2); expect(pauseOf(t)!.d).toBeCloseTo(q.d / 1.25, 2);
+  });
+});
+
+describe('rien de trop long, rien de coupé', () => {
+  it('la lampe torche : un plan court s’éclaire à la fin, un long dès que tout a été trouvé', () => {
+    const lit = (d: number) => { const spots = [{ x: 0, y: 0, r: 9, at: 0.3 }, { x: 50, y: 0, r: 9, at: Math.max(0.8, d * 0.52) }]; let t = 0; while (darkLeft(spots, t, d - t) > 0.62) t += 0.01; return t; };
+    expect(lit(2.4)).toBeCloseTo(2.4 - 0.62, 1); expect(lit(6)).toBeLessThan(4.3); expect(lit(9)).toBeLessThan(5.9);
+  });
+  it('un mot géant se lit en entier, ou il n’est pas choisi', () => {
+    expect(wordShown(500, 900, { x: 0, w: 1000 })).toBe(true); expect(wordShown(700, 900, { x: 0, w: 1000 })).toBe(false); expect(wordShown(300, 900, { x: 0, w: 1000 })).toBe(false);
+  });
+  it('« la cité des morts », un tombeau : la voix y résonne', () => {
+    const heard = (text: string) => bare.shots.some((_, i) => i > 2 && withMoments(say({ ...bare, moments: 1 }, i, text)).shots[i].stage?.moment?.place === 'grotte');
+    expect(heard('deux gardiens marchent dans la cité des morts')).toBe(true); expect(heard('il entre seul dans le tombeau des rois')).toBe(true); expect(heard('il rentre chez lui par la grande route')).toBe(false);
   });
 });
 

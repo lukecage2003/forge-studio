@@ -46,9 +46,13 @@ export function torchAt(spots: Spot[], t: number, U: number): Spot {
   const stay = a === first || spots.includes(a) ? Math.min(0.45, (b.at - a.at) * 0.4) : 0, k = b.at > a.at ? EASE.standard(clamp((t - a.at - stay) / (b.at - a.at - stay), 0, 1)) : 1;
   return { x: lerp(a.x, b.x, k) + w.x, y: lerp(a.y, b.y, k) + w.y, r: lerp(a.r, b.r, k), at: t };
 }
+/** seconds a torch stays on the last thing it has found before the light comes: a long shot does not stay in the dark */
+const FOUND = 1.1;
+/** what is left before the whole panel is lit, in seconds */
+export const darkLeft = (spots: Spot[], t: number, left: number): number => Math.min(left, spots[spots.length - 1].at + FOUND + 0.62 - t);
 /** the panel in the dark, a round of light that goes where the story goes; it opens on the whole panel before the end */
 export function drawTorch(x: Ctx, card: Rect, U: number, spots: Spot[], t: number, left: number) {
-  const s = torchAt(spots, t, U), open = EASE.enter(clamp((0.62 - left) / 0.45, 0, 1)), R = lerp(s.r * EASE.enter(clamp(t / 0.3, 0, 1)), diag(card) * 1.5, open);
+  const s = torchAt(spots, t, U), open = EASE.enter(clamp((0.62 - darkLeft(spots, t, left)) / 0.45, 0, 1)), R = lerp(s.r * EASE.enter(clamp(t / 0.3, 0, 1)), diag(card) * 1.5, open);
   if (open >= 1) return;
   x.fillStyle = 'rgba(2,4,10,0.94)'; x.fillRect(card.x - 2, card.y - 2, card.w + 4, card.h + 4);
   hole(x, s.x, s.y, R, 0.6);

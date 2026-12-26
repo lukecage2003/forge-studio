@@ -22,7 +22,7 @@ import type { Page, Project, Rect, Shot, Transition } from '../types';
 import type { CamKey } from './camerapath';
 import { coverCamera, partOf, wayTo, type CaseSay } from './cases';
 import { EASE } from './motion';
-import { asksCrowd, dropAt } from './moments';
+import { asksCrowd, dropAt, isBreaking } from './moments';
 import { heroFocus } from './pageFaces';
 import { hashSeed } from './rng';
 import type { TimedShot } from './timeline';
@@ -403,7 +403,9 @@ export function together(shots: Shot[], n: number, len: number, kind: Together):
 export function mixStyles(p: Project, timed: TimedShot[], by: MixBy): Shot[] {
   const shots = p.shots.map((s) => (s.stage?.mix && !s.stage.mix.own ? alone(s) : s)), T = timed.length, total = timed[T - 1]?.end ?? 0;
   const said = timed.map(by.said), says = said.map(by.says), text = said.map(plain), page = (s: Shot) => p.pages.find((g) => g.id === s.pageId);
-  const free = (i: number) => { const s = shots[i]; return !!s?.pageId && !!s.stage?.plain && !s.stage.full && !s.stage.mix && !(s.match?.heard && !s.match.heard.off) && !s.point?.length && !!s.path?.length && !s.diagram && i > 0 && i < T - 1 && timed[i].start > 2; };
+  // a strong moment set by hand is not covered by a style: the two would fight on the same panel
+  const chosen = (s: Shot) => !!s.stage?.moment?.own && (!!s.stage.moment.kind || isBreaking(s.transition));
+  const free = (i: number) => { const s = shots[i]; return !!s?.pageId && !!s.stage?.plain && !s.stage.full && !s.stage.mix && !chosen(s) && !(s.match?.heard && !s.match.heard.off) && !s.point?.length && !!s.path?.length && !s.diagram && i > 0 && i < T - 1 && timed[i].start > 2; };
   const other = (a: Shot, b: Shot) => a.pageId !== b.pageId || !near(a.rect, b.rect), taste = (k: string) => (hashSeed(`${p.id}${k}`) % 1000) / 1000;
   const list: Choice[] = [], add = (kind: MixKind, at: number, n: number, score: number) => list.push({ kind, at, n, score: score + 0.5 * taste(`${kind}${at}`) });
   for (let i = 1; i < T - 1; i++) {

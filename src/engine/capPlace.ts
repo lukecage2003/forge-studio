@@ -64,6 +64,22 @@ export function hides(b: Rect, seen: Hazard[][]): { text: number; face: number; 
   return { text, face, body };
 }
 
+/**
+ * a round badge on the seam between two panels (« VS », the countdown): in the middle when nothing is hidden there, else
+ * a little further along the seam, away from the faces first, from the balloons next. How far it goes, in pixels.
+ */
+export function badgeSpot(a: Rect, b: Rect, R: number, seen: Hazard[]): { x: number; y: number } {
+  const ax = a.x + a.w / 2, ay = a.y + a.h / 2, bx = b.x + b.w / 2, by = b.y + b.h / 2, x = (ax + bx) / 2, y = (ay + by) / 2, stacked = Math.abs(by - ay) >= Math.abs(bx - ax);
+  const room = Math.max(0, (stacked ? Math.min(a.w, b.w) : Math.min(a.h, b.h)) / 2 - R * 1.25);
+  let best = { x: 0, y: 0 }, least = Infinity;
+  for (const k of [0, -0.45, 0.45, -0.7, 0.7, -1, 1]) {
+    const at = stacked ? { x: k * room, y: 0 } : { x: 0, y: k * room }, hid = hides({ x: x + at.x - R, y: y + at.y - R, w: 2 * R, h: 2 * R }, [seen.filter((q) => q.kind !== 'body')]);
+    const cost = hid.face * 13 + hid.text * 3 + Math.abs(k) * 0.3;
+    if (cost < least - 1e-9) { least = cost; best = at; }
+  }
+  return best;
+}
+
 const COST = { text: 9, face: 13, subject: 3, body: 1.6, busy: 1.1, far: 1.5, side: 0.22, small: 0.35, jump: 1.6, cut: 0.22 };
 
 interface Cand extends Spot { cost: number }

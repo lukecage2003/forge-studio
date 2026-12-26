@@ -15,6 +15,9 @@ import { withMoments } from './staging';
 import { layoutShots } from './timeline';
 import { analyseVoices, voiceLevel } from './voiceClean';
 
+/** the whole word between the two sides of the frame, not some of its letters */
+export const wordShown = (cx: number, w: number, view: { x: number; w: number }): boolean => cx - w / 2 >= view.x - view.w * 0.02 && cx + w / 2 <= view.x + view.w * 1.02;
+
 /** would the moment of this shot be seen? its layers are ready */
 export function playable(p: Project, s: Shot): boolean {
   const m = s.stage?.moment, L = m?.kind && s.relief ? layersFor(p, s) : null, f = L && figureIn(L);
@@ -30,8 +33,10 @@ export function playable(p: Project, s: Shot): boolean {
   if (m.kind === 'bruit') return f.box.w > 0.6 && f.box.h > 0.4;
   const x = document.createElement('canvas').getContext('2d')!, solid = m.kind === 'mot3d', { view, card } = at((m.at ?? 0) + 0.4), text = (m.text ?? '').toUpperCase(), box = wordBox(x, text, view, solid);
   const y = wordPlace(f, r, card, box.w, box.h, kept, solid ? 0 : 0.03, text.length, view.y + box.h * 0.12);
-  // the camera going down would leave it above the frame before the end
-  return y !== null && y >= at(d - 0.15).view.y;
+  if (y === null) return false;
+  // the camera that goes down would leave it above the frame before the end, the one that travels would cut its letters
+  const cx = card.x + card.w / 2;
+  return y >= at(d - 0.15).view.y && [m.at ?? 0, d - 0.15].every((t) => wordShown(cx, box.w, at(t).view));
 }
 
 /** the same project once every automatic moment made of a figure can really be drawn; the one given when nothing changes */
