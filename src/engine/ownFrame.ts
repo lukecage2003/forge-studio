@@ -2,19 +2,24 @@ import type { Rect } from '../types';
 
 /** how far into the panel its own line is looked for, and how much of the neighbour may stand before the paper (share of the side) */
 const DEEP = 0.12, NEIGHBOUR = 0.05;
-/** share of a line that must be paper to be the gutter (a balloon may cross it), and black to be the panel's line */
-const PAPER = 0.75, LINE = 0.6;
+/**
+ * share of a line that must be paper to be the gutter, then black to be the panel's line: a balloon may cross the first;
+ * a figure bursting out of its panel hides half of it, and only a line drawn from one side to the other is believed then
+ */
+const SURE = [[0.75, 0.6], [0.45, 0.95]] as const;
 
 /** where the panel starts, from an edge inwards: past the paper when the panel's black line follows it, 0 otherwise */
 export function frameStart(paper: number[], black: number[], n = paper.length): number {
   const deep = Math.floor(n * DEEP), thin = Math.max(3, Math.round(n * 0.004));
-  for (let i = 0; i <= n * NEIGHBOUR; i++) {
-    if (paper[i] < PAPER) continue;
-    let j = i;
-    while (j < paper.length && paper[j] >= PAPER) j++;
-    if (j > deep) return 0;
-    if (j - i >= thin && black.slice(j, j + 8).some((b) => b >= LINE)) return j;
-    i = j;
+  for (const [gutter, line] of SURE) {
+    for (let i = 0; i <= n * NEIGHBOUR; i++) {
+      if (paper[i] < gutter) continue;
+      let j = i;
+      while (j < paper.length && paper[j] >= gutter) j++;
+      if (j > deep) break;
+      if (j - i >= thin && black.slice(j, j + 8).some((b) => b >= line)) return j;
+      i = j;
+    }
   }
   return 0;
 }
