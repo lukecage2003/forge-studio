@@ -1,0 +1,3 @@
+import{r as e}from"./tasks-Cxm8vkEk.js";import{n as t}from"./util-BorKN5vW.js";var n=`forge.verdicts`,r=()=>{try{let e=JSON.parse(localStorage.getItem(n)||`[]`);return Array.isArray(e)?e:[]}catch{return[]}};function i(t,i,a){if(i.type===`note`)return;let o={prompt:`Propose une amélioration de ce montage.\n${e(t).slice(0,3e3)}`,completion:JSON.stringify(i),label:a,at:new Date().toISOString()};try{localStorage.setItem(n,JSON.stringify([...r(),o].slice(-400)))}catch{}}var a=e=>e.map(({prompt:e,completion:t,label:n})=>JSON.stringify({prompt:e,completion:t,label:n})).join(`
+`)+`
+`,o=()=>t(new Blob([a(r())],{type:`application/x-ndjson`}),`forge-choix.jsonl`);export{o as exportVerdicts,i as noteVerdict,r as verdicts};

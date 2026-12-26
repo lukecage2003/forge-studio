@@ -1,0 +1,25 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./understand-CIHgG04T.js","./rolldown-runtime-XKyaHtl9.js","./media-BJuAO5QS.js","./db-C3U2xf83.js","./util-CjQs9BdX.js","./jobs-13sp0Z_z.js","./preload-helper-DclECHGd.js","./panelAI-CPiBwziS.js","./hardware-DBvaZWCb.js","./bridge-fr-en-DnX8xuCf.js","./paddleOcr-ZzauGHAt.js"])))=>i.map(i=>d[i]);
+import{n as e}from"./rolldown-runtime-XKyaHtl9.js";import{n as t,t as n}from"./understand-CIHgG04T.js";import{o as r,t as i}from"./hardware-DBvaZWCb.js";import{c as a,i as o}from"./google-D4Kr9dDn.js";import{n as s}from"./sourceHints-D0GgrDVu.js";import{t as c}from"./preload-helper-DclECHGd.js";var l=`https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1`,u=`Xenova/paraphrase-multilingual-MiniLM-L12-v2`,d=`
+import { pipeline, env } from '${l}';
+env.allowLocalModels = false;
+let fe = null, dev = 'wasm';
+${i}
+self.onmessage = async (ev) => {
+  const { id, texts } = ev.data;
+  try {
+    if (!fe) {
+      const progress_callback = (p) => { if (p.status === 'progress') self.postMessage({ id, type: 'load', p: (p.progress || 0) / 100 }); };
+      const g = await gpuPick();
+      if (g) { try { fe = await pipeline('feature-extraction', '${u}', { ...g, progress_callback }); dev = 'webgpu'; } catch {} }
+      if (!fe) { fe = await pipeline('feature-extraction', '${u}', { dtype: 'q8', progress_callback }); dev = 'wasm'; }
+    }
+    const out = [];
+    for (let i = 0; i < texts.length; i += 16) {
+      const t = await fe(texts.slice(i, i + 16), { pooling: 'mean', normalize: true });
+      const dim = t.dims[t.dims.length - 1];
+      for (let k = 0; k < t.dims[0]; k++) out.push(Array.from(t.data.slice(k * dim, (k + 1) * dim)));
+      self.postMessage({ id, type: 'step', p: Math.min(1, (i + 16) / texts.length) });
+    }
+    self.postMessage({ id, type: 'done', out, device: dev });
+  } catch (e) { self.postMessage({ id, type: 'error', message: String(e && e.message || e) }); }
+};`,f=null,p=0,m=new Map;async function h(e,t){let n=[...new Set(e.filter(e=>e&&!m.has(e)))];if(n.length){f??=new Worker(URL.createObjectURL(new Blob([d],{type:`text/javascript`})),{type:`module`});let e=++p,i=await new Promise((i,a)=>{let o=f,s=n=>{let c=n.data;c.id===e&&(c.type===`load`&&t?.(`Chargement du modèle de compréhension…`,c.p),c.type===`step`&&t?.(`Compréhension du texte…`,c.p),c.type===`error`&&(o.removeEventListener(`message`,s),a(Error(`Modèle de compréhension : `+c.message))),c.type===`done`&&(o.removeEventListener(`message`,s),c.device&&r(`Compréhension des phrases (MiniLM)`,c.device),i(c.out)))};o.addEventListener(`message`,s),o.postMessage({id:e,texts:n})});n.forEach((e,t)=>m.set(e,Float32Array.from(i[t])))}return e.map(e=>m.get(e)??new Float32Array)}function g(e,t){if(!e.length||e.length!==t.length)return 0;let n=0;for(let r=0;r<e.length;r++)n+=e[r]*t[r];return n}var _=e({planStory:()=>y});async function v(e,t,n){if(t.filter(e=>e.text.trim().length>12).length)try{let r=await h(e.map(e=>e.text),n),i=await h(t.map(e=>e.text.slice(0,600)),n);return r.map(e=>Float32Array.from(i,(n,r)=>t[r].text.trim().length>12?g(e,n):0))}catch{return}}async function y(e,r,i,l,u){let d=r.filter(e=>!e.text?.trim()&&!e.desc?.trim());if(d.length>r.length*.4)try{let{ocrPages:t}=await c(async()=>{let{ocrPages:e}=await import(`./understand-CIHgG04T.js`).then(e=>e.r);return{ocrPages:e}},__vite__mapDeps([0,1,2,3,4,5,6,7,8,9,10]),import.meta.url),n=await t({...e,shots:d},(e,t)=>u?.(e<0?`Lecture des bulles : chargement du lecteur…`:`Lecture des bulles ${Math.min(t,e+1)}/${t} (une seule fois)…`,t?.1+e/t*.25:.1));for(let e of d){let t=n.get(e.id);t&&(e.text=t)}}catch{}let f=l===`google`||l===`auto`&&a(),p;if(f)try{let a=new Map(r.map((e,t)=>[`P${t+1}`,e.id])),c=r.map((t,n)=>{let r=e.pages.find(e=>e.id===t.pageId),i=[t.desc,t.text&&`« ${t.text.slice(0,90)} »`,t.chars?.length?`(${t.chars.join(`, `)})`:``,!t.desc&&r?.summary?`page : ${r.summary.slice(0,120)}`:``].filter(Boolean);return{id:`P${n+1}`,line:`${r?.name??``} — ${i.join(` `)||`case sans description`}`}}),l=[],d=[];for(let t=0;t<i.length;t+=70){let n=i.slice(t,t+70),r=e.research?`CONTEXTE (recherche) : ${e.research.title}. ${e.research.summary}\n`:``,s=await o(n.map(e=>e.text),c,void 0,r);for(let e of s.matches){let r=e.panels.map(e=>a.get(e)).filter(e=>!!e);e.sentence<0||e.sentence>=n.length||l.push({sentence:t+e.sentence,shotId:r[0]??null,conf:e.conf,alts:[],more:r.slice(1)})}for(let e of s.schemas)d.push({...e,sentence:t+e.sentence,items:e.items.map(e=>({...e,panel:a.get(e.panel)??``})).filter(e=>e.panel)})}let f=t(e,r),p=n(i,f,await v(i,f,u));for(let e of p)l.some(t=>t.sentence===e.sentence)||l.push({...e,conf:Math.min(e.conf,.4),more:[]});for(let e of l)e.alts=p[e.sentence]?.alts.filter(t=>t!==e.shotId)??[];return s({assign:l.sort((e,t)=>e.sentence-t.sentence),schemas:d,engine:`google`},e,r,i)}catch(e){p=e.message}let m=t(e,r),h=await v(i,m,u);return s({assign:n(i,m,h).map(e=>({...e,more:[]})),schemas:[],engine:`local`,fallback:p},e,r,i)}export{_ as n,y as t};
