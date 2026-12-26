@@ -8,7 +8,7 @@ import type { Project, Shot } from '../types';
 import { ensureLayers, layersFor } from './layers';
 import { ensureMedia } from './media';
 import { FIGURE, keptBy, LEAP_OUT, leapOf, wordPlace } from './moments';
-import { figureIn, sizeFor } from './momentsDraw';
+import { figureIn, wordBox } from './momentsDraw';
 import { cardAt } from './render';
 import { withMoments } from './staging';
 
@@ -22,8 +22,10 @@ export function playable(p: Project, s: Shot): boolean {
   if (m.kind === 'trainee') return f.box.w < 0.72 && f.box.h > 0.3;
   // the whole word, not one letter of it
   if (m.kind === 'bruit') return f.box.w > 0.6 && f.box.h > 0.4;
-  const x = document.createElement('canvas').getContext('2d')!, solid = m.kind === 'mot3d', { view, card } = at((m.at ?? 0) + 0.4), size = sizeFor(x, (m.text ?? '').toUpperCase(), view.w * (solid ? 0.86 : 0.94), view.h * 0.17);
-  return wordPlace(f, r, card, view.w * (solid ? 0.8 : 0.94), size * (solid ? 1.2 : 1.02), kept, solid ? 0 : 0.03) !== null;
+  const x = document.createElement('canvas').getContext('2d')!, solid = m.kind === 'mot3d', { view, card } = at((m.at ?? 0) + 0.4), text = (m.text ?? '').toUpperCase(), box = wordBox(x, text, view, solid);
+  const y = wordPlace(f, r, card, box.w, box.h, kept, solid ? 0 : 0.03, text.length, view.y + box.h * 0.12);
+  // the camera going down would leave it above the frame before the end
+  return y !== null && y >= at(d - 0.15).view.y;
 }
 
 /** the same project once every automatic moment made of a figure can really be drawn; the one given when nothing changes */

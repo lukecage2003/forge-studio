@@ -148,12 +148,16 @@ export function hiddenBy(f: Figure, panel: Rect, q: Rect): number {
 }
 /**
  * the height where a word behind the figure is still read: a head or a shoulder over it, no more than a third hidden, `least` of it at the
- * least, never over lettering nor over someone else's face (`keep`); null when it would be lost */
-export function wordPlace(f: Figure, panel: Rect, card: Rect, w: number, h: number, keep: Rect[] = [], least = 0): number | null {
+ * least, never over lettering nor over someone else's face (`keep`), and of its `letters` at most one lost, in a long word only: with
+ * three gone in the middle nobody reads it, however little of the whole is hidden. It never goes above `top`, the edge of the frame. null when it would be lost */
+export function wordPlace(f: Figure, panel: Rect, card: Rect, w: number, h: number, keep: Rect[] = [], least = 0, letters = 0, top = -Infinity): number | null {
   let best: { y: number; score: number } | null = null;
+  // it is by the top of the letters that a word is read
+  const gone = (q: Rect) => { let n = 0; for (let i = 0; i < letters; i++) { const l = { x: q.x + (i / letters) * q.w, y: q.y, w: q.w / letters, h: q.h }; if (hiddenBy(f, panel, { ...l, h: l.h / 2 }) > 0.35 || hiddenBy(f, panel, l) > 0.7) n++; } return n; };
   for (let i = 0; i <= 16; i++) {
     const y = card.y - h * 0.45 + (i / 16) * (card.h * 0.72), q = { x: card.x + (card.w - w) / 2, y, w, h }, k = hiddenBy(f, panel, q);
     if (k > 0.36 || k < least || keep.some((o) => Math.max(0, Math.min(o.x + o.w, q.x + w) - Math.max(o.x, q.x)) * Math.max(0, Math.min(o.y + o.h, y + h) - Math.max(o.y, y)) > o.w * o.h * 0.12)) continue;
+    if (y < top || (letters && gone(q) > (letters >= 7 ? 1 : 0))) continue;
     // some of it hidden is what puts it behind; the higher the better
     const score = -Math.abs(k - 0.2) * 3 - (i / 16) * 0.5 - (k < 0.03 ? 0.6 : 0);
     if (!best || score > best.score + 1e-9) best = { y, score };

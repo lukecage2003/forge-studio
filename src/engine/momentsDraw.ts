@@ -91,6 +91,13 @@ export function sizeFor(ctx: Ctx, text: string, w: number, most: number): number
   ctx.restore();
   return s;
 }
+/** the size of the word behind the figure, and the box it really takes: a short word stops at a height, well before the edges */
+export function wordBox(ctx: Ctx, text: string, view: { w: number; h: number }, solid: boolean): { size: number; w: number; h: number } {
+  const wide = view.w * (solid ? 0.86 : 0.94), size = sizeFor(ctx, text, wide, view.h * 0.17);
+  ctx.save(); ctx.font = `100px ${FONT}`; const w = (ctx.measureText(text).width / 100) * size; ctx.restore();
+  // turned in space, the word in relief is a little narrower
+  return { size, w: w * (solid ? 0.93 : 1), h: size * (solid ? 1.2 : 1.02) };
+}
 /** a word standing right behind the figure, as wide as the frame */
 export function drawWord(ctx: Ctx, text: string, cx: number, y: number, size: number, since: number, left: number, tint: string) {
   if (since < 0) return;

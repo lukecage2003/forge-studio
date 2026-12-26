@@ -2,7 +2,7 @@ import { aloneRect, aloneView, isAlone } from './alone';
 import { plainLift, wayTo } from './cases';
 import { boardAt, boardFloor, CLASH, HEAVY, isBoard, TRAVEL, WALL_TIME, wallCards, wallZoom, type Card } from './mix';
 import { cameraTime, DROP_HIT, FIGURE, isBreaking, keptBy, leapOf, stillness, TITLE_TIME, wordPlace, type Edge, type Figure, type Leap } from './moments';
-import { drawAir, drawClash, drawCracks, drawDrop, drawFigure, drawInk, drawShards, drawSolidWord, drawTitle, drawTrail, drawWord, edgeOf, featherEdge, figureIn, jolt, leapTime, noiseTime, ONE, sizeFor } from './momentsDraw';
+import { drawAir, drawClash, drawCracks, drawDrop, drawFigure, drawInk, drawShards, drawSolidWord, drawTitle, drawTrail, drawWord, edgeOf, featherEdge, figureIn, jolt, leapTime, noiseTime, ONE, wordBox } from './momentsDraw';
 import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
 import { holdTable, lookOf } from './attention';
 import { loadLetters } from './glyphs';
@@ -2724,8 +2724,8 @@ export function createRenderer(W: number, H: number): Renderer {
         if (act && hollow) onPage(ctx, () => {
           const { L: l, r, f, since } = act, left = shot.duration - local, e = (U1 * 0.0023) / kk1;
           if (words && mo!.text) {
-            const text = mo!.text.toUpperCase(), solid = mo!.kind === 'mot3d', ref = cardAt(project, shot, clamp(((mo!.at ?? 0) + 0.4) / shot.duration, 0, 1), W, H), size = sizeFor(ctx, text, ref.view.w * (solid ? 0.86 : 0.94), ref.view.h * 0.17), h = size * (solid ? 1.2 : 1.02), y = wordPlace(f!, r, ref.card, ref.view.w * (solid ? 0.8 : 0.94), h, keptBy(pg0, f!, r), solid ? 0 : 0.03) ?? ref.card.y - h * 0.3;
-            if (solid) drawSolidWord(ctx, text, ref.card.x + ref.card.w / 2, y, size, since, left, tint1); else drawWord(ctx, text, ref.card.x + ref.card.w / 2, y, size, since, left, tint1);
+            const text = mo!.text.toUpperCase(), solid = mo!.kind === 'mot3d', ref = cardAt(project, shot, clamp(((mo!.at ?? 0) + 0.4) / shot.duration, 0, 1), W, H), { size, w: wide, h } = wordBox(ctx, text, ref.view, solid), y0 = wordPlace(f!, r, ref.card, wide, h, keptBy(pg0, f!, r), solid ? 0 : 0.03, text.length, ref.view.y + h * 0.12) ?? ref.card.y - h * 0.97, y1 = Math.max(y0, view.cy - H / kk1 / 2 + h * 0.12);
+            if (solid) drawSolidWord(ctx, text, ref.card.x + ref.card.w / 2, y1, size, since, left, tint1); else drawWord(ctx, text, ref.card.x + ref.card.w / 2, y1, size, since, left, tint1);
             drawFigure(ctx, l, r, { clip: { x: card1.x + e, y: card1.y + e, w: card1.w - e * 2, h: card1.h - e * 2 }, ax: r.x, ay: r.y, cut: card1, out: 0 }, 1, ONE);
             return;
           }

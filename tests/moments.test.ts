@@ -73,6 +73,13 @@ describe('moments forts : le mouvement', () => {
     const n = 16, fig = (f: (x: number, y: number) => boolean): Figure => ({ box: { x: 0, y: 0, w: 1, h: 1 }, touch: { l: false, t: false, r: false, b: true }, n, grid: Float32Array.from({ length: n * n }, (_, i) => +f((i % n) / n, Math.floor(i / n) / n)) });
     const card = { x: 0, y: 0, w: 1080, h: 900 }, panel = { x: 0, y: 0, w: 1080, h: 900 };
     expect(wordPlace(fig((x, y) => y > 0.35 && x > 0.35 && x < 0.65), panel, card, 900, 150)).not.toBeNull(); expect(wordPlace(fig(() => true), panel, card, 900, 150)).toBeNull();
+    // a body down the middle hides under a third of the word, but three letters of nine: « PER…ENT » is not a word any more
+    const body = fig((x) => x > 0.36 && x < 0.64); expect(wordPlace(body, panel, card, 1000, 150)).not.toBeNull(); expect(wordPlace(body, panel, card, 1000, 150, [], 0, 9, 20)).toBeNull();
+    // never cut by the top of the frame
+    const tall = fig((x) => x > 0.4 && x < 0.6); expect(wordPlace(tall, panel, card, 900, 150)!).toBeLessThan(0); expect(wordPlace(tall, panel, card, 900, 150, [], 0, 0, 20)!).toBeGreaterThanOrEqual(20);
+    // one letter of a long word may go, none of a short one
+    const arm = fig((x) => x > 0.49 && x < 0.55); expect(wordPlace(arm, panel, card, 1000, 150, [], 0, 9, 20)).not.toBeNull();
+    const half = fig((x) => x > 0.2 && x < 0.5); expect(wordPlace(half, panel, card, 1000, 150, [], 0, 4, 20)).toBeNull();
   });
 });
 
