@@ -432,7 +432,7 @@ export function mixStyles(p: Project, timed: TimedShot[], by: MixBy): Shot[] {
     if (!many && can('detail')) add('detail', i, 1, 1.35 + (k.has('look') ? 0.3 : 0));
     if (d >= DOMINO_TIME + 0.4 && FALLS.test(text[i]) && can('dominos')) add('dominos', i, 1, 2.8);
     if (d >= CORRIDOR_TIME + 0.4 && (WALK.test(text[i]) || k.has('reveal')) && can('couloir')) add('couloir', i, 1, WALK.test(text[i]) ? 2.4 : 1.5);
-    if (d >= 2 && MEANWHILE.test(text[i]) && can('diagonale')) add('diagonale', i, 1, 3.2);
+    if (d >= 2 && MEANWHILE.test(text[i]) && can('diagonale')) add('diagonale', i, 1, 4);
     if (d >= 1.7 && asksCrowd(text[i]) && can('rafale')) add('rafale', i, 1, 2.6);
     if (d >= 1.8 && can('plein')) add('plein', i, 1, 1.1 + (k.has('place') ? 0.5 : 0) + (k.has('reveal') ? 0.7 : 0));
   }

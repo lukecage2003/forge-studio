@@ -327,7 +327,7 @@ export async function renderSpectacle(): Promise<Record<string, string>> {
     const [W, H] = format === '9:16' ? [270, 480] : [480, 270], p = { ...base, format }, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d')!;
     const shoot = (name: string, q: Project | null, i: number, t: number) => { if (!q) throw new Error(`${name} : refusé`); createRenderer(W, H).draw(x, q, at(q, i, t)); out[`fort-${name}-${format === '9:16' ? 'haut' : 'large'}`] = c.toDataURL('image/png'); };
     const m = (k: Parameters<typeof withMomentAt>[2], i = 6) => withMomentAt(p, p.shots[i].id, k), y = (k: Parameters<typeof withStyle>[2], i = 9) => withStyle(p, p.shots[i].id, k);
-    shoot('torche', m('torche'), 6, 1.4); shoot('couleur', m('couleur'), 6, 1.1); shoot('coeur', m('coeur'), 6, 0.06); shoot('question', m('loupe'), 6, 4.9); shoot('loupe', m('loupe'), 6, 6.9); shoot('saga', m('saga'), 6, 1.1);
+    shoot('torche', m('torche'), 6, 1.4); shoot('couleur', m('couleur'), 6, 0.75); shoot('coeur', m('coeur'), 6, 0.06); shoot('question', m('loupe'), 6, 4.9); shoot('loupe', m('loupe'), 6, 6.9); shoot('saga', m('saga'), 6, 1.1);
     shoot('oeil', m('oeil', 5), 5, 0.7); shoot('dechire', m('dechire'), 6, 0.4); shoot('visage', m('visage', 5), 5, 0.4);
     shoot('dominos', y('dominos'), 9, 0.85); shoot('couloir', y('couloir'), 9, 1.1); shoot('diagonale', y('diagonale'), 9, 1); shoot('vote', y('vote'), 9, 4.6); shoot('mosaique', y('mosaique', 12), 12, 1.6); shoot('mosaique-fin', y('mosaique', 12), 12, 3.8);
     shoot('sol', withTouch(p, 'n6', { air: 'pluie', wet: true }), 6, 2.2);

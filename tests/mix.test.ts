@@ -37,6 +37,11 @@ describe('mélange des styles : le choix', () => {
     expect(l.filter((x) => x.kind === 'pile').map((x) => x.i)).toEqual([0, 1, 2, 3]);
     expect(l.find((x) => x.kind === 'mur')!.said).toBe(LINES[13][0]); expect(new Set(l.map((x) => x.kind)).size).toBeGreaterThanOrEqual(4);
   });
+  it('« pendant ce temps » : l’écran se coupe en deux, même à côté d’une question et de sa réponse', () => {
+    const e = edit(), t = 'Pendant ce temps il demande à la reine.', at = e.shots[2], words = e.audio[0].words!.map((w) => ({ ...w })), s0 = layoutShots(e)[2], in0 = words.map((w, i) => [w, i] as const).filter(([w]) => w.s >= s0.start - 0.05 && w.s < s0.end - 0.05).map(([, i]) => i);
+    t.split(' ').forEach((v, k) => { if (in0[k] !== undefined) words[in0[k]].w = v; }); const x = withStyles({ ...e, audio: [{ ...e.audio[0], words }], subtitles: [{ ...e.subtitles[0], words }] });
+    expect(x.shots.find((s) => s.id === at.id)!.stage?.mix?.kind).toBe('diagonale');
+  });
   it('la case seule reste la règle : jamais deux styles collés, le même revient tard, rien sur l’ouverture', () => {
     const runs = l.filter((x) => !x.i); expect(runs[0].start).toBeGreaterThan(2);
     const ends = runs.map((r) => l.filter((x) => x.kind === r.kind && x.start >= r.start).reduce((e, x) => (x.start - e < 0.01 ? x.end : e), r.end));

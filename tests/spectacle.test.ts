@@ -17,7 +17,7 @@ import type { Project, Shot, Word } from '../src/types';
 import { edit } from './stagedEdit';
 
 const faces = (p: Project): Project => ({ ...p, pages: p.pages.map((g) => ({ ...g, faces: g.panels!.map((r) => { const h = Math.min(r.h * 0.6, 420), w = h * 0.8; return { x: r.x + r.w * 0.6 - w / 2, y: r.y + r.h * 0.15, w, h, score: 1 }; }) })) as Project['pages'] });
-const base = withStagedFinish({ ...faces(edit()), moments: 0 }, 'cases');
+const base = withStagedFinish({ ...faces(edit()), id: 'essai', moments: 0 }, 'cases');
 /** the same without the styles: every panel is alone */
 const bare: Project = { ...base, shots: base.shots.map((s) => { if (!s.stage?.mix) return s; const { mix: _m, ...stage } = s.stage; return { ...s, stage }; }) };
 /** other words over one shot, at a natural pace */
@@ -89,6 +89,13 @@ describe('les pauses de la voix', () => {
   });
   it('à une autre vitesse de voix, la pause et la loupe suivent', () => {
     const f = withVoiceSpeed(x, 1.25, new Map(x.audio.map((a) => [a.mediaId, a.mediaId + 'v']))), t = f.shots.find((k) => k.id === id)!; expect(t.duration).toBeCloseTo(s.duration / 1.25, 2); expect(pauseOf(t)!.at).toBeCloseTo(q.at / 1.25, 2); expect(pauseOf(t)!.d).toBeCloseTo(q.d / 1.25, 2);
+  });
+});
+
+describe('qui est nommé', () => {
+  it('deux noms dits d’un souffle sont un seul héros ; une virgule les sépare', () => {
+    const w = (t: string): Word[] => t.split(' ').map((v, i) => ({ w: v, s: i, e: i + 0.9 })), p = { ...base, research: undefined, script: 'On suit le Loup Blanc, puis Nova et Atlas.' } as unknown as Project, names = (t: string) => heroesSaid(p, w(t)).map((h) => h.name);
+    expect(names('le Loup Blanc arrive, et Nova recule')).toEqual(['Loup Blanc', 'Nova']); expect(names('Nova, Atlas et Loup Blanc')).toEqual(['Nova', 'Atlas', 'Loup Blanc']); expect(names('l’Atlas de Nova')).toEqual(['Atlas', 'Nova']);
   });
 });
 
