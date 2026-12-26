@@ -5,9 +5,10 @@
  * « euuuh », filler words and false starts; here it runs on each voice-over take. The result is a list
  * of timeline spans for engine/tighten.
  */
-import type { Cut, Project } from '../types';
+import type { AudioClip, Cut, Project } from '../types';
 import { analyseVoice, defaultRoughCut, HOP, isFiller, proposeCuts, toMono16k, type Analysis } from './speech';
 import { ensureMedia, getAudio } from './media';
+import { LONG_TAKE } from './longTake';
 
 export interface VoiceCut { s: number; e: number; reason: Cut['reason']; label?: string }
 
@@ -34,12 +35,24 @@ export function voiceCuts(p: Project): VoiceCut[] {
   if (p.aroll) return [];
   const st = { ...defaultRoughCut(), minSilence: 0.55, padding: 0.09 };
   const out: VoiceCut[] = [];
+  // a take of an hour in hundreds of pieces is searched once, with what is said in all of them (seconds of frozen screen otherwise)
+  const whole = new Map<Analysis, Cut[]>();
+  const found = (a: Analysis, c: AudioClip): Cut[] => {
+    if (a.duration < LONG_TAKE) return proposeCuts(a, c.words ?? [], st);
+    let k = whole.get(a);
+    if (!k) {
+      const own = p.audio.filter((x) => x.kind === 'voice' && cache.get(x.repairedFrom ?? x.mediaId) === a);
+      const said = own.flatMap((x) => (x.words ?? []).filter((w) => (w.s + w.e) / 2 >= x.offset && (w.s + w.e) / 2 < x.offset + x.duration)).sort((x, y) => x.s - y.s);
+      whole.set(a, (k = proposeCuts(a, said, st)));
+    }
+    return k;
+  };
   for (const c of p.audio) {
     if (c.kind !== 'voice') continue;
     const a = cache.get(c.repairedFrom ?? c.mediaId);
     if (!a) continue;
     const a0 = c.offset, a1 = c.offset + c.duration;
-    for (const k of proposeCuts(a, c.words ?? [], st)) {
+    for (const k of found(a, c)) {
       // only what lies whole inside this piece of the take: a span cut through by an earlier cleaning was
       // already handled (the piece boundary is that cut), so a second pass changes nothing
       if (!k.on || k.s < a0 - 0.01 || k.e > a1 + 0.01) continue;

@@ -9,6 +9,8 @@ import { classifyError } from '../engine/queue';
 import { yieldToUI } from '../engine/resources';
 import { toast } from '../components/Toast';
 import { enqueue, startOrchestrator, queue } from './orchestrator';
+import { hashSeed } from '../engine/rng';
+import { uid } from '../lib/util';
 
 type NotComics = { kind: import('../types').PageKind; why: string };
 
@@ -236,36 +238,74 @@ export function registerKinds(q: TaskQueue) {
   });
 
   /* ---------------------------------------------------- a new piece of music (PC app, desktop/music.cjs) */
-  q.register<{ mood: import('../engine/library').Mood; n: number; seconds: number }, { name: string; /** the mood asked for, and the one it has instead */ not?: string; but?: string }>({
+  q.register<{ mood: import('../engine/library').Mood; n: number; seconds: number; /** the parts of the piece, when it follows the story of the edit */ plan?: string[] }, { name: string; /** the mood asked for, and the one it has instead */ not?: string; but?: string }>({
     kind: 'music.make', lane: 'heavy', family: 'brain', keepResult: true, priority: 15, maxAttempts: 1,
     label: () => 'Création d’une musique',
-    key: (p) => `${p.mood}|${p.n}|${p.seconds}`,
+    key: (p) => `${p.mood}|${p.n}|${p.seconds}|${p.plan?.join() ?? ''}`,
     guard: () => 'bibliotheque',
     run: async (ctx, p) => {
-      const [{ wishFor, heardAs }, { makeMusic }, { addTrack }, { MOOD_FR, usefulPart }, { moodScores }] = await Promise.all([import('../engine/compose'), import('../lib/pcApp'), import('../lib/musicPack'), import('../engine/library'), import('../engine/mediaAI')]);
+      const [{ wishFor, heardAs }, { evenBed }, { wavOf }, { makeMusic }, { addTrack }, { MOOD_FR, usefulPart }, { moodScores }] = await Promise.all([import('../engine/compose'), import('../engine/evenBed'), import('../engine/wav'), import('../lib/pcApp'), import('../lib/musicPack'), import('../engine/library'), import('../engine/mediaAI')]);
       const t0 = Date.now(); let step = 'écriture';
       const tick = setInterval(() => ctx.progress(0, `${step} · ${Math.round((Date.now() - t0) / 1000)} s`), 1000);
       try {
         // Forge listens to what it made: a piece that is not in the mood asked for is played again, twice at most, and the
         // closest one is kept, under the mood it really has
-        let best: { sound: Blob; name: string; heard: ReturnType<typeof heardAs> } | null = null;
-        for (let again = 0; again < 3 && !best?.heard.right; again++) {
-          const { wish, name } = wishFor(p.mood, p.n, p.seconds, again);
+        let best: { sound: Blob; name: string; heard: ReturnType<typeof heardAs>; holes: number } | null = null;
+        for (let again = 0; again < 3 && !(best?.heard.right && best.holes < 4); again++) {
+          const { wish, name } = wishFor(p.mood, p.n, p.seconds, again, p.plan);
           step = again ? `nouvel essai (${again + 1} / 3)` : 'écriture';
-          const sound = await makeMusic(wish, ctx.signal);
+          const made = await makeMusic(wish, ctx.signal);
           step = 'écoute';
-          const buf = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await sound.arrayBuffer()), part = usefulPart(buf.getChannelData(0), buf.sampleRate);
+          const raw = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await made.arrayBuffer());
+          // the quiet parts brought up and the silent ends cut: heard under a voice from the first second to the last
+          const even = evenBed(Array.from({ length: raw.numberOfChannels }, (_, i) => raw.getChannelData(i)), raw.sampleRate), sound = wavOf(even.channels, raw.sampleRate);
+          const buf = new AudioBuffer({ length: even.channels[0].length, numberOfChannels: even.channels.length, sampleRate: raw.sampleRate }); even.channels.forEach((c, i) => buf.copyToChannel(new Float32Array(c), i));
+          const part = usefulPart(buf.getChannelData(0), buf.sampleRate);
           // the listening model is not there (never installed, no connection): the piece is kept as it was asked
           const heard = await moodScores(buf, part.from, part.to).then((s) => heardAs(s, p.mood), () => ({ mood: p.mood, right: true, gap: 0 }));
-          if (!best || heard.right || heard.gap > best.heard.gap) best = { sound, name, heard };
+          if (!best || (heard.right && !(best.heard.right && best.holes <= even.holes)) || (!best.heard.right && heard.gap > best.heard.gap)) best = { sound, name, heard, holes: even.holes };
           await ctx.checkpoint();
         }
         const { sound, name, heard } = best!;
-        const t = await addTrack(new File([sound], `${MOOD_FR[heard.mood]} · ${name} ${p.n + 1}.wav`, { type: 'audio/wav' }), { mood: heard.mood, tags: ['créée par Forge', `demandée : ${p.mood}`] });
+        const t = await addTrack(new File([sound], `${p.plan ? 'Sur ton histoire · ' : ''}${MOOD_FR[heard.mood]} · ${name} ${p.n + 1}.wav`, { type: 'audio/wav' }), { mood: heard.mood, tags: ['créée par Forge', `demandée : ${p.mood}`] });
         return { name: t.name, ...(heard.right ? {} : { not: MOOD_FR[p.mood], but: MOOD_FR[heard.mood] }) };
       } finally { clearInterval(tick); }
     },
     commit: (r) => { window.dispatchEvent(new Event('forge-library')); toast(r.not ? `« ${r.name} » est dans ta bibliothèque, mais elle sonne plutôt « ${r.but} » que « ${r.not} » : réessaie pour en avoir une autre.` : `« ${r.name} » est dans ta bibliothèque musicale.`); },
+  });
+
+  /* ---------------------------------------------------- the sound of a panel, made on purpose (PC app) */
+  q.register<{ list: import('../engine/soundWish').NoiseWish[]; again: number }, { shot: string; name: string; mediaId: string; length: number; offset: number; volume: number; hit: boolean }[]>({
+    kind: 'sound.make', lane: 'heavy', family: 'brain', keepResult: true, priority: 15, maxAttempts: 1,
+    label: (p) => (p.list.length > 1 ? `Bruitages sur mesure (${p.list.length})` : `Bruitage : ${p.list[0]?.name ?? ''}`),
+    key: (p) => `${pid()}|${p.again}|${p.list.map((w) => w.shot + w.text).join('|')}`,
+    guard: () => pid(),
+    run: async (ctx, p) => {
+      const [{ makeNoise }, { placeNoise }, { importAudio }] = await Promise.all([import('../lib/pcApp'), import('../lib/noises'), import('../engine/media')]), out = [];
+      for (const [i, w] of p.list.entries()) {
+        ctx.progress(i / p.list.length, `${w.name} · ${i + 1} / ${p.list.length}`);
+        const sound = await makeNoise({ text: w.text, seconds: w.seconds, seed: (hashSeed(w.shot + w.text) + p.again) % 2147483647 }, ctx.signal);
+        const { id, buffer } = await importAudio(new File([sound], `${w.name}.wav`, { type: 'audio/wav' }));
+        out.push({ shot: w.shot, name: w.name, mediaId: id, length: buffer.duration, hit: w.hit, ...placeNoise(buffer, w) });
+        await ctx.checkpoint();
+      }
+      return out;
+    },
+    commit: (r) => {
+      let n = 0;
+      void import('../engine/timeline').then(({ layoutShots }) => {
+        update((p) => {
+          const at = new Map(layoutShots(p).map((t) => [t.shot.id, t]));
+          const clips = r.flatMap((x) => {
+            const t = at.get(x.shot); if (!t) return [];
+            n++; const left = x.length - x.offset, duration = Math.min(left, x.hit ? left : t.end - t.start + 0.3);
+            return [{ id: uid('a_'), kind: 'sfx' as const, name: x.name, mediaId: x.mediaId, start: t.start, offset: x.offset, duration, sourceDuration: x.length, volume: x.volume, fadeIn: x.hit ? 0 : 0.2, fadeOut: Math.min(x.hit ? 0.4 : 0.35, duration / 3) }];
+          });
+          return { ...p, audio: [...p.audio, ...clips] };
+        });
+        toast(n > 1 ? `${n} bruitages posés sur leurs cases (piste « Bruitages »). Ctrl+Z pour annuler.` : n ? `« ${r[0].name} » posé sur sa case. Ctrl+Z pour annuler.` : 'La case de ce bruitage n’est plus dans le montage.');
+      });
+    },
   });
 
   /* ---------------------------------------------------- what each panel shows (a local model that sees) */
@@ -574,7 +614,7 @@ export function registerKinds(q: TaskQueue) {
       const D = await import('../engine/delivery');
       const P = await import('../engine/publish');
       const { exportSrt, exportVtt } = await import('../engine/export');
-      const { zipSync, strToU8 } = await import('fflate');
+      const { bigZip } = await import('../lib/bigZip');
       const project = getState().project;
       const report = r?.report ?? await D.analyzeFile(video);
       ctx.progress(0.4, 'Image de couverture');
@@ -583,31 +623,31 @@ export function registerKinds(q: TaskQueue) {
       const cAt = coverAt(project);
       cAt.t = await D.sharpNear(video, Math.max(0, Math.min(report.duration - 0.05, cAt.t))).catch(() => cAt.t);
       const cover = await D.frameAt(video, Math.max(0, Math.min(report.duration - 0.05, cAt.t)));
-      const files: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = {};
+      const files: Record<string, Blob | string> = {};
       const base = p.name.replace(/\.mp4$/i, '');
-      files[`${base}.mp4`] = [new Uint8Array(await video.arrayBuffer()), { level: 0 }];
-      if (cover) files['couverture.png'] = [new Uint8Array(await cover.arrayBuffer()), { level: 0 }];
+      files[`${base}.mp4`] = video;
+      if (cover) files['couverture.png'] = cover;
       // what the Instagram profile grid shows of it: the middle 3:4
       if (cover && typeof createImageBitmap === 'function' && typeof OffscreenCanvas !== 'undefined') {
         try {
           const bmp = await createImageBitmap(cover);
           const h = Math.min(bmp.height, Math.round((bmp.width * 4) / 3)), oc = new OffscreenCanvas(bmp.width, h);
           oc.getContext('2d')!.drawImage(bmp, 0, (bmp.height - h) / 2, bmp.width, h, 0, 0, bmp.width, h);
-          files['couverture-grille-3x4.png'] = [new Uint8Array(await (await oc.convertToBlob({ type: 'image/png' })).arrayBuffer()), { level: 0 }];
+          files['couverture-grille-3x4.png'] = await oc.convertToBlob({ type: 'image/png' });
         } catch { /* the full cover is enough */ }
       }
-      if (project.subtitles.length) { files[`${base}.srt`] = strToU8(exportSrt(project)); files[`${base}.vtt`] = strToU8(exportVtt(project)); }
+      if (project.subtitles.length) { files[`${base}.srt`] = exportSrt(project); files[`${base}.vtt`] = exportVtt(project); }
       const checks: Record<string, import('../engine/delivery').DeliveryIssue[]> = {};
       const qcLines: string[] = [`Fichier : ${report.width}×${report.height}, ${report.fps.toFixed(2)} i/s, ${report.duration.toFixed(1)} s, ${report.sizeMB.toFixed(1)} Mo, ${report.mbps.toFixed(1)} Mb/s`, `Vidéo : ${report.videoCodec} · Son : ${report.audioCodec ?? 'aucun'}${report.sampleRate ? ` ${report.sampleRate} Hz` : ''}`, `Volume : ${report.lufs?.toFixed(1) ?? '—'} LUFS · crête ${report.truePeakDb?.toFixed(1) ?? '—'} dBTP · ${report.clipped} échantillon(s) saturé(s)`, ''];
       for (const id of p.platforms) {
         checks[id] = D.checkDelivery(report, D.PLATFORMS[id], project);
-        files[`${id}.txt`] = strToU8(P.postText(P.buildPost(project, id)));
+        files[`${id}.txt`] = P.postText(P.buildPost(project, id));
         qcLines.push(`${D.PLATFORMS[id].label} :`, ...checks[id].map((c) => `  ${c.level === 'error' ? '✗' : c.level === 'warn' ? '!' : '✓'} ${c.text}`), '');
       }
       qcLines.push(`Couverture : image à ${cAt.t.toFixed(1)} s (${cAt.why}).`);
-      files['controle-technique.txt'] = strToU8(qcLines.join('\n'));
+      files['controle-technique.txt'] = qcLines.join('\n');
       ctx.progress(0.8, 'Archive');
-      const zip = new Blob([zipSync(files as never)], { type: 'application/zip' });
+      const zip = await bigZip(files);
       const file = `${base}-publication.zip`;
       renders.set(ctx.task.id, zip);
       let saved = false;

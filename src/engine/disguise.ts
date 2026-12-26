@@ -125,7 +125,7 @@ export function disguise(ch: Float32Array[], sr: number, kind: Disguise): Float3
   const { pitch, timbre } = DISGUISES[kind], n = ch[0]?.length ?? 0;
   if (n < sr * 0.1) return ch.map((c) => c.slice());
   const mono = ch.length === 1 ? ch[0] : Float32Array.from(ch[0], (_, i) => ch.reduce((s, c) => s + c[i], 0) / ch.length);
-  const marks = marksOf(mono, sr, pitchTrack(mono, sr)), up = 2 ** (pitch / 12), hiss = timbre ** 0.3;
+  const f0 = pitchTrack(mono, sr), marks = marksOf(mono, sr, f0), up = 2 ** (pitch / 12), hiss = timbre ** 0.3;
   // the vowels live under 4.5 kHz: they take the new timbre; the air and the edge of the consonants above keep theirs
   const bands = ch.map((c) => { const body = under(c, sr, 4500); return { body, air: c.map((v, i) => v - body[i]) }; });
   const out = ch.map(() => new Float32Array(n)), sum = new Float32Array(n);
@@ -143,7 +143,7 @@ export function disguise(ch: Float32Array[], sr: number, kind: Disguise): Float3
     t += hop;
   }
   // a voiceless sound (s, f, t, k, breath) says nothing of who speaks: the take's own, sharp as it was said
-  const own = new Float32Array(n), f0 = pitchTrack(mono, sr); for (let i = 0; i < n; i++) own[i] = f0[Math.min(f0.length - 1, Math.round(i / sr / HOP))] ? 0 : 1;
+  const own = new Float32Array(n); for (let i = 0; i < n; i++) own[i] = f0[Math.min(f0.length - 1, Math.round(i / sr / HOP))] ? 0 : 1;
   const win = Math.round(sr * 0.008), fade = new Float32Array(n); { let s = 0; for (let i = -win; i < n; i++) { if (i + win < n) s += own[i + win]; if (i - win - 1 >= 0) s -= own[i - win - 1]; if (i >= 0) fade[i] = 0.5 - 0.5 * Math.cos((Math.PI * Math.min(1, Math.max(0, s / (2 * win + 1))))); } }
   out.forEach((o, q) => {
     let e0 = 0, e1 = 0;

@@ -7,6 +7,8 @@ import { addTrack, isPack, packMusic, unpackMusic } from '../lib/musicPack';
 import { download } from '../lib/util';
 import { ensureMedia, mediaBlob } from '../engine/media';
 import { videoDuration } from '../engine/timeline';
+import { energyOf } from '../engine/energy';
+import { planOf } from '../engine/compose';
 import { fetchPcMusic, pcMusic, type PcMusic } from '../lib/pcApp';
 import { enqueue } from '../production/orchestrator';
 import { toast } from './Toast';
@@ -25,7 +27,7 @@ export function LibraryModal() {
   const reload = () => listTracks().then(setTracks).catch(() => setTracks([]));
   /** the PC app's own music engine; null in a browser, where nothing of it is shown */
   const [maker, setMaker] = useState<PcMusic | null>(null);
-  const [wanted, setWanted] = useState<Mood>(() => storyMood(storyText(getState().project)) ?? 'tension');
+  const [wanted, setWanted] = useState<Mood | 'histoire'>(() => storyMood(storyText(getState().project)) ?? 'tension');
   useEffect(() => {
     const again = () => void reload();
     again(); void pcMusic().then(setMaker);
@@ -55,8 +57,11 @@ export function LibraryModal() {
         setMaker(await pcMusic());
       }
       // another colour each time: the pieces of this mood already made are counted, removed ones may come back
-      const n = (await listTracks()).filter((t) => t.tags.includes(`demandée : ${wanted}`)).length;
-      enqueue('music.make', { mood: wanted, n, seconds: videoDuration(getState().project) || 60 }, { force: true });
+      const pr = getState().project, len = videoDuration(pr), mood: Mood = wanted === 'histoire' ? storyMood(storyText(pr)) ?? 'tension' : wanted;
+      const plan = wanted === 'histoire' ? planOf(energyOf(pr), mood) : [];
+      if (wanted === 'histoire' && !plan.length) return toast('Monte d’abord la vidéo : la musique suit ses moments forts et ses moments calmes.', 'error');
+      const n = (await listTracks()).filter((t) => t.tags.includes(`demandée : ${mood}`)).length;
+      enqueue('music.make', { mood, n, seconds: len || 60, ...(plan.length ? { plan } : {}) }, { force: true });
       toast('Musique en cours de création : elle arrive dans cette liste.');
     } catch (e) { toast((e as Error).message, 'error'); }
     setBusy(null);
@@ -101,7 +106,7 @@ export function LibraryModal() {
         </div>
         {maker && (
           <div className="row-btns gap">
-            <select className="input sm" style={{ width: 'auto' }} aria-label="Ambiance de la musique à créer" value={wanted} onChange={(e) => setWanted(e.target.value as Mood)}>{(Object.keys(MOOD_FR) as Mood[]).map((m) => <option key={m} value={m}>{MOOD_FR[m]}</option>)}</select>
+            <select className="input sm" style={{ width: 'auto' }} aria-label="Ambiance de la musique à créer" value={wanted} onChange={(e) => setWanted(e.target.value as Mood | 'histoire')}><option value="histoire">Selon mon histoire</option>{(Object.keys(MOOD_FR) as Mood[]).map((m) => <option key={m} value={m}>{MOOD_FR[m]}</option>)}</select>
             <button className="btn sm" disabled={!!busy || !!maker.error} title="Une musique nouvelle, sans paroles, faite sur ton PC : elle n’est dans aucun catalogue" onClick={() => void make()}><Sparkles size={14} /> {maker.ready ? 'Créer une musique' : `Installer (${(maker.bytes / 1e9).toFixed(1).replace('.', ',')} Go) et créer une musique`}</button>
             {maker.error && <span className="muted">{maker.error}</span>}
           </div>

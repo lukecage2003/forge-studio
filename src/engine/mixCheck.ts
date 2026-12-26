@@ -6,7 +6,7 @@
  */
 import type { Project } from '../types';
 import { valueAt } from './audio';
-import { measureLoudness } from './loudness';
+import { Meter } from './loudness';
 
 /** one-pole high-pass then low-pass, twice: the band where words are understood */
 function speechBand(x: Float32Array, sr: number, lo = 300, hi = 4000): Float32Array {
@@ -38,11 +38,19 @@ export function clearVoice(p: Project, h: Heard[]): { project: Project; helped: 
   return { project: { ...p, musicCurve: c.map(([t, v]): [number, number] => [+t.toFixed(3), +v.toFixed(4)]) }, helped: low };
 }
 
-/** what a phone speaker takes away: it gives nothing under 250 Hz or so, and plays both sides as one (dB lost) */
-export function onPhone(ch: Float32Array[], sr: number): { low: number; mono: number } {
-  const full = measureLoudness(ch, sr).integrated;
-  if (!Number.isFinite(full)) return { low: 0, mono: 0 };
-  const cut = ch.map((c) => { const y = c.slice(); const k = 1 - Math.exp((-2 * Math.PI * 250) / sr); for (let pass = 0; pass < 2; pass++) { let l = 0; for (let i = 0; i < y.length; i++) { l += k * (y[i] - l); y[i] -= l; } } return y; });
-  const one = ch.length > 1 ? ch[0].map((v, i) => (v + ch[1][i]) / 2) : ch[0];
-  return { low: full - measureLoudness(cut, sr).integrated, mono: ch.length > 1 ? full - measureLoudness([one, one], sr).integrated : 0 };
+/** `onPhone` and the loudness itself, on a sound that comes in pieces */
+export class PhoneMeter {
+  private full: Meter; private cut: Meter; private one: Meter; private low: number[] = []; private k: number; private wide = false;
+  constructor(sr: number) { this.full = new Meter(sr); this.cut = new Meter(sr); this.one = new Meter(sr); this.k = 1 - Math.exp((-2 * Math.PI * 250) / sr); }
+  feed(ch: Float32Array[]) {
+    const k = this.k; this.full.feed(ch);
+    this.cut.feed(ch.map((c, i) => { let a = this.low[i * 2] ?? 0, b = this.low[i * 2 + 1] ?? 0; const y = new Float32Array(c.length); for (let j = 0; j < c.length; j++) { a += k * (c[j] - a); const v = c[j] - a; b += k * (v - b); y[j] = v - b; } this.low[i * 2] = a; this.low[i * 2 + 1] = b; return y; }));
+    if (ch.length > 1) { this.wide = true; const m = ch[0].map((v, i) => (v + ch[1][i]) / 2); this.one.feed([m, m]); }
+  }
+  result(): { full: number; low: number; mono: number } {
+    const full = this.full.result().integrated; if (!Number.isFinite(full)) return { full, low: 0, mono: 0 };
+    return { full, low: full - this.cut.result().integrated, mono: this.wide ? full - this.one.result().integrated : 0 };
+  }
 }
+/** what a phone speaker takes away: it gives nothing under 250 Hz or so, and plays both sides as one (dB lost) */
+export function onPhone(ch: Float32Array[], sr: number): { low: number; mono: number } { const m = new PhoneMeter(sr); m.feed(ch); const { low, mono } = m.result(); return { low, mono }; }

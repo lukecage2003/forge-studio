@@ -6,7 +6,7 @@
 import { createRenderer, loadFonts, loadRare } from '../engine/render';
 import { layoutShots, videoDuration } from '../engine/timeline';
 import { ensureMedia } from '../engine/media';
-import { DIAGRAM_3D, FORMATS, type Project } from '../types';
+import { FORMATS, type Project } from '../types';
 import { picturePdf } from './pdf';
 import { rest } from './rest';
 
@@ -28,7 +28,7 @@ export function sheetShots(p: Project): SheetShot[] {
 async function ready(p: Project) {
   await loadFonts(); await loadRare(p);
   await Promise.all([...p.pages.map((g) => ensureMedia(g.mediaId, 'image').catch(() => null)), ...(p.overlays ?? []).flatMap((o) => (o.source.kind === 'image' ? [ensureMedia(o.source.mediaId, 'image').catch(() => null)] : []))]);
-  if (p.shots.some((s) => s.diagram && DIAGRAM_3D.includes(s.diagram.kind))) await (await import('../engine/scene3d')).ensure3D();
+  { const { ensure3D, needs3D } = await import('../engine/scene3d'); if (needs3D(p)) await ensure3D(); }
   if (p.shots.some((s) => s.diagram?.visual)) await (await import('../engine/viz')).ensureViz(p.shots);
 }
 const PW = 1240, PH = 1754, M = 60;

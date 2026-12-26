@@ -15,7 +15,7 @@ import type { Rect } from '../types';
 
 /**
  * Thumbnail in three gestures: a title, one or two characters (pasted from the
- * web, dropped, or taken from a panel), done. In the channel's black and yellow, TikTok cover or YouTube thumbnail, no logo unless asked,
+ * web, dropped, or taken from a panel), done. In the channel's colours, TikTok cover or YouTube thumbnail, no logo unless asked,
  * live preview, one click to save.
  */
 type Slot = { sticker: HTMLCanvasElement; label: string; /** the picture it comes from, to cut it again by hand */ src?: HTMLCanvasElement } | null;
@@ -146,9 +146,9 @@ export function ThumbnailStudio() {
   const [slots, setSlots] = useState<Slot[]>([null, null]);
   const [target, setTarget] = useState(0);
   const [layout, setLayout] = useState<'auto' | ThumbLayout>('auto');
-  // TikTok cover by default, the channel's black and yellow, no logo
+  // TikTok cover by default, the channel's blue on night, no logo
   const [fmt, setFmt] = useState<'tiktok' | 'youtube'>('tiktok');
-  const [palette, setPalette] = useState<ThumbPalette>('noir-jaune');
+  const [palette, setPalette] = useState<ThumbPalette>('nuit-bleu');
   const [logo, setLogo] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);

@@ -322,6 +322,9 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .tl-scroll { overflow-x: auto; overflow-y: hidden; position: relative; }
 .tl-inner { position: relative; min-height: 100%; }
 .tl-ruler { height: 24px; position: relative; border-bottom: 1px solid var(--border); cursor: ew-resize; background: var(--bg-2); }
+.tl-energy { position: absolute; left: 0; bottom: 0; height: 22px; color: var(--ember); pointer-events: none; }
+.tl-soft { position: absolute; bottom: 0; height: 4px; padding: 0; border: 0; border-radius: 2px; background: var(--muted); opacity: 0.7; cursor: pointer; z-index: 2; }
+.tl-soft:hover { height: 8px; opacity: 1; }
 .tick { position: absolute; bottom: 0; width: 1px; height: 5px; background: var(--border-2); }
 .tick.major { height: 9px; background: #4a4a55; }
 .tick span { position: absolute; bottom: 10px; left: 3px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }

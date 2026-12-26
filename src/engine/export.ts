@@ -1,6 +1,5 @@
-import { DIAGRAM_3D } from '../types';
 import {
-  ALL_FORMATS, AudioBufferSource, EncodedPacketSink, EncodedVideoPacketSource, BufferSource, type WrappedCanvas, BlobSource, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output,
+  ALL_FORMATS, AudioBufferSource, StreamTarget, EncodedPacketSink, EncodedVideoPacketSource, type WrappedCanvas, BlobSource, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output,
   Quality, getFirstEncodableAudioCodec, getFirstEncodableVideoCodec,
 } from 'mediabunny';
 import type { Project } from '../types';
@@ -8,7 +7,9 @@ import { FORMATS } from '../types';
 import { masterMix, type MixInfo } from './audio';
 import { createRenderer, loadFonts, loadRare } from './render';
 import { layoutShots, segmentsOf, videoDuration } from './timeline';
-import { ensureMedia, ensureVideo, mediaBlob } from './media';
+import { ensureMedia, ensureVideo, mediaBlob, wakeImages } from './media';
+import { filmFile, type FilmFile } from './filmFile';
+import { LONG, longMix } from './longMix';
 import { toSource } from './speech';
 import { overlaySourceTime } from './overlays';
 import { validateProject } from './validate';
@@ -16,8 +17,8 @@ import { sfxEvents } from './sfx';
 import { detectLang } from './lang';
 import { setFrench } from './french';
 import { loadSegmenter } from './segment';
-import { flashes, restless, ssim } from './pictureCheck';
-import { closeParts, exportKey, foundOn, openParts, partsOf, savedFound, withFound, type PartOpts, type PartStore } from './exportParts';
+import { flashes, glance, restless, ssim, type Glance } from './pictureCheck';
+import { closeParts, exportKey, foundOn, oddParts, openParts, partsOf, savedFound, withFound, type PartOpts, type PartStore } from './exportParts';
 
 /** the video codec asked for: H.264 (plays everywhere, the default), H.265 or AV1 (same picture in a smaller file, by the graphics card when it can) */
 export type CodecPref = 'avc' | 'hevc' | 'av1';
@@ -40,6 +41,8 @@ export interface ExportOpts {
   onPicture?: (c: PictureCheck) => void;
   /** loudness of the exported mix, once measured */
   onMix?: (info: MixInfo) => void;
+  /** parts of the film that could not be joined to the others and were drawn again: how many, out of how many */
+  onRedrawn?: (n: number, of: number) => void;
   /** keep the finished parts on this computer: the same export, stopped, starts again where it was (engine/exportParts) */
   resume?: boolean;
   /** awaited between frames: pause point and a turn for the interface (production orchestrator) */
@@ -62,8 +65,8 @@ export function lightEvents(p: Project): number[] {
 export interface SyncCheck { video: number; audio: number | null; expected: number; startGap: number; ok: boolean }
 
 /** read the exported MP4 back and compare its tracks (the check a delivery department does) */
-async function checkSync(buf: ArrayBuffer, expected: number): Promise<SyncCheck> {
-  const input = new Input({ source: new BufferSource(buf), formats: ALL_FORMATS });
+async function checkSync(film: Blob, expected: number): Promise<SyncCheck> {
+  const input = open(film);
   const vt = await input.getPrimaryVideoTrack();
   const at = await input.getPrimaryAudioTrack();
   const video = vt ? await vt.computeDuration() : 0;
@@ -156,18 +159,27 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
     ...(project.overlays ?? []).flatMap((ov) => (ov.source.kind === 'image' ? [ensureMedia(ov.source.mediaId, 'image')] : [])),
   ]);
 
-  if (project.look?.parallax !== false) {
-    const { ensureLayers } = await import('./layers');
-    const full = project.shots.filter((s) => s.pageId && !s.zone && s.layout === 'full');
-    for (let i = 0; i < full.length; i++) {
-      o.onProgress(0, `Relief 2.5D ${i + 1}/${full.length}…`);
-      await ensureLayers(project, full[i]);
+  // the figure of a strong moment is always cut out; the parallax of the others only when it is on
+  const [{ ensureLayers }, { FIGURE }] = await Promise.all([import('./layers'), import('./moments')]), lifts = project.look?.parallax !== false;
+  const lifted = (s: Project['shots'][number]) => { const m = s.stage?.moment?.kind; return !!s.pageId && !s.zone && s.layout === 'full' && (lifts || (!!m && (m === 'relief' || FIGURE.has(m)))); };
+  {
+    const all = project.shots.filter(lifted);
+    // more than the memory holds: each part prepares its own, just before it is drawn
+    if (all.length <= 80) for (let i = 0; i < all.length; i++) {
+      o.onProgress(0, `Relief 2.5D ${i + 1}/${all.length}…`);
+      await ensureLayers(project, all[i]);
     }
   }
-  if (project.shots.some((s) => s.diagram && DIAGRAM_3D.includes(s.diagram.kind))) {
-    o.onProgress(0, 'Chargement des scènes 3D…');
-    const { ensure3D } = await import('./scene3d');
-    await ensure3D();
+  const line = layoutShots(project), fineOf = new Map(project.pages.map((g) => [g.id, g]));
+  /** the pages and the lifted panels of a passage, decoded and ready: nothing is ever drawn half-way */
+  const ready = async (a: number, b: number) => {
+    const here = line.filter((x) => x.end > a - 1.5 && x.start < b + 1.5);
+    await wakeImages(here.flatMap(({ shot }) => { const g = shot.pageId ? fineOf.get(shot.pageId) : null; return g ? [g.mediaId, ...(g.fine ? [g.fine] : [])] : []; }));
+    for (const { shot } of here) if (lifted(shot)) await ensureLayers(project, shot);
+  };
+  {
+    const { ensure3D, needs3D } = await import('./scene3d');
+    if (needs3D(project)) { o.onProgress(0, 'Chargement des scènes 3D…'); await ensure3D(); }
   }
   if (project.shots.some((s) => s.diagram?.visual)) {
     const { ensureViz } = await import('./viz');
@@ -194,47 +206,63 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
   sub.height = H;
   const subCtx = sub.getContext('2d', { alpha: false })!;
 
-  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
+  // a long or a heavy film goes to the disk as it is made (engine/filmFile); room is kept at its head for its index, so it plays at once wherever it is sent
+  const onDisk: FilmFile | null = duration > LONG || (mbps * 1e6 * duration) / 8 > 6e8 ? await filmFile() : null, frames = Math.round(duration * o.fps);
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: onDisk ? 'reserve' : 'in-memory' }), target: onDisk ? new StreamTarget(onDisk.to as unknown as WritableStream, { chunked: true }) : new BufferTarget() });
   // the graphics card's encoder when it has one (much faster), the software one otherwise
   const hw = await canEncode(vcodec, W, H, o.fps, mbps, 'prefer-hardware');
   const newEncoder = () => new CanvasSource(canvas, { codec: vcodec, quality, keyFrameInterval: 1, latencyMode: 'quality', ...(hw ? { hardwareAcceleration: 'prefer-hardware' as const } : {}) });
   // the parts are joined as they are, never encoded twice
   const video = new EncodedVideoPacketSource(vcodec);
   o.onEncoder?.({ codec: vcodec, mbps, hardware: hw, audio: acodec });
-  output.addVideoTrack(video, { frameRate: o.fps });
+  output.addVideoTrack(video, { frameRate: o.fps, maximumPacketCount: frames + 8 });
   let audio: AudioBufferSource | null = null;
   if (acodec) {
     audio = new AudioBufferSource({ codec: acodec, quality: aquality });
-    output.addAudioTrack(audio);
+    output.addAudioTrack(audio, { maximumPacketCount: Math.ceil((duration * 48000) / 900) + 64 });
   }
   await output.start();
 
+  /** the sound of a long film, added as the picture goes */
+  let sound: AsyncGenerator<AudioBuffer> | null = null, dropSound = async () => {}, heard = 0;
+  const hear = async (until: number) => { while (sound && heard < until) { const r = await sound.next(); if (r.done) { audio!.close(); sound = null; } else { heard += r.value.duration; await audio!.add(r.value); } } };
   let store: PartStore | null = null, mine = false;
   // small copies of what is drawn: compared with the finished file, and searched for flashes
-  const sw = Math.round(W / (o.scale === 2 ? 12 : 6)), sh = Math.round(H / (o.scale === 2 ? 12 : 6)), seen: { t: number; px: Uint8ClampedArray }[] = [], light: { t: number; px: Uint8ClampedArray }[] = [];
+  const sw = Math.round(W / (o.scale === 2 ? 12 : 6)), sh = Math.round(H / (o.scale === 2 ? 12 : 6)), seen: { t: number; px: Uint8ClampedArray }[] = [], light: ({ t: number } & Glance)[] = [];
   const small = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true })!; return (from: CanvasImageSource) => { x.drawImage(from, 0, 0, w, h); return x.getImageData(0, 0, w, h).data; }; };
   const witness = small(sw, sh), glimpse = small(32, 56);
   try {
     if (audio) {
       o.onProgress(0.01, 'Mixage et volume…');
-      const { buffer, info } = await masterMix(project, duration);
-      o.onMix?.(info);
-      await audio.add(buffer);
-      audio.close();
+      if (duration > LONG) {
+        // the voice first: long to prepare the first time, kept afterwards
+        const { prepareVoices } = await import('./audio'), { voiceWork } = await import('./media');
+        const say = setInterval(() => { const k = [...voiceWork.values()]; if (k.length) o.onProgress(0.01, `Voix : nettoyage et timbre ${Math.round(Math.min(...k) * 100)} %…`); }, 1000);
+        try { await prepareVoices(project); } finally { clearInterval(say); }
+        const m = await longMix(project, duration, 48000, (k) => o.onProgress(0.01 + 0.02 * k, `Mixage et volume ${Math.round(k * 100)} %…`), () => o.signal.aborted);
+        o.onMix?.(m.info); sound = m.play(); dropSound = m.drop;
+      } else {
+        const { buffer, info } = await masterMix(project, duration);
+        o.onMix?.(info);
+        await audio.add(buffer);
+        audio.close();
+      }
     }
-    const frames = Math.round(duration * o.fps);
     const dt = 1 / o.fps;
     let parts = partsOf(frames, o.fps);
     if (key) { store = await openParts(key, parts.length, `${vcodec} ${hw} ${W}x${H} ${mbps}`, foundOn(project), partOpts(o)); mine = !!store; }
     const blobs: (Blob | null)[] = parts.map(() => null);
-    let head: { config: VideoDecoderConfig; id: string } | null = null;
+    const idsOf = async () => { const ids: (string | null)[] = []; for (const b of blobs) ids.push(b && ((await headOf(b))?.id ?? null)); return ids; };
     // the parts of a stopped export: read back and checked before being trusted
-    if (store?.count) for (let i = 0; i < parts.length; i++) {
-      const got = await store.get(i), h = got && await headOf(got);
-      if (h && (!head || h.id === head.id)) { head ??= h; blobs[i] = got; }
+    if (store?.count) {
+      for (let i = 0; i < parts.length; i++) blobs[i] = (await store.get(i)) ?? null;
+      for (const i of oddParts(await idsOf())) blobs[i] = null;
     }
 
+    // the finished file is compared with what was drawn once a part, two hundred times at most
+    const every = Math.ceil(parts.length / 200);
     const jumpy = o.onPicture ? restless(lightEvents(project), duration) : () => false;
+    let redone = 0;
     const draw = async (only: number[]) => {
       const todo = only.flatMap((i) => Array.from({ length: parts[i][1] - parts[i][0] }, (_, k) => parts[i][0] + k)), skipped = frames - todo.length;
       // face cam frames, decoded in order with WebCodecs (frame-exact)
@@ -279,6 +307,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
       for (const i of only) {
         const part = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() }), enc = newEncoder(), first = parts[i][0];
         part.addVideoTrack(enc, { frameRate: o.fps });
+        await ready(first * dt, parts[i][1] * dt);
         await part.start();
         try {
           for (let f = first; f < parts[i][1]; f++, n0++) {
@@ -302,11 +331,11 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
               }
               ctx.globalAlpha = 1;
             } else renderer.draw(ctx, project, t, () => faceFrame, ovSource);
-            if (o.onPicture && f === (first + parts[i][1]) >> 1) seen.push({ t, px: witness(canvas) });
-            if (jumpy(t)) light.push({ t, px: glimpse(canvas) });
+            if (o.onPicture && i % every === 0 && f === (first + parts[i][1]) >> 1) seen.push({ t, px: witness(canvas) });
+            if (jumpy(t)) light.push({ t, ...glance(glimpse(canvas)) });
             await enc.add((f - first) * dt, dt);
             await o.step?.();
-            if (f % 6 === 0) o.onProgress(0.03 + 0.95 * ((skipped + n0) / frames), `Rendu image ${skipped + n0 + 1} / ${frames}${skipped ? ' · reprise' : ''}`);
+            if (f % 6 === 0) o.onProgress(0.03 + 0.95 * ((skipped + n0) / frames), `Rendu image ${skipped + n0 + 1} / ${frames}${redone ? ' · morceau refait' : skipped ? ' · reprise' : ''}`);
           }
           enc.close();
           await part.finalize();
@@ -321,19 +350,30 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
       shut(input);
     };
     await draw(blobs.flatMap((b, i) => (b ? [] : [i])));
-    // an encoder that describes its parts differently (new driver since the stop): all is drawn again, in one piece
-    const heads = await Promise.all(blobs.map((b) => headOf(b!)));
-    head = heads[0];
-    if (!head || heads.some((h) => h?.id !== head!.id)) {
-      await store?.clear(); store = null;
-      parts = [[0, frames]]; blobs.length = 0; blobs.push(null);
-      await draw([0]);
-      head = await headOf(blobs[0]!);
-      if (!head) throw new Error('La vidéo encodée est illisible : relance l’export, ou choisis un autre codec.');
+    // a part that can't be joined to the others is drawn again, alone: an hour of film is never started over for one of them.
+    // Still different: the encoder itself changed (new driver since the stop), so every part follows what it says now;
+    // and in one piece if it never says the same twice
+    const again = async (which: number[]) => {
+      const gone = (t: number) => which.some((i) => t >= parts[i][0] * dt - 1e-6 && t < parts[i][1] * dt - 1e-6);
+      for (const l of [seen, light] as { t: number }[][]) l.splice(0, l.length, ...l.filter((x) => !gone(x.t)));
+      for (const i of which) blobs[i] = null;
+      redone += which.length; o.onRedrawn?.(which.length, parts.length);
+      await draw(which);
+    };
+    let odd = oddParts(await idsOf());
+    if (odd.length) {
+      const one = odd[0]; await again(odd);
+      if ((odd = oddParts(await idsOf())).length) {
+        const now = (await headOf(blobs[one]!))?.id; await again(oddParts(await idsOf(), now));
+        if (oddParts(await idsOf()).length) { await store?.clear(); store = null; parts = [[0, frames]]; blobs.length = 0; blobs.push(null); await again([0]); }
+      }
     }
+    const film0 = await headOf(blobs[0]!);
+    if (!film0) throw new Error('La vidéo encodée est illisible : relance l’export, ou choisis un autre codec.');
     o.onProgress(0.99, 'Finalisation du MP4…');
-    let meta: EncodedVideoChunkMetadata | undefined = { decoderConfig: head.config };
+    let meta: EncodedVideoChunkMetadata | undefined = { decoderConfig: film0.config };
     for (const [i, b] of blobs.entries()) {
+      await hear(parts[i][0] * dt + 30);
       const inp = open(b!);
       try {
         for await (const pk of new EncodedPacketSink((await inp.getPrimaryVideoTrack())!).packets()) {
@@ -342,19 +382,21 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
         }
       } finally { shut(inp); }
     }
+    await hear(Infinity);
     video.close();
     await output.finalize();
   } catch (e) {
     await output.cancel().catch(() => {});
+    await onDisk?.drop(); await dropSound();
     if (mine) await closeParts(key, false);
     throw e;
   }
-  const buf = (output.target as BufferTarget).buffer!;
-  if (o.onCheck) { o.onProgress(0.995, 'Vérification son / image…'); try { o.onCheck(await checkSync(buf, duration)); } catch { /* unreadable: reported as no check */ } }
+  const film = onDisk ? await onDisk.film() : new Blob([(output.target as BufferTarget).buffer!], { type: 'video/mp4' });
+  if (o.onCheck) { o.onProgress(0.995, 'Vérification son / image…'); try { o.onCheck(await checkSync(film, duration)); } catch { /* unreadable: reported as no check */ } }
   if (o.onPicture && seen.length) {
     o.onProgress(0.997, 'Vérification de l’image…');
     try {
-      const inp = open(new Blob([buf], { type: 'video/mp4' })), sink = new CanvasSink((await inp.getPrimaryVideoTrack())!, { width: sw * 2, height: sh * 2, fit: 'fill', poolSize: 2 }), got: number[] = [];
+      const inp = open(film), sink = new CanvasSink((await inp.getPrimaryVideoTrack())!, { width: sw * 2, height: sh * 2, fit: 'fill', poolSize: 2 }), got: number[] = [];
       seen.sort((a, b) => a.t - b.t); light.sort((a, b) => a.t - b.t);
       let i = 0;
       for await (const w of sink.canvasesAtTimestamps(seen.map((x) => x.t + 0.25 / o.fps))) { if (w) got.push(ssim(seen[i].px, witness(w.canvas as CanvasImageSource), sw, sh)); i++; }
@@ -365,7 +407,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
   }
   if (mine) await closeParts(key, true);
   o.onProgress(1, 'Terminé');
-  return new Blob([buf], { type: 'video/mp4' });
+  return film;
 }
 
 /** what is said, with its times, set as printed French when the voice is French */

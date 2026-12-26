@@ -78,7 +78,7 @@ describe('case par case : la musique et les sons', () => {
 });
 
 describe('case par case : le montage entier', () => {
-  const x = withStagedFinish(edit(), 'cases');
+  const x = withStagedFinish({ ...edit(), moments: 0 }, 'cases');
   it('une case découpée par idée, rien par-dessus : ni secousse, ni flash, ni page entière', () => {
     expect(x.staging).toBe('cases'); expect(x.shots.length).toBeGreaterThan(edit().shots.length);
     for (const s of x.shots) { expect(s.stage?.plain).toBe(true); expect(s.framing).toBe('fit'); expect(s.shake).toBe(0); expect(['cut', 'glide', 'slide']).toContain(s.transition); expect(s.path!.length).toBeGreaterThan(1); expect(s.cutout).toBeUndefined(); expect(s.relief).toBeUndefined(); }

@@ -12,7 +12,18 @@ export interface Sentence { text: string; s: number; e: number; words: Word[] }
 
 const WPS = 2.6; // ~155 words / minute, a typical YouTube narration pace
 
-export function narrationWords(p: Project): Word[] {
+/** what is said depends on the voice and the script only: worked out once for each state of them, not at every change of a shot */
+const told = new WeakMap<Project['audio'], { aroll: Project['aroll']; script: Project['script']; words: Word[]; all?: ReturnType<typeof tell> }>();
+const heard = (p: Project) => {
+  let h = told.get(p.audio);
+  if (!h || h.aroll !== p.aroll || h.script !== p.script) told.set(p.audio, (h = { aroll: p.aroll, script: p.script, words: wordsOf(p) }));
+  return h;
+};
+/** (the list is shared: read it, never change it) */
+export const narrationWords = (p: Project): Word[] => heard(p).words;
+export const narration = (p: Project) => { const h = heard(p); return (h.all ??= tell(p, h.words)); };
+
+function wordsOf(p: Project): Word[] {
   const out: Word[] = [];
   // a rush: its transcript, or the pasted script laid on its voice when there is no transcript
   if (p.aroll && (p.aroll.words.length || p.script?.trim())) out.push(...timelineWords(p));
@@ -49,10 +60,16 @@ export function scriptSentences(script: string, start = 0): Sentence[] {
   });
 }
 
-export function narration(p: Project): { sentences: Sentence[]; source: 'audio' | 'script' | 'none' } {
-  const words = narrationWords(p);
+function tell(p: Project, words: Word[]): { sentences: Sentence[]; source: 'audio' | 'script' | 'none' } {
   if (words.length) {
-    const sents = sentencesOf(words).map((s) => ({ ...s, words: words.filter((w) => w.s >= s.s - 1e-3 && w.e <= s.e + 1e-3) }));
+    // the words are in order: each sentence looks at its own, not at the whole hour
+    let from = 0;
+    const sents = sentencesOf(words).map((s) => {
+      while (from > 0 && words[from - 1].s >= s.s - 1e-3) from--;
+      while (from < words.length && words[from].s < s.s - 1e-3) from++;
+      const own: Word[] = []; for (let i = from; i < words.length && words[i].s <= s.e + 1e-3; i++) if (words[i].e <= s.e + 1e-3) own.push(words[i]);
+      return { ...s, words: own };
+    });
     return { sentences: sents, source: 'audio' };
   }
   if (p.script?.trim()) return { sentences: scriptSentences(p.script), source: 'script' };

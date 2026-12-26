@@ -22,6 +22,11 @@ export function setMyGround(patch: { name?: string; id?: GroundId; tint?: string
   setChannel({ ground: g });
 }
 
+/** two ways for the set to live with the edit: the light of the panel shown, the low end of the music */
+export function setGroundLife(patch: { follow?: boolean; pulse?: boolean }): void {
+  update((p) => ({ ...p, brand: { ...(p.brand ?? {}), ...patch } }), 'ground');
+}
+
 /** another ground chosen for the project: the next ones do not start with the set any more; its name and colour are kept */
 export function leaveMyGround(): void {
   const g = getChannel().ground;

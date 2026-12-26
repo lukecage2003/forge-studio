@@ -72,9 +72,9 @@ export function ExportModal() {
     return () => { on = false; };
   }, [idle, project, quality, fps, scale, codec, burn]);
   const abort = useRef<AbortController | null>(null);
-  // room for the film twice (its parts, then the file), and a little air
+  // room for the film twice (its parts, then the file), the mixed sound of a long one (engine/longMix), and a little air
   const [short, setShort] = useState(0);
-  const need = (videoBitrate(size.W, size.H, fps, quality) / 8) * videoDuration(project) * 2 + 60;
+  const need = (videoBitrate(size.W, size.H, fps, quality) / 8) * videoDuration(project) * 2 + (videoDuration(project) > 600 ? 0.384 * videoDuration(project) : 0) + 60;
   useEffect(() => { let on = true; if (idle) void roomLeft().then((b) => on && setShort(b != null && b / 1e6 < need ? Math.max(1, Math.round(b / 1e6)) : 0)); return () => { on = false; }; }, [idle, need]);
   const f = FORMATS[project.format];
   const dur = videoDuration(project);

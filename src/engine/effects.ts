@@ -83,6 +83,13 @@ TRANSITIONS.push(
   { id: 'inkframe', label: 'Tracé de case', category: 'comic', desc: 'Une case se trace à l’encre sur le papier, l’image la remplit, puis la case s’ouvre en plein écran.', moves: false, sfx: 0.4, ease: 'linear', params: [], minDur: 0.6 },
 );
 
+// the panels themselves (engine/moments): on the channel's ground, only the picture breaks, turns or falls
+TRANSITIONS.push(
+  { id: 'eclats', label: 'La case vole en éclats', category: 'action', desc: 'La case se brise en vrais morceaux du dessin, la suivante est derrière.', moves: true, sfx: 0, ease: 'linear', minDur: 0.6, params: [] },
+  { id: 'tourne', label: 'Page qui se tourne', category: 'comic', desc: 'La page s’enroule et part, comme on tourne un comics.', moves: true, sfx: 0, ease: 'linear', minDur: 0.6, gl: 'PageTurn', params: [{ key: 'roll', label: 'Rondeur du pli', min: 0.04, max: 0.4, step: 0.01, def: 0.17 }, { key: 'lean', label: 'Inclinaison', min: -0.6, max: 0.6, step: 0.02, def: 0.24 }] },
+  { id: 'tombe', label: 'La case tombe', category: 'action', desc: 'La case suivante tombe de tout son poids, rebondit, et chasse celle d’avant.', moves: true, sfx: 0, ease: 'linear', minDur: 0.5, params: [] },
+);
+
 export const TRANSITION: Record<Transition, TransitionDef> = Object.fromEntries(TRANSITIONS.map((t) => [t.id, t])) as Record<Transition, TransitionDef>;
 
 /** a transition setting of a shot, falling back to the catalogue default */

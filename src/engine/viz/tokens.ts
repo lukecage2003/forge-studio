@@ -1,4 +1,5 @@
 import type { Diagram, Project, VisualId, VisualStyle } from '../../types';
+import { hsl, shadesOf } from '../shades';
 import type { StyleId } from '../styles';
 import { cubicBezier } from '../motion';
 import { easeOutCubic } from '../../lib/util';
@@ -98,12 +99,33 @@ export function contrast(a: string, b: string) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
+const alike = (a: string, b: string) => { const x = hsl(a), y = hsl(b), d = Math.abs(x[0] - y[0]); return Math.min(d, 360 - d) < 28 && y[1] > 0.12; };
+
+/** the colour, carried towards the dark or the light end of its shades until it reads on this ground */
+function legible(hex: string, end: string, bg: string, min = 4.5): string {
+  let out = hex;
+  for (let k = 0.1; contrast(out, bg) < min && k <= 1.01; k += 0.1) out = mix(hex, end, Math.min(1, k));
+  return out;
+}
+/** a whole system in the shades of the channel's colour: its golds, its reds and its sepia go; the red of an enemy and the green of an ally stay, they mean something */
+function inShades(id: VisualId, c: Visual['color'], hex: string): Visual['color'] {
+  const s = shadesOf(hex), on = (a: string, dark: string, pale: string) => (contrast(a, dark) >= contrast(a, pale) ? dark : pale), far = mix(s.deep, s.night, 0.72);
+  if (id === 'cinema') { const accent = legible(hex, s.ice, c.bg); return { ...c, accent, accent2: s.ice, onAccent: on(accent, '#0a0a0c', '#ffffff') }; }
+  if (id === 'editorial') return { ...c, bg: mix(s.ice, '#ffffff', 0.45), bg2: s.deep, accent: hex, accent2: mix(s.deep, s.night, 0.5), onAccent: on(hex, c.ink, '#ffffff') };
+  const paper = id === 'science' ? c : { ...c, bg: mix(s.ice, '#c6ccd2', 0.5), surface: '#f8fafc', ink: '#141c26', muted: '#46535f' };
+  const accent = legible(s.deep, s.night, paper.bg), out = { ...paper, accent, accent2: far, onAccent: on(accent, '#0a0a0c', '#f8fafc') };
+  return id === 'science' ? out : { ...out, bg2: mix(paper.bg, s.deep, 0.22), line: mix(paper.bg, s.night, 0.42) };
+}
+
 /** the system of a scene with its own changes; a chosen colour keeps readable text on it */
 export function resolveVisual(id: VisualId, st: VisualStyle = {}): Visual {
   const v = VISUALS[id];
-  if (!st.accent && !st.bg && !st.size) return v;
-  const color = { ...v.color };
-  if (st.accent) { color.accent = st.accent; color.onAccent = contrast(st.accent, '#ffffff') > contrast(st.accent, '#101010') ? '#ffffff' : '#101010'; }
+  if (!st.accent && !st.bg && !st.size && !st.tones) return v;
+  const color = st.tones ? inShades(id, v.color, st.tones) : { ...v.color };
+  if (st.accent) { color.accent = st.accent; color.onAccent = contrast(st.accent, '#ffffff') > contrast(st.accent, '#101010') ? '#ffffff' : '#101010';
+    // two colours that tell two camps apart must not look alike
+    if (alike(st.accent, color.accent2)) color.accent2 = contrast(color.bg, '#ffffff') > 7 ? shadesOf(st.accent).ice : color.bg2;
+  }
   if (st.bg) {
     const dark = contrast(st.bg, '#ffffff') > contrast(st.bg, '#101010');
     color.bg = st.bg;

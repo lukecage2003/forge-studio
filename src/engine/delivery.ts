@@ -1,6 +1,4 @@
 import type { Project } from '../types';
-import { measureLoudness } from './loudness';
-import { onPhone } from './mixCheck';
 import { differ, frozenRuns, sharpness } from './pictureCheck';
 
 /**
@@ -142,9 +140,9 @@ export async function analyzeFile(blob: Blob, onProgress?: (p: number) => void):
     videoCodec: (vt && (await vt.getCodecParameterString())) ?? '?', audioCodec: at ? ((await at.getCodecParameterString()) ?? at.codec ?? '?') : null, sampleRate: at?.sampleRate ?? null,
     black: [], lufs: null, truePeakDb: null, clipped: 0, silentStart: 0,
   };
-  // picture: a small frame every 0.2 s
+  // picture: a small frame every 0.2 s; every second in a long film, where each part has its own key image (an hour is then read in a few minutes)
   if (vt) {
-    const step = 0.2, sink = new CanvasSink(vt, { width: 48, height: 85, fit: 'fill', poolSize: 2 });
+    const step = duration > 600 ? 1 : 0.2, sink = new CanvasSink(vt, { width: 48, height: 85, fit: 'fill', poolSize: 2 });
     const times = Array.from({ length: Math.max(1, Math.floor(duration / step)) }, (_, i) => i * step);
     const samples: { t: number; luma: number }[] = [], moves: { t: number; diff: number }[] = [];
     let i = 0, before: Uint8ClampedArray | null = null;
@@ -160,31 +158,30 @@ export async function analyzeFile(blob: Blob, onProgress?: (p: number) => void):
   // sound: the whole track
   if (at) {
     const sink = new AudioBufferSink(at);
-    const parts: Float32Array[][] = [];
-    let sr = at.sampleRate, n = 0;
+    // measured as it is read, five seconds at a time: an hour of sound is never held whole
+    const { yieldToUI } = await import('./resources'), { PhoneMeter } = await import('./mixCheck');
+    let sr = at.sampleRate, phone: InstanceType<typeof PhoneMeter> | null = null, got: Float32Array[][] = [], n = 0, before: Float32Array[] = [], tp = -Infinity, quiet = 0, begun = false;
+    const thr = 10 ** (-50 / 20);
+    const take = async () => {
+      if (!n) return;
+      const ch = got[0].map((_, c) => { const out = new Float32Array(n); let o = 0; for (const p of got) { out.set(p[c], o); o += p[c].length; } return out; });
+      (phone ??= new PhoneMeter(sr)).feed(ch);
+      report.clipped += clippedSamples(ch);
+      // overlapping by the length of the filter, on both sides of the seam
+      tp = Math.max(tp, truePeakDb(ch.map((c, i) => { const b = before[i]; if (!b) return c; const o = new Float32Array(b.length + c.length); o.set(b); o.set(c, b.length); return o; })));
+      before = ch.map((c) => c.slice(-4 * TAPS));
+      if (!begun) { let k = 0; while (k < n && Math.abs(ch[0][k]) < thr) k++; quiet += k; begun = k < n; }
+      got = []; n = 0; await yieldToUI();
+    };
     for await (const { buffer } of sink.buffers()) {
       sr = buffer.sampleRate;
-      parts.push(Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c).slice()));
-      n += buffer.length;
+      got.push(Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c).slice())); n += buffer.length;
+      if (n >= sr * 5) await take();
     }
-    const nc = parts[0]?.length ?? 0;
-    const ch = Array.from({ length: nc }, (_, c) => { const out = new Float32Array(n); let o = 0; for (const p of parts) { out.set(p[c], o); o += p[c].length; } return out; });
-    if (nc) {
-      report.lufs = measureLoudness(ch, sr).integrated;
-      // in 5 s pieces (overlapping by the filter length), the interface gets a turn between them
-      const { yieldToUI } = await import('./resources');
-      let tp = -Infinity;
-      for (let o = 0; o < n; o += sr * 5) {
-        tp = Math.max(tp, truePeakDb(ch.map((c) => c.subarray(Math.max(0, o - 2 * TAPS), Math.min(n, o + sr * 5 + 2 * TAPS)))));
-        await yieldToUI();
-      }
-      report.truePeakDb = tp;
-      report.clipped = clippedSamples(ch);
-      await yieldToUI();
-      report.phone = onPhone(ch, sr);
-      const thr = 10 ** (-50 / 20);
-      let k = 0; while (k < n && Math.abs(ch[0][k]) < thr) k++;
-      report.silentStart = k / sr;
+    await take();
+    if (phone) {
+      const heard = (phone as InstanceType<typeof PhoneMeter>).result();
+      report.lufs = heard.full; report.truePeakDb = tp; report.phone = { low: heard.low, mono: heard.mono }; report.silentStart = quiet / sr;
     }
   }
   (input as unknown as { dispose?: () => void }).dispose?.();

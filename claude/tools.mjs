@@ -12,7 +12,9 @@ const SHOW = z.object({
   forme: z.enum(['cercle', 'fleche', 'trait']).optional().describe('cercle : l’entoure ; fleche : pour une chose longue ou grande ; trait : souligne des mots écrits. Sans réponse, Forge choisit'),
   mots: z.string().max(120).describe('Les mots de la phrase qui en parlent, recopiés ; le trait commence au dernier'),
 }).describe('Un détail à montrer à la main dans la première case');
-const STYLE = z.enum(['seule', 'duo', 'pile', 'regard', 'detail', 'plein', 'mur']).describe('seule : la case seule (la base). duo : deux cases face à face. pile : les cases s’empilent. regard : gros plan sur les yeux. detail : la case puis son détail agrandi. plein : la case remplit tout l’écran. mur : plusieurs cases d’un coup');
+const STYLE = z.enum(['seule', 'duo', 'pile', 'regard', 'detail', 'plein', 'mur', 'rafale', 'suite']).describe('seule : la case seule (la base). duo : deux cases face à face. pile : les cases s’empilent. regard : gros plan sur les yeux. detail : la case puis son détail agrandi. plein : la case remplit tout l’écran. mur : plusieurs cases d’un coup. rafale : plusieurs cases très vite, une énumération ou une montée. suite : la caméra passe d’une case à la suivante sans couper');
+const MOMENT = z.enum(['aucun', 'sort', 'trainee', 'bruit', 'mot', 'mot3d', 'titre', 'numero', 'relief', 'eclats', 'tourne', 'tombe']).describe('Le moment fort de la case, deux ou trois par minute au plus. sort : le héros sort de sa case. trainee : traînée de vitesse. bruit : le bruit dessiné jaillit. mot : le mot fort, géant, derrière le héros. mot3d : le mot en relief. titre : le titre rempli par le dessin. numero : le numéro s’ouvre en 3D. relief : la case se creuse. eclats : la case précédente vole en éclats. tourne : la page se tourne. tombe : la case tombe de tout son poids');
+const AIR = z.array(z.enum(['casse', 'tremble', 'doux', 'pluie', 'neige', 'braises', 'etouffee', 'echo', 'sans_batterie'])).max(4).describe('L’ambiance de la case, à la place de celle qu’elle a ([] : aucune). casse, tremble ou doux : le bord (colère, peur, souvenir). pluie, neige ou braises. etouffee : la musique passe sous l’eau. echo : le dernier mot résonne. sans_batterie : la batterie s’arrête juste avant');
 
 export const TOOLS = [
   { name: 'forge_etat', title: 'Où en est la vidéo', annotations: LOOK,
@@ -44,8 +46,8 @@ export const TOOLS = [
     description: 'Les vraies images de la vidéo finie, 8 plans par planche, avec le numéro du plan, son heure et les mots dits à ce moment. À regarder en entier après forge_monter pour trouver ce qui ne va pas. « heures » donne au contraire l’image exacte à quelques instants.',
     input: z.object({ plans: z.array(z.number().int().min(1)).max(16).optional().describe('Numéros des plans, ex. [1,2,3,4,5,6,7,8] ; 16 au plus par appel'), heures: z.array(z.number().min(0)).max(6).optional().describe('Instants en secondes') }) },
   { name: 'forge_corriger', title: 'Corriger des plans', annotations: ACT,
-    description: 'Change un ou plusieurs plans du montage sans refaire le reste : une autre case, un autre style, un autre mouvement. Regarde ensuite le résultat avec forge_voir_montage.',
-    input: z.object({ corrections: z.array(z.object({ plan: z.number().int().min(1).describe('Numéro du plan donné par forge_voir_montage'), case: CASE.optional(), style: STYLE.optional(), mouvement: MOVE.optional(), montrer: SHOW.optional(), raison: z.string().max(160).optional() })).min(1).max(40) }) },
+    description: 'Change un ou plusieurs plans du montage sans refaire le reste : une autre case, un autre style, un autre mouvement, un moment fort, une ambiance. Regarde ensuite le résultat avec forge_voir_montage.',
+    input: z.object({ corrections: z.array(z.object({ plan: z.number().int().min(1).describe('Numéro du plan donné par forge_voir_montage'), case: CASE.optional(), style: STYLE.optional(), moment: MOMENT.optional(), ambiance: AIR.optional(), mouvement: MOVE.optional(), montrer: SHOW.optional(), raison: z.string().max(160).optional() })).min(1).max(40) }) },
   { name: 'forge_reglage', title: 'Un réglage de Forge', annotations: ACT,
     description: 'Une action de Forge : annuler la dernière étape, changer le format, la vitesse de la voix, mélanger les styles, ouvrir l’export pour la personne… Sans « action », donne la liste.',
     input: z.object({ action: z.string().optional().describe('Identifiant pris dans la liste') }) },
@@ -64,7 +66,8 @@ Méthode :
    - quand la phrase attire l’œil sur un détail (« regarde sa main », un indice, un symbole), ajoute « montrer » : un trait fait main l’entoure au mot dit. Rare : une phrase sur cinq au plus, plus souvent dans une théorie ;
    - deux phrases de suite prennent deux cases différentes, sauf si elles parlent de la même image ;
    - n’utilise pas une couverture, une page de crédits ou une publicité, sauf si la phrase en parle ;
-   - varie les mouvements selon ce qui est raconté ; « seule » reste la base, un autre style toutes les 3 ou 4 phrases au plus, quand l’histoire le demande : duo pour une opposition, pile pour une montée, regard pour une décision, detail pour un indice, plein pour un choc, mur pour une foule ou un bilan ;
+   - varie les mouvements selon ce qui est raconté ; « seule » reste la base, un autre style toutes les 3 ou 4 phrases au plus, quand l’histoire le demande : duo pour une opposition, pile pour une montée, regard pour une décision, detail pour un indice, plein pour un choc, mur pour une foule ou un bilan, rafale pour une énumération, suite pour une action qui s’enchaîne ;
+   - Forge pose déjà les moments forts (case qui vole en éclats, héros qui sort de sa case…) d’après l’histoire : après forge_monter, n’en déplace un avec « moment » que s’il tombe à côté du vrai grand instant ;
    - doute : regarde la case seule en grand avant de choisir.
 4. forge_monter, puis forge_etat « attendre ».
 5. forge_voir_montage pour TOUS les plans. Pour chacun : l’image montre-t-elle ce qui est dit à cet instant ? Le visage ou l’action est-il bien cadré ? Deux plans voisins se ressemblent-ils trop ? Corrige avec forge_corriger, puis regarde de nouveau ce que tu as changé.

@@ -1,4 +1,5 @@
 import { DIAGRAM_3D, type DiagramItem, type DiagramKind, type FxItem, type FxKind } from './types';
+import { BLUE, wasYellow } from './engine/shades';
 import { findPlace, visualFor } from './engine/viz';
 import { WALL } from './engine/viz/wall';
 import { CINE_BY, type CineId } from './engine/cine';
@@ -10,7 +11,7 @@ import { getAudio, getImage, importAudio, importImage, importVideo } from './eng
 import { bestPlace, chooseCorner, detailOf } from './engine/overlays';
 import { createRenderer, fullView } from './engine/render';
 import { cachedLines, readLines } from './engine/paddleOcr';
-import { lettersFrom } from './lib/letters';
+import { lettered } from './lib/letters';
 import { cachedDetection } from './engine/panelAI';
 import { cutPage } from './engine/detect';
 import { filesToPages } from './engine/importers';
@@ -28,6 +29,7 @@ import { informative } from './lib/mediaLibrary';
 import { layoutShots } from './engine/timeline';
 import { fixRepeats, insertAtTime, suggestionElement } from './engine/suggest';
 import { toast } from './components/Toast';
+import { ownWords } from './engine/takes';
 
 
 /** Pages from images, PDF or CBZ files; panels are cut right away (with a safe fallback). */
@@ -137,7 +139,7 @@ export function applyPageAnalysis(pageIds: string[], cuts: Map<string, PageCut &
       pg.cutBy = cut.by;
       if (cut.doubt && cut.rects.length > 2) pg.orderDoubt = cut.doubt;
       pg.bubbles = cut.bubbles;
-      { const det = cachedDetection(pg.mediaId); if (det) pg.letters = lettersFrom(det); }
+      { const det = cachedDetection(pg.mediaId); if (det) Object.assign(pg, lettered(pg, det)); }
       pg.analysing = undefined;
       kinds[cls.kind] = (kinds[cls.kind] ?? 0) + 1;
       const whole = cls.kind === 'cover' || cls.kind === 'variant' || cls.kind === 'title' || cls.kind === 'splash' || cls.kind === 'text' || cls.kind === 'ad' || cls.kind === 'blank';
@@ -703,7 +705,7 @@ export async function prepareMotion(opts: { quiet?: boolean; step?: (i: number, 
   const { ensureLayers } = await import('./engine/layers');
   const { withLetters } = await import('./lib/letters');
   // the lettering of every page shown: subtitles keep off it
-  { const seen = await withLetters(getState().project); amend((x) => (seen.pages.some((g) => g.letters && !x.pages.find((q) => q.id === g.id)?.letters) ? { ...x, pages: x.pages.map((q) => (q.letters ? q : { ...q, ...(seen.pages.find((g) => g.id === q.id)?.letters ? { letters: seen.pages.find((g) => g.id === q.id)!.letters } : {}) })) } : x)); }
+  { const seen = await withLetters(getState().project), got = new Map(seen.pages.map((g) => [g.id, g])), missing = (g: Project['pages'][number]) => !g.letters && !!got.get(g.id)?.letters; amend((x) => (x.pages.some(missing) ? { ...x, pages: x.pages.map((g) => (missing(g) ? { ...g, letters: got.get(g.id)!.letters, noises: got.get(g.id)!.noises } : g)) } : x)); }
   const p = getState().project;
   // balloons: one detection per page
   const withBalloons = new Map<string, Rect[]>();
@@ -726,14 +728,27 @@ export async function prepareMotion(opts: { quiet?: boolean; step?: (i: number, 
   // only a real change becomes an undo step (otherwise Ctrl+Z after an edit would seem to do nothing)
   const changed = (s: Shot) => withBalloons.has(s.id) && JSON.stringify(s.balloons ?? null) !== JSON.stringify(withBalloons.get(s.id) ?? null);
   amend((x) => (x.shots.some(changed) ? { ...x, shots: x.shots.map((s) => (changed(s) ? { ...s, balloons: withBalloons.get(s.id) } : s)) } : x));
+  // the strong moments made of a figure: each one is really cut out, or another is chosen in its place
+  if (p.staging === 'cases') {
+    const { settleMoments } = await import('./engine/momentsSettle'), before = getState().project, after = await settleMoments(before, opts.step);
+    if (after !== before) amend((x) => (x.shots === before.shots ? { ...x, shots: after.shots, audio: after.audio, subtitles: after.subtitles } : x));
+  }
   if (p.look?.parallax === false) return;
-  const todo = getState().project.shots.filter((s) => s.pageId && !s.zone && s.layout === 'full').slice(0, 120);
+  const todo = getState().project.shots.filter((s) => s.pageId && !s.zone && s.layout === 'full');
   for (let i = 0; i < todo.length; i++) {
     await opts.step?.(i, todo.length);
     if (!opts.quiet) setUI({ busy: `Relief 2.5D ${i + 1}/${todo.length}…` });
     await ensureLayers(getState().project, todo[i], (pr) => !opts.quiet && setUI({ busy: `Modèle de profondeur… ${Math.round(pr * 100)} %` }));
   }
   if (!opts.quiet) setUI({ busy: null });
+}
+
+/** how many strong moments the edit holds (engine/moments); those set by hand stay, one undo step */
+export async function setMoments(level: 0 | 1 | 2) {
+  const { withMoments } = await import('./engine/staging');
+  update((p) => withMoments({ ...p, moments: level }));
+  toast(level ? 'Moments forts choisis : Forge vérifie que chaque personnage peut bien sortir de sa case.' : 'Moments forts retirés, sauf ceux que tu as choisis toi-même.');
+  if (level) await prepareMotion({ quiet: true });
 }
 
 /* ------------------------------------------------- script suggestions */
@@ -918,7 +933,7 @@ export function splitAtPlayhead(): boolean {
     const c = project.audio.find((x) => x.id === sel.id);
     if (!c || !inside(c.start, c.duration)) { toast('Place le curseur dans le son à couper.', 'error'); return false; }
     const a = t - c.start;
-    update((p) => ({ ...p, audio: p.audio.flatMap((x) => (x.id === c.id ? [{ ...x, duration: a, fadeOut: 0.05 }, { ...x, id: uid('a_'), start: t, offset: x.offset + a, duration: x.duration - a, fadeIn: 0.05, words: x.words }] : [x])) }));
+    update((p) => ({ ...p, audio: p.audio.flatMap((x) => (x.id === c.id ? [ownWords({ ...x, duration: a, fadeOut: 0.05 }), ownWords({ ...x, id: uid('a_'), start: t, offset: x.offset + a, duration: x.duration - a, fadeIn: 0.05 })] : [x])) }));
     return true;
   }
   if (sel.kind === 'fx') {
@@ -1062,7 +1077,7 @@ export async function nextEpisode(): Promise<void> {
  * named characters and the conclusion, in their order, as a new project (the long
  * one is untouched). Pictures, voice, subtitles and overlays follow the cut.
  */
-export async function makeShortVersion(target = 45, o: { p?: Project; ranges?: { s: number; e: number; why: string }[]; name?: string; quiet?: boolean } = {}): Promise<boolean> {
+export async function makeShortVersion(target = 45, o: { p?: Project; ranges?: { s: number; e: number; why: string }[]; name?: string; quiet?: boolean; /** where the music starts, seconds of the long video */ musicAt?: number } = {}): Promise<boolean> {
   const p = o.p ?? getState().project;
   if (p.aroll) { toast('Version courte : pour l’instant, les vidéos en voix off seulement (pas encore avec un rush face caméra).', 'error'); return false; }
   const { shortRanges } = await import('./engine/polish');
@@ -1081,35 +1096,53 @@ export async function makeShortVersion(target = 45, o: { p?: Project; ranges?: {
       const s0 = Math.max(c.start, r.s), e0 = Math.min(c.start + c.duration, r.e);
       if (e0 - s0 > 0.05) audio.push({ ...c, id: uid('a_'), start: map(s0), offset: c.offset + (s0 - c.start), duration: e0 - s0, fadeIn: 0.03, fadeOut: 0.05 });
     }
-    for (const sb of p.subtitles) if (sb.s >= r.s - 0.05 && sb.e <= r.e + 0.05) subtitles.push({ ...sb, s: map(sb.s), e: map(sb.e), words: sb.words.map((w) => ({ ...w, s: map(w.s), e: map(w.e) })) });
+    // a line across the cut keeps the words that are still said
+    for (const sb of p.subtitles) {
+      const words = sb.words.filter((w) => w.s >= r.s - 0.08 && w.e <= r.e + 0.08), whole = sb.words.length ? words.length === sb.words.length : sb.s >= r.s - 0.05 && sb.e <= r.e + 0.05;
+      if (whole) subtitles.push({ ...sb, s: Math.max(at, map(sb.s)), e: Math.min(at + r.e - r.s, map(sb.e)), words: sb.words.map((w) => ({ ...w, s: map(w.s), e: map(w.e) })) });
+      else if (words.length) subtitles.push({ ...sb, text: words.map((w) => w.w).join(' '), s: Math.max(at, map(words[0].s)), e: Math.min(at + r.e - r.s, map(words[words.length - 1].e)), words: words.map((w) => ({ ...w, s: map(w.s), e: map(w.e) })) });
+    }
     for (const o of p.overlays ?? []) { const s0 = Math.max(o.start, r.s), e0 = Math.min(o.start + o.duration, r.e); if (e0 - s0 > 0.3) overlays.push({ ...o, id: uid('ov_'), start: map(s0), duration: e0 - s0, soundClip: undefined }); }
     at += r.e - r.s;
   }
   const music = p.audio.find((c) => c.kind === 'music');
-  if (music) audio.push({ ...music, id: uid('a_'), start: 0, duration: Math.min(at, music.sourceDuration - music.offset), fadeOut: 1.5 });
+  // a trailer opens on the music of its strongest passage, not on the first quiet bars
+  const offset = music ? Math.min(Math.max(0, music.offset + (o.musicAt ?? 0)), Math.max(0, music.sourceDuration - at)) : 0;
+  if (music) audio.push({ ...music, id: uid('a_'), start: 0, offset, duration: Math.min(at, music.sourceDuration - offset), fadeOut: o.musicAt === undefined ? 1.5 : 0.25 });
   const { openAsNewProject } = await import('./lib/studio');
   // a Short loops on itself (engine/pro)
   const { withFormat } = await import('./engine/staging');
-  await openAsNewProject(withFormat({ ...p, name: o.name ?? `${p.name} (version courte)`, shots, audio, subtitles, overlays, fx: [], storyboard: undefined, loopEnd: true }, '9:16'));
+  await openAsNewProject(withFormat({ ...p, name: o.name ?? `${p.name} (version courte)`, shots, audio, subtitles, overlays, fx: [], storyboard: undefined, musicCurve: undefined, emphasis: undefined, loopEnd: true }, '9:16'));
   if (!o.quiet) toast(`Version courte : ${at.toFixed(0)} s, ${ranges.length} passages (${[...new Set(ranges.map((r) => r.why))].join(', ')}). La version longue n’est pas modifiée.`);
   return true;
 }
 
 
-/* ---------------------------------------------------------------- the channel's look: black and yellow */
-/** the channel's art direction applied to a project: yellow accent (keywords, progress bar, titles), white
- * subtitles outlined in black with yellow keywords, ink diagrams with yellow captions, black and yellow brand */
+/** fifteen seconds that make people want the rest, from the finished edit, as a new project (engine/trailer) */
+export async function makeTrailer(): Promise<boolean> {
+  const p = getState().project, [{ trailerRanges }, { energyAt, energyOf }] = await Promise.all([import('./engine/trailer'), import('./engine/energy')]), ranges = trailerRanges(p);
+  if (!ranges.length) { toast('Bande-annonce : il faut une vidéo montée, avec sa voix transcrite (au moins quelques phrases).', 'error'); return false; }
+  const e = energyOf(p), total = ranges.reduce((t, r) => t + r.e - r.s, 0), best = ranges.reduce((a, b) => (energyAt(e, (b.s + b.e) / 2) > energyAt(e, (a.s + a.e) / 2) ? b : a));
+  // what is played under the strongest passage falls on it again
+  const before = ranges.slice(0, ranges.indexOf(best)).reduce((t, r) => t + r.e - r.s, 0), done = await makeShortVersion(15, { ranges, name: `${p.name} (bande-annonce)`, quiet: true, musicAt: Math.max(0, best.s - before - (p.audio.find((c) => c.kind === 'music')?.start ?? 0)) });
+  if (done) toast(`Bande-annonce : ${total.toFixed(0)} s, ${ranges.length} passages, elle s’arrête sur ${ranges[ranges.length - 1].why === 'juste avant le grand moment' ? 'ce qui précède le grand moment' : 'une question laissée ouverte'}. La vidéo complète n’est pas modifiée.`);
+  return done;
+}
+
+/* ---------------------------------------------------------------- the channel's look: blue on night */
+/** the channel's art direction applied to a project: blue accent (keywords, progress bar, titles), white
+ * subtitles outlined in black with blue keywords, ink diagrams with ice captions, and the shades of blue behind the panels */
 export function withMyDA(p: Project): Project {
   return {
-    ...p, accent: '#FFD400', diagramStyle: 'encre',
-    // simple subtitles, the spoken word in yellow, on printed paper (never the blurred page, never a black screen)
+    ...p, accent: BLUE.accent, diagramStyle: 'encre',
+    // simple subtitles, the spoken word in blue, on printed paper (never the blurred page, never a black screen)
     subtitleStyle: { ...p.subtitleStyle, preset: 'tiktok', keywords: true, mode: 'vivant' },
     background: p.background === 'blur' || p.background === 'color' ? 'paper' : p.background,
-    brand: { ...(p.brand ?? {}), bg: '#0B0B0B', ink: '#FFD400' },
+    brand: { ...(p.brand ?? {}), bg: BLUE.bg, ink: BLUE.accent, ...(p.brand?.tint && !wasYellow(p.brand.tint) ? {} : { tint: BLUE.accent }), shades: true, pulse: p.brand?.pulse ?? true },
   };
 }
 export const myDAForNewProjects = () => { try { return localStorage.getItem('forge.myDA') !== 'off'; } catch { return true; } };
-export function applyMyDA() { update((x) => withMyDA(x)); toast('DA noir et jaune appliquée (accent, sous-titres simples, fond papier, schémas, couleurs de la chaîne) — annulable avec Ctrl+Z.'); }
+export function applyMyDA() { update((x) => withMyDA(x)); toast('Charte bleue appliquée (accent, sous-titres simples, schémas, décor et couleurs de la chaîne) — annulable avec Ctrl+Z.'); }
 
 /** pro finish on the current edit (engine/pro): one undo step, only untouched auto shots change */
 export async function applyProFinish() {

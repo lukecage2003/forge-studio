@@ -9,6 +9,7 @@ export function voiceOf(p: Project): VoiceProcessing {
 import { segmentsOf } from './timeline';
 import { loadSfxPack, scheduleSfx } from './sfx';
 import { scheduleBeds } from './ambience';
+import { soundPlan, withoutDrums } from './soundMoments';
 
 type KF = [number, number];
 
@@ -82,6 +83,51 @@ function applyKfs(param: AudioParam, kfs: KF[], t0: number, T0: number) {
   for (const [t, v] of kfs) if (t > t0) param.linearRampToValueAtTime(v, T0 + (t - t0));
 }
 
+/** the music heard as through a wall: the high end closes in a third of a second, and opens again */
+function hushKfs(param: AudioParam, spans: [number, number][], t0: number, T0: number) {
+  const k: KF[] = [[0, 20000]];
+  for (const [a, b] of spans) k.push([Math.max(0, a - 0.12), 20000], [a + 0.22, 620], [Math.max(a + 0.23, b - 0.1), 620], [b + 0.3, 20000]);
+  // the ear hears pitch as ratios: each ramp is an exponential one
+  const at = valueAt(k, t0); param.setValueAtTime(Math.max(40, at), T0);
+  for (const [t, v] of k) if (t > t0) param.exponentialRampToValueAtTime(v, T0 + (t - t0));
+}
+
+/* ---- the drums that stop: the passage of the music without them is worked out once, before it is played */
+const SWAP = 0.03;
+interface Break { at: number; len: number; buf: AudioBuffer }
+const dryMusic = new Map<string, AudioBuffer>();
+function spansOf(p: Project, c: AudioClip): { at: number; len: number; key: string; from: number }[] {
+  return c.kind !== 'music' ? [] : soundPlan(p).drums.flatMap(([a, b]) => { const at = Math.max(a, c.start), z = Math.min(b, c.start + c.duration), from = c.offset + at - c.start; return z - at < 0.8 ? [] : [{ at, len: z - at, from, key: `${c.mediaId}:${from.toFixed(3)}:${(z - at).toFixed(3)}` }]; });
+}
+const breaksOf = (p: Project, c: AudioClip): Break[] => spansOf(p, c).flatMap((s) => { const buf = dryMusic.get(s.key); return buf ? [{ at: s.at, len: s.len, buf }] : []; });
+/** the passages without drums this edit asks for, made ready */
+export async function prepareBreaks(p: Project) {
+  for (const c of p.audio) for (const s of spansOf(p, c)) {
+    if (dryMusic.has(s.key)) continue;
+    const src = getAudio(c.mediaId); if (!src) continue;
+    // a little more on both sides: the edges of the picture of the sound are less sure
+    const sr = src.sampleRate, pad = Math.round(0.25 * sr), a = Math.round(s.from * sr), n = Math.round(s.len * sr), from = Math.max(0, a - pad), to = Math.min(src.length, a + n + pad);
+    if (to - from < sr / 2) continue;
+    const cut = Array.from({ length: Math.min(2, src.numberOfChannels) }, (_, i) => src.getChannelData(i).slice(from, to)), out = withoutDrums(cut, sr), buf = new AudioBuffer({ length: n, numberOfChannels: out.length, sampleRate: sr });
+    out.forEach((x, i) => buf.copyToChannel(new Float32Array(x.subarray(a - from, a - from + n)), i));
+    if (dryMusic.size > 40) dryMusic.delete(dryMusic.keys().next().value!);
+    dryMusic.set(s.key, buf);
+    await new Promise((r) => setTimeout(r));
+  }
+}
+
+/**
+ * Where a sound already playing is taken up again: the browser rounds the place it reads from to a whole sample of the
+ * FILE, so between a 44.1 kHz file and a 48 kHz mix it would come back a fraction of a sample away. A place where both
+ * grids meet (at most a few milliseconds later) gives exactly the sound that would have been there: that is what lets
+ * engine/longMix put its minutes end to end.
+ */
+export function takenUp(begin: number, t0: number, file: number, mix: number): number {
+  if (t0 <= begin) return begin;
+  let a = Math.round(file), b = Math.round(mix); while (b) [a, b] = [b, a % b];
+  return begin + Math.ceil((t0 - begin) * a - 1e-6) / a;
+}
+
 /**
  * Schedule every clip of the project on `ctx`, as if timeline time `t0` happens at context time `T0`.
  * Returns the created source nodes so preview playback can stop them.
@@ -93,13 +139,13 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
   const radioReady = (id?: string) => !!id && voiceReady(id, voiceOf(p));
   const vpre = voiceOf(p).preset;
   const voiceIn = o.raw ? dest : vpre === 'natural' || (vpre === 'radio' && !radioReady(p.aroll?.mediaId ?? p.audio.find((c) => c.kind === 'voice')?.mediaId)) ? voiceChain(ctx, dest) : dest;
-  const vp = voiceOf(p);
+  const vp = voiceOf(p), plan = soundPlan(p), grid = (t: number) => Math.round(t * ctx.sampleRate) / ctx.sampleRate;
   for (const c of p.audio) {
     const buf = c.kind === 'voice' ? (o.raw ? getAudio(c.repairedFrom ?? c.mediaId) ?? getAudio(c.mediaId) : voiceBuffer(c.mediaId, vp)) : getAudio(c.mediaId);
     if (!buf) continue;
-    const end = Math.min(c.start + c.duration, until);
-    if (end <= t0) continue;
-    const from = Math.max(c.start, t0);
+    const begin = grid(c.start), end = Math.min(c.start + c.duration, until), from = takenUp(begin, t0, buf.sampleRate, ctx.sampleRate);
+    // over already, or not begun when the passage ends (a sound laid after the last image would stop the export)
+    if (end <= from) continue;
     const src = ctx.createBufferSource();
     src.buffer = buf;
     const g = ctx.createGain();
@@ -118,9 +164,38 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
       tail.connect(dg);
       tail = dg;
     }
+    if (c.kind === 'music') {
+      if (plan.hush.length) { const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5; hushKfs(lp.frequency, plan.hush, t0, T0); tail.connect(lp); tail = lp; }
+      // a few seconds without the drums: the same music, passed from one to the other in a thirtieth of a second
+      const dry = breaksOf(p, c).filter((b) => b.at + b.len > t0 && b.at < until);
+      if (dry.length) {
+        const main = ctx.createGain(), into = g; src.disconnect(); src.connect(main); main.connect(into);
+        applyKfs(main.gain, dry.flatMap((b): KF[] => [[b.at, 1], [b.at + SWAP, 0], [b.at + b.len - 0.004, 0], [b.at + b.len, 1]]), t0, T0);
+        for (const b of dry) {
+          const s2 = ctx.createBufferSource(), g2 = ctx.createGain(), at = grid(b.at), a = takenUp(at, t0, b.buf.sampleRate, ctx.sampleRate), z = Math.min(b.at + b.len, until);
+          if (z <= a) continue;
+          s2.buffer = b.buf; applyKfs(g2.gain, [[b.at, 0], [b.at + SWAP, 1], [b.at + b.len - 0.004, 1], [b.at + b.len, 0]], t0, T0);
+          s2.connect(g2); g2.connect(into); s2.start(T0 + (a - t0), a - at, z - a); nodes.push(s2);
+        }
+      }
+    }
     tail.connect(c.kind === 'voice' ? voiceIn : dest);
-    src.start(T0 + (from - t0), c.offset + (from - c.start), end - from);
+    src.start(T0 + (from - t0), c.offset + (from - begin), end - from);
     nodes.push(src);
+  }
+  // the last word again, further and further, gone before the next one
+  if (!o.raw) for (const x of plan.echo) {
+    const buf = voiceBuffer(x.clip.mediaId, vp);
+    if (!buf || x.until <= t0 || x.s >= until) continue;
+    const hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), out = ctx.createGain(), len = x.e - x.s + 0.05;
+    hp.type = 'highpass'; hp.frequency.value = 260; lp.type = 'lowpass'; lp.frequency.value = 3400; hp.connect(lp); lp.connect(out); out.connect(voiceIn);
+    applyKfs(out.gain, [[0, 1], [x.until - 0.08, 1], [x.until, 0]], t0, T0);
+    for (let k = 1; k <= 5; k++) {
+      const at = grid(x.s + k * x.step); if (at >= x.until || at < t0) continue;
+      // each repeat is heard after the word itself: what overlaps it comes in softly
+      const s2 = ctx.createBufferSource(), g2 = ctx.createGain(), dur = Math.min(len, x.until - at); s2.buffer = buf; g2.gain.value = x.clip.volume * 0.42 * Math.pow(0.62, k - 1);
+      s2.connect(g2); g2.connect(hp); s2.start(T0 + (at - t0), x.clip.offset + (x.s - x.clip.start), dur); nodes.push(s2);
+    }
   }
   // face-cam rush: each kept segment, with 6 ms micro-fades so jump cuts never click
   const ar = p.aroll;
@@ -130,21 +205,20 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
     bus.gain.value = ar.volume;
     bus.connect(voiceIn);
     for (const g of segmentsOf(ar)) {
-      const len = g.e - g.s, end = Math.min(g.t + len, until);
-      if (end <= t0) continue;
-      const from = Math.max(g.t, t0);
+      const len = g.e - g.s, begin = grid(g.t), end = Math.min(g.t + len, until), from = takenUp(begin, t0, abuf.sampleRate, ctx.sampleRate);
+      if (end <= from) continue;
       const src = ctx.createBufferSource();
       src.buffer = abuf;
       const gn = ctx.createGain();
       const at = T0 + (from - t0), stop = T0 + (end - t0);
       const f = Math.min(0.006, (stop - at) / 3);
-      gn.gain.setValueAtTime(0, at);
+      gn.gain.value = 0; gn.gain.setValueAtTime(0, at);
       gn.gain.linearRampToValueAtTime(1, at + f);
       gn.gain.setValueAtTime(1, stop - f);
       gn.gain.linearRampToValueAtTime(0, stop);
       src.connect(gn);
       gn.connect(bus);
-      src.start(at, g.s + (from - g.t), end - from);
+      src.start(at, g.s + (from - begin), end - from);
       nodes.push(src);
     }
   }
@@ -195,17 +269,39 @@ export function stopPreviewAudio() {
 /** clean every voice of the project (rush and voice-overs) before mixing */
 export async function prepareVoices(p: Project, sampleRate = 48000) {
   if (p.autoSfx?.on) await loadSfxPack(sampleRate);
+  await prepareBreaks(p);
   const v = voiceOf(p);
   const ids = [...(p.aroll ? [p.aroll.mediaId] : []), ...p.audio.filter((c) => c.kind === 'voice').map((c) => c.mediaId)];
   return Promise.all(ids.map((id) => ensureClean(id, v)));
 }
 
-/** Mix the full soundtrack offline. */
-async function renderMix(p: Project, duration: number, sampleRate = 48000) {
+/** the voices ready to be written in a file */
+async function voicesReady(p: Project, sampleRate: number) {
   await prepareVoices(p, sampleRate);
   // anonymity asked for: never the real voice in a file, even by accident
   const v = voiceOf(p);
   if (v.disguise && [...(p.aroll ? [p.aroll.mediaId] : []), ...p.audio.filter((c) => c.kind === 'voice').map((c) => c.mediaId)].some((id) => !voiceReady(id, v))) throw new Error('Ta voix n’a pas pu être masquée : l’export est arrêté pour ne pas publier ta vraie voix.');
+}
+/** what the project is brought to: a loudness, or nothing when it only has noises (they keep their own level) */
+export function targetOf(p: Project): { level: number | null; alone: boolean } {
+  const alone = !p.aroll && !p.audio.some((c) => c.kind === 'voice' || c.kind === 'music');
+  return { alone, level: alone ? null : p.mix?.target ?? null };
+}
+/** one passage of the mix (engine/longMix): started ten seconds earlier, so what is already playing is heard across the seam */
+export async function renderPart(p: Project, from: number, to: number, duration: number, sampleRate = 48000): Promise<AudioBuffer> {
+  await voicesReady(p, sampleRate);
+  const lead = Math.min(from, 10), a = Math.round(lead * sampleRate), n = Math.max(1, Math.ceil(to * sampleRate) - Math.round(from * sampleRate)), ctx = new OfflineAudioContext(2, a + n, sampleRate);
+  // planned a second further than it is kept: a cut made to end the passage would be heard at the seam
+  schedule(ctx, ctx.destination, p, from - lead, 0, Math.min(duration, to + 1));
+  const all = await ctx.startRendering();
+  if (!a) return all;
+  const out = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate });
+  for (let c = 0; c < 2; c++) out.copyToChannel(all.getChannelData(c).subarray(a), c);
+  return out;
+}
+/** Mix the full soundtrack offline. */
+async function renderMix(p: Project, duration: number, sampleRate = 48000) {
+  await voicesReady(p, sampleRate);
   const len = Math.max(1, Math.ceil(duration * sampleRate));
   const ctx = new OfflineAudioContext(2, len, sampleRate);
   schedule(ctx, ctx.destination, p, 0, 0, duration);
@@ -220,8 +316,7 @@ export async function masterMix(p: Project, duration: number, sampleRate = 48000
   const { measureLoudness, normalize } = await import('./loudness');
   const chans = [raw.getChannelData(0), raw.getChannelData(1)];
   // only sound effects (no voice, no music): they keep their own level, never raised to a loudness target
-  const bedOnly = !p.aroll && !p.audio.some((c) => c.kind === 'voice' || c.kind === 'music');
-  const target = bedOnly ? null : p.mix?.target ?? null;
+  const { alone: bedOnly, level: target } = targetOf(p);
   if (target == null) {
     if (bedOnly) { const m0 = measureLoudness(chans, sampleRate); if (m0.peakDb > -1.5) { const g = Math.pow(10, (-1.5 - m0.peakDb) / 20); for (const c of chans) for (let i = 0; i < c.length; i++) c[i] *= g; } }
     const m = measureLoudness(chans, sampleRate);

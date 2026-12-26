@@ -55,6 +55,18 @@ export function clipsFromTake(mediaId: string, name: string, segs: { s: number; 
   });
 }
 
+/** from this many words on (about ten minutes of speech), a piece keeps the words around it; and how far around (seconds) */
+const MANY = 1500, NEAR = 30;
+/**
+ * A piece of a take of an hour does not carry the ten thousand words of the whole take: four hundred cuts made four
+ * million of them, and a project file of 179 MB. The words within half a minute stay, so an edge can still be pulled.
+ */
+export function ownWords<T extends { offset: number; duration: number; words?: Word[] }>(c: T): T {
+  if (!c.words || c.words.length <= MANY) return c;
+  const from = c.offset - NEAR, to = c.offset + c.duration + NEAR, words = c.words.filter((w) => w.e >= from && w.s <= to);
+  return words.length < c.words.length ? { ...c, words } : c;
+}
+
 /** a short report of what was cut */
 export function cutSummary(cuts: Cut[]): { silence: number; filler: number; retake: number; hesitation: number; seconds: number } {
   const on = cuts.filter((c) => c.on);

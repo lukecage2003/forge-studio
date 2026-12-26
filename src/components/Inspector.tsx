@@ -390,7 +390,7 @@ function ProjectPanel() {
               onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'vivant' } })}>Vivant</button>
             <button className={p.subtitleStyle.mode === 'simple' ? 'on' : ''} title="Quelques mots à la fois, en blanc cerné de noir, le mot prononcé en couleur"
               onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'simple' } })}>Simple</button>
-            <button className={p.subtitleStyle.mode === 'lettreur' ? 'on' : ''} title="Ta voix lettrée comme le récitatif d’un comic : phrase entière dans un encadré jaune, mots forts en gras italique, placée loin des bulles et des visages"
+            <button className={p.subtitleStyle.mode === 'lettreur' ? 'on' : ''} title="Ta voix lettrée comme le récitatif d’un comic : phrase entière dans un encadré, mots forts en gras italique, placée loin des bulles et des visages"
               onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'lettreur' }, ...(p.background === 'blur' ? { background: 'paper' as Background } : {}) })}>Lettreur</button>
             <button className={p.subtitleStyle.mode !== 'lettreur' && p.subtitleStyle.mode !== 'simple' && p.subtitleStyle.mode !== 'vivant' ? 'on' : ''} title="Sous-titres mot à mot (l’ancien style)" onClick={() => set({ subtitleStyle: { ...p.subtitleStyle, mode: 'classic' } })}>Mot à mot</button>
           </div>

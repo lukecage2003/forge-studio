@@ -77,6 +77,15 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   check(/\bon\b/.test((await modal.getByRole('button', { name: /^Publication/ }).getAttribute('class')) ?? ''), 'avec les réglages de cet export');
   await modal.getByRole('button', { name: /^60 i\/s/ }).click(); await p.waitForTimeout(700);
   check(!(await said.isVisible()), 'un autre réglage : ce n’est plus le même export');
+  // the mixed sound of a long film waits on the disk: read back exactly, removed when done, and swept if its tab was closed
+  const q = await ctx.newPage(); await q.goto(`http://localhost:${port}/licences.txt`);
+  const files = () => p.evaluate(async () => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('forge-films', { create: true }); let n = 0; for await (const k of d.keys()) if (k.endsWith('.son')) n++; return n; });
+  const shelf = (page) => page.evaluate(async () => { const M = await import('/src/engine/filmFile.ts'), s = (window.__shelf = await M.soundShelf()), x = Float32Array.from({ length: 48000 }, (_, i) => Math.sin(i)), f = await s.keep([x, x]), y = new Float32Array(await f.arrayBuffer()); return f instanceof File && y.length === 96000 && x.every((v, i) => v === y[i] && v === y[i + 48000]); });
+  check(await shelf(p) && await shelf(q) && await files() === 2, 'son d’une longue vidéo : gardé sur le disque, relu à l’identique, chaque onglet le sien');
+  await p.evaluate(() => window.__shelf.drop()); check(await files() === 1, 'export fini : ses fichiers partent, pas ceux de l’autre onglet');
+  await q.close(); // the browser lets go of a closed tab a moment later
+  for (let i = 0; i < 40 && await p.evaluate(async () => ((await navigator.locks.query()).held ?? []).some((l) => l.name.startsWith('forge-son:'))); i++) await p.waitForTimeout(250);
+  await p.evaluate(async () => { await (await import('/src/engine/filmFile.ts')).soundShelf(); }); check(await files() === 0, 'onglet fermé en plein export : ses restes sont effacés au suivant');
   check(errs.length === 0, `aucune erreur de page ${errs.join(' | ').slice(0, 200)}`);
   await b.close();
   console.log(fails.length ? `\n${fails.length} échec(s)` : '\nTout est bon'); process.exit(fails.length ? 1 : 0);

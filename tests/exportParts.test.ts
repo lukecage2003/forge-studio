@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exportKey, foundOn, partsOf, withFound } from '../src/engine/exportParts';
+import { exportKey, foundOn, oddParts, partsOf, withFound } from '../src/engine/exportParts';
 import { newProject } from '../src/store';
 import type { Page, Project } from '../src/types';
 
@@ -26,5 +26,17 @@ describe('export qui reprend', () => {
     const g = withFound(later, JSON.parse(JSON.stringify(start))).pages[0];
     expect(g.faces).toBeUndefined(); expect(g.kind).toBeUndefined(); expect(g.letters).toEqual(page.letters);
     expect(await exportKey({ ...p, pages: [{ ...page, hide: [{ x: 0, y: 0, w: 9, h: 9 }] }] }, o, 'a')).not.toBe(await exportKey(p, o, 'a'));
+  });
+});
+
+describe('un morceau qui ne se raccorde pas aux autres', () => {
+  it('seul celui-là est à refaire, jamais tout le film', () => {
+    expect(oddParts(['a', 'a', 'b', 'a', null])).toEqual([2, 4]);
+    expect(oddParts(['b', 'a', 'a'])).toEqual([0]); // the first one can be the odd one
+    expect(oddParts(['a', 'a', 'a'])).toEqual([]);
+    expect(oddParts([null])).toEqual([0]);
+  });
+  it('un encodeur changé depuis l’arrêt : tout ce qui vient de l’ancien', () => {
+    expect(oddParts(['a', 'a', 'a', 'b'], 'b')).toEqual([0, 1, 2]);
   });
 });

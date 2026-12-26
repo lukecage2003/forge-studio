@@ -187,10 +187,15 @@ Les temps forts de ta voix (mot appuyé, montée d’énergie) sont repérés su
 
 Bouton couronne (ou Ctrl+K → « Ma chaîne ») :
 - **Mélange des styles** : la case seule reste la règle, et de temps en temps l'histoire demande autre chose, toujours avec tes vraies cases. Une question et sa réponse se font face, des arrivées rapides s'empilent, une bande se pose sur un regard, le visage sort d'une case large, un grand dessin remplit l'écran, et à un changement de lieu ou de jour on voit le mur des cases déjà racontées. « Case par case » le fait tout seul ; sur un montage déjà fait, la commande « Mélanger les styles de cases ». Clic droit sur un plan → « Style de la case » pour choisir ou revenir à la case seule.
+- **Moments forts** : dans « Case par case », deux ou trois instants par minute sortent de l'ordinaire, choisis par l'histoire et jamais deux de suite. Le héros sort de sa case, la case vole en éclats ou tombe de tout son poids, la page se tourne en 3D, le numéro s'ouvre et on plonge dans la page, le bruit dessiné jaillit, le mot fort se pose derrière le héros ou dans la scène, un titre se remplit du dessin, une case calme se creuse en relief. Autour : bord brisé, tremblé ou doux, pluie, neige ou braises, encre qui gicle, caméra qui part d'un coup sur le mot fort. Avant un choc, tout s'arrête, le son aussi. Clic droit sur un plan → « Moment fort » ou « Ambiance de la case » ; quantité dans Finitions → Style → « Moments forts ».
+- **Le son des moments** : musique étouffée, dernier mot qui résonne, batterie qui s'arrête puis revient sur la case forte.
+- **Courbe d'énergie** : dans la règle de la timeline, elle monte et descend avec le montage ; un trait gris marque les passages où il ne se passe rien pendant longtemps.
+- **Bande-annonce de 15 s** (Ctrl+K) : les premiers mots, les passages les plus forts, et elle s'arrête sur une question ou juste avant le grand moment.
+- **Bruitages sur mesure** (application PC) : clic droit sur une case → « Ambiance de la case » → « Créer le bruitage de cette case… », ou Ctrl+K pour les cases les plus fortes. MOSS-SoundEffect v2 (Apache-2.0), 4 Go à télécharger une seule fois.
 - **Décor derrière les cases** : ton nom sur les réseaux, une couleur, et un des trois dessins (mur de noms, planche vide, rayons). Ton nom est écrit dans le décor ; les cases se posent dessus comme des cartes. En « Case par case », la case suivante pousse l'ancienne du côté où elle se trouve sur la page et le décor suit ; un temps fort prend toute la largeur. **Fichier → Format** passe de TikTok / Shorts à YouTube 16:9 en recadrant chaque case. Tes prochains projets le gardent. Même réglage dans Réglages du projet → Arrière-plan → Ma chaîne.
-- **Identité** : fond jaune, titres noirs, ton logo si tu en ajoutes un.
+- **Identité** : le bleu dans toutes ses teintes, de la nuit à la glace (`src/engine/shades.ts`), ton logo si tu en ajoutes un. Les scènes expliquées, les titres et les schémas suivent la même couleur. Les anciens projets jaunes s'ouvrent en bleu ; une couleur choisie à la main ne bouge pas.
 - **Intro** (1,2 s, ton logo ou ton nom), **carton de chapitre** aux couleurs de la chaîne avant chaque numéro, **écran de fin YouTube** (10 s, deux emplacements pour tes vidéos, en 16:9).
-- **Miniatures YouTube, en 3 gestes**, sur fond jaune avec aperçu en direct :
+- **Miniatures YouTube, en 3 gestes**, sur fond bleu avec aperçu en direct :
   1. tape le titre (1-2 mots) ;
   2. ajoute 1 ou 2 personnages : **« Chercher un PNG »** ouvre Google Images (PNG à fond transparent) → clic droit « Copier l’image » → **Ctrl+V** dans Forge ; ou glisse un fichier ; ou prends une case de tes comics ;
   3. **Télécharger** (PNG 1280×720).
@@ -309,6 +314,16 @@ Forge s'adapte au temps de calcul, pas à la qualité : un PC modeste attend plu
 **Vitesse de la voix** : clic droit sur la voix → *Vitesse de la voix* (de 0,8 à 1,3), ou « accélère la voix de 10 % » à l'assistant. Le timbre ne change pas ; plans, sous-titres, effets et musique suivent. La prise d'origine est gardée.
 
 **Masquer sa voix** (`src/engine/disguise.ts`) : clic droit sur la voix → *Masquer ma voix* (Proche, Éloignée, Grave), ou Exporter → *Masquer ma voix*. La hauteur et le timbre changent période par période (TD-PSOLA, écrit dans Forge, sans dépendance) ; mots, durée et sous-titres ne bougent pas. La voix masquée a sa propre finition (graves réguliers, mots en avant, compression légère) à la place de la voix radio, et les consonnes sourdes restent celles de la prise. La prise d'origine reste intacte dans le projet : ne partage pas ce fichier. Si la voix ne peut pas être masquée, l'export s'arrête. Le choix est gardé pour les projets suivants. Ce n'est pas un anonymat total : la façon de parler reste.
+
+**Vidéos de plus d'une heure** (YouTube) : rien n'est jamais chargé en entier, tout avance par passages. Au-delà de 10 minutes, Forge change de façon de travailler sans changer le résultat :
+- **Pages** : seules celles qu'on regarde sont dépliées en mémoire, les autres dorment et se réveillent en quelques millisecondes (`src/engine/pageMemory.ts`).
+- **Voix** : nettoyée et changée de timbre par morceaux de deux minutes coupés dans les silences, avec un seul réglage pour toute la prise (`longTake.ts`). Le résultat reste sur le disque : la voix n'est préparée qu'une fois (`keptVoice.ts`).
+- **Son final** : mixé minute par minute, chaque minute dans un fichier provisoire sur le disque, puis mis à son volume (`longMix.ts`). Mesuré contre le mixage d'un seul bloc : écart de −119 dB, c'est-à-dire le même son.
+- **Fichier vidéo** : écrit sur le disque pendant l'export, jamais gardé en mémoire (`filmFile.ts`). Le fichier de projet et le lot à publier peuvent dépasser 4 Go (`src/lib/bigZip.ts`).
+- **Ligne de temps** : seule la partie visible est dessinée ; « Tout afficher » montre l'heure entière.
+- **Projet** : après des centaines de coupes, chaque morceau de voix ne garde que les mots autour de lui (6 Mo au lieu de 179 pour une heure).
+
+Vérifié sur un film de 60 minutes parlé d'un bout à l'autre, en petite image (270 × 480, 5 images par seconde) : son et image calés à moins d'un centième de seconde, −14,0 LUFS sur l'ensemble et entre −13,8 et −14,2 dans chacune des 22 parties, aucun trou, fichier relu par un autre programme. Il faut environ 10 minutes la première fois (5 pour préparer la voix), 5 ensuite. Mémoire au plus haut : 8,4 Go sur une machine de 16 Go. En pleine image, l'export prend bien plus longtemps ; il reprend là où il en était si l'ordinateur s'arrête. Il faut de la place sur le disque : deux fois le poids du film, plus 1,4 Go par heure de son (la fenêtre d'export prévient s'il en manque).
 
 ## Parler à l'assistant
 

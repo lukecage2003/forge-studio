@@ -51,7 +51,7 @@ export function commands(): Cmd[] {
     })),
     { id: 'melange', studios: ['editing', 'finishing'], label: 'Mélanger les styles de cases', group: 'Montage', run: () => {
       if (!getState().project.shots.some((s) => s.stage?.plain)) { toast('Choisis d’abord la mise en scène « Case par case ».'); return; }
-      void import('../engine/staging').then((m) => update((p) => m.withStyles(p)));
+      void import('../engine/staging').then((m) => update((p) => m.withMoments(m.withStyles(p))));
     } },
     { id: 'export', studios: ['publishing','finishing'], label: 'Exporter la vidéo', group: 'Montage', run: () => setUI({ exportOpen: true }) },
     { id: 'play', label: 'Lecture / pause', group: 'Montage', keys: 'Espace', run: toggle },
@@ -139,6 +139,8 @@ export function commands(): Cmd[] {
     { id: 'series-apply', studios: ['finishing'], label: 'Appliquer le thème de la série', group: 'Série', run: () => void import('../actions').then((m) => m.applySeriesTheme()) },
     { id: 'next-episode', studios: ['production'], label: 'Créer l’épisode suivant (même style, numéroté)', group: 'Série', run: () => void import('../actions').then((m) => m.nextEpisode()) },
     { id: 'short', studios: ['publishing', 'editing'], label: 'Créer une version courte (≤ 45 s) des meilleurs passages', group: 'Publication', run: () => void import('../actions').then((m) => m.makeShortVersion()) },
+    { id: 'trailer', studios: ['publishing', 'editing'], label: 'Créer la bande-annonce de 15 s de cette vidéo', group: 'Publication', run: () => void import('../actions').then((m) => m.makeTrailer()) },
+    { id: 'noises', studios: ['audio', 'editing'], label: 'Créer les bruitages des cases les plus fortes (application PC)', group: 'Son', when: inPcApp, run: () => void import('./noises').then((m) => m.noisesOfEdit()) },
     { id: 'record-voice', studios: ['script', 'audio'], label: 'Enregistrer la voix off au prompteur (coupe les blancs et les reprises)', group: 'Son', run: () => setUI({ recordOpen: true }) },
     { id: 'fmt-who', studios: ['script'], label: 'Modèle de script : Who is X? (qui est ce personnage)', group: 'Script', run: () => void import('../actions').then((m) => m.applyFormat('who')) },
     { id: 'fmt-top5', studios: ['script'], label: 'Modèle de script : Top 5 (compte à rebours)', group: 'Script', run: () => void import('../actions').then((m) => m.applyFormat('top5')) },
@@ -159,7 +161,7 @@ export function commands(): Cmd[] {
     { id: 'weak', studios: ['finishing', 'editing'], label: 'Revoir les moments faibles (un par un, comme un spectateur)', group: 'Finition', run: () => void import('../actions').then((m) => m.nextWeakMoment()) },
     { id: 'stats', studios: ['publishing', 'production'], label: 'Statistiques de cette vidéo comparées aux précédentes', group: 'Production', run: () => void import('../actions').then((m) => m.showStats()) },
     { id: 'pro-finish', studios: ['editing', 'finishing'], label: 'Finition pro : image pleine, rythme rapide, impacts, musique, fin en boucle', group: 'Montage', run: () => void import('../actions').then((m) => m.applyProFinish()) },
-    { id: 'my-da', studios: ['finishing', 'publishing'], label: 'Appliquer ma DA noir et jaune', group: 'Charte', run: () => void import('../actions').then((m) => m.applyMyDA()) },
+    { id: 'my-da', studios: ['finishing', 'publishing'], label: 'Appliquer ma charte bleue', group: 'Charte', run: () => void import('../actions').then((m) => m.applyMyDA()) },
     { id: 'name-focus', studios: ['motion', 'editing'], label: 'Zoomer sur les personnages nommés par la voix (IA locale, expérimental)', group: 'Animation', run: () => void import('../production/kinds').then((K) => K.runTask('camera.names', { shots: getState().project.shots.length }, true)) },
     { id: 'pc-app', studios: ['production'], label: 'Télécharger Forge pour PC (Windows, marche sans internet)', group: 'Production', run: downloadPcApp, when: () => !inPcApp() },
     { id: 'install', studios: ['production'], label: 'Installer Forge comme application (fenêtre à part, plus de place)', group: 'Production', run: () => void installApp(), when: canInstall },

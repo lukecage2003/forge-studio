@@ -1,10 +1,11 @@
-import type { Project, Rect, Shot } from '../types';
-import { getImage, notifyMedia } from './media';
+import type { Page, Project, Rect, Shot } from '../types';
+import { getImage, notifyMedia, type ImageAsset } from './media';
 import { sharpest } from './upscale';
 import { cutoutOf, depthOf, hasWebGPU } from './vision';
 import { hashSeed } from './rng';
 import { idb } from '../lib/db';
 import { fillHole, holeBox, lamaAllowed } from './lama';
+import { pageBudget, toSleep } from './pageMemory';
 
 /**
  * 2.5D motion-comic layers for a panel: the closest elements (characters,
@@ -16,6 +17,17 @@ import { fillHole, holeBox, lamaAllowed } from './lama';
  */
 export interface Layers { fg: HTMLCanvasElement; bg: HTMLCanvasElement; /** the middle of the figure (0..1 of the panel) */ at: { x: number; y: number }; /** the scenery out of focus, made when first asked for */ soft?: HTMLCanvasElement; /** the scenery behind was redrawn: the layers may part further */ redrawn?: boolean }
 const cache = new Map<string, Layers | 'pending' | 'none'>();
+/** the panels looked at the latest come last; a lifted panel weighs up to 30 MB, so the oldest ones go (their outline stays in the browser: they come back in a moment) */
+const seen = new Map<string, true>();
+const layerBudget = pageBudget(typeof navigator === 'undefined' ? null : (navigator as Navigator & { deviceMemory?: number }).deviceMemory) * 0.6;
+const weigh = (L: Layers) => (L.fg.width * L.fg.height + L.bg.width * L.bg.height) * 4;
+function keepLayers(k: string, v: Layers | 'none') {
+  cache.set(k, v);
+  if (v === 'none') return;
+  seen.delete(k); seen.set(k, true);
+  const all = [...seen.keys()].flatMap((id, used) => { const L = cache.get(id); return L && L !== 'pending' && L !== 'none' ? [{ id, bytes: weigh(L), used }] : []; });
+  for (const id of toSleep(all, layerBudget, new Set([k]))) { cache.delete(id); seen.delete(id); }
+}
 /** in memory, a change of filling builds the layers again */
 const memo = (p: Project, k: string) => `${p.look?.parallaxFill ?? 'auto'}|${k}`;
 const key = (mediaId: string, r: Rect) => `${mediaId}:${Math.round(r.x)}:${Math.round(r.y)}:${Math.round(r.w)}:${Math.round(r.h)}`;
@@ -54,13 +66,34 @@ export function softOf(L: Layers): HTMLCanvasElement {
   return (L.soft = c);
 }
 
+/** the depth of a whole panel (white = near), kept in the browser once worked out */
+export async function depthMap(p: Project, s: Shot, onLoad?: (pr: number) => void): Promise<HTMLCanvasElement | null> {
+  const pg = p.pages.find((x) => x.id === s.pageId), a = pg && getImage(pg.mediaId);
+  if (!pg || !a) return null;
+  const k = key(pg.fine ?? pg.mediaId, s.rect), had = await storedDepth(k);
+  if (had) return had;
+  const d = await depthOf(a.img, s.rect, onLoad);
+  if (d) void storeDepth(k, d);
+  return d;
+}
+
+/** being worked out right now: whoever needs the same panel waits for it (the export must never draw without it) */
+const jobs = new Map<string, Promise<void>>();
 export async function ensureLayers(p: Project, s: Shot, onLoad?: (pr: number) => void): Promise<void> {
+  if (s.stage?.moment?.kind === 'relief') return (await import('./deep')).ensureDeep(p, s, onLoad);
   const pg = oneImage(p, s);
   const a = pg && getImage(pg.mediaId);
   if (!pg || !a) return;
+  const id = memo(p, key(pg.fine ?? pg.mediaId, region(s)) + shown(s));
+  if (cache.get(id) === 'pending') return jobs.get(id);
+  const job = makeLayers(p, s, pg, a, onLoad).finally(() => { if (jobs.get(id) === job) jobs.delete(id); });
+  jobs.set(id, job);
+  return job;
+}
+async function makeLayers(p: Project, s: Shot, pg: Page, a: ImageAsset, onLoad?: (pr: number) => void): Promise<void> {
   const k = key(pg.fine ?? pg.mediaId, region(s)) + shown(s);
   const mk = memo(p, k), r = region(s);
-  if (cache.has(mk)) return;
+  if (cache.has(mk)) { if (seen.delete(mk)) seen.set(mk, true); return; }
   cache.set(mk, 'pending');
   try {
     // with a graphics card: the character's real silhouette (BiRefNet cut-out) is the front layer,
@@ -69,11 +102,11 @@ export async function ensureLayers(p: Project, s: Shot, onLoad?: (pr: number) =>
     if (s.relief) {
       // filmed inside the page: a real outline or nothing (a depth map cuts through heads and arms, and here it would show)
       const { figureOf } = await import('./figure'), id = 'fig1:' + k;
-      const fig = (await storedDepth(id)) ?? (await figureOf(k, a.img, r, pg.faces ?? (await (await import('./drawnFaces')).drawnFaces(a.img, a.width, a.height).catch(() => [])), s.relief.by));
+      const fig = (await storedDepth(id)) ?? (await figureOf(k, a.img, r, pg.faces ?? (await (await import('./drawnFaces')).drawnFaces(a.img, a.width, a.height).catch(() => [])), s.relief.by, pg.bodies));
       if (fig) void storeDepth(id, fig);
       const cut = fig ?? (await hasWebGPU() ? alphaToGrey(await cutoutOf(a.img, r, onLoad)) : null);
       const own = cut && await build(sharpest(pg, a), r, cut, s.balloons ?? [], true, (await lamaAllowed(p.look?.parallaxFill)) ? k : null, s.relief.by ? 0.01 : 0.04);
-      cache.set(mk, own ?? 'none');
+      keepLayers(mk, own ?? 'none');
       if (own) notifyMedia();
       return;
     }
@@ -87,7 +120,7 @@ export async function ensureLayers(p: Project, s: Shot, onLoad?: (pr: number) =>
       if (!depth) { cache.set(mk, 'none'); return; }
       L = await build(sharpest(pg, a), r, depth, s.balloons ?? [], false, redraw);
     }
-    cache.set(mk, L ?? 'none');
+    keepLayers(mk, L ?? 'none');
     if (L) notifyMedia();
   } catch {
     cache.set(mk, 'none');

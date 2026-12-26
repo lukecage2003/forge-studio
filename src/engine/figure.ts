@@ -24,6 +24,15 @@ export function promptsFor(faces: PageFace[], r: Rect): Gestures[] {
   });
 }
 
+/** pure: no face to find (a mask, a helmet, someone seen from behind): the largest whole body of the panel shows who is there (engine/bodies) */
+export function bodyPrompt(bodies: Rect[], r: Rect): Gestures[] {
+  const cut = (b: Rect) => { const x = Math.max(b.x, r.x), y = Math.max(b.y, r.y); return { x, y, w: Math.min(b.x + b.w, r.x + r.w) - x, h: Math.min(b.y + b.h, r.y + r.h) - y }; };
+  const b = bodies.map((q) => ({ q, c: cut(q) })).filter(({ q, c }) => c.w > 0 && c.h > 0 && c.w * c.h > q.w * q.h * 0.7 && c.h > r.h * 0.34).map(({ c }) => c).sort((a, z) => z.w * z.h - a.w * a.h)[0];
+  if (!b) return [];
+  const f = { x: (b.x - r.x) / r.w, y: (b.y - r.y) / r.h, w: b.w / r.w, h: b.h / r.h };
+  return [{ box: f, points: [0.22, 0.45].map((k) => ({ x: f.x + f.w / 2, y: f.y + f.h * k, keep: true })) }];
+}
+
 /** pure: masks of the front figures laid together; null when there is nothing clear, or no scenery left around */
 export function together(masks: Float32Array[], min = 0.04, max = 0.72): Float32Array | null {
   const good = masks.filter((m) => { let n = 0; for (const v of m) if (v > 0.5) n++; const s = n / m.length; return s >= min && s <= max; });
@@ -35,8 +44,8 @@ export function together(masks: Float32Array[], min = 0.04, max = 0.72): Float32
 }
 
 /** the figure(s) of a panel as a grey mask the size of the panel (1024 px at most), white = the figure; null: none */
-export async function figureOf(key: string, img: CanvasImageSource, r: Rect, faces: PageFace[], shown?: Gestures): Promise<HTMLCanvasElement | null> {
-  const prompts = shown ? [shown] : promptsFor(faces, r);
+export async function figureOf(key: string, img: CanvasImageSource, r: Rect, faces: PageFace[], shown?: Gestures, bodies?: Rect[]): Promise<HTMLCanvasElement | null> {
+  const seen = shown ? [shown] : promptsFor(faces, r), prompts = seen.length ? seen : bodyPrompt(bodies ?? [], r);
   if (!prompts.length) return null;
   const { samMask, maskedPicture } = await import('./samCut');
   const k = Math.min(1, 1024 / Math.max(r.w, r.h)), src = document.createElement('canvas');

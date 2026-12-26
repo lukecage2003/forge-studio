@@ -105,10 +105,11 @@ export function scheduleBeds(ctx: BaseAudioContext, dest: AudioNode, p: Project,
     const src = ctx.createBufferSource(), g = ctx.createGain(), full = LEVEL * vol * PLACES[b.place].gain, f = Math.min(1.1, (b.end - b.start) / 3), at = (t: number) => full * Math.max(0, Math.min(1, (t - b.start) / f, (b.end - t) / f));
     src.buffer = bufferOf(ctx, b.place); src.loop = true;
     const from = Math.max(b.start, t0);
-    g.gain.setValueAtTime(at(from), T0 + from - t0);
+    // the value too: between two samples the source can begin before its first instruction, at full volume (one click)
+    g.gain.value = at(from); g.gain.setValueAtTime(at(from), T0 + from - t0);
     for (const t of [b.start + f, b.end - f, b.end]) if (t > from) g.gain.linearRampToValueAtTime(at(t), T0 + t - t0);
     src.connect(g); g.connect(dest);
-    src.start(T0 + from - t0, (from - b.start) % SECONDS); src.stop(T0 + end - t0);
+    src.start(T0 + from - t0, (from - Math.round(b.start * ctx.sampleRate) / ctx.sampleRate + SECONDS) % SECONDS); src.stop(T0 + end - t0);
     nodes.push(src);
   }
   return nodes;

@@ -1,12 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import http from 'node:http';
 // @ts-expect-error plain JavaScript shared with the extension
 import { ABSENT, createRelay } from '../claude/relay.mjs';
 // @ts-expect-error plain JavaScript shared with the extension
 import { METHOD, TOOLS } from '../claude/tools.mjs';
-import { namedPanels, review, TOOL_NAMES } from '../src/claude/tools';
+import { namedPanels, review, runTool, TOOL_NAMES } from '../src/claude/tools';
+import { getState, loadProject } from '../src/store';
 import { storySentences } from '../src/engine/narration';
 import { withDirected } from '../src/engine/directed';
+import { withStaging } from '../src/engine/staging';
 import { edit } from './stagedEdit';
 
 const PAGE = 'http://localhost:5173', TIMES = { poll: 400, job: 1500, come: 300 };
@@ -75,6 +77,15 @@ describe('les outils', () => {
   it('ce que Claude peut demander, Forge sait le faire, et inversement', () => {
     expect((TOOLS as { name: string }[]).map((t) => t.name).sort()).toEqual([...TOOL_NAMES].sort());
     for (const m of (METHOD as string).matchAll(/forge_[a-z_]+/g)) expect(TOOL_NAMES).toContain(m[0]);
+  });
+  it('Claude pose un moment fort et une ambiance, et les voit ; ce qui ne va pas est dit', async () => {
+    vi.stubGlobal('window', globalThis); loadProject(withStaging({ ...edit(), staging: 'cases' }, 'cases'));
+    const n = getState().project.shots.findIndex((s, i) => i > 1 && s.stage?.plain && s.pageId) + 1, shot = () => getState().project.shots[n - 1];
+    const a = await runTool('forge_corriger', { corrections: [{ plan: n, moment: 'eclats', ambiance: ['pluie', 'echo'] }] });
+    expect(a.isError).toBeFalsy(); expect(shot().transition).toBe('eclats'); expect(shot().stage?.moment).toMatchObject({ air: 'pluie', echo: true, own: true });
+    await runTool('forge_corriger', { corrections: [{ plan: n, moment: 'aucun', ambiance: [] }] });
+    expect(shot().transition).not.toBe('eclats'); expect(shot().stage?.moment?.air).toBeUndefined();
+    const b = await runTool('forge_corriger', { corrections: [{ plan: 1, moment: 'eclats' }] }); expect(b.content[0]).toMatchObject({ text: expect.stringContaining('ne se prête pas au moment') });
   });
   it('chaque case a un nom, page puis numéro', () => {
     const p = edit(), names = namedPanels(p).map((n) => n.name);

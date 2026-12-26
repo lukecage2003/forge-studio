@@ -14,8 +14,10 @@ import GlitchDisplace from './GlitchDisplace.glsl?raw';
 import DirectionalWipe from './DirectionalWipe.glsl?raw';
 import Sharpen from './Sharpen.glsl?raw';
 import Lut from './Lut.glsl?raw';
+import PageTurn from './PageTurn.glsl?raw';
+import DeepRelief from './DeepRelief.glsl?raw';
 
-const SOURCES: Record<string, string> = { CrossZoom, DirectionalWarp, DefocusBlur, Halftone, InkBleed, WarpSpeed, GravityLens, GlitchDisplace, DirectionalWipe, Sharpen, Lut };
+const SOURCES: Record<string, string> = { CrossZoom, DirectionalWarp, DefocusBlur, Halftone, InkBleed, WarpSpeed, GravityLens, GlitchDisplace, DirectionalWipe, Sharpen, Lut, PageTurn, DeepRelief };
 
 import { parseUniforms, type Uniform } from './parse';
 

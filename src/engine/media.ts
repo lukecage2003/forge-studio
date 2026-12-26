@@ -2,9 +2,13 @@ import type { Disguise } from './disguise';
 import { idb } from '../lib/db';
 import { uid } from '../lib/util';
 import { rest } from '../lib/rest';
+import { keepVoice, keptVoice, voiceOfKey } from './keptVoice';
+import { inPieces, levelTake, LONG_TAKE } from './longTake';
+import { pageBudget, toSleep } from './pageMemory';
 
 /** Runtime caches for decoded media. Blobs live in IndexedDB, decoded forms live here. */
 export interface ImageAsset {
+  /** always drawable: the decoded page, or the file itself while the page sleeps (engine/pageMemory). Read it when drawing, never keep it */
   img: ImageBitmap | HTMLImageElement;
   width: number;
   height: number;
@@ -13,6 +17,9 @@ export interface ImageAsset {
   url: string;
   /** the page in small, for the lists and the timeline: they never decode the full page a second time */
   thumb?: string;
+  /** when it was last looked at, and whether only the file is kept */
+  used: number;
+  asleep?: boolean;
 }
 
 const images = new Map<string, ImageAsset>();
@@ -29,7 +36,8 @@ const emit = () => listeners.forEach((f) => f());
 let actx: AudioContext | null = null;
 export const audioCtx = () => (actx ??= new AudioContext({ latencyHint: 'interactive' }));
 
-export const getImage = (id: string) => images.get(id);
+let looks = 0;
+export const getImage = (id: string) => { const a = images.get(id); if (a) a.used = ++looks; return a; };
 export const getAudio = (id: string) => audios.get(id);
 
 /** soft, colourful blurred copy of the page, used behind panels and whenever nothing else fills the frame */
@@ -64,9 +72,65 @@ function makeThumb(a: ImageAsset) {
   c.toBlob((b) => { if (b) { a.thumb = URL.createObjectURL(b); emit(); } }, 'image/webp', 0.85);
 }
 
+/* ---- pages asleep (engine/pageMemory) */
+const budget = pageBudget(typeof navigator === 'undefined' ? null : (navigator as Navigator & { deviceMemory?: number }).deviceMemory);
+const weigh = (a: ImageAsset) => a.width * a.height * 4;
+const awake = () => [...images].filter(([, a]) => !a.asleep && !('src' in a.img)).map(([id, a]) => ({ id, bytes: weigh(a), used: a.used }));
+/** pages being decoded right now, counted as pages of a usual size: a whole project opens at once */
+let decoding = 0;
+const full = () => awake().reduce((n, a) => n + a.bytes, decoding * 24e6) >= budget;
+const element = (url: string) => new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Image illisible')); i.src = url; });
+async function sleepSome(keep?: ReadonlySet<string>) {
+  for (const id of toSleep(awake(), budget, keep)) {
+    const a = images.get(id), bmp = a?.img;
+    if (!a || !bmp || 'src' in bmp) continue;
+    a.asleep = true;
+    try { a.img = await element(a.url); } catch { a.asleep = false; continue; }
+    // whoever is drawing it right now finishes first
+    setTimeout(() => bmp.close(), 15000);
+  }
+}
+/** these pages are about to be filmed: decoded and kept, others go to sleep if there are too many */
+export async function wakeImages(ids: Iterable<string>): Promise<void> {
+  const keep = new Set(ids), up: Promise<void>[] = [];
+  for (const id of keep) {
+    const a = images.get(id); if (!a) continue;
+    a.used = ++looks;
+    if (a.asleep && 'src' in a.img) up.push((async () => { try { const bmp = await createImageBitmap(await (await fetch(a.url)).blob()); if (images.get(id) === a && a.asleep) { a.img = bmp; a.asleep = false; } else bmp.close(); } catch { /* it stays drawable as it is */ } })());
+  }
+  if (!up.length) return;
+  await Promise.all(up);
+  await sleepSome(keep);
+}
+/** the small copies of the pages that open asleep: one at a time, in the background, kept for the next opening */
+let small: Promise<void> = Promise.resolve();
+function thumbLater(id: string, a: ImageAsset, blob: Blob) {
+  small = small.then(async () => {
+    if (images.get(id) !== a) return;
+    const had = await idb.get<Blob>('media', 'mini:' + id).catch(() => undefined);
+    let b = had ?? null;
+    if (!b) {
+      const s = Math.min(1, 900 / Math.max(a.width, a.height)), bmp = await createImageBitmap(blob, { resizeWidth: Math.max(1, Math.round(a.width * s)), resizeHeight: Math.max(1, Math.round(a.height * s)), resizeQuality: 'high' });
+      const c = new OffscreenCanvas(bmp.width, bmp.height); c.getContext('2d')!.drawImage(bmp, 0, 0); bmp.close();
+      b = await c.convertToBlob({ type: 'image/webp', quality: 0.85 }); await idb.put('media', 'mini:' + id, b).catch(() => {});
+    }
+    a.thumb = URL.createObjectURL(b); emit();
+  }).catch(() => {});
+}
+/** a page opened when enough are decoded already: only its size is read, its soft copy is made if someone asks for it */
+async function openAsleep(id: string, blob: Blob): Promise<ImageAsset> {
+  const url = URL.createObjectURL(blob), img = await element(url), width = img.naturalWidth, height = img.naturalHeight;
+  let soft: HTMLCanvasElement | null = null;
+  const a: ImageAsset = { img, width, height, url, used: 0, asleep: true, get blur() { return (soft ??= makeBlur(this.img, width, height)); } };
+  images.set(id, a); emit(); thumbLater(id, a, blob);
+  return a;
+}
+
 async function decodeImage(id: string, blob: Blob): Promise<ImageAsset> {
+  if (full()) return openAsleep(id, blob);
   const url = URL.createObjectURL(blob);
   let img: ImageBitmap | HTMLImageElement;
+  decoding++;
   try {
     img = await createImageBitmap(blob);
   } catch {
@@ -76,13 +140,15 @@ async function decodeImage(id: string, blob: Blob): Promise<ImageAsset> {
       i.onerror = rej;
       i.src = url;
     });
-  }
+  } finally { decoding--; }
   const width = 'naturalWidth' in img ? img.naturalWidth : img.width;
   const height = 'naturalHeight' in img ? img.naturalHeight : img.height;
-  const a: ImageAsset = { img, width, height, blur: makeBlur(img, width, height), url };
+  const a: ImageAsset = { img, width, height, blur: makeBlur(img, width, height), url, used: ++looks };
   images.set(id, a);
   emit();
   makeThumb(a);
+  // many pages opened at the same time can all have found room
+  void sleepSome(new Set([id]));
   return a;
 }
 
@@ -179,6 +245,10 @@ export async function freeCacheCopies(keep: Set<string>): Promise<{ freed: numbe
   let freed = 0, bytes = 0;
   for (const k of await idb.keys('media').catch(() => [] as string[])) {
     if (keep.has(k)) continue;
+    // the small copy of a page that is not open: made again when it is needed
+    if (k.startsWith('mini:')) { if (!keep.has(k.slice(5))) await idb.del('media', k); continue; }
+    // the finished voice of a long take of another project: made again too
+    const take = voiceOfKey(k); if (take) { if (!keep.has(take)) await idb.del('media', k); continue; }
     const b = await idb.get<Blob>('media', k).catch(() => undefined);
     if (!b || !(await sink.get(k).catch(() => null)) || (await isShared(k))) continue;
     await idb.del('media', k);
@@ -298,6 +368,8 @@ export const voiceReady = (id: string, v: VoiceProcessing) => untouched(v) || cl
 export const noiseReport = (id: string, v: VoiceProcessing) => cleaned.get(vkey(id, v))?.report ?? null;
 export const voiceReport = (id: string, v: VoiceProcessing) => cleaned.get(vkey(id, v))?.voice ?? null;
 
+/** how far a long take is (0..1), while it is being worked on */
+export const voiceWork = new Map<string, number>();
 /** clean (denoise) then polish (broadcast chain) a take, once per take and settings (cached) */
 export function ensureClean(id: string, v: VoiceProcessing): Promise<NoiseReport | null> {
   if (untouched(v)) return Promise.resolve(null);
@@ -308,41 +380,57 @@ export function ensureClean(id: string, v: VoiceProcessing): Promise<NoiseReport
     const src = audios.get(id) ?? (await ensureMedia(id, 'audio').catch(() => null), audios.get(id));
     if (!src) return null;
     await rest();
-    const { polishVoice } = await import('./voicepro');
+    const sr = src.sampleRate, chain = async (take: Float32Array[]) => {
+      let ch = take;
+      const { polishVoice } = await import('./voicepro');
+      const { removeHum, expandPauses } = await import('./voicepro');
+      // mains hum first (a steady tone would fool the noise estimate), then noise, then the radio polish
+      if (v.denoise !== 'off') ch = ch.map((c) => removeHum(c, sr).x);
+      if (v.denoise !== 'off') { const { cleanTake } = await import('./deepfilter'); const r = await cleanTake(ch, sr, v.denoise); ch = r.channels; report ??= r.report; await rest(); }
+      // cleaned first (a noise would be shifted with the voice), then disguised, with a finish of its own
+      if (v.disguise) {
+        const D = await import('./disguise');
+        ch = D.disguise(ch, sr, v.disguise); await rest();
+        if (v.rich) ch = (await import('./radio')).closeGaps(ch, sr).channels;
+        // its own finish: the radio chain would bring this voice back to an average one
+        ch = D.finish(ch, sr, v.disguise);
+      } else if (v.preset === 'radio') {
+        const R = v.rich ? await import('./radio') : null;
+        // clicks and breaths out before anything is made louder
+        if (R) ch = R.closeGaps(ch, sr).channels;
+        // one tone for the whole take, however many pieces it is worked on in
+        if (tone === undefined) tone = (v.eq?.length ? v.eq : R?.tuneTone(ch[0], sr, v.mic ?? 'studio')?.eq) ?? null;
+        const eq = tone;
+        const own = eq?.length ? (await import('./voiceMatch')).voiceEqFilters(eq, sr) : undefined;
+        const r = polishVoice(ch, sr, 'radio', v.mic ?? 'studio', own); ch = r.channels; voice = r.report;
+        if (R) { ch = R.enrich(ch, sr); const { speechSpread } = await import('./voicepro'); voice = { ...voice, levelSpreadAfter: speechSpread(ch[0], sr) }; }
+      }
+      // the compression raised the room between words: brought back down, gently
+      if (v.preset === 'radio' && v.denoise !== 'off') { const { analyseNoise } = await import('./denoise'); const n = analyseNoise(ch[0], sr); ch = ch.map((c) => expandPauses(c, sr, n.noiseDb)); }
+      return ch;
+    };
+    let report: NoiseReport | null = null, voice: VoiceReport | null = null, tone: { f: number; g: number }[] | null | undefined;
     let ch: Float32Array[] = Array.from({ length: src.numberOfChannels }, (_, i) => src.getChannelData(i) as Float32Array);
-    let report: NoiseReport | null = null;
-    const { removeHum, expandPauses } = await import('./voicepro');
-    // mains hum first (a steady tone would fool the noise estimate), then noise, then the radio polish
-    if (v.denoise !== 'off') ch = ch.map((c) => removeHum(c, src.sampleRate).x);
-    if (v.denoise !== 'off') { const { cleanTake } = await import('./deepfilter'); const r = await cleanTake(ch, src.sampleRate, v.denoise); ch = r.channels; report = r.report; }
-    // cleaned first (a noise would be shifted with the voice), then disguised, with a finish of its own
-    let voice: VoiceReport | null = null;
-    if (v.disguise) {
-      const D = await import('./disguise');
-      ch = D.disguise(ch, src.sampleRate, v.disguise);
-      if (v.rich) ch = (await import('./radio')).closeGaps(ch, src.sampleRate).channels;
-      // its own finish: the radio chain would bring this voice back to an average one
-      ch = D.finish(ch, src.sampleRate, v.disguise);
-    } else if (v.preset === 'radio') {
-      const R = v.rich ? await import('./radio') : null;
-      // clicks and breaths out before anything is made louder
-      if (R) ch = R.closeGaps(ch, src.sampleRate).channels;
-      const eq = v.eq?.length ? v.eq : R?.tuneTone(ch[0], src.sampleRate, v.mic ?? 'studio')?.eq;
-      const own = eq?.length ? (await import('./voiceMatch')).voiceEqFilters(eq, src.sampleRate) : undefined;
-      const r = polishVoice(ch, src.sampleRate, 'radio', v.mic ?? 'studio', own); ch = r.channels; voice = r.report;
-      if (R) { ch = R.enrich(ch, src.sampleRate); const { speechSpread } = await import('./voicepro'); voice = { ...voice, levelSpreadAfter: speechSpread(ch[0], src.sampleRate) }; }
+    // a take of an hour: a few minutes at a time (engine/longTake), and once only when both sides say the same
+    const long = src.duration > LONG_TAKE, had = long ? await keptVoice<{ report: NoiseReport | null; voice: VoiceReport | null }>(id, key) : null;
+    if (had && had.sr === sr && had.ch[0].length === src.length) {
+      const buf = new AudioBuffer({ length: src.length, numberOfChannels: had.ch.length, sampleRate: sr });
+      had.ch.forEach((c, i) => buf.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+      cleaned.set(key, { buf, ...had.about }); emit();
+      return had.about.report;
     }
-    // the compression raised the room between words: brought back down, gently
-    if (v.preset === 'radio' && v.denoise !== 'off') { const { analyseNoise } = await import('./denoise'); const n = analyseNoise(ch[0], src.sampleRate); ch = ch.map((c) => expandPauses(c, src.sampleRate, n.noiseDb)); }
+    if (long && ch.length === 2 && ch[0].every((x, i) => x === ch[1][i])) ch = [ch[0]];
+    ch = long ? await inPieces(ch, sr, chain, rest, undefined, (k) => voiceWork.set(id, k)) : await chain(ch);
     // the finished voice at its broadcast level (−16 LUFS: −14 once mixed with music), so the preview is as
     // loud and clear as the export; peaks held under −1.5 dBFS
-    if (v.preset === 'radio') { const { normalize } = await import('./loudness'); ch = normalize(ch, src.sampleRate, VOICE_LUFS, -1.5).channels; }
-    const buf = new AudioBuffer({ length: src.length, numberOfChannels: src.numberOfChannels, sampleRate: src.sampleRate });
+    if (v.preset === 'radio') { if (long) await levelTake(ch, sr, VOICE_LUFS, -1.5, rest); else { const { normalize } = await import('./loudness'); ch = normalize(ch, sr, VOICE_LUFS, -1.5).channels; } }
+    const buf = new AudioBuffer({ length: src.length, numberOfChannels: ch.length, sampleRate: sr });
     ch.forEach((c, i) => buf.copyToChannel(c as Float32Array<ArrayBuffer>, i));
     cleaned.set(key, { buf, report, voice });
+    if (long) void keepVoice(id, key, { ch, sr, about: { report, voice } });
     emit();
     return report;
   });
   cleaning.set(key, job);
-  return job.finally(() => cleaning.delete(key));
+  return job.finally(() => { cleaning.delete(key); voiceWork.delete(id); });
 }

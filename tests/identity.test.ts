@@ -10,6 +10,8 @@ import { edit } from './stagedEdit';
 
 const staged = (p: Partial<Project> = {}) => withStagedFinish({ ...edit(), ...p }, 'cinema');
 const len = (p: Project) => layoutShots(p).at(-1)!.end;
+/** when the last word of the voice ends */
+const said = (p: Project) => Math.max(...p.audio.filter((a) => a.kind === 'voice').flatMap((a) => (a.words ?? []).filter((w) => w.e <= a.offset + a.duration + 0.01).map((w) => a.start + w.e - a.offset)));
 const sig = (p: Project) => JSON.stringify(p.shots);
 const track = (id: string, o: Partial<Track> = {}): Track => ({ id, name: id, mediaId: 'm_' + id, duration: 60, lufs: -14, bpm: 120, energy: 0.2, dynamics: 5, mood: 'epique', tags: [], added: '', ...o });
 const withTrack = (p: Project, id = 'x'): Project => ({ ...p, audio: [...p.audio, ...musicClips(track(id), len(p))] });
@@ -52,7 +54,8 @@ describe('ouverture', () => {
     for (const id of STAGING_IDS) {
       const y = withStagedFinish(x, id), can = openingsFor(y).includes('detail'); // a very short first shot leaves no room for it
       expect(y.opening).toBe(can ? 'detail' : 'direct'); expect(y.shots.filter((s) => s.id.endsWith('_opn'))).toHaveLength(can ? 1 : 0);
-      expect(len(y)).toBeCloseTo(len(x), 1); if (can) kept.push(id);
+      // a silence opened before a blow moves the voice with the pictures (engine/moments)
+      expect(len(y) - said(y)).toBeCloseTo(len(x) - said(x), 1); if (can) kept.push(id);
     }
     expect(kept.length).toBeGreaterThan(0);
     expect(withoutStaging(x).shots.some((s) => s.id.endsWith('_opn'))).toBe(false);

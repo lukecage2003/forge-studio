@@ -4,6 +4,7 @@
  * and the plan of the piece: a list of key words gave a « tension » that moved like an action scene. No artist and no
  * title is ever named: the piece must be nobody's. Pure, and the same number always gives the same request.
  */
+import type { Energy } from './energy';
 import type { Mood } from './library';
 
 interface Colour { /** shown to the user */ name: string; text: string; /** how the piece unfolds, one tag a part */ plan: string[]; bpm: number; key: string }
@@ -41,13 +42,42 @@ export const COLOURS: Record<Mood, Colour[]> = {
       text: 'An energetic instrumental hip hop beat with hard-hitting boom bap drums, bold brass stabs and a funky, bouncing bassline. Punchy, confident and full of swagger, made for the entrance of a hero.' },
   ],
 };
+/* ---------------------------------------------------- written on the story */
+/**
+ * what a part of the piece does, for each mood: held back, usual, rising, at its highest. Never « quiet » nor « low
+ * energy »: measured on a real piece, the model takes it to the letter and leaves eight seconds of near silence
+ */
+const PARTS: Record<Mood, { low: string; mid: string; up: string; top: string }> = {
+  calme: { low: 'Verse - soft and steady', mid: 'Main Theme - gentle', up: 'Build - slowly rising', top: 'Main Theme - emotional peak' },
+  tension: { low: 'Verse - restrained pulse', mid: 'Main Theme - suspenseful', up: 'Build - tense', top: 'Climax - ominous' },
+  epique: { low: 'Verse - steady strings', mid: 'Main Theme - majestic', up: 'Build - rising strings', top: 'Climax - powerful' },
+  energique: { low: 'Verse - steady drums', mid: 'Main Theme - groovy', up: 'Build - rising energy', top: 'Drop - high energy' },
+};
+/**
+ * The plan of a piece that follows the energy of the edit (engine/energy): it is cut where the story changes the most,
+ * and each part is asked to be held back, usual, rising or at its highest. Three to eight parts, the most the engine takes.
+ */
+export function planOf(e: Energy, mood: Mood): string[] {
+  const n = e.v.length, total = e.end[n - 1] ?? 0;
+  if (n < 6 || total < 20) return [];
+  const parts = Math.min(6, Math.max(3, Math.round(total / 22))), room = total / parts / 2, jump = e.v.map((_, i) => { if (!i) return 0; const near = (a: number, b: number) => { let s = 0, w = 0; for (let j = a; j < b; j++) { const l = e.end[j] - e.start[j]; s += e.v[j] * l; w += l; } return w ? s / w : 0; }; let a = i, b = i; while (a > 0 && e.start[i] - e.start[a - 1] < 9) a--; while (b < n && e.end[b] - e.start[i] < 9) b++; return Math.abs(near(i, Math.max(i + 1, b)) - near(a, i)); });
+  const cuts: number[] = [];
+  for (const i of jump.map((_, k) => k).sort((a, b) => jump[b] - jump[a] || a - b)) { const t = e.start[i]; if (cuts.length >= parts - 1) break; if (t > room && t < total - room && cuts.every((c) => Math.abs(c - t) >= room)) cuts.push(t); }
+  const at = [0, ...cuts.sort((a, b) => a - b), total], level = at.slice(0, -1).map((a, k) => { let s = 0, w = 0; for (let i = 0; i < n; i++) { const l = Math.min(e.end[i], at[k + 1]) - Math.max(e.start[i], a); if (l > 0) { s += e.v[i] * l; w += l; } } return s / w; });
+  const lo = Math.min(...level), hi = Math.max(...level), P = PARTS[mood];
+  const own = level.map((v, k) => { const q = hi - lo < 0.04 ? 0.5 : (v - lo) / (hi - lo), next = level[k + 1]; return q > 0.72 ? P.top : next !== undefined && (next - v) / Math.max(0.04, hi - lo) > 0.4 && q > 0.12 ? P.up : q < 0.3 ? P.low : P.mid; });
+  // it always opens and ends as a piece does
+  const last = level[level.length - 1];
+  return [level[0] > lo + (hi - lo) * 0.6 ? 'Intro - strong opening' : 'Intro - steady pulse', ...own, last > lo + (hi - lo) * 0.6 ? 'Outro - final chord' : 'Outro - fade out'].slice(0, 8).filter((x, i, l) => x !== l[i - 1]);
+}
+
 export interface Wish { text: string; plan: string; seconds: number; seed: number; bpm: number; key: string }
 
 /** the nth piece of a mood: another colour each time, then the same colours with other notes. `again`: the same colour, played another way */
-export function wishFor(mood: Mood, n: number, seconds: number, again = 0): { wish: Wish; name: string } {
+export function wishFor(mood: Mood, n: number, seconds: number, again = 0, plan?: string[]): { wish: Wish; name: string } {
   const list = COLOURS[mood], c = list[n % list.length];
   // the piece dies away before its end (measured: the last 5 s or so), so more than the video is asked for
-  return { name: c.name, wish: { text: c.text, plan: c.plan.map((x) => `[${x}]`).join('\n\n'), seconds: Math.round(Math.max(40, Math.min(240, seconds + 12))), seed: 1000 + n * 7919 + again * 104729, bpm: c.bpm, key: c.key } };
+  return { name: c.name, wish: { text: c.text, plan: (plan?.length ? plan : c.plan).map((x) => `[${x}]`).join('\n\n'), seconds: Math.round(Math.max(40, Math.min(240, seconds + 12))), seed: 1000 + n * 7919 + again * 104729, bpm: c.bpm, key: c.key } };
 }
 
 /** what a piece sounds like, from the notes Forge gave it for each mood: the mood asked for when it comes first, or so close to the first that nobody could tell */

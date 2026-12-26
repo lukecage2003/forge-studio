@@ -132,10 +132,26 @@ export async function deepFilter(x: Float32Array, infer: Infer, limitDb = 100, r
 export function resample(x: Float32Array, from: number, to: number, length = Math.round((x.length * to) / from)): Float32Array {
   if (from === to) return x;
   const out = new Float32Array(length), k = Math.min(1, to / from), half = Math.ceil(24 / k);
+  const weigh = (d: number) => { const p = Math.PI * d * k; return k * (p ? Math.sin(p) / p : 1) * (0.5 + 0.5 * Math.cos((Math.PI * d) / (half + 1))); };
+  // between two usual rates the same few places come back again and again (160 from 44.1 to 48 kHz): their weights are worked
+  // out once, instead of a sine and a cosine for each of the fifty neighbours of every sample
+  let a = from, b = to; while (b) [a, b] = [b, a % b];
+  const places = to / a, step = from / a, w = 2 * half + 1;
+  if (Number.isInteger(from) && Number.isInteger(to) && places <= 2048) {
+    const table = new Float64Array(places * w);
+    for (let f = 0; f < places; f++) for (let o = -half; o <= half; o++) { const d = o - f / places; if (d >= -half) table[f * w + o + half] = weigh(d); }
+    let base = 0, f = 0; const whole = Math.floor(step / places), part = step % places;
+    for (let i = 0; i < length; i++) {
+      const lo = Math.max(0, half - base), hi = Math.min(w - 1, x.length - 1 - base + half), t = f * w, at = base - half;
+      let s = 0; for (let o = lo; o <= hi; o++) s += x[at + o] * table[t + o];
+      out[i] = s; base += whole; f += part; if (f >= places) { f -= places; base++; }
+    }
+    return out;
+  }
   for (let i = 0; i < length; i++) {
     const c = (i * from) / to, a = Math.max(0, Math.ceil(c - half)), b = Math.min(x.length - 1, Math.floor(c + half));
     let s = 0;
-    for (let j = a; j <= b; j++) { const d = j - c, p = Math.PI * d * k; s += x[j] * k * (p ? Math.sin(p) / p : 1) * (0.5 + 0.5 * Math.cos((Math.PI * d) / (half + 1))); }
+    for (let j = a; j <= b; j++) s += x[j] * weigh(j - c);
     out[i] = s;
   }
   return out;

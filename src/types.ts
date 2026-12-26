@@ -39,6 +39,8 @@ export interface Page {
   bodies?: (Rect & { s: number })[];
   /** where the page has lettering (balloons, captions, sound effects), found on this computer: the subtitles stay off it */
   letters?: Rect[];
+  /** the part of it lettered outside every balloon: sounds drawn in the panel (engine/moments) */
+  noises?: Rect[];
   srcCount?: number;
   /** AI reading of the page (Gemini) */
   summary?: string;
@@ -91,7 +93,9 @@ export type Transition = 'cut' | 'glide' | 'fade' | 'slide' | 'zoom' | 'whip' | 
   // GPU transitions (gl-transitions)
   | 'crosszoom' | 'warp' | 'defocus' | 'halftone' | 'inkbleed' | 'warpspeed' | 'gravitylens' | 'glitchdisplace' | 'wipe'
   // motion-design transitions
-  | 'smear' | 'impact' | 'inkframe';
+  | 'smear' | 'impact' | 'inkframe'
+  // the panels themselves: broken, turned like a page, falling (engine/moments)
+  | 'eclats' | 'tourne' | 'tombe';
 
 /**
  * How a comic shot is composed on screen.
@@ -185,7 +189,7 @@ export interface Shot {
   /** point of interest inside the panel (0..1 of rect): zooms aim here instead of the centre */
   focus?: { x: number; y: number };
   /** put on stage by engine/staging: the treatment, and the panel the shot is about (kept when the frame shows the whole page) */
-  stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect; /** the panel asked for, when this idea goes on to the next one of the page */ asked?: Rect; /** the panel cut out on a plain dark ground: nothing of its page around it, the subtitles under it */ plain?: true; /** the side the panel comes from when it pushes the one before (engine/cases `wayTo`) */ way?: [number, number]; /** a strong moment: on the channel's ground the panel grows to the whole width */ full?: true; /** another style than the panel alone: face to face, stack, band on a look… (engine/mix) */ mix?: import('./engine/mix').Mix; /** its framing in the other shapes of video, kept when the format changes */ paths?: Partial<Record<Format, { r: Rect; path: import('./engine/camerapath').CamKey[] }>> };
+  stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect; /** the panel asked for, when this idea goes on to the next one of the page */ asked?: Rect; /** the panel cut out on a plain dark ground: nothing of its page around it, the subtitles under it */ plain?: true; /** the side the panel comes from when it pushes the one before (engine/cases `wayTo`) */ way?: [number, number]; /** a strong moment: on the channel's ground the panel grows to the whole width */ full?: true; /** another style than the panel alone: face to face, stack, band on a look… (engine/mix) */ mix?: import('./engine/mix').Mix; /** what the picture does when the story asks for more (engine/moments) */ moment?: import('./engine/moments').Moment; /** its framing in the other shapes of video, kept when the format changes */ paths?: Partial<Record<Format, { r: Rect; path: import('./engine/camerapath').CamKey[] }>> };
   /** the figure of a panel stands out while the camera travels in the page (engine/relief); null: flat, chosen by hand */
   relief?: import('./engine/relief').Relief | null;
   /** why the auto editor made this shot like this (shown in the live view) */
@@ -217,7 +221,7 @@ export type VisualId = 'cinema' | 'documentaire' | 'science' | 'editorial';
 export type Reveal = 'cascade' | 'ensemble' | 'voix';
 /** a later state of a scene: from `at` seconds the values change and one element takes the light */
 export interface DiagramState { at: number; focus?: number; values?: number[] }
-export interface VisualStyle { accent?: string; bg?: string; /** text size, 1 = the system's */ size?: number; texture?: boolean }
+export interface VisualStyle { accent?: string; bg?: string; /** text size, 1 = the system's */ size?: number; texture?: boolean; /** set by the renderer: the whole system in the shades of this colour */ tones?: string }
 export const DIAGRAM_3D: DiagramKind[] = ['orbit', 'cosmos', 'tiers'];
 export interface DiagramItem { id: string; label: string; sub?: string; pageId?: string; rect?: Rect; /** position on the map (0..1 of the map image), for map diagrams */ x?: number; y?: number; /** place on Earth, for world maps */ lat?: number; lon?: number; /** when it appears (s from the start of the scene), with the « voix » reveal */ at?: number; /** word stamped on the picture (investigation wall) and when it lands, with the « voix » reveal */ stamp?: string; stampAt?: number }
 /** how sure a relation is: shown differently so viewers can tell facts from opinions */
@@ -407,6 +411,8 @@ export interface Project {
   loopEnd?: boolean;
   /** music gain over time [seconds, gain] following the story (engine/pro musicCurve) */
   musicCurve?: [number, number][];
+  /** « Case par case »: how often the picture itself reacts to the story (engine/moments): 0 never, 1 now and then (default), 2 more */
+  moments?: 0 | 1 | 2;
   /** episode number in a series (series mode): numbered titles and publication text */
   episode?: number;
   /** overlay tracks above the main track (absent in projects before schema 3) */
@@ -425,7 +431,7 @@ export interface Project {
   /** the look the Encyclopédie chose for the series, applied over the creative profile's */
   scriptLook?: Partial<Look>;
   /** channel identity (colours, logo, intro/outro) */
-  brand?: { bg?: string; ink?: string; logo?: string; /** the account's name on the networks */ name?: string; /** the set behind the panels (engine/ground) and its colour */ ground?: import('./engine/ground').GroundId; tint?: string; intro?: boolean; outro?: boolean; /** title cards before named covers (off by default: no chapters in the channel's videos) */ chapters?: boolean; /** character name banners at first mention (off by default) */ nameTags?: boolean };
+  brand?: { bg?: string; ink?: string; logo?: string; /** the account's name on the networks */ name?: string; /** the set behind the panels (engine/ground) and its colour */ ground?: import('./engine/ground').GroundId; tint?: string; /** the video plays on several shades of its colour (engine/shades) */ shades?: boolean; /** the light behind the panels takes the colour of the panel */ follow?: boolean; /** the ground beats with the low end of the music */ pulse?: boolean; intro?: boolean; outro?: boolean; /** title cards before named covers (off by default: no chapters in the channel's videos) */ chapters?: boolean; /** character name banners at first mention (off by default) */ nameTags?: boolean };
   /** stressed moments of the voice (timeline seconds): slight punch-ins */
   emphasis?: number[];
   /** one of the two parts of a long video (engine/parts): the number goes in the publication text, never on screen */

@@ -30,6 +30,14 @@ export function partsOf(frames: number, fps: number, sec = PART_SEC): [number, n
   return out;
 }
 
+/** the parts that can't be joined to the others: not described like most of them (or like `want`), or unreadable */
+export function oddParts(ids: (string | null)[], want?: string | null): number[] {
+  const n = new Map<string, number>();
+  for (const id of ids) if (id) n.set(id, (n.get(id) ?? 0) + 1);
+  const as = want ?? [...n].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return ids.flatMap((id, i) => (id && id === as ? [] : [i]));
+}
+
 /** the same text whatever the order of the keys: a project saved then read back stays the same project */
 function canon(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map((x) => canon(x ?? null)).join()}]`;

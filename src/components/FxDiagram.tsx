@@ -334,7 +334,7 @@ function MapEditor({ shot }: { shot: Shot }) {
               set({ items: d.items.map((it, i) => (i === sel ? { ...it, x: +x.toFixed(4), y: +y.toFixed(4) } : it)) });
               setSel(Math.min(d.items.length - 1, sel + 1));
             }} />
-          <p className="help">Lieu sélectionné en jaune ; les lieux non placés sont en gris (posés en diagonale tant que tu ne les places pas).</p>
+          <p className="help">Lieu sélectionné en couleur ; les lieux non placés sont en gris (posés en diagonale tant que tu ne les places pas).</p>
         </>
       )}
     </div>
