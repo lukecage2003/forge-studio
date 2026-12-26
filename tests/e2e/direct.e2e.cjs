@@ -122,10 +122,11 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   await p.evaluate(() => localStorage.removeItem('forge.staging'));
   if (shot) await p.screenshot({ path: shot });
   // the voice cleaned by itself: the restart and the long blank are gone, and « Remettre » gives them back
+  // (one more piece for each strong panel held back: the voice waits an instant before it)
   await p.locator('.finishing .cleaned').waitFor({ timeout: 10000 });
   const cl = await p.locator('.finishing .cleaned').innerText();
-  const v1 = await p.evaluate(() => { const x = window.__forge.getState().project; return { voice: x.audio.filter((a) => a.kind === 'voice').length, subs: x.subtitles.map((y) => y.text).join(' ') }; });
-  check(/1 répétition/.test(cl) && /1 blanc/.test(cl) && v1.voice === 3 && !/[Ss]auf un sauf un/.test(v1.subs) && /Sauf un homme seul/.test(v1.subs), `voix nettoyée toute seule : « ${cl.replace(/\s+/g, ' ')} », sous-titres « …${v1.subs.slice(40, 100)}… »`);
+  const v1 = await p.evaluate(() => { const x = window.__forge.getState().project; return { voice: x.audio.filter((a) => a.kind === 'voice').length, held: x.shots.filter((q) => q.stage?.moment?.still).length, subs: x.subtitles.map((y) => y.text).join(' ') }; });
+  check(/1 répétition/.test(cl) && /1 blanc/.test(cl) && v1.voice === 3 + v1.held && !/[Ss]auf un sauf un/.test(v1.subs) && /Sauf un homme seul/.test(v1.subs), `voix nettoyée toute seule : « ${cl.replace(/\s+/g, ' ')} », sous-titres « …${v1.subs.slice(40, 100)}… »`);
   await p.locator('.finishing .cleaned button', { hasText: 'Remettre' }).click();
   await p.waitForFunction(() => window.__forge.getState().project.audio.filter((a) => a.kind === 'voice').length === 1, null, { timeout: 5000 }).catch(() => undefined);
   const v2 = await p.evaluate(() => window.__forge.getState().project.audio.filter((a) => a.kind === 'voice').length);
