@@ -134,12 +134,12 @@ let saidNo = false;
 export const refusedToSend = () => saidNo;
 
 /**
- * Is this AI only asked where Forge's own match hesitates? Yes for a small model of this computer nobody measured
- * (Qwen3-VL-4B: 14 pages right of 15 where the match had 15, « sure at 0.9 » of everything), until the finished videos
- * say it does better. The PC app's own model is known, and did better on a whole narration (Qwen3.5-4B: 26 of 29 where
- * the match had 22, some of its mistakes being sure ones): it looks at every sentence, until the videos say otherwise.
+ * Is this AI only asked where Forge's own match hesitates? Yes for a small model of this computer, « sure at 0.9 » of
+ * everything it says, until the finished videos say it does better. Measured again on two narrations since the match has
+ * improved: the PC app's own model (Qwen3.5-4B) 26 of 29 where the match has 28, then 10 of 15 where it has 11. Asked
+ * in doubt only, as many panels are right as with the best of the two, with half the questions, so half the wait.
  */
-export const onlyInDoubt = (x: ProviderId, list = rates()): boolean => weakerThanLocal(INFO[x].label, list) || (STAYS.has(x) && x !== 'pc' && !betterThanLocal(INFO[x].label, list));
+export const onlyInDoubt = (x: ProviderId, list = rates()): boolean => weakerThanLocal(INFO[x].label, list) || (STAYS.has(x) && !betterThanLocal(INFO[x].label, list));
 
 /** an AI looks at the pages and chooses; whatever it leaves, or a service that stops, goes to the next one, then to the local match */
 async function byEye(services: ProviderId[], p: Project, panels: Shot[], sentences: Sentence[], guess: Assignment[], fixed: Map<number, number>, onProgress?: (l: string, p: number) => void) {
