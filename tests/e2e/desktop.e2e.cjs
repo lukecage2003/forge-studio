@@ -86,6 +86,17 @@ check(['app://forge/%2e%2e/%2e%2e/etc/passwd', 'app://forge/..%5c..%5cx', 'app:/
   check(p.url().startsWith('app://forge/') && out.length === 2, `un lien s’ouvre dans le navigateur, pas dans Forge (${out.join(', ')})`);
   await a.close(); [a, p] = await start(); await p.waitForTimeout(1500);
   check((await p.inputValue('.project-name')) === 'Essai PC', 'le travail est retrouvé au démarrage suivant');
+  // the Encyclopédie, a program of this computer that allows no web page: the app reads its script and its pages by itself
+  const sheet = Buffer.from(await p.evaluate(async () => { const c = document.createElement('canvas'); c.width = 600; c.height = 900; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 600, 900); g.fillStyle = '#a33'; g.fillRect(30, 30, 540, 840); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+  const sent = { topic: 'essai', title: 'Essai reçu', lang: 'fr', narration: 'Le gardien arrive en ville. La tour tombe.', sources: [], sent_at: new Date().toISOString(), pages: [{ comic_id: 1, page: 4, label: 'Essai 1', name: 'Essai 1 p4', url: '/img/1/4?h=2000' }] };
+  const ency = require('http').createServer((q, r) => { const img = q.url.startsWith('/img/'); r.setHeader('content-type', img ? 'image/png' : 'application/json'); r.end(img ? sheet : JSON.stringify(sent)); });
+  await new Promise((f) => ency.listen(0, '127.0.0.1', f));
+  await p.evaluate((port) => { localStorage.setItem('forge.encyclo', `http://127.0.0.1:${port}`); window.dispatchEvent(new Event('focus')); }, ency.address().port);
+  await p.getByRole('button', { name: 'Prendre ce script' }).click({ timeout: 15000 }).catch(() => {});
+  const came = await p.waitForFunction(() => { const x = window.__forge.getState().project; return x.script?.includes('La tour tombe') && x.pages.some((g) => g.name.startsWith('Essai 1 p4')); }, null, { timeout: 20000 }).then(() => true, () => false);
+  check(came, 'le script envoyé par l’Encyclopédie est proposé dans l’application, et arrive avec sa page');
+  if (process.env.SHOT_ENCY) await p.screenshot({ path: process.env.SHOT_ENCY });
+  ency.close();
   check(!errs.length, `aucune erreur (${errs.join(' | ')})`);
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
   await a.close(); try { fs.rmSync(data, { recursive: true, force: true }); } catch { /* Windows may still hold a file */ }

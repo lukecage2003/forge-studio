@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const { fileFor } = require('./web.cjs');
 const { brain } = require('./brain.cjs');
 const { music, noises } = require('./music.cjs');
+const { encyclopedie } = require('./encyclopedie.cjs');
 
 const HOME = 'app://forge/index.html';
 const ROOT = path.resolve(app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '..', 'dist'));
@@ -98,6 +99,7 @@ else {
       if (ours(req.url) && new URL(req.url).pathname.startsWith('/__ia/')) return ia.handle(req);
       if (ours(req.url) && new URL(req.url).pathname.startsWith('/__musique/')) return song.handle(req);
       if (ours(req.url) && new URL(req.url).pathname.startsWith('/__bruitage/')) return noise.handle(req);
+      if (ours(req.url) && new URL(req.url).pathname.startsWith('/__encyclopedie/')) return encyclopedie(req);
       const f = ours(req.url) ? fileFor(ROOT, req.url) : null;
       if (!f || !fs.existsSync(f)) return new Response('introuvable', { status: 404 });
       const r = await net.fetch(pathToFileURL(f).href, { headers: req.headers });

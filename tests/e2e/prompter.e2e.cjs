@@ -46,6 +46,31 @@ const NARRATION = 'Galactus has eaten worlds for billions of years. Nobody ever 
   check(asked.some((a) => a.includes(id)), 'l’enregistrement utilise ce micro');
   await forge.reload(); await forge.waitForTimeout(1500);
   check(await forge.evaluate(() => localStorage.getItem('forge.micId')) === id, 'le choix reste après rechargement');
+  // the Encyclopédie at another address of this computer: its script comes too, and Forge remembers where it is
+  const studio = (r) => r.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><button id=go>Envoyer à Forge</button><script>
+    go.onclick = () => { const w = window.open('http://localhost:${port}/?depuis=encyclopedie');
+      if (location.pathname !== '/muet') addEventListener('message', (e) => { if (e.data && e.data.type === 'forge:pret') w.postMessage({ type: 'encyclopedie:paquet', pkg: { topic: 't', title: 'Test', lang: 'en', narration: ${JSON.stringify(NARRATION)}, pages: [], sources: [] }, images: [] }, '*'); }); };
+  </script>` });
+  const from = async (addr) => {
+    const c = await b.newContext({ viewport: { width: 1440, height: 900 } });
+    await c.route((u) => u.port === '8777' || u.port === '8790', (r) => (/\/(studio|muet)$/.test(r.request().url()) ? studio(r) : r.abort()));
+    const s = await c.newPage(); await s.goto(addr); const [f] = await Promise.all([c.waitForEvent('page'), s.click('#go')]); return [c, f];
+  };
+  const [[c1, moved], [c2, mute]] = await Promise.all([from('http://localhost:8790/studio'), from('http://localhost:8790/muet')]);
+  check(await moved.locator('.rec-modal').waitFor({ timeout: 60000 }).then(() => true, () => false), 'Encyclopédie à une autre adresse du PC : son script arrive aussi');
+  check(await moved.evaluate(() => localStorage.getItem('forge.encyclo')) === 'http://localhost:8790', 'Forge retient cette adresse');
+  // nothing comes: said while waiting, then in a window that stays, with what to do; the address of the page still asks for it
+  check(await mute.getByText(/Ton script arrive de l’Encyclopédie/).waitFor({ timeout: 60000 }).then(() => true, () => false), 'l’attente se voit');
+  const why = mute.getByRole('alertdialog').filter({ hasText: 'Ton script n’est pas arrivé' });
+  check(await why.waitFor({ timeout: 40000 }).then(() => true, () => false), 'rien reçu : une fenêtre le dit');
+  await mute.waitForTimeout(7000);
+  check(await why.isVisible() && mute.url().includes('depuis=encyclopedie'), 'elle reste affichée, et recharger la page réessaie');
+  await why.getByRole('textbox').fill('https://exemple.com'); await why.getByRole('button', { name: 'Réessayer' }).click();
+  check(await mute.getByText(/pas sur ton PC/).waitFor({ timeout: 5000 }).then(() => true, () => false), 'une adresse d’internet est refusée');
+  await c2.route('http://127.0.0.1:8791/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ topic: 't', title: 'Test', lang: 'en', narration: NARRATION, pages: [], sources: [] }) }));
+  await why.getByRole('textbox').fill('127.0.0.1:8791'); await why.getByRole('button', { name: 'Réessayer' }).click();
+  check(await mute.locator('.rec-modal').waitFor({ timeout: 15000 }).then(() => true, () => false), 'avec la bonne adresse copiée, le script arrive');
+  await c1.close(); await c2.close();
   check(!errs.length, `aucune erreur dans la page${errs.length ? ' : ' + errs[0] : ''}`);
   await b.close();
   if (fails.length) { console.error('✗ ' + fails.length + ' échec(s)'); process.exit(1); }

@@ -1006,6 +1006,9 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .stale-actions .btn { display: inline-flex; gap: 6px; align-items: center; }
 .update-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 300; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--r-sm); background: var(--surface-3); border: 1px solid var(--ember-line); box-shadow: var(--shadow); font-size: 12.5px; max-width: calc(100vw - 24px); }
 .update-bar .btn { display: inline-flex; gap: 5px; align-items: center; }
+.encyclo-bar { bottom: 68px; max-width: min(680px, calc(100vw - 24px)); }
+.encyclo-at { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-2); }
+.encyclo-at input { padding: 9px 11px; border-radius: var(--r-sm); border: 1px solid var(--border-2); background: var(--surface-2); color: var(--text); font: inherit; }
 
 /* ---------- studios */
 

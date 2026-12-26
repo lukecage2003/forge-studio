@@ -116,7 +116,7 @@ async function fromEncyclopedie(): Promise<boolean> {
     const heard = p.audio.filter((a) => a.kind === 'voice').flatMap((a) => (a.words ?? []).map((w) => ({ ...w, s: a.start + w.s - a.offset, e: a.start + w.e - a.offset })));
     if (heard.length && alignScript(pkg.narration, heard).coverage < 0.35) return false;
     set({ detail: `Ton texte et tes pages depuis l’Encyclopédie (${pkg.title || pkg.topic})…`, scriptFrom: 'encyclopedie' });
-    await E.applyEncyclopedie(pkg, async (pg) => { const r = await fetch(E.ENCYCLO + pg.url); return r.ok ? r.blob() : null; }, { prompter: false });
+    await E.applyEncyclopedie(pkg, E.encycloImage, { prompter: false });
     toast(`Texte et pages pris dans l’Encyclopédie : « ${pkg.title || pkg.topic} ». Les sous-titres suivent tes mots exacts.`);
     return true;
   } catch { return false; }
