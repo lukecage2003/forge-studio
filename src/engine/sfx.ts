@@ -193,6 +193,8 @@ export function sfxEvents(p: Project): SfxEvent[] {
     // panels laid on the ground (engine/mix), and the dive from the wall of panels
     const lands = landsAt(s);
     if (lands != null) ev.push({ t: ts.start + lands, kind: 'card', gain: 0.3, soft: true });
+    // a panel that opens to the whole screen
+    else if (s.stage?.mix?.screen === 'opens') ev.push({ t: ts.start - 0.05, kind: 'whoosh', gain: 0.35 });
     else if (s.stage?.mix?.kind === 'mur') ev.push({ t: ts.start + 0.3, kind: 'whoosh', gain: 0.35 });
     if (s.shake > 0.3 || s.transition === 'flash') ev.push({ t: ts.start, kind: 'impact', gain: 0.5 + 0.5 * Math.min(1, s.shake) });
   }

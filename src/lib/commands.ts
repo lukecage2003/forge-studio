@@ -1,12 +1,11 @@
 import { WALL } from '../engine/viz/wall';
 import { pickFiles } from './util';
 import { inPcApp } from './pcApp';
-import { amend, getState, redo, setUI, undo, update } from '../store';
+import { getState, redo, setUI, undo, update } from '../store';
 import { CINE } from '../engine/cine';
 import { canTake } from '../engine/cuts';
 import { addCine, addDiagram, addFx, addTitleCard, classifyWithGoogle } from '../actions';
 import { detectFace, transcribe } from '../rush';
-import { toast } from '../components/Toast';
 import { toggle } from '../engine/transport';
 import { PAGE_ACCEPT } from '../engine/importers';
 import { voiceSpeedOf } from '../engine/voiceSpeed';
@@ -49,10 +48,8 @@ export function commands(): Cmd[] {
       id: `mise-en-scene-${v}`, studios: ['editing' as const, 'finishing' as const], label: `Mise en scène : ${l}`, group: 'Montage',
       run: () => import('./stagingChoice').then((m) => { m.rememberStaging(v); update((p) => m.withStagingChoice(p, v)); }),
     })),
-    { id: 'melange', studios: ['editing', 'finishing'], label: 'Mélanger les styles de cases', group: 'Montage', run: () => {
-      if (!getState().project.shots.some((s) => s.stage?.plain)) { toast('Choisis d’abord la mise en scène « Case par case ».'); return; }
-      return import('../engine/staging').then((m) => update((p) => m.withMoments(m.withStyles(p)))).then(() => import('../engine/momentsSettle')).then(async (m) => { const p = getState().project, q = await m.settlePauses(p); if (q !== p && getState().project === p) amend(() => q); });
-    } },
+    { id: 'alterner', studios: ['editing', 'finishing'], label: 'Montage simple : alterner cases encadrées et plein écran', group: 'Montage', run: () => import('../actions').then((m) => m.setEffects('simple')) },
+    { id: 'melange', studios: ['editing', 'finishing'], label: 'Mélanger les styles de cases (tous les effets)', group: 'Montage', run: () => import('../actions').then((m) => m.setEffects('riches')) },
     { id: 'export', studios: ['publishing','finishing'], label: 'Exporter la vidéo', group: 'Montage', run: () => setUI({ exportOpen: true }) },
     { id: 'play', label: 'Lecture / pause', group: 'Montage', keys: 'Espace', run: toggle },
     { id: 'undo', label: 'Annuler', group: 'Montage', keys: 'Ctrl Z', run: undo },

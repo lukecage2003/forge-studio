@@ -15,7 +15,8 @@ import { ANGLE_IDS, ANGLES, type AngleId } from '../engine/angle';
 import { STAGING_IDS, STAGINGS } from '../engine/staging';
 import { canTake } from '../engine/cuts';
 import { isSubjectId, SUBJECT_IDS, SUBJECTS, subjectOf } from '../engine/subject';
-import { setMoments } from '../actions';
+import { setEffects, setMoments } from '../actions';
+import { looksSimple } from '../engine/alternate';
 import { noteAngle, rememberStaging, withAngle, withStagingChoice, withSubject, type StagingChoice } from '../lib/stagingChoice';
 import type { Project } from '../types';
 
@@ -204,7 +205,10 @@ function Finishing() {
           {STAGING_IDS.map((v) => <option key={v} value={v} title={STAGINGS[v].hint}>{STAGINGS[v].label}</option>)}
           <option value="classique">Classique</option>
         </select></label>}
-        {style && project.staging === 'cases' && <label className="alone" title="Le héros qui sort de sa case, la case qui vole en éclats… Forge les garde pour les grands instants. Clic droit sur une case pour en choisir un toi-même.">Moments forts <select value={project.moments ?? 1} onChange={(e) => void setMoments(+e.target.value as 0 | 1 | 2)}>
+        {style && project.staging === 'cases' && <label className="alone" title="Simple : une case encadrée, une case en plein écran, et rien d’autre. C’est le choix de Forge pour raconter une histoire.">Effets <select value={looksSimple(project) ? 'simple' : 'riches'} onChange={(e) => void setEffects(e.target.value as 'simple' | 'riches')}>
+          <option value="simple">Simple : encadré et plein écran</option><option value="riches">Tous les effets</option>
+        </select></label>}
+        {style && project.staging === 'cases' && !looksSimple(project) && <label className="alone" title="Le héros qui sort de sa case, la case qui vole en éclats… Forge les garde pour les grands instants. Clic droit sur une case pour en choisir un toi-même.">Moments forts <select value={project.moments ?? 1} onChange={(e) => void setMoments(+e.target.value as 0 | 1 | 2)}>
           <option value={0}>Aucun</option><option value={1}>Rares (conseillé)</option><option value={2}>Plus souvent</option>
         </select></label>}
         {style && project.staging && <button className="btn sm ghost" onClick={() => setUI({ sceneOpen: true })} title="Dis en français ce que tu veux voir et entendre à chaque moment">Écrire la mise en scène</button>}

@@ -6,6 +6,7 @@ import { drawColourless, drawGlass, drawHeart, drawLife, drawQuestion, drawSameF
 import { drawCorridor, drawDominos, drawPopup, drawSaga } from './stage3d';
 import { cameraTime, COLOUR_TIME, DROP_HIT, FIGURE, isBreaking, keptBy, leapOf, REVEAL_TIME, SAGA_TIME, stillness, stopOf, TITLE_TIME, wordPlace, type Edge, type Figure, type Leap } from './moments';
 import { drawAir, drawClash, drawCracks, drawDrop, drawFigure, drawInk, drawShards, drawSolidWord, drawTitle, drawTrail, drawWord, edgeOf, featherEdge, figureIn, jolt, leapTime, noiseTime, ONE, wordBox } from './momentsDraw';
+import { OPENING, SOFT } from './alternate';
 import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
 import { holdTable, lookOf } from './attention';
 import { loadLetters } from './glyphs';
@@ -330,11 +331,11 @@ export function fullView(project: Project, shot: Shot, p: number, aspect: number
   const outW = FORMATS[project.format]?.w ?? 1080;
   // …but never wider than the whole panel (a low-resolution page shows its panel entire, not a tiny panel in its page)
   const r = shot.rect, fitVw = Math.max(r.w, r.h * aspect) * 1.08;
-  const minVw = Math.min(outW / ((shot.stage ? STAGE_UPSCALE : MAX_UPSCALE) * (pg?.fine && shot.stage?.plain && shot.path?.length ? FINE_CLOSER : 1)), fitVw, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
+  const minVw = Math.min(outW / ((shot.stage ? STAGE_UPSCALE : MAX_UPSCALE) * (pg?.fine && shot.stage?.plain && shot.path?.length ? FINE_CLOSER : 1)) * (shot.stage?.mix?.screen ? SOFT : 1), fitVw, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
   if (v.vw < minVw) v = { ...v, vw: minVw };
   // cut out on a plain ground: the page does not bound it, and on a vertical video it sits a little high, over its subtitles
   if (shot.stage?.plain) {
-    const cy = v.cy + (aspect < 1 ? (v.vw / aspect) * plainLift((r.h * aspect) / v.vw) : 0);
+    const cy = v.cy + (aspect < 1 && !shot.stage.mix?.screen ? (v.vw / aspect) * plainLift((r.h * aspect) / v.vw) : 0);
     if (project.background !== 'chaine') return { ...v, cy };
     // on the channel's ground the same picture is laid as a card, a little smaller, so that the ground is seen
     return { cx: v.cx, cy, vw: v.vw / cardOf(shot, p) };
@@ -513,7 +514,7 @@ function blowOf(project: Project, prev: Shot | null, W: number, H: number): { x:
 }
 
 /** the share of the frame a panel takes on the channel's ground: a strong moment grows to the whole of it, at once */
-const cardOf = (shot: Shot, p: number) => (shot.stage?.full ? lerp(CARD, 1, EASE.enter(clamp((p * shot.duration) / 0.28, 0, 1))) : CARD);
+const cardOf = (shot: Shot, p: number) => (!shot.stage?.full ? CARD : shot.stage.mix?.screen === 'stays' ? 1 : lerp(CARD, 1, EASE.enter(clamp((p * shot.duration) / (shot.stage.mix?.screen === 'opens' ? OPENING : 0.28), 0, 1))));
 /** the part of the page a panel shows at one moment of its shot (page px): what the moments are measured on (engine/momentsSettle) */
 export function cardAt(project: Project, shot: Shot, p: number, W: number, H: number): { view: Rect; card: Rect } {
   const v = fullView(project, shot, p, W / H), h = v.vw * (H / W), k = project.background === 'chaine' && shot.stage?.plain ? cardOf(shot, p) : 1, r = shot.rect;
@@ -819,7 +820,8 @@ function drawPanelIn(ctx: Ctx, project: Project, pageId: string, box: Box, view:
     outline(); ctx.stroke();
   }
   if (opts.edge?.kind === 'casse') { ctx.save(); outline(); ctx.clip(); drawCracks(ctx, cutOut, Math.min(box.w, box.h) / s, opts.edge.since, opts.card?.tint ?? '#ffffff', opts.edge.seed, page?.letters); ctx.restore(); }
-  if (opts.card && !soft) {
+  // filling the whole screen, it has no edge left
+  if (opts.card && !soft && opts.card.edge !== 0) {
     ctx.lineWidth = (opts.card.edge ?? Math.min(box.w, box.h) * 0.0046) / s;
     ctx.lineJoin = 'miter';
     ctx.strokeStyle = opts.card.tint;
@@ -2781,7 +2783,7 @@ export function createRenderer(W: number, H: number): Renderer {
         // everything is silent: the panel beats like a heart
         const beat = mo?.kind === 'coeur' ? pulseAt(now).s : 1, midY = box1.y + box1.h / 2;
         if (beat !== 1) { ctx.save(); ctx.translate(W / 2, midY); ctx.scale(beat, beat); ctx.translate(-W / 2, -midY); }
-        drawPanelIn(dc?.x ?? ctx, ground, shot.pageId!, full, view, clipR, { inside, over, edge: mo?.edge ? { kind: mo.edge, t: now, since: now, seed: shot.id } : undefined, read: override ? undefined : readingAt(project, shot, local), bg: !onChannel && far === 1 && !bare && !inked && !dc, card: onChannel && shot.stage?.plain ? { tint: edgeTint(project), share: override ? CARD : cardOf(shot, p), cut: closed } : closed ? { tint: edgeTint(project), share: 1, cut: closed } : undefined, hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
+        drawPanelIn(dc?.x ?? ctx, ground, shot.pageId!, full, view, clipR, { inside, over, edge: mo?.edge ? { kind: mo.edge, t: now, since: now, seed: shot.id } : undefined, read: override ? undefined : readingAt(project, shot, local), bg: !onChannel && far === 1 && !bare && !inked && !dc, card: onChannel && shot.stage?.plain ? { tint: edgeTint(project), share: override ? CARD : cardOf(shot, p), cut: closed, ...(!override && shot.stage.mix?.screen && cardOf(shot, p) > 0.999 ? { edge: 0 } : {}) } : closed ? { tint: edgeTint(project), share: 1, cut: closed } : undefined, hide: pg?.hide ?? project.pages.find((x) => x.id === shot.pageId)?.hide, alone, dimPage: project.background === 'page' && !alone ? 0.72 : 0, layers: (shot.shared && !alone) || shot.path?.length || clipR !== shot.rect ? undefined : layers, lifted, balloons, shape: override || (shot.shared && !alone) ? undefined : shot.shape });
         if (dc) { if (feather) featherEdge(dc.x, box1, U1 * 0.12, W, H); ctx.drawImage(dc.c, 0, 0); if (wet) drawWet(ctx, dc.c, box1, U1, clock, H, shot.id); }
         if (beat !== 1) ctx.restore();
         if (mo?.kind === 'coeur') drawHeart(ctx, W, H, now, midY);

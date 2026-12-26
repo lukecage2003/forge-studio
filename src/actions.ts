@@ -733,6 +733,8 @@ export async function prepareMotion(opts: { quiet?: boolean; step?: (i: number, 
     const { settleMoments, settlePauses } = await import('./engine/momentsSettle'), before = getState().project, after = await settlePauses(await settleMoments(before, opts.step));
     if (after !== before) amend((x) => (x.shots === before.shots ? { ...x, shots: after.shots, audio: after.audio, subtitles: after.subtitles, fx: after.fx, subtitleStyle: after.subtitleStyle, ...(after.emphasis ? { emphasis: after.emphasis } : {}) } : x));
   }
+  // a story told simply: the words are not read over a balloon or a face of a panel shown large
+  if (p.staging === 'cases') { const { clearOfWords } = await import('./engine/staging'), before = getState().project, after = clearOfWords(before); if (after !== before) amend((x) => (x.shots === before.shots ? { ...x, shots: after.shots } : x)); }
   if (p.look?.parallax === false) return;
   const todo = getState().project.shots.filter((s) => s.pageId && !s.zone && s.layout === 'full');
   for (let i = 0; i < todo.length; i++) {
@@ -743,10 +745,19 @@ export async function prepareMotion(opts: { quiet?: boolean; step?: (i: number, 
   if (!opts.quiet) setUI({ busy: null });
 }
 
+/** « Case par case »: only framed and whole-screen panels, one after the other (engine/alternate), or every effect; what was set by hand stays, one undo step */
+export async function setEffects(effects: 'simple' | 'riches') {
+  if (!getState().project.shots.some((s) => s.stage?.plain)) { toast('Choisis d’abord la mise en scène « Case par case ».'); return; }
+  const { withMoments, withStyles } = await import('./engine/staging');
+  update((p) => withMoments(withStyles({ ...p, effects })));
+  toast(effects === 'simple' ? 'Montage simple : une case encadrée, une case en plein écran, et rien d’autre (Ctrl+Z pour revenir).' : 'Tous les effets : styles de cases et moments forts, choisis selon l’histoire (Ctrl+Z pour revenir).');
+  await prepareMotion({ quiet: true });
+}
+
 /** how many strong moments the edit holds (engine/moments); those set by hand stay, one undo step */
 export async function setMoments(level: 0 | 1 | 2) {
   const { withMoments } = await import('./engine/staging');
-  update((p) => withMoments({ ...p, moments: level }));
+  update((p) => withMoments({ ...p, moments: level, effects: 'riches' }));
   toast(level ? 'Moments forts choisis : Forge vérifie que chaque personnage peut bien sortir de sa case.' : 'Moments forts retirés, sauf ceux que tu as choisis toi-même.');
   if (level) await prepareMotion({ quiet: true });
 }

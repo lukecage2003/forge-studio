@@ -413,6 +413,8 @@ export interface Project {
   musicCurve?: [number, number][];
   /** « Case par case »: how often the picture itself reacts to the story (engine/moments): 0 never, 1 now and then (default), 2 more */
   moments?: 0 | 1 | 2;
+  /** « Case par case »: only panels in their frame and on the whole screen (engine/alternate), or every effect; absent: simple for a story */
+  effects?: 'simple' | 'riches';
   /** episode number in a series (series mode): numbered titles and publication text */
   episode?: number;
   /** overlay tracks above the main track (absent in projects before schema 3) */

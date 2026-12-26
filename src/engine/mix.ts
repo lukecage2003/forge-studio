@@ -45,10 +45,12 @@ export interface Mix {
   clash?: true;
   /** « pile »: the panels fall with all their weight */
   heavy?: true;
+  /** « plein », in a story told simply (engine/alternate): on the whole screen at once, opened from its frame, or already there */
+  screen?: 'large' | 'opens' | 'stays'; /** nearly still, for the words to keep off what is written in the drawing */ calm?: true;
   /** « vote »: the voice is silent so long for it, at the end of the shot (engine/pauses) */
   pause?: { at: number; d: number };
   /** the shot as it was, to go back to the panel alone */
-  was: { path?: CamKey[]; full?: true; transition: Transition; transitionDur: number; way?: [number, number]; sfx: Shot['sfx'] };
+  was: { path?: CamKey[]; full?: true; transition: Transition; transitionDur: number; way?: [number, number]; sfx: Shot['sfx']; shake?: number; relief?: Shot['relief'] };
 }
 /** one panel laid on the frame: the part of it in view (page px), where (screen px), how */
 export interface Card { piece: Piece; view: Rect; box: Rect; /** degrees */ rot: number; /** 0 = lit, 1 = black */ dim: number; /** a line around this part of the panel (page px) */ mark?: Rect }
@@ -344,7 +346,7 @@ export function alone(s: Shot): Shot {
   const m = s.stage?.mix;
   if (!m || !s.stage) return s;
   const { mix: _m, full: _f, way: _w, ...stage } = s.stage, w = m.was;
-  return { ...s, path: w.path ?? s.path, transition: w.transition, transitionDur: w.transitionDur, sfx: w.sfx, stage: { ...stage, ...(w.full ? { full: true as const } : {}), ...(w.way ? { way: w.way } : {}) } };
+  return { ...s, path: w.path ?? s.path, transition: w.transition, transitionDur: w.transitionDur, sfx: w.sfx, ...(w.shake !== undefined ? { shake: w.shake } : {}), ...(m.screen ? { relief: w.relief } : {}), stage: { ...stage, ...(w.full ? { full: true as const } : {}), ...(w.way ? { way: w.way } : {}) } };
 }
 /** the shot in a style; `null` when its panel does not lend itself to it */
 export function styled(p: Project, shots: Shot[], n: number, kind: MixKind, by: Pick<MixBy, 'tight' | 'aspect' | 'heroes'>): Shot | null {

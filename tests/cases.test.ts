@@ -133,7 +133,7 @@ describe('d’une case à la suivante', () => {
     expect(wayTo(at(0, 0, 400, 1500), at(450, 1100, 400, 380))).toEqual([1, 0]);
   });
   it('les poussées restent rares, jamais sur un temps fort, et disent d’où elles viennent', () => {
-    const x = withStaging(edit(), 'cases'), t = layoutShots(x).filter((q) => q.shot.transition === 'slide');
+    const x = withStaging({ ...edit(), effects: 'riches' }, 'cases'), t = layoutShots(x).filter((q) => q.shot.transition === 'slide');
     expect(t.length).toBeGreaterThan(0);
     t.forEach((q, i) => {
       expect(q.shot.stage!.way!.map(Math.abs).sort()).toEqual([0, 1]); expect(q.shot.sfx).not.toBe('impact');
@@ -146,7 +146,7 @@ describe('d’une case à la suivante', () => {
     const e = edit(), x = withStaging({ ...e, pages: e.pages.map((g) => ({ ...g, strip: true as const })) }, 'cases'), order = (id: string | null) => x.pages.findIndex((g) => g.id === id), l = x.shots;
     let n = 0;
     l.forEach((s, i) => {
-      const a = l[i - 1]; if (!a || !s.pageId || !a.pageId || s.stage?.mix || a.stage?.mix || s.sfx === 'impact' || s.duration < 0.7 || (a.pageId === s.pageId && Math.abs(a.rect.y - s.rect.y) + Math.abs(a.rect.x - s.rect.x) < 2)) return;
+      const a = l[i - 1]; if (!a || !s.pageId || !a.pageId || (s.stage?.mix && !s.stage.mix.screen) || (a.stage?.mix && !a.stage.mix.screen) || s.sfx === 'impact' || s.duration < 0.7 || (a.pageId === s.pageId && Math.abs(a.rect.y - s.rect.y) + Math.abs(a.rect.x - s.rect.x) < 2)) return;
       n++; expect(s.transition).toBe('slide'); expect(s.stage!.way).toEqual([0, order(s.pageId) < order(a.pageId) || (s.pageId === a.pageId && s.rect.y < a.rect.y) ? -1 : 1]); expect(s.transitionDur).toBeLessThanOrEqual(0.6);
     });
     expect(n).toBeGreaterThan(2);

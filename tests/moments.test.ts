@@ -9,7 +9,7 @@ import { layoutShots } from '../src/engine/timeline';
 import type { Project, Shot } from '../src/types';
 import { edit } from './stagedEdit';
 
-const base = withStagedFinish({ ...edit(), moments: 0 }, 'cases'), kindOf = (s: Shot) => s.stage?.moment?.kind ?? (isBreaking(s.transition) ? s.transition : undefined);
+const base = withStagedFinish({ ...edit(), moments: 0, effects: 'riches' }, 'cases'), kindOf = (s: Shot) => s.stage?.moment?.kind ?? (isBreaking(s.transition) ? s.transition : undefined);
 const say = (p: Project, i: number, text: string): Project => {
   const t = layoutShots(p)[i], a = p.audio.find((x) => x.kind === 'voice')!, kept = a.words!.filter((w) => a.start + w.e - a.offset < t.start || a.start + w.s - a.offset > t.end), list = text.split(' '), step = (t.end - t.start - 0.3) / list.length;
   const words = [...kept, ...list.map((w, k) => ({ w, s: a.offset + t.start - a.start + 0.1 + k * step, e: a.offset + t.start - a.start + 0.05 + (k + 1) * step }))].sort((x, y) => x.s - y.s);

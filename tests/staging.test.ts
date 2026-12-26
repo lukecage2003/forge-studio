@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { canStage, ideas, rowsOf, speakerIn, stagedSubtitles, stagingSummary, STAGING_IDS, themesOf, STAGINGS, withoutStaging, withStagedFinish, withStaging } from '../src/engine/staging';
 import { ANGLE_IDS, ANGLES, leaning, rankAngles } from '../src/engine/angle';
 import { angleFor, noteAngle, withAngle } from '../src/lib/stagingChoice';
+import { SOFT } from '../src/engine/alternate';
 import { captionPlaces, fullView, STAGE_UPSCALE } from '../src/engine/render';
 import { layoutShots } from '../src/engine/timeline';
 import { phraseStarts, sfxEvents } from '../src/engine/sfx';
@@ -35,7 +36,8 @@ describe('mise en scène', () => {
   it('jamais plus agrandi que la limite, jamais hors de la page', () => {
     for (const id of STAGING_IDS) { const x = withStaging(edit(), id); for (const s of x.shots) if (s.path) for (const u of [0, 0.3, 0.7, 1]) {
       const v = fullView(x, s, u, 9 / 16);
-      expect(1080 / v.vw).toBeLessThanOrEqual(STAGE_UPSCALE + 0.01);
+      // a story: on the whole screen, where the camera moves, a little closer is allowed
+      expect(1080 / v.vw).toBeLessThanOrEqual(STAGE_UPSCALE / (s.stage?.mix?.screen ? SOFT : 1) + 0.01);
       // a panel cut out stands on its own ground: what matters is that the view stays on it, not on the page
       if (s.stage?.plain) { const h = v.vw * 16 / 9; expect(v.cx).toBeGreaterThan(s.rect.x); expect(v.cx).toBeLessThan(s.rect.x + s.rect.w); expect(Math.abs(v.cy - s.rect.y - s.rect.h / 2)).toBeLessThan(Math.max(s.rect.h, h) / 2); continue; }
       expect(v.cx - v.vw / 2).toBeGreaterThan(-1); expect(v.cx + v.vw / 2).toBeLessThan(1501);

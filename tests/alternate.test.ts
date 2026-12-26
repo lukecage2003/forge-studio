@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { clearPart, OPENING, screenCamera, simplyTold, SOFT } from '../src/engine/alternate';
+import { evalPath } from '../src/engine/camerapath';
+import { cardAt } from '../src/engine/render';
+import { clearOfWords, withMoments, withStyle, withStyles } from '../src/engine/staging';
+import { layoutShots } from '../src/engine/timeline';
+import type { Project, Rect, Shot } from '../src/types';
+import { say } from './stagedEdit';
+
+/** a page of wide strips, one of tall panels, one great drawing */
+const A = 9 / 16, strips = [0, 1, 2, 3].map((i) => ({ x: 40, y: 40 + i * 540, w: 1420, h: 510 })), talls = [{ x: 40, y: 40, w: 690, h: 1080 }, { x: 770, y: 40, w: 690, h: 1080 }, { x: 40, y: 1160, w: 690, h: 1060 }, { x: 770, y: 1160, w: 690, h: 1060 }], splash = [{ x: 0, y: 0, w: 1500, h: 2260 }];
+const face = (r: Rect) => ({ x: r.x + r.w * 0.55, y: r.y + r.h * 0.18, w: r.h * 0.2, h: r.h * 0.24, s: 1, n: 1 });
+const LINES: [string, number, number][] = [
+  ['La ville est calme ce matin.', 0, 0], ['Un gardien marche dans la rue.', 1, 0], ['Il regarde la grande porte.', 1, 1], ['La porte est ouverte depuis hier.', 0, 1], ['Il entre sans faire de bruit.', 1, 2], ['Le couloir est long et noir.', 1, 3],
+  ['Au fond, une lumière brille.', 2, 0], ['Il avance encore un peu.', 1, 2], ['Il avance vers la lumière.', 1, 2], ['Une statue le regarde.', 0, 3], ['Le sol tremble sous ses pieds.', 1, 0], ['Tout le palais s’écroule.', 2, 0], ['Il court vers la sortie.', 1, 1], ['Le jour se lève enfin.', 0, 0],
+];
+function edit(more: Partial<Project> = {}): Project {
+  const pages = [strips, talls, splash].map((panels, i) => ({ id: 'pg' + i, name: 'p' + i, mediaId: 'm' + i, width: 1500, height: 2260, kind: 'story', panels, faces: panels.map(face), letters: [] })), words = say(LINES.map((l) => l[0]).join(' ')), T = words[words.length - 1].e + 0.6; let n = 0;
+  const starts = LINES.map(([s]) => { const at = words[n].s; n += s.split(' ').length; return at; });
+  const shots = LINES.map(([sentence, pg, k], i) => {
+    const r = pages[pg].panels[k], vw = Math.max(r.w, r.h * A), key = { cx: r.x + r.w / 2, cy: r.y + r.h / 2, ease: 'smooth' };
+    return { id: 's' + i, pageId: 'pg' + pg, rect: r, duration: +((starts[i + 1] ?? T) - (i ? starts[i] : 0)).toFixed(3), layout: 'full', framing: 'fit', motion: 'auto', transition: i % 2 ? 'glide' : 'slide', transitionDur: 0.4, shake: 0, sfx: i === 11 ? 'impact' : 'none', caption: { text: '' }, stage: { treat: 'push', plain: true, aim: r }, path: [{ t: 0, vw, ...key }, { t: 1, vw: vw * 0.95, ...key }], match: { sentence } };
+  });
+  return { id: 'essai', name: 'essai', format: '9:16', pages, shots, fx: [], overlays: [], staging: 'cases', background: 'chaine', autoSfx: { on: true, volume: 0.5 }, look: {}, subtitleStyle: { y: 0.72, mode: 'vivant', preset: 'tiktok' }, audio: [{ id: 'v', kind: 'voice', name: 'v', mediaId: 'mv', start: 0, offset: 0, duration: T, sourceDuration: T, volume: 1, fadeIn: 0, fadeOut: 0, words }], subtitles: [{ s: 0, e: T, text: '', words }], ...more } as unknown as Project;
+}
+const large = (s: Shot) => !!s.stage?.mix?.screen, tight = 1080 / 2.2;
+
+describe('un récit raconté simplement : encadré, plein écran, encadré', () => {
+  const p = withMoments(withStyles(edit())), l = p.shots.map(large);
+  it('les deux façons alternent, sans jamais rester longtemps sur la même quand le dessin le permet', () => {
+    expect(l.filter(Boolean).length).toBeGreaterThanOrEqual(5); expect(l.filter((x) => !x).length).toBeGreaterThanOrEqual(5);
+    let run = 1, most = 1; for (let i = 1; i < l.length; i++) { run = l[i] === l[i - 1] ? run + 1 : 1; most = Math.max(most, run); } expect(most).toBeLessThanOrEqual(3);
+  });
+  it('rien d’autre : ni combat, ni vote, ni moment à effet ; le coup est en plein écran', () => {
+    for (const s of p.shots) { expect(s.stage?.moment).toBeUndefined(); expect(s.stage?.bars).toBeUndefined(); expect(s.stage?.mix?.kind ?? 'plein').toBe('plein'); }
+    expect(l[11]).toBe(true); expect(p.shots[11].stage!.mix!.was.sfx).toBe('impact');
+  });
+  it('chaque choix dit pourquoi, et refaire le montage donne le même', () => {
+    for (const s of p.shots.filter(large)) expect(s.why).toMatch(/plein écran/);
+    const again = withMoments(withStyles(p)); expect(again.shots.map((s) => [s.path, s.stage, s.transition])).toEqual(p.shots.map((s) => [s.path, s.stage, s.transition]));
+  });
+  it('à l’image, la case remplit vraiment l’écran, sans jamais montrer autre chose qu’elle', () => {
+    for (const t of layoutShots(p).filter((q) => large(q.shot))) for (const k of [0.6, 0.8, 1]) {
+      const { view: v, card: c } = cardAt(p, t.shot, k, 1080, 1920); expect(c.w / v.w).toBeGreaterThan(0.995); expect(c.h / v.h).toBeGreaterThan(0.995);
+      expect(v.w).toBeGreaterThanOrEqual(tight * SOFT - 1);
+    }
+  });
+  it('une case déjà à l’écran s’ouvre depuis là où elle est', () => {
+    const n = p.shots.findIndex((s) => s.stage?.mix?.screen === 'opens'), a = p.shots[n - 1], b = p.shots[n];
+    expect(n).toBeGreaterThan(0); expect(b.rect).toEqual(a.rect); const x = evalPath(a.path!, 1), y = evalPath(b.path!, 0); expect(Math.abs(x.cx - y.cx) + Math.abs(x.vw - y.vw)).toBeLessThan(2); expect(b.path![1].t * b.duration).toBeCloseTo(OPENING, 1);
+  });
+  it('les effets restent là pour qui les demande, et ce qui est choisi à la main ne bouge pas', () => {
+    expect(simplyTold(edit())).toBe(true); expect(simplyTold(edit({ effects: 'riches' }))).toBe(false); expect(simplyTold(edit({ moments: 2 }))).toBe(false); expect(simplyTold(edit({ subject: 'theorie' }))).toBe(false); expect(simplyTold(edit({ subject: 'theorie', effects: 'simple' }))).toBe(true);
+    expect(withStyles(edit({ effects: 'riches' })).shots.some(large)).toBe(false);
+    const mine = withStyle(edit(), 's11', 'plein')!, x = withStyles(mine); expect(x.shots[11].stage!.mix).toEqual(mine.shots[11].stage!.mix); expect(x.shots[11].path).toEqual(mine.shots[11].path);
+  });
+  it('revenir aux effets rend chaque plan comme il était', () => {
+    const src = edit(), back = withStyles({ ...withStyles(src), effects: 'riches' }), none = back.shots.filter((s) => !s.stage?.mix); expect(none.length).toBeGreaterThan(0);
+    for (const s of none) { const o = src.shots.find((q) => q.id === s.id)!; expect(s.path).toEqual(o.path); expect(s.shake).toBe(o.shake); expect(s.stage?.full).toBe(o.stage?.full); }
+  });
+});
+describe('les mots ne se lisent jamais sur une bulle ou un visage', () => {
+  // the whole foot of the page is written over: no place is left there, and none above, where the face is
+  const p0 = edit(), pages = p0.pages.map((g) => (g.id === 'pg2' ? { ...g, faces: [{ x: 350, y: 60, w: 800, h: 900, s: 1, n: 1 }], letters: [{ x: 60, y: 960, w: 1380, h: 1240 }] } : g)) as Project['pages'], src = withMoments(withStyles({ ...p0, pages })), p = clearOfWords(src);
+  it('la caméra se pose, ou la case reste encadrée ; les autres ne changent pas de façon au hasard', () => {
+    expect(src.shots.filter((s) => s.pageId === 'pg2').every(large)).toBe(true);
+    for (const s of p.shots.filter((q) => q.pageId === 'pg2')) expect(!large(s) || s.stage!.mix!.calm).toBe(true);
+    expect(p.shots.filter(large).length).toBeGreaterThanOrEqual(5); expect(clearOfWords(src)).toEqual(p);
+  });
+  it('rien à corriger : le montage est rendu tel quel', () => { const x = edit({ effects: 'riches' }); expect(clearOfWords(x)).toBe(x); });
+});
+describe('la caméra d’une case en plein écran', () => {
+  const look = { aspect: A, tight: 400, d: 3 };
+  it('refuse une bande trop fine (floue) et une case dont on ne verrait qu’un coin', () => {
+    expect(screenCamera({ x: 0, y: 0, w: 1400, h: 400 }, { x: 0.5, y: 0.5 }, look)).toBeNull();
+    expect(screenCamera({ x: 0, y: 0, w: 2600, h: 760 }, { x: 0.5, y: 0.5 }, look)).toBeNull();
+  });
+  it('traverse une case large vers ce qui compte, et laisse de l’air au-dessus des têtes', () => {
+    const r = { x: 0, y: 0, w: 1400, h: 1100 }, f = { x: 1000, y: 200, w: 120, h: 150 }, k = screenCamera(r, { x: 0.76, y: 0.25 }, { ...look, faces: [f] })!, a = k[0], b = k[k.length - 1];
+    expect(b.cx).toBeGreaterThan(a.cx + 100); expect(b.cy - b.vw / A / 2).toBeLessThanOrEqual(f.y - f.h * 0.4); expect(b.cx - b.vw / 2).toBeLessThan(f.x); expect(b.cx + b.vw / 2).toBeGreaterThan(f.x + f.w);
+  });
+  it('une case en biais ou coupée par une autre : seulement ce qui est à elle', () => {
+    const r = { x: 200, y: 0, w: 1200, h: 1800 }, shape = [{ x: 200, y: 0 }, { x: 1400, y: 0 }, { x: 1400, y: 1620 }, { x: 610, y: 1800 }], q = clearPart(r, A, shape);
+    expect(q.x).toBeGreaterThanOrEqual(200 + ((q.y + q.h) / 1800) * 400 - 40); expect(Math.min(q.w, q.h * A)).toBeGreaterThan(700);
+    const over = { x: 870, y: 620, w: 480, h: 530 }, s = clearPart({ x: 0, y: 860, w: 1430, h: 950 }, A, undefined, [over, { x: 0, y: 860, w: 1430, h: 950 }]);
+    expect(s.x + s.w <= over.x || s.y >= over.y + over.h).toBe(true); expect(Math.min(s.w, s.h * A)).toBeGreaterThan(450);
+  });
+});
