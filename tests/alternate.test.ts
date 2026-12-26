@@ -4,6 +4,7 @@ import { evalPath } from '../src/engine/camerapath';
 import { cardAt } from '../src/engine/render';
 import { openingsFor, withOpening, withoutOpening } from '../src/engine/identity';
 import { clearOfWords, openedOn, withFormat, withMoments, withStyle, withStyles } from '../src/engine/staging';
+import { trimmed } from '../src/engine/alone';
 import { sfxEvents } from '../src/engine/sfx';
 import { layoutShots } from '../src/engine/timeline';
 import type { Project, Rect, Shot } from '../src/types';
@@ -145,5 +146,12 @@ describe('un récit dont un personnage dit les premiers mots', () => {
   it('la retirer rend le montage exact, et changer de format aller-retour aussi', () => {
     expect(openedOn(x, 'direct').shots).toEqual(p.shots); expect(withFormat(withFormat(x, '16:9'), '9:16').shots[0].path).toEqual(f.path);
     const w = withFormat(x, '16:9'); for (const k of [0, 0.5, 1]) { const { view: v, card: c } = cardAt(w, w.shots[0], k, 1920, 1080); expect(c.w / v.w).toBeGreaterThan(0.995); expect(c.h / v.h).toBeGreaterThan(0.995); }
+  });
+  it('une case encadrée est coupée juste à l’intérieur de son trait : aucun filet de papier au bord', () => {
+    const y = { ...x, background: 'chaine' as const }, i = y.shots.findIndex((s, k) => k > 0 && s.stage?.plain && !s.shape && !s.stage.mix), s = y.shots[i], r = s.rect, t = trimmed(y, s), e = t.x - r.x;
+    expect(i).toBeGreaterThan(0); expect(e).toBeGreaterThan(2); expect(e).toBeLessThanOrEqual(Math.min(r.w, r.h) * 0.03 + 1e-6); expect(t.w).toBeCloseTo(r.w - e * 2, 5); expect(t.h).toBeCloseTo(r.h - e * 2, 5);
+    for (const k of [0, 0.5, 1]) { const c = cardAt(y, s, k, 1080, 1920).card; expect(c.y).toBeGreaterThanOrEqual(t.y - 1e-6); expect(c.y + c.h).toBeLessThanOrEqual(t.y + t.h + 1e-6); }
+    // on another ground, or cut along its own slanted sides, it is as it was
+    expect(trimmed({ ...y, background: 'paper' }, s)).toEqual(r); expect(trimmed(y, { ...s, shape: [{ x: 0, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 9 }] })).toEqual(r);
   });
 });

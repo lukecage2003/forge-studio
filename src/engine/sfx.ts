@@ -165,7 +165,7 @@ function momentSounds(start: number, s: Shot): SfxEvent[] | null {
 }
 
 /** the blow of an opening, alone in a silence of the voice: about as loud as the voice itself */
-const OPENS_LOUD = 3.6;
+const OPENS_LOUD = 5.6;
 export function sfxEvents(p: Project): SfxEvent[] {
   if (!p.autoSfx?.on) return [];
   const ev: SfxEvent[] = [];
