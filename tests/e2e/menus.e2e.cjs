@@ -48,7 +48,25 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   check(await st('(p) => p.shots[2].stage.mix?.i === 1 && p.shots[1].stage.mix.own'), 'face à face : la case et la suivante sont montrées ensemble');
   await style('Case seule'); await p.waitForFunction(() => !window.__forge.getState().project.shots.some((s) => s.stage?.mix)); check(true, 'case seule : les deux reviennent à leur plan');
   await style('Mur des cases'); check(await p.locator('.toast', { hasText: 'ne convient pas' }).first().waitFor({ timeout: 5000 }).then(() => true, () => false), 'une case qui ne s’y prête pas : c’est dit, rien ne change');
-  await p.evaluate(async () => { const s = await import('/src/store.ts'); s.update((q) => ({ ...q, shots: q.shots.map((x) => ({ ...x, stage: undefined })) })); });
+  /* a strong moment on one panel, seen in the preview, its light touches, and back */
+  const open = async (name) => { await blocks.nth(1).click({ button: 'right', position: { x: 20, y: 25 } }); await item(name).click(); }, moment = () => st('(p) => { const m = p.shots[1].stage?.moment; return m ? { kind: m.kind, wet: m.wet, place: m.place, pause: !!m.pause } : null; }');
+  const start = await p.evaluate(async () => { const { layoutShots } = await import('/src/engine/timeline.ts'); return layoutShots(window.__forge.getState().project)[1].start; });
+  const vivid = async (t) => { await p.evaluate(async (x) => (await import('/src/engine/transport.ts')).seek(x), start + t); await p.waitForTimeout(500); return p.evaluate(() => { const c = document.querySelector('.screen canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 16) if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 90) n++; return n; }); };
+  await p.keyboard.press('3'); await open('Moment fort'); await shot('moments'); await radio('La couleur qui arrive').click(); await p.waitForFunction(() => window.__forge.getState().project.shots[1].stage.moment?.kind === 'couleur');
+  const grey = await vivid(0.03), full = await vivid(1.6); check(full > grey * 1.5 + 50, `la couleur arrive dans l’aperçu (${grey} → ${full} points vifs)`);
+  await open('Ambiance de la case'); await p.locator('.ctx-menu').getByText('Sol mouillé qui reflète la case').click(); await open('Ambiance de la case'); await p.locator('.ctx-menu').getByText('Ma voix dans une grotte').click();
+  await p.waitForFunction(() => { const m = window.__forge.getState().project.shots[1].stage.moment; return m?.wet && m.place; }, null, { timeout: 5000 }).catch(() => {}); const m1 = await moment(); check(m1.kind === 'couleur' && m1.wet && m1.place === 'grotte', 'sol mouillé et voix dans une grotte s’ajoutent au moment');
+  await open('Moment fort'); await radio('La saga vue de loin').click(); check(await p.locator('.toast', { hasText: 'trois numéros' }).first().waitFor({ timeout: 5000 }).then(() => true, () => false) && (await moment()).kind === 'couleur', 'la saga avec un seul comics : Forge dit pourquoi, rien ne change');
+  await open('Moment fort'); await radio('La page déchirée').click(); await p.waitForFunction(() => window.__forge.getState().project.shots[1].transition === 'dechire'); check(true, 'la page déchirée');
+  /* the magnifying glass: the detail is framed on the picture, and everything stops before it comes */
+  const long0 = await st('(p) => p.shots[1].duration'); await open('Moment fort'); await radio('« Tu l’as vu ? »').click(); const pen = p.locator('.hand-pen'); await pen.waitFor({ timeout: 5000 });
+  const pb = await pen.boundingBox(); await p.mouse.move(pb.x + pb.width * 0.4, pb.y + pb.height * 0.42); await p.mouse.down(); await p.mouse.move(pb.x + pb.width * 0.55, pb.y + pb.height * 0.52, { steps: 6 }); await p.mouse.up();
+  await p.waitForFunction(() => window.__forge.getState().project.shots[1].stage.moment?.kind === 'loupe', null, { timeout: 5000 }).catch(() => {}); const long1 = await st('(p) => p.shots[1].duration');
+  check((await moment())?.kind === 'loupe' && (await moment()).pause && long1 > long0 + 2, `« Tu l’as vu ? » : le détail encadré à la main, puis l’image s’arrête (${long0.toFixed(1)} → ${long1.toFixed(1)} s)`);
+  await vivid(long1 - 0.3); await shot('loupe');
+  await open('Moment fort'); await radio('Aucun').click(); await p.waitForFunction((d) => { const s = window.__forge.getState().project.shots[1]; return !s.stage.moment?.kind && Math.abs(s.duration - d) < 0.01; }, long0, { timeout: 5000 }).catch(() => {});
+  check(Math.abs(await st('(p) => p.shots[1].duration') - long0) < 0.01 && !(await moment())?.kind, 'aucun : le plan retrouve sa durée exacte');
+  await p.evaluate(async () => { const s = await import('/src/store.ts'); s.update((q) => ({ ...q, shots: q.shots.map((x) => ({ ...x, stage: undefined, point: undefined })) })); });
 
   /* keyboard: the app's shortcuts sleep while a menu is open */
   await blocks.nth(1).click({ button: 'right', position: { x: 20, y: 25 } });
