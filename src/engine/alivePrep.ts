@@ -6,6 +6,7 @@
  */
 import { blur, fieldOf, hold, skull, widen, type AliveEye, type AliveParts, type Field } from './alive';
 import { promptsFor } from './figure';
+import { assembleMatter, findCape, type Matter } from './aliveMatter';
 import { fillHole, holeBox } from './lama';
 import type { PageFace } from './pageFaces';
 import type { Gestures } from './samCut';
@@ -46,11 +47,22 @@ export function hairPoints(face: Rect, hair: Rect, figure: Float32Array | null, 
   return [...on.map((p) => ({ ...p, keep: true })), ...[0.45, 0.66].map((k) => ({ x: cx, y: face.y + face.h * k, keep: false })), ...(face.y + face.h * 1.45 < 0.97 ? [{ x: cx, y: face.y + face.h * 1.45, keep: false }] : [])];
 }
 
+/** a picture with what was under a mask found again (lettering and balloons, `words`, stay as printed) */
+export async function refilled(art: HTMLCanvasElement, m: Float32Array, words: Float32Array, redraw: boolean): Promise<HTMLCanvasElement> {
+  const w = art.width, h = art.height, hole = veil(minus(widen(m, N, 3), words), w, h, Math.min(w, h) / 260), out = sheet(w, h), box = holeBox(hole); out.x.drawImage(art, 0, 0); if (!box) return out.c;
+  // without the model, its surroundings spread in it, softly
+  const fill = (redraw ? await fillHole(art, { x: 0, y: 0, w, h }, 1, hole, box).catch(() => null) : null) ?? spread(art, hole, box);
+  const patch = sheet(w, h); patch.x.imageSmoothingQuality = 'high'; patch.x.drawImage(fill, box.x, box.y, box.w, box.h); patch.x.globalCompositeOperation = 'destination-in'; patch.x.drawImage(hole, 0, 0); out.x.drawImage(patch.c, 0, 0);
+  return out.c;
+}
+/** where the lettering is, as a mask */
+export const lettered = (l: Rect[]) => boxes(l, N, 0.006);
+
 /** what is long to find: outlines, and the scenery that was hidden. Kept in the browser (engine/aliveShot) */
 export interface AliveFound { figure: Float32Array | null; hair: Float32Array | null; cloth: Float32Array | null; back: HTMLCanvasElement | null; bare: HTMLCanvasElement | null }
 
 export async function findAlive(q: AliveAsk, step: (k: number) => void = () => {}): Promise<AliveFound> {
-  const { samMask } = await import('./samCut'), w = q.art.width, h = q.art.height, U = Math.min(w, h), words = boxes(q.letters, N, 0.006), key = 'alive:' + q.key;
+  const { samMask } = await import('./samCut'), words = lettered(q.letters), key = 'alive:' + q.key;
   const f = q.face, cx = f ? f.x + f.w / 2 : 0.5, b = q.body;
   // framed around the face, then by the whole body, then by the panel: the first outline that is really someone's
   const on = f ? [{ x: cx, y: f.y + f.h * 0.6, keep: true }, ...(f.y + f.h * 1.5 < 0.97 ? [{ x: cx, y: f.y + f.h * 1.5, keep: true }] : [])] : [], whole = { x: 0.002, y: 0.002, w: 0.996, h: 0.996 };
@@ -65,24 +77,25 @@ export async function findAlive(q: AliveAsk, step: (k: number) => void = () => {
     if (points.some((p) => p.keep)) { const m = await samMask(key, q.art, { box: q.hair, points }); if (m && share(m) < 0.5 && sure(m) && longHair(m, f)) hair = solid(m); }
   }
   for (const p of q.taps) { const m = await samMask(key, q.art, { box: null, points: [{ ...p, keep: true }, ...(f ? [{ x: cx, y: f.y + f.h * 0.6, keep: false }] : [])] }); if (m && share(m) < 0.45) cloth = union(cloth, solid(m)); }
+  // nothing touched: a cape that is plainly there floats by itself
+  if (f && figure && !q.taps.length && q.depth) { const c = await findCape({ key: q.key, art: q.art, n: N, face: f, figure, near: nearness(q.depth), nearN: F }).catch(() => null); if (c) cloth = solid(c); }
   step(0.5);
   // no crumbs of scenery inside the figure; lettering and balloons stay as printed
   if (figure) figure = minus(union(union(closed(figure), hair), cloth)!, words);
   if (hair) hair = minus(hair, words); if (cloth) cloth = minus(cloth, words);
-  const filled = async (m: Float32Array): Promise<HTMLCanvasElement> => {
-    const hole = veil(minus(widen(m, N, 3), words), w, h, U / 260), out = sheet(w, h), box = holeBox(hole); out.x.drawImage(q.art, 0, 0); if (!box) return out.c;
-    // without the model, its surroundings spread in it, softly
-    const fill = (q.redraw ? await fillHole(q.art, { x: 0, y: 0, w, h }, 1, hole, box).catch(() => null) : null) ?? spread(q.art, hole, box);
-    const patch = sheet(w, h); patch.x.imageSmoothingQuality = 'high'; patch.x.drawImage(fill, box.x, box.y, box.w, box.h); patch.x.globalCompositeOperation = 'destination-in'; patch.x.drawImage(hole, 0, 0); out.x.drawImage(patch.c, 0, 0);
-    return out.c;
-  };
+  const filled = (m: Float32Array) => refilled(q.art, m, words, q.redraw);
   const loose = union(hair, cloth), bare = loose ? await filled(loose) : null; step(0.75);
   const back = figure ? await filled(figure) : null; step(1);
   return { figure, hair, cloth, back, bare };
 }
 
+/** how near each cell is, 0..1 (without a depth map, all on the plane that does not move) */
+function nearness(depth: HTMLCanvasElement | null): Float32Array {
+  const dm = sheet(F, F); dm.x.fillStyle = '#6b6b6b'; dm.x.fillRect(0, 0, F, F); if (depth) { dm.x.imageSmoothingQuality = 'high'; dm.x.drawImage(depth, 0, 0, F, F); }
+  const near = new Float32Array(F * F), dd = dm.x.getImageData(0, 0, F, F).data; for (let i = 0; i < near.length; i++) near[i] = dd[i * 4] / 255; return near;
+}
 /** quick: the layers, how each lock moves, where the light is */
-export function assembleAlive(q: Pick<AliveAsk, 'art' | 'face' | 'eyes' | 'letters' | 'depth'>, { figure, hair, cloth, back: backC, bare }: AliveFound): AliveParts {
+export function assembleAlive(q: Pick<AliveAsk, 'art' | 'face' | 'eyes' | 'letters' | 'depth'>, { figure, hair, cloth, back: backC, bare }: AliveFound, matter: Matter | null = null): AliveParts {
   const f = q.face, w = q.art.width, h = q.art.height, U = Math.min(w, h), loose = union(hair, cloth);
   /* how it floats, from the root */
   const small = (m: Float32Array) => { const o = new Float32Array(F * F); for (let i = 0; i < o.length; i++) { const x = (i % F) * 2, y = Math.floor(i / F) * 2; o[i] = Math.max(m[y * N + x], m[y * N + x + 1], m[(y + 1) * N + x], m[(y + 1) * N + x + 1]); } return o; };
@@ -96,8 +109,7 @@ export function assembleAlive(q: Pick<AliveAsk, 'art' | 'face' | 'eyes' | 'lette
   }
   // the tips: how far the longest locks go (a cape held near the body would shorten them)
   const far = loose ? [...small(hair ?? loose)].flatMap((v, i) => (v > 0.5 && field.s[i] > 0 ? [field.s[i]] : [])).sort((a, b) => a - b) : [], tip = Math.max(0.12, far[Math.floor(far.length * 0.97)] ?? 1);
-  const dm = sheet(F, F); dm.x.fillStyle = '#6b6b6b'; dm.x.fillRect(0, 0, F, F); if (q.depth) { dm.x.imageSmoothingQuality = 'high'; dm.x.drawImage(q.depth, 0, 0, F, F); }
-  const near = new Float32Array(F * F), dd = dm.x.getImageData(0, 0, F, F).data; for (let i = 0; i < near.length; i++) near[i] = dd[i * 4] / 255;
+  const near = nearness(q.depth);
   // lettering lies on the plane that never moves, with a soft slope around it
   const page = blur(boxes(q.letters, F, 0.02), F, 2), depth = blur(widen(near, F, 1), F, 1).map((v, i) => v + (PLANE - v) * Math.min(1, page[i] * 1.4)), map = new ImageData(F, F);
   for (let i = 0; i < F * F; i++) { map.data[i * 4] = depth[i] * 255; map.data[i * 4 + 1] = Math.min(255, (field.s[i] / tip) * 255); map.data[i * 4 + 2] = (field.nx[i] * 0.5 + 0.5) * 255; map.data[i * 4 + 3] = (field.ny[i] * 0.5 + 0.5) * 255; }
@@ -127,7 +139,8 @@ export function assembleAlive(q: Pick<AliveAsk, 'art' | 'face' | 'eyes' | 'lette
   for (let i = 0; i < glow.data.length; i += 4) glow.data[i + 3] = 0.299 * li.data[i] + 0.587 * li.data[i + 1] + 0.114 * li.data[i + 2];
 
   const eyes: AliveEye[] = q.eyes.slice(0, 4).map((e) => ({ x: e.x + e.w / 2, y: e.y + e.h / 2, rx: ((e.w * w) / U) * 0.6, ry: ((e.h * h) / U) * 0.75 }));
-  return { w, h, back, under, loose: looseId, map, glow, face: f ? { x: lightSide(ad, w, h, f), y: f.y + f.h * 0.5 } : { x: 0.5, y: 0.42 }, eyes, sun, warm, light, floats: !!loose, reach: Math.min(0.045, tip * 0.12), shape: figure ? outline(figure, w / h) : null };
+  return { w, h, back, under, loose: looseId, map, glow, face: f ? { x: lightSide(ad, w, h, f), y: f.y + f.h * 0.5 } : { x: 0.5, y: 0.42 }, eyes, sun, warm, light, floats: !!loose, reach: Math.min(0.045, tip * 0.12), shape: figure ? outline(figure, w / h) : null,
+    more: matter && assembleMatter({ art: q.art, n: N, figure, letters: q.letters, near, nearN: F, eyes: q.eyes }, matter) };
 }
 /** how far the plane that does not move is (gl/alive.glsl: 0.42) */
 const PLANE = 0.42;
@@ -203,7 +216,7 @@ function outline(m: Float32Array, ratio: number): ImageData | null {
   const d = o.x.getImageData(0, 0, 192, 192); for (let i = 0; i < d.data.length; i += 4) { d.data[i] = d.data[i + 3]; d.data[i + 3] = 255; } return d;
 }
 /** without the model: the colours around the hole carried into it, wider and wider */
-function spread(art: HTMLCanvasElement, hole: HTMLCanvasElement, box: Rect): HTMLCanvasElement {
+export function spread(art: HTMLCanvasElement, hole: HTMLCanvasElement, box: Rect): HTMLCanvasElement {
   const k = Math.min(1, 512 / Math.max(box.w, box.h)), a = sheet(box.w * k, box.h * k); a.x.drawImage(art, box.x, box.y, box.w, box.h, 0, 0, a.c.width, a.c.height);
   a.x.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 3; i++) a.x.drawImage(hole, box.x, box.y, box.w, box.h, 0, 0, a.c.width, a.c.height);
   const out = sheet(a.c.width, a.c.height);

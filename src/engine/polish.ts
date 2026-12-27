@@ -2,7 +2,7 @@ import type { Project, Rect, Shot, Subtitle } from '../types';
 import { layoutShots, type TimedShot } from './timeline';
 import { filmedView, sameness } from './filmed';
 import { comicNames } from './lexicon';
-import { narrationWords } from './narration';
+import { narration, narrationWords } from './narration';
 
 /**
  * POLISH — editorial checks of a finished edit, each with a fix the user
@@ -106,6 +106,11 @@ const POINTS_BACK = /\b(sur|avec|devant|contre|pour|chez|derriere) (elle|lui|eux
 const ANNOUNCES = /(:|,|^(regarde|attends|ecoute|look|wait|listen)\b.{0,60}|^(et )?c'est (la|ici) qu.*)$/;
 const STRONG = /\b(never|nobody|secrets?|truth|kill\w*|die[sd]?|dead|death|destroy\w*|strongest|betray\w*|billions?|millions?|jamais|personne|verites?|tuer?|tues?|tuee?s?|mort\w*|meur\w*|mourir|detrui\w*|dispar\w*|trahi\w*|explose\w*|milliards?|plus puissants?)\b/;
 
+/** the name of a Short: the question or the strongest sentence of its passage, short enough for a title */
+export function clipTitle(p: Project, c: { s: number; e: number }): string | null {
+  const l = narration(p).sentences.filter((q) => q.s >= c.s - 0.05 && q.e <= c.e + 0.05).map((q) => q.text.replace(/\s+/g, ' ').trim()).filter((t) => t.length >= 14 && t.length <= 80), v = (t: string) => { const f = fold(t).replace(/’/g, "'"); return (/\?$/.test(t) ? 2 : 0) + (STRONG.test(f) ? 1.5 : 0) + (LEANS.test(f) || POINTS_BACK.test(f) ? -2 : 0) - Math.abs(t.length - 42) / 60; };
+  const best = [...l].sort((a, b) => v(b) - v(a))[0]; return best ? best.replace(/[.…]+$/, '') : null;
+}
 /**
  * a long video cut into n Shorts that stand alone: n runs of whole sentences, never overlapping. A Short has to be
  * understood by someone who has seen nothing else: it opens on a sentence that leans on no other (« Elle marche… »,

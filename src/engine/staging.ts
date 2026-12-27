@@ -25,7 +25,7 @@ import { caseCamera, caseMove, caseMusic, caseWidth, coverCamera, CASE_FR, HITS,
 import { faceAfter, REACT, turnAt } from './reaction';
 import { CLAUDE, styledShots } from './directed';
 import { decidesEdit } from './sourceHints';
-import { SUB_ANIMS, withBreaths, withOpening, withoutOpening, type OpeningId } from './identity';
+import { openingsFor, saidFirst, SUB_ANIMS, withBreaths, withOpening, withoutOpening, type OpeningId } from './identity';
 import { leaning, type Theme } from './angle';
 import { glideTime, keepInside, withArcs, type CamKey } from './camerapath';
 import { narration } from './narration';
@@ -42,7 +42,8 @@ import { captionPlaces, cutoutBoxes, FINE_CLOSER, STAGE_UPSCALE } from './render
 import { drawnSound } from './sfxPack';
 import { chunksOf, leaves } from './simpleSubs';
 import { withTaste } from './taste';
-import { layoutShots, type TimedShot } from './timeline';
+import { withLoopBack, withoutLoopBack } from './loop';
+import { layoutShots, videoDuration, type TimedShot } from './timeline';
 import { sameness } from './filmed';
 
 export type StagingId = 'cases' | 'cinema' | 'percutant' | 'pose';
@@ -707,8 +708,10 @@ export function withDirectedStyles(p: Project): Project {
  * the same edit in another shape of video: each panel cut out is framed again for it (a tall one stands whole in a
  * wide video), its timing, order and sounds untouched. The framing of the first shape is kept and comes back with it.
  */
-export function withFormat(p: Project, format: Format): Project {
-  if (format === p.format) return p;
+export function withFormat(p0: Project, format: Format): Project {
+  if (format === p0.format) return p0;
+  // only a phone plays a video again by itself
+  const p = format === '16:9' ? withoutLoopBack(p0) : p0;
   const { w: W, h: H } = FORMATS[format], A = W / H, x: Project = { ...p, format };
   // which panels fill the screen depends on its shape: they go back to their frame, and are chosen again
   const again = p.staging === 'cases' && simplyTold(p) && p.shots.some((s) => ruled(s) || handled(s) || s.stage?.paths?.[format]?.mix);
@@ -742,8 +745,22 @@ export function withLargerPages(p: Project): { project: Project; more: number } 
 }
 /** the edit with this opening; a splash or a page fills the screen, so the panels of a story alternate again after it */
 export function openedOn(p: Project, id: OpeningId): Project {
-  const x = withOpening(p, id), turn = p.staging === 'cases' && simplyTold(p) && [x.opening, p.opening].some((o) => o === 'splash' || o === 'page');
+  const x = withOpening(p, id), turn = p.staging === 'cases' && simplyTold(p) && [x.opening, p.opening].some((o) => o === 'splash' || o === 'page' || o === 'couverture');
   return turn ? alternating(x, p.shots.some((s) => s.relief)) : x;
+}
+/** a Short cut out of a long video is seen by people who know nothing of it: its first picture fills the screen, and it is
+ * the one its first words speak of (the page of the character who says them, else the panel shown, alone, else its page) */
+export function startsLarge(p: Project): Project {
+  const x = withoutOpening(p), first = layoutShots(x)[0]?.shot;
+  if (p.staging !== 'cases' || !first?.pageId || first.stage?.full) return x;
+  if (saidFirst(x) && openingsFor(x).includes('page')) return openedOn(x, 'page');
+  const pg = x.pages.find((g) => g.id === first.pageId), { w: W, h: H } = FORMATS[x.format], A = W / H, l = layoutShots(x)[1]?.shot;
+  const r = pg && clearPart(first.rect, A, first.shape, pg.panels), path = r && first.stage?.plain && screenCamera(r, heroFocus(r, pg) ?? { x: 0.5, y: 0.45 }, { aspect: A, tight: tightOf(W)(pg), d: first.duration, letters: pg.letters, faces: pg.faces, bodies: pg.bodies, hit: true, anyway: true });
+  // too small in the scan to fill the screen: its page does, then the camera is thrown at it
+  if (!path) return openingsFor(x).includes('page') ? openedOn(x, 'page') : x;
+  const was = { path: first.path, transition: first.transition, transitionDur: first.transitionDur, sfx: first.sfx }, { way: _w, ...stage } = first.stage!;
+  const large: Project = { ...x, shots: x.shots.map((s) => (s.id === first.id ? { ...s, path, relief: undefined, stage: { ...stage, full: true, mix: { kind: 'plein', screen: 'first', own: true, was } }, why: `${s.why ? s.why + ' · ' : ''}le Short s’ouvre sur cette case, en plein écran` } : l && s.id === l.id && s.transition === 'glide' ? { ...s, transition: 'cut', transitionDur: 0 } : s)) };
+  return simplyTold(p) ? alternating(large, p.shots.some((s) => s.relief)) : large;
 }
 /** after a line that strikes, the face of the one who hears it takes the end of the sentence */
 function withFaces(beats: (Beat | TimedShot)[], rtl: boolean): void {
@@ -880,8 +897,8 @@ const DEATH = / (meur\w*|mort|morte|morts|tue|tuee?s?|tuer|assassin\w*|dies|died
  * moments in red and black, the music following the story, the loop. Run again with another variant at any time.
  */
 export function withStagedFinish(p0: Project, id: StagingId): Project {
-  // the opening is laid over the staged edit: taken off, then put back on the new one
-  const p = withoutOpening(p0);
+  // the opening is laid over the staged edit, and the end goes back to it: taken off, then put back on the new one
+  const p = withoutOpening(withoutLoopBack(p0));
   let x = withStaging(p.staging ? p : withTaste(p).project, id);
   if (x === p || !x.staging) return p0;
   if (id === 'cases') {
@@ -892,7 +909,9 @@ export function withStagedFinish(p0: Project, id: StagingId): Project {
     const curve = caseMusic(hits);
     x = { ...x, fx: (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap|epic)_/.test(f.id)), autoSfx: { on: true, ...(x.autoSfx ?? {}), volume: 0.45, perMin: 3 }, ambience: x.ambience ?? { on: true }, musicCurve: curve.length ? curve : undefined, loopEnd: undefined };
     if (x.subtitles.length) x = withWords(x, !!p0.staging);
-    return p0.opening ? openedOn(x, p0.opening) : x;
+    x = p0.opening ? openedOn(x, p0.opening) : x;
+    // on a phone the video starts again by itself: its end goes back to its first picture
+    return x.format === '9:16' && videoDuration(x) <= 185 ? withLoopBack(x) : x;
   }
   const V = suited(STAGINGS[id], subjectOf(p));
   const fx = (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap|epic)_/.test(f.id));
@@ -914,7 +933,7 @@ export function withStagedFinish(p0: Project, id: StagingId): Project {
 /** back to one plain shot per panel, ready for the classic finish */
 export function withoutStaging(p0: Project): Project {
   if (!p0.staging) return p0;
-  const p = withoutOpening(p0);
+  const p = withoutOpening(withoutLoopBack(p0));
   const shots: Shot[] = [];
   for (const s of p.shots.map(alone)) {
     if (!s.stage) { shots.push(s); continue; }

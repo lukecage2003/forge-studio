@@ -21,10 +21,14 @@ export interface UIState {
   settingsOpen: boolean;
   paletteOpen: boolean;
   /** drawing on the preview: what the next frame dragged there becomes */
-  pen?: import('./types').Pointed['form'] | 'loupe' | 'flotte';
+  pen?: import('./types').Pointed['form'] | 'loupe' | 'flotte' | 'coup' | 'passe';
   /** the card of the keyboard shortcuts */
   keysOpen?: boolean;
   channelOpen: boolean;
+  /** the calendar of the posts */
+  calendarOpen: boolean;
+  /** the translation of the subtitles, to read again */
+  langsOpen: boolean;
   scriptOpen?: boolean;
   aiOpen?: boolean;
   assistantOpen?: boolean;
@@ -36,6 +40,8 @@ export interface UIState {
   watchOpen?: boolean;
   sceneOpen?: boolean;
   takesOpen?: boolean;
+  /** « Deux montages de ce passage »: the instant of the video it is about */
+  twoCuts?: number;
   liveOpen?: boolean;
   /** express review of doubtful sentence → panel placements */
   reviewOpen?: boolean;
@@ -154,7 +160,7 @@ let state: State = {
   project: newProject(),
   ui: {
     selection: null, activePageId: null, playhead: 0, playing: false, mode: 'cut',
-    pxPerSec: 60, safeZones: true, exportOpen: false, autoOpen: false, settingsOpen: false, paletteOpen: false, channelOpen: false, loop: false, busy: null, saved: 'saved',
+    pxPerSec: 60, safeZones: true, exportOpen: false, autoOpen: false, settingsOpen: false, paletteOpen: false, channelOpen: false, langsOpen: false, calendarOpen: false, loop: false, busy: null, saved: 'saved',
   },
   past: [],
   future: [],

@@ -19,12 +19,13 @@ export function describe(name: string): { base: string; part: number | null; lan
 
 const day = (d: Date, k: number) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + k); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 
-export function weekPlan(items: PlanItem[], start: Date, hours: { fr: string; en: string }, langOf: (i: PlanItem) => 'fr' | 'en'): Slot[] {
+export function weekPlan(items: PlanItem[], start: Date, hours: { fr: string; en: string }, langOf: (i: PlanItem) => 'fr' | 'en', /** days already taken */ taken: { date: string; lang: 'fr' | 'en' }[] = []): Slot[] {
   const info = items.map((i) => ({ i, d: describe(i.name), lang: describe(i.name).lang ?? langOf(i) }));
   // one story = one base name; its posts in the order they must come out
   const stories = new Map<string, typeof info>();
   for (const x of info) stories.set(x.d.base.toLowerCase(), [...(stories.get(x.d.base.toLowerCase()) ?? []), x]);
   const used = new Map<string, Set<string>>();      // date → languages already posted that day
+  for (const t of taken) used.set(t.date, new Set([...(used.get(t.date) ?? []), t.lang]));
   const out: Slot[] = [];
   const free = (from: number, lang: string) => { let k = from; while (used.get(day(start, k))?.has(lang)) k++; return k; };
   const take = (k: number, x: (typeof info)[number], why: string) => {

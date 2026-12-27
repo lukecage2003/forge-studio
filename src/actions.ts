@@ -27,6 +27,7 @@ import { alone } from './engine/mix';
 import { uid } from './lib/util';
 import { informative } from './lib/mediaLibrary';
 import { layoutShots } from './engine/timeline';
+import { ask, askBoth } from './lib/ask';
 import { fixRepeats, insertAtTime, suggestionElement } from './engine/suggest';
 import { toast } from './components/Toast';
 import { ownWords } from './engine/takes';
@@ -896,7 +897,7 @@ export async function setCameraMode(shotId: string, motion: import('./types').Mo
   if (!s) return;
   const pageLevel = motion === 'page-glide' || motion === 'panel-nav' || motion === 'reveal';
   if (!pageLevel || !pg) {
-    update((x) => ({ ...x, shots: x.shots.map((q) => (q.id === shotId ? { ...alone(q), motion, path: undefined, shared: undefined, auto: undefined } : q)) }), 'motion');
+    update((x) => ({ ...x, shots: x.shots.map((q) => (q.id === shotId ? { ...alone(q), motion, path: undefined, shared: undefined, wake: undefined, auto: undefined } : q)) }), 'motion');
     return;
   }
   const { w: W, h: H } = (await import('./types')).FORMATS[p.format];
@@ -910,7 +911,7 @@ export async function setCameraMode(shotId: string, motion: import('./types').Mo
   const aspect = W / H;
   const focus = info.balloons[0] ?? s.rect;
   const path = motion === 'page-glide' ? pageGlide(info, aspect) : motion === 'panel-nav' ? panelNavigation(info, aspect) : reveal(info, focus, aspect);
-  update((x) => ({ ...x, shots: x.shots.map((q) => (q.id === shotId ? { ...q, motion, path, shared: true, auto: undefined } : q)) }), 'motion');
+  update((x) => ({ ...x, shots: x.shots.map((q) => (q.id === shotId ? { ...q, motion, path, shared: true, wake: motion === 'reveal' ? undefined : true, auto: undefined } : q)) }), 'motion');
 }
 
 /** pages of other projects (media library) added to this one: the same file is referenced, never copied */
@@ -1092,13 +1093,65 @@ export async function applySeriesTheme(): Promise<boolean> {
   return true;
 }
 
+/** the last second goes back to the first picture (engine/loop), or not */
+export async function toggleLoopBack() {
+  const L = await import('./engine/loop'), p = getState().project;
+  if (L.loopsBack(p)) { update(L.withoutLoopBack); toast('Boucle enlevée : la vidéo finit sur sa dernière image.'); return; }
+  if (!L.canLoopBack(p)) { toast('Boucle : il faut une vidéo d’au moins 8 secondes, avec trois plans.', 'error'); return; }
+  update(L.withLoopBack);
+  toast('La dernière seconde revient à l’image du début : sur TikTok, on ne voit pas où la vidéo recommence.');
+}
+
+/** the characters speak with a voice of their own when their balloon is read (engine/castVoice), or not */
+export async function toggleCastVoices() {
+  const C = await import('./engine/castVoice'), p = getState().project, on = !p.castVoices?.on;
+  if (!on) { update((x) => ({ ...x, castVoices: { on: false, by: x.castVoices?.by ?? {} } })); toast('Voix des personnages enlevées : ta voix partout.'); return; }
+  const next = { ...p, castVoices: { on: true, by: p.castVoices?.by ?? {} } }, l = C.castLines(next), known = l.filter((q) => q.voice);
+  if (!l.length) { toast('Voix des personnages : dans cette vidéo, ta voix ne lit aucune bulle.', 'error'); return; }
+  update(() => next);
+  const who = [...new Map(known.flatMap((q) => (q.who ? [[q.who, C.CAST_VOICES[q.voice!].label] as const] : []))).entries()].slice(0, 4).map(([n, v]) => `${n} (${v.toLowerCase()})`);
+  toast(known.length ? `Voix des personnages : ${who.join(', ')}. Clic droit sur la case, « Voix du personnage », pour changer.` : `${l.length} bulle${l.length > 1 ? 's' : ''} lue${l.length > 1 ? 's' : ''}, mais Forge ne sait pas qui parle : clic droit sur la case, « Voix du personnage ».`);
+}
+/** the names of the heroes at their first appearance (engine/heroNames), or not */
+export async function toggleHeroNames() {
+  const N = await import('./engine/heroNames'), p = getState().project;
+  if (N.hasNames(p)) { update(N.withoutNames); toast('Noms des héros enlevés.'); return; }
+  const { project, names } = N.withNames(p);
+  if (!names.length) { toast('Aucun nom à afficher : Forge ne connaît pas encore les personnages. Choisis une case, puis Ctrl+K, « Nommer le personnage ».', 'error'); return; }
+  update(() => project);
+  toast(`${names.length} nom${names.length > 1 ? 's' : ''} affiché${names.length > 1 ? 's' : ''} à la première apparition : ${names.slice(0, 5).join(', ')}${names.length > 5 ? '…' : ''}. La même commande les enlève.`);
+}
+/** the episode before this one: the project it was made from, else the one just before it in the series */
+async function episodeBefore(p: Project): Promise<Project | null> {
+  const St = await import('./lib/studio'), read = async (id: string) => (await St.workspace()?.readProject(id).catch(() => null))?.project ?? null;
+  if (p.previous) { const q = await read(p.previous); if (q) return q; }
+  const { seriesOf } = await import('./engine/publish'), name = async (q: Project) => (await seriesName(q)).toLowerCase(), mine = await name(p);
+  if (!seriesOf(p)[0] && !p.episode) return null;
+  let best: Project | null = null;
+  for (const m of (await St.listProjects()).filter((x) => x.id !== p.id && x.shots > 0).slice(0, 40)) { const q = await read(m.id); if (q && (await name(q)) === mine && (q.episode ?? 1) === (p.episode ?? 2) - 1) { best = q; break; } }
+  return best;
+}
+/** ten seconds of the last episode in front of this one (engine/recap), or not */
+export async function toggleRecap() {
+  const R = await import('./engine/recap'), p = getState().project;
+  if (R.hasRecap(p)) { update(R.withoutRecap); toast('Résumé enlevé : la vidéo commence comme avant.'); return; }
+  const prev = await episodeBefore(p);
+  if (!prev) { toast('Résumé : je ne trouve pas l’épisode précédent. Crée celui-ci avec « Créer l’épisode suivant » depuis l’ancien.', 'error'); return; }
+  const x = R.withRecapOf(p, prev, p.lang === 'en' ? 'Previously' : 'Précédemment');
+  if (!x) { toast(`Résumé : « ${prev.name} » n’a pas de voix off transcrite, ou celui-ci n’est pas encore monté.`, 'error'); return; }
+  const { ensureMedia } = await import('./engine/media');
+  await Promise.all([...x.pages.filter((g) => x.recap!.pages.includes(g.id)).map((g) => ensureMedia(g.mediaId, 'image')), ...x.audio.map((a) => ensureMedia(a.mediaId, 'audio'))].map((q) => q.catch(() => null)));
+  update(() => x);
+  toast(`Résumé de « ${prev.name} » ajouté au début (${x.recap!.d.toFixed(0)} s), avec sa vraie voix et ses vraies cases. La même commande l’enlève.`);
+}
+
 /** series mode: a new project for the next episode, with this one's settings and look, numbered */
 export async function nextEpisode(): Promise<void> {
   const p = getState().project; const name = await seriesName(p);
   const n = (p.episode ?? 1) + 1;
   const { freshProject, openAsNewProject } = await import('./lib/studio');
   const { templateFrom } = await import('./lib/workspace');
-  const next: Project = { ...freshProject(`${name} — ${tr(p, 'episode')} ${n}`, { id: 'ep', name, createdAt: new Date().toISOString(), settings: templateFrom(p) }), episode: n };
+  const next: Project = { ...freshProject(`${name} — ${tr(p, 'episode')} ${n}`, { id: 'ep', name, createdAt: new Date().toISOString(), settings: templateFrom(p) }), episode: n, previous: p.id };
   if (!p.episode) update((x) => ({ ...x, episode: 1 }));
   await openAsNewProject(next);
   toast(`Épisode ${n} de « ${name} » créé, avec le style de l’épisode précédent.`);
@@ -1115,36 +1168,16 @@ export async function makeShortVersion(target = 45, o: { p?: Project; ranges?: {
   const { shortRanges } = await import('./engine/polish');
   const ranges = o.ranges ?? shortRanges(p, target);
   if (!ranges.length) { toast('Version courte : il faut une voix off transcrite ou un script calé sur la voix.', 'error'); return false; }
-  const timed = layoutShots(p);
-  const shots: Shot[] = [], audio: AudioClip[] = [], subtitles: typeof p.subtitles = [], overlays: Overlay[] = [];
-  let at = 0;
-  for (const r of ranges) {
-    const map = (t: number) => at + (t - r.s);
-    for (const ts of timed) {
-      const s0 = Math.max(ts.start, r.s), e0 = Math.min(ts.end, r.e);
-      if (e0 - s0 > 0.25) shots.push({ ...ts.shot, id: uid('s_'), start: undefined, duration: e0 - s0, transition: shots.length ? ts.shot.transition : 'cut' });
-    }
-    for (const c of p.audio.filter((x) => x.kind === 'voice' || x.kind === 'sfx')) {
-      const s0 = Math.max(c.start, r.s), e0 = Math.min(c.start + c.duration, r.e);
-      if (e0 - s0 > 0.05) audio.push({ ...c, id: uid('a_'), start: map(s0), offset: c.offset + (s0 - c.start), duration: e0 - s0, fadeIn: 0.03, fadeOut: 0.05 });
-    }
-    // a line across the cut keeps the words that are still said
-    for (const sb of p.subtitles) {
-      const words = sb.words.filter((w) => w.s >= r.s - 0.08 && w.e <= r.e + 0.08), whole = sb.words.length ? words.length === sb.words.length : sb.s >= r.s - 0.05 && sb.e <= r.e + 0.05;
-      if (whole) subtitles.push({ ...sb, s: Math.max(at, map(sb.s)), e: Math.min(at + r.e - r.s, map(sb.e)), words: sb.words.map((w) => ({ ...w, s: map(w.s), e: map(w.e) })) });
-      else if (words.length) subtitles.push({ ...sb, text: words.map((w) => w.w).join(' '), s: Math.max(at, map(words[0].s)), e: Math.min(at + r.e - r.s, map(words[words.length - 1].e)), words: words.map((w) => ({ ...w, s: map(w.s), e: map(w.e) })) });
-    }
-    for (const o of p.overlays ?? []) { const s0 = Math.max(o.start, r.s), e0 = Math.min(o.start + o.duration, r.e); if (e0 - s0 > 0.3) overlays.push({ ...o, id: uid('ov_'), start: map(s0), duration: e0 - s0, soundClip: undefined }); }
-    at += r.e - r.s;
-  }
+  const { excerptOf } = await import('./engine/excerpt'), { shots, audio, subtitles, overlays, length: at } = excerptOf(p, ranges);
   const music = p.audio.find((c) => c.kind === 'music');
   // a trailer opens on the music of its strongest passage, not on the first quiet bars
   const offset = music ? Math.min(Math.max(0, music.offset + (o.musicAt ?? 0)), Math.max(0, music.sourceDuration - at)) : 0;
   if (music) audio.push({ ...music, id: uid('a_'), start: 0, offset, duration: Math.min(at, music.sourceDuration - offset), fadeOut: o.musicAt === undefined ? 1.5 : 0.25 });
   const { openAsNewProject } = await import('./lib/studio');
   // a Short loops on itself (engine/pro)
-  const { withFormat } = await import('./engine/staging');
-  await openAsNewProject(withFormat({ ...p, name: o.name ?? `${p.name} (version courte)`, shots, audio, subtitles, overlays, fx: [], storyboard: undefined, musicCurve: undefined, emphasis: undefined, loopEnd: true }, '9:16'));
+  const { startsLarge, withFormat } = await import('./engine/staging');
+  const { withLoopBack } = await import('./engine/loop'), short = withFormat({ ...p, name: o.name ?? `${p.name} (version courte)`, shots: shots.map((s) => ({ ...s, back: undefined })), audio, subtitles, overlays, fx: [], storyboard: undefined, musicCurve: undefined, emphasis: undefined, loopEnd: true }, '9:16');
+  await openAsNewProject(withLoopBack(startsLarge(short)));
   if (!o.quiet) toast(`Version courte : ${at.toFixed(0)} s, ${ranges.length} passages (${[...new Set(ranges.map((r) => r.why))].join(', ')}). La version longue n’est pas modifiée.`);
   return true;
 }
@@ -1260,21 +1293,88 @@ export async function applyFormat(id: string) {
 }
 
 /** a long video → n Shorts that stand alone, each a new project (the long one is untouched) */
-export async function makeShorts(n = 3) {
+export async function makeShorts(n = 3, quiet = false): Promise<string[] | undefined> {
   const p = getState().project;
   const { shortClips } = await import('./engine/polish');
   const clips = shortClips(p, n);
   if (!clips.length) { toast('Shorts : il faut une voix off transcrite ou un script calé sur la voix, d’au moins 40 s.', 'error'); return; }
-  for (let k = 0; k < clips.length; k++) await makeShortVersion(45, { p, ranges: [clips[k]], name: `${p.name} (Short ${k + 1})`, quiet: true });
-  toast(`${clips.length} Shorts créés (${clips.map((c) => `${(c.e - c.s).toFixed(0)} s`).join(', ')}), chacun en projet à part, fin en boucle. La vidéo longue n’est pas modifiée.`);
+  const { clipTitle } = await import('./engine/polish'), made: string[] = [];
+  for (let k = 0; k < clips.length; k++) { const title = clipTitle(p, clips[k]) ?? undefined; if (await makeShortVersion(45, { p: { ...p, short: { of: p.name, ...(title ? { title } : {}) }, spoiler: undefined, reply: undefined }, ranges: [clips[k]], name: `${p.name} (Short ${k + 1})`, quiet: true })) made.push(getState().project.id); }
+  if (quiet) return made;
+  toast(`${clips.length} Shorts créés (${clips.map((c) => `${(c.e - c.s).toFixed(0)} s`).join(', ')}), chacun en projet à part, avec son titre et une fin en boucle. La vidéo longue n’est pas modifiée.`);
+  return made;
 }
+/** the three Shorts of this video made and exported one after the other, each with its own texts; the long video is open again at the end */
+export async function exportShorts(platforms: import('./engine/delivery').PlatformId[], say: (what: string) => void = () => {}): Promise<number> {
+  const long = getState().project.id, [S, K] = await Promise.all([import('./lib/studio'), import('./production/kinds')]), ids = (await makeShorts(3, true)) ?? []; let n = 0;
+  try {
+    for (const id of ids) { say(`Short ${n + 1} sur ${ids.length}`); if (!(await S.openProject(id))) throw new Error('Short introuvable'); await K.deliverAndWait({ name: `${getState().project.name.replace(/[\\/:*?"<>|]/g, '_')}.mp4`, quality: 'high', fps: 30, burn: true, platforms }); n++; }
+  } finally { await S.openProject(long); }
+  return n;
+}
+
+/** the subtitles in the two languages at once (engine/twoLangs), or in one again. The sentences are translated here, or by the AI the user turned on for it */
+export async function toggleTwoLangs() {
+  const T = await import('./engine/twoLangs'), p = getState().project;
+  if (p.twoLangs) { update((x) => ({ ...x, twoLangs: undefined })); toast('Sous-titres dans une seule langue.'); return; }
+  if (!p.subtitles.length) { toast('Deux langues : cette vidéo n’a pas encore de sous-titres.', 'error'); return; }
+  const lang = T.otherOf(p), n = await translateLines(p, lang); if (!n) return;
+  toast(`Sous-titres en deux langues : ${n} phrases en ${lang === 'en' ? 'anglais' : 'français'}. ${local ? 'Traduites sur ton ordinateur : ce petit traducteur se trompe parfois, relis-les.' : 'Relis-les avant de publier.'}`);
+  setUI({ langsOpen: true });
+}
+let local = false;
+async function translateLines(p: Project, lang: 'fr' | 'en'): Promise<number> {
+  const T = await import('./engine/twoLangs'), todo = T.untranslated({ ...p, twoLangs: p.twoLangs?.lang === lang ? p.twoLangs : undefined }); if (!todo.length) return p.twoLangs?.lines.length ?? 0;
+  toast(`Traduction de ${todo.length} phrases…`);
+  try {
+    let lines: string[] | null = null;
+    try {
+      const { run } = await import('./ai/orchestrator'), r = await run({ kind: 'script.translate', system: `Tu traduis des sous-titres de vidéos sur les comics vers ${lang === 'en' ? 'un anglais oral naturel' : 'un français oral naturel'}. Une ligne par phrase reçue, dans le même ordre, sans numéro ni commentaire. Garde les noms des personnages.`, prompt: todo.join('\n'), needs: ['text'], data: ['texte'] });
+      lines = T.parseLines(r.answer.text, todo.length);
+    } catch { /* no AI turned on for texts: the translator of this computer */ }
+    local = !lines;
+    if (!lines) { const { translate } = await import('./engine/translate'); lines = await translate(todo, lang, (label, k) => setUI({ busy: `${label} · ${Math.round(k * 100)} %` })); }
+    const fresh = todo.map((of, i) => ({ of, text: lines![i].trim() })).filter((l) => l.text);
+    if (getState().project.id !== p.id) { toast('Traduction : le projet a changé entre-temps, rien n’est posé.', 'error'); return 0; }
+    update((x) => ({ ...x, twoLangs: { lang, lines: [...(x.twoLangs?.lang === lang ? x.twoLangs.lines : []), ...fresh] } }));
+    return fresh.length;
+  } catch (e) { toast(`Traduction impossible : ${(e as Error).message}`, 'error'); return 0; } finally { setUI({ busy: null }); }
+}
+/** the translation read again and corrected; the sentences said since are translated first */
+export async function fixTranslation() {
+  const T = await import('./engine/twoLangs'), p = getState().project; if (!p.twoLangs) return;
+  if (T.untranslated(p).length) await translateLines(p, p.twoLangs.lang);
+  setUI({ langsOpen: true });
+}
+/** the comment this video answers (engine/notices): shown at the start, or taken off when it is left empty */
+export async function replyToComment() {
+  const now = getState().project.reply, a = await askBoth({ title: 'Répondre à un commentaire', help: 'Colle le commentaire : il s’affiche au début de la vidéo, comme dans TikTok. Laisse vide pour l’enlever.', value: now?.text ?? '', long: true, also: { label: 'De qui (facultatif)', value: now?.who ?? '' }, ok: 'Afficher' });
+  if (!a) return;
+  const text = a.text.trim(), who = a.also.trim().replace(/^@+/, '@');
+  update((x) => ({ ...x, reply: text ? { text, ...(who ? { who } : {}) } : undefined }));
+  if (text) setUI({ playhead: 0.6, mode: 'preview' });
+  toast(text ? 'Commentaire affiché pendant ta première phrase. Il est aussi dans le texte de publication.' : now ? 'Commentaire enlevé.' : 'Aucun commentaire collé.');
+}
+/** a warning before the end of the story is told, with the time where to come back (engine/notices) */
+export async function toggleSpoiler(from?: string) {
+  const N = await import('./engine/notices'), st = getState(), p = st.project;
+  if (p.spoiler && !from) { update((x) => ({ ...x, spoiler: undefined })); toast('Avertissement spoiler enlevé.'); return; }
+  const at = from ? layoutShots(p).find((t) => t.shot.id === from)?.start ?? 0 : st.ui.playhead, found = N.findSpoiler(p, at);
+  if (!found) { toast('Avertissement spoiler : il faut une vidéo montée.', 'error'); return; }
+  const spoiler = from ? { from, ...(p.spoiler?.to && p.spoiler.to !== from ? { to: p.spoiler.to } : found.spoiler.to && found.spoiler.from === from ? { to: found.spoiler.to } : {}) } : found.spoiler;
+  update((x) => ({ ...x, spoiler }));
+  const s = N.spoilerSpan(getState().project); if (!s) return;
+  setUI({ playhead: s.s + 0.6, mode: 'preview' });
+  toast(`Avertissement à ${N.mmss(s.s)}${s.end ? ', jusqu’à la fin' : ` : « reprends à ${N.mmss(Math.ceil(s.e))} »`}${found.heard && !from ? ', là où ta voix le dit' : ''}. Pour changer la fin : clic droit sur le plan où l’histoire redevient sûre.`);
+}
+export function endSpoilerAt(id: string) { update((x) => ({ ...x, spoiler: x.spoiler && { ...x.spoiler, to: id } })); void import('./engine/notices').then((N) => { const s = N.spoilerSpan(getState().project); toast(s && !s.end ? `« Reprends à ${N.mmss(Math.ceil(s.e))} ».` : 'Ce plan est avant le passage à cacher : choisis-en un après.', s && !s.end ? 'info' : 'error'); }); }
 
 /** the selected panel's character, named once: Forge finds them on the other panels (a task, CLIP) */
 export async function nameCharacter() {
   const st = getState(), sel = st.ui.selection;
   const shot = sel?.kind === 'shot' ? st.project.shots.find((s) => s.id === sel.id) : null;
   if (!shot?.pageId) { toast('Galerie : sélectionne d’abord une case où le personnage se voit bien.', 'error'); return; }
-  const name = window.prompt('Nom du personnage sur cette case (ex. Rorschach) :', shot.chars?.[0] ?? '')?.trim();
+  const name = (await ask({ title: 'Nom du personnage', help: 'Celui qu’on voit sur cette case (ex. Rorschach).', value: shot.chars?.[0] ?? '' }))?.trim();
   if (!name) return;
   update((x) => ({ ...x, cast: [...(x.cast ?? []).filter((c) => !(c.name === name && c.pageId === shot.pageId)), { name, pageId: shot.pageId!, rect: shot.rect }], shots: x.shots.map((s) => (s.id === shot.id ? { ...s, chars: [...new Set([...(s.chars ?? []), name])] } : s)) }));
   const K = await import('./production/kinds');
@@ -1306,15 +1406,18 @@ export async function translateProject() {
   setUI({ recordOpen: true });
 }
 
-/** the selected shot takes its next alternative panel (the matcher's other candidates; the one it had goes back to the list) */
+/** a shot takes the next panel thought of for its sentence, filmed anew; the one it had goes to the end of the list */
+export function otherPanel(p: Project, id: string): Project | null {
+  const shot = p.shots.find((s) => s.id === id), [next, ...rest] = shot?.match?.altPanels ?? []; if (!shot?.pageId || !next) return null;
+  const x = withPanel(p, id, next.pageId, next.rect);
+  return { ...x, shots: x.shots.map((s) => (s.id === id ? { ...s, match: { ...shot.match!, altPanels: [...rest, { pageId: shot.pageId!, rect: panelOf(shot), why: 'case d’avant' }] }, why: `case changée à la main (${next.why})` } : s)) };
+}
+/** the selected shot takes its next alternative panel (the matcher's other candidates) */
 export function swapAlternative() {
-  const st = getState(), sel = st.ui.selection;
-  const shot = sel?.kind === 'shot' ? st.project.shots.find((s) => s.id === sel.id) : null;
-  const alts = shot?.match?.altPanels ?? [];
-  if (!shot?.pageId || !alts.length) { toast('Pas d’autre case proposée pour ce plan : choisis-en une dans la planche.', 'error'); return; }
-  const [next, ...rest] = alts;
-  update((p) => ({ ...p, shots: p.shots.map((s) => (s.id === shot.id ? { ...s, pageId: next.pageId, rect: next.rect, shape: undefined, path: undefined, balloons: undefined, focus: undefined, match: { ...s.match!, altPanels: [...rest, { pageId: s.pageId!, rect: s.rect, why: 'case d’avant' }] }, why: `case changée à la main (${next.why})` } : s)) }));
-  toast(`Case changée (${alts.length - 1 + 1} autre${alts.length > 1 ? 's' : ''} possible${alts.length > 1 ? 's' : ''} : relance la commande pour la suivante). Ctrl+Z annule.`);
+  const st = getState(), sel = st.ui.selection, id = sel?.kind === 'shot' ? sel.id : '', n = st.project.shots.find((s) => s.id === id)?.match?.altPanels?.length ?? 0;
+  if (!otherPanel(st.project, id)) { toast('Pas d’autre case proposée pour ce plan : choisis-en une dans la planche.', 'error'); return; }
+  update((p) => otherPanel(p, id) ?? p);
+  toast(`Case changée (${n} autre${n > 1 ? 's' : ''} possible${n > 1 ? 's' : ''} : relance la commande pour la suivante). Ctrl+Z annule.`);
 }
 
 /** one render, checked for TikTok, YouTube Shorts and Instagram Reels, with the publication kit of each */
@@ -1360,6 +1463,8 @@ export function saveStats(p: Project) {
   void import('./engine/taste').then((t) => t.noteChoices(p));
   // and what this video looks like, so that the next one is different
   void import('./lib/identity').then((t) => t.noteVideo(p));
+  // the panels it has shown, so that another video shows others (engine/seenPanels)
+  void import('./lib/seenPanels').then((t) => t.notePanels(p));
   void import('./engine/trust').then((t) => t.noteTrust(p));
   // for how long its own choice of picture was the right one, video after video (engine/exam)
   void import('./engine/exam').then((t) => t.notePaper(p));

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getState, update } from '../store';
 import { FAV_FR, applySubtitles, applyToShot, capture, exportFavorites, favorites, importFavorites, onFavorites, removeFavorite, saveFavorite, type FavKind, type Favorite } from '../engine/favorites';
 import { applyArt, type ArtMix } from '../engine/styles';
+import { ask } from '../lib/ask';
 import { toast } from './Toast';
 
 /** save / reuse the user's own presets. `shotId` for shot-level kinds (animation, transition). */
@@ -10,9 +11,9 @@ export function FavoritesPanel({ kinds, shotId }: { kinds: FavKind[]; shotId?: s
   useEffect(() => onFavorites(() => setV((x) => x + 1)), []);
   const file = useRef<HTMLInputElement>(null);
 
-  const save = (kind: FavKind) => {
+  const save = async (kind: FavKind) => {
     const p = getState().project, s = shotId ? p.shots.find((x) => x.id === shotId) : undefined;
-    const name = window.prompt(`Nom du favori (${FAV_FR[kind].toLowerCase()}) :`, '');
+    const name = await ask({ title: 'Nom du favori', help: FAV_FR[kind] });
     if (name == null) return;
     if (kind === 'art') { const a = capture.art(p); if (!a) { toast('Choisis d’abord une direction artistique.', 'error'); return; } saveFavorite('art', name, a); }
     else if (kind === 'subtitles') saveFavorite('subtitles', name, capture.subtitles(p));
@@ -41,7 +42,7 @@ export function FavoritesPanel({ kinds, shotId }: { kinds: FavKind[]; shotId?: s
         <div key={k} className="fav-kind">
           <div className="fav-head">
             <span>★ {FAV_FR[k]}</span>
-            <button className="btn sm ghost" onClick={() => save(k)} title="Enregistrer le réglage actuel comme favori, réutilisable dans tous tes projets">Enregistrer</button>
+            <button className="btn sm ghost" onClick={() => void save(k)} title="Enregistrer le réglage actuel comme favori, réutilisable dans tous tes projets">Enregistrer</button>
           </div>
           <div className="fav-list">
             {favorites(k).map((f) => (

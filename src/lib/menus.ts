@@ -6,6 +6,7 @@ import {
   addCine, addDiagram, addFx, addSound, addTitleCard, analyzeComics, aiRecut, classifyWithGoogle, clearPage, confirmMatch, deleteSelection, describePanels, duplicateShot, importAudioFiles,
   mergeWithNext, movePanel, moveShot, overlaySelectedPanel, patchFx, patchOverlay, redetect, redetectClassic, removePage, researchComics, setCameraMode, setOverlaySound,
   setPageKind, splitAtPlayhead, splitPanel, swapAlternative, togglePageLock, enlargePages, flattenPage, originalPage, photoPage, togglePageSkip, trimToPlayhead, wholePage,
+  toggleSpoiler, endSpoilerAt,
 } from '../actions';
 import { TRANSITION } from '../engine/effects';
 import { MIX_FR, type MixKind } from '../engine/mix';
@@ -14,7 +15,7 @@ import { comicNames } from '../engine/lexicon';
 import { hasGoogle } from '../engine/google';
 import { layoutShots } from '../engine/timeline';
 import { play, seek } from '../engine/transport';
-import { PAGE_KINDS, type AudioKind, type Motion, type OverlayPlace, type PageKind, type Pointed, type Shot, type Transition } from '../types';
+import { PAGE_KINDS, type AudioKind, type Motion, type OverlayPlace, type PageKind, type Pointed, type Project, type Shot, type Transition } from '../types';
 import { pick } from './commands';
 import { voiceSpeedOf } from '../engine/voiceSpeed';
 import { setVoiceSpeed } from './voiceSpeed';
@@ -26,6 +27,7 @@ import { uid } from './util';
 import { toast } from '../components/Toast';
 import { inPcApp } from './pcApp';
 import { tidy, type MenuEntry, type MenuItem } from './menu';
+import { CAST_VOICE_IDS, CAST_VOICES, castLines, speakerOf, withCastVoice, type CastVoice } from '../engine/castVoice';
 
 /**
  * WHAT A RIGHT CLICK OFFERS, element by element. Every entry runs an action that already exists elsewhere in
@@ -93,11 +95,16 @@ function moments(s: Shot): MenuItem[] {
 function alive(s: Shot): MenuItem {
   const a = s.stage!.moment!.alive ?? {}, t = layoutShots(getState().project).find((x) => x.shot.id === s.id), here = t ? getState().ui.playhead - t.start : 0, at = (least: number, most: number, usual: number) => Math.round((here > 0.05 && here < s.duration - 0.05 ? Math.min(most, Math.max(least, here)) : usual) * 100) / 100;
   const set = (x: Parameters<typeof import('../engine/moments').withAlive>[2]) => () => void import('../engine/moments').then((M) => { update((p) => M.withAlive(p, s.id, x)); void import('./handPen').then((h) => h.giveLife(s.id)); });
+  const touch = (pen: 'flotte' | 'coup' | 'passe') => () => { if (here < 0 || here >= s.duration) seekShot(s.id); setUI({ mode: 'preview', pen }); };
   return { label: 'Case vivante', items: [
-    { label: 'Toucher ce qui flotte…', title: 'Une cape, une écharpe, une mèche : touche-la sur l’image', run: () => { if (here < 0 || here >= s.duration) seekShot(s.id); setUI({ mode: 'preview', pen: 'flotte' }); } },
-    ...(a.taps?.length ? [{ label: 'Ne plus faire flotter ce que j’ai touché', run: set({ taps: null }) }] : []), '-',
+    { label: 'Toucher ce qui bouge', title: 'Forge le trouve souvent seul ; sinon, touche-le sur l’image', items: [
+      { label: 'Ce qui flotte…', title: 'Une cape, une écharpe, une mèche', run: touch('flotte') }, { label: 'Ce qui part vers l’écran…', title: 'Un poing, une arme, au moment du curseur', run: touch('coup') }, { label: 'Ce qui traverse la case…', title: 'Un vaisseau, un tir, un oiseau', run: touch('passe') },
+      ...(a.taps?.length || a.punchAt || a.flyAt ? ['-' as const, { label: 'Oublier ce que j’ai touché', run: set({ taps: null, flyAt: null, ...(a.punchAt ? { punchAt: null, punch: null } : {}) }) }] : [])] }, '-',
     { label: 'Les yeux s’allument', title: 'À l’instant du curseur', checked: a.eyes !== undefined, run: set({ eyes: a.eyes === undefined ? at(0.1, Math.max(0.1, s.duration - 1), s.duration * 0.4) : null }) },
+    { label: 'Le coup part vers l’écran', title: 'Le poing ou l’arme de la case, à l’instant du curseur', checked: a.punch !== undefined, run: set({ punch: a.punch === undefined ? at(0.2, Math.max(0.2, s.duration - 0.9), s.duration * 0.4) : null, punchAt: null }) },
     { label: 'Une lumière monte, avec l’ombre de quelqu’un', title: 'Celle du personnage de la case d’après, si elle est vivante aussi', checked: a.light !== undefined, run: set({ light: a.light === undefined ? at(0.1, Math.max(0.1, s.duration - 1.5), Math.max(0.2, s.duration - 3.2)) : null }) }, '-',
+    { label: 'Une alarme rouge tourne', checked: a.lamp === 'alerte', run: set({ lamp: a.lamp === 'alerte' ? null : 'alerte' }) },
+    { label: 'Un néon vacille', checked: a.lamp === 'neon', run: set({ lamp: a.lamp === 'neon' ? null : 'neon' }) }, '-',
     { label: 'Elle sort du noir', checked: a.from === 'dark', run: set({ from: a.from === 'dark' ? null : 'dark' }) },
     { label: 'Elle sort de la lumière', checked: a.from === 'light', run: set({ from: a.from === 'light' ? null : 'light' }) },
     { label: 'Elle finit dans la lumière', checked: !!a.out, run: set({ out: a.out ? null : true }) }, '-',
@@ -115,6 +122,10 @@ function drawing(s: Shot): MenuItem[] {
   return [{ label: 'Dessiner sur l’image', title: 'Un trait fait main, au mot que tu dis à cet instant', items: [{ label: 'Entourer', run: take('cercle') }, { label: 'Montrer d’une flèche', run: take('fleche') }, { label: 'Souligner', run: take('trait') }, ...(s.point?.length ? [{ label: 'Effacer les traits de ce plan', run: () => update((p) => withoutMarks(p, s)) }] : [])] }];
 }
 
+function castItems(p: Project, s: Shot): MenuItem[] {
+  const now = p.castVoices?.on ? castLines(p).find((l) => l.shot === s.id)?.voice ?? null : null, set = (v: CastVoice | null) => () => update((x) => withCastVoice(x, s.id, v));
+  return [{ label: 'La tienne', checked: !now, run: set(null) }, '-', ...CAST_VOICE_IDS.map((v) => ({ label: CAST_VOICES[v].label, title: CAST_VOICES[v].desc, checked: now === v, run: set(v) }))];
+}
 export function shotMenu(id: string): MenuItem[] {
   const { project: p, ui } = getState();
   const i = p.shots.findIndex((s) => s.id === id), s = p.shots[i], at = layoutShots(p).find((t) => t.shot.id === id);
@@ -125,9 +136,12 @@ export function shotMenu(id: string): MenuItem[] {
     !!s.pageId && ui.mode !== 'cut' && { label: 'Voir la case dans sa planche', run: () => setUI({ mode: 'cut', activePageId: s.pageId }) },
     '-',
     !!s.match?.altPanels?.length && { label: 'Essayer une autre case', title: 'La prochaine case proposée pour cette phrase', run: swapAlternative },
+    !!s.match?.heard && { label: `Voix du personnage${speakerOf(s) ? ` (${speakerOf(s)})` : ''}`, title: 'Quand ta voix lit cette bulle', items: castItems(p, s) },
+    { label: 'Spoiler', items: [{ label: 'Le spoiler commence ici', checked: p.spoiler?.from === id, run: () => void toggleSpoiler(id) }, !!p.spoiler && { label: 'On peut reprendre ici', checked: p.spoiler.to === id, run: () => endSpoilerAt(id) }, !!p.spoiler && { label: 'Enlever l’avertissement', run: () => void toggleSpoiler() }].filter((q) => !!q) as MenuItem[] },
+    !!p.staging && !p.aroll && { label: 'Deux montages de ce passage…', title: 'Le tien et un autre, côte à côte, sur la même voix : tu gardes le meilleur', run: () => setUI({ twoCuts: at.start + 0.05 }) },
     !!s.match && s.match.conf < 0.5 && { label: 'C’est la bonne case', run: () => confirmMatch(id) },
     ...(s.pageId ? [
-      { label: 'Caméra', items: CAMERA.map(([v, label]) => ({ label, checked: s.motion === v, run: () => void setCameraMode(id, v) })) },
+      { label: 'Caméra', items: [...CAMERA.map(([v, label]) => ({ label, checked: s.motion === v, run: () => void setCameraMode(id, v) })), ...(s.shared && s.path?.length ? ['-' as const, { label: 'Chaque case s’éveille quand elle arrive', checked: !!s.wake, run: () => update((p) => ({ ...p, shots: p.shots.map((q) => (q.id === id ? { ...q, wake: q.wake ? undefined : true as const } : q)) })) }] : [])] },
       ...framing(s),
       ...styles(s),
       ...moments(s),

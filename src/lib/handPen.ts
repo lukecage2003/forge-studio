@@ -11,14 +11,15 @@ export function wordsAt(p: Project, t: number): string {
   return i < 0 || t - all[i].e > 1.2 ? '' : all.slice(Math.max(0, i - 4), i + 1).map((w) => w.w).join(' ');
 }
 /** a frame drawn on the preview (0..1 of the picture) becomes a mark on the page, at the word being said; false: nothing to draw on there */
-export function drawnByHand(pen: Pointed['form'] | 'loupe' | 'flotte', area: NBox): boolean {
+export function drawnByHand(pen: Pointed['form'] | 'loupe' | 'flotte' | 'coup' | 'passe', area: NBox): boolean {
   const { project: p, ui } = getState(), ts = shotAt(layoutShots(p), ui.playhead), F = FORMATS[p.format], A = F.w / F.h;
   if (!ts?.shot.pageId || ts.shot.layout !== 'full' || ts.shot.diagram) { toast('Place d’abord le curseur sur une case.', 'error'); return false; }
-  if (pen !== 'flotte' && area.w < 0.015 && area.h < 0.015) return false;
+  const touch = pen === 'flotte' || pen === 'coup' || pen === 'passe';
+  if (!touch && area.w < 0.015 && area.h < 0.015) return false;
   const s = ts.shot, local = ui.playhead - ts.start, v = fullView(p, s, Math.min(1, Math.max(0, local / s.duration)), A), h = v.vw / A;
   const rect = { x: Math.round(v.cx + (area.x - 0.5) * v.vw), y: Math.round(v.cy + (area.y - 0.5) * h), w: Math.max(4, Math.round(area.w * v.vw)), h: Math.max(4, Math.round(area.h * h)) }, said = wordsAt(p, ui.playhead);
-  // what is touched floats: a cape, a scarf, a flag
-  if (pen === 'flotte') { const tap = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }; if (s.stage?.moment?.kind === 'vit') { void import('../engine/moments').then(({ withAlive }) => { update((x) => withAlive(x, s.id, { taps: [...(s.stage!.moment!.alive?.taps ?? []), tap] })); void giveLife(s.id); }); } return true; }
+  // what is touched floats (a cape, a flag), comes at the screen (a fist, a weapon), or crosses the panel (a ship)
+  if (touch) { const tap = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }; if (s.stage?.moment?.kind === 'vit') { void import('../engine/moments').then(({ withAlive }) => { update((x) => withAlive(x, s.id, pen === 'flotte' ? { taps: [...(s.stage!.moment!.alive?.taps ?? []), tap] } : pen === 'passe' ? { flyAt: tap } : { punchAt: tap, punch: +Math.min(Math.max(0.2, s.duration - 0.9), Math.max(0.2, local)).toFixed(2) })); void giveLife(s.id); }); } return true; }
   const form = pen === 'loupe' ? 'cercle' as const : pen, mark: Pointed = { pageId: s.pageId!, rect, form, own: true, at: +Math.max(0.1, local).toFixed(2), ...(said ? { said } : {}) };
   // « Tu l'as vu ? »: the detail is not circled, the glass will find it once everything has stopped
   if (pen === 'loupe') {
@@ -40,7 +41,12 @@ export async function giveLife(id: string): Promise<void> {
   const now = here(), A = now && aliveFor(now.p, now.s)?.A;
   if (now?.s.stage?.moment?.kind !== 'vit') return;
   if (!A) toast('Forge n’a pas pu animer cette case : elle reste comme elle est.', 'error');
-  else if (!A.floats) toast('La case vit : lumière, souffle, profondeur. Rien n’y flotte encore : clic droit > Case vivante > « Toucher ce qui flotte ».', 'info');
+  else {
+    // said as it is: what Forge found in this drawing, and what it did not
+    const M = A.more, c = now.s.stage.moment.alive ?? {}, found = [A.floats && 'ce qui flotte', M?.flow === 'feu' && 'le feu', M?.flow === 'fumee' && 'la fumée', M?.flow === 'eau' && 'l’eau', M?.spark && 'l’énergie', M?.lids.some(Boolean) && 'les paupières', M?.mouth && 'la bouche', M?.fist && 'le coup', M?.fly && 'ce qui traverse'].filter(Boolean);
+    const lost = c.punch !== undefined && !M?.fist ? 'Forge n’a pas trouvé le poing ni l’arme : clic droit > Case vivante > « Toucher ce qui bouge ».' : c.flyAt && !M?.fly ? 'Forge n’a pas pu découper ce que tu as touché : essaie un autre endroit.' : '';
+    toast(lost || `La case vit : ${found.length ? `lumière, profondeur, ${found.join(', ')}` : 'lumière, souffle, profondeur'}.${found.length ? '' : ' Une cape, un poing ? Clic droit > Case vivante > « Toucher ce qui bouge ».'}`, lost ? 'error' : 'info');
+  }
 }
 /** the marks of a shot taken away, also from the other shots of its sentence, which carry them too */
 export const withoutMarks = (p: Project, s: Shot): Project => ({ ...p, shots: p.shots.map((q) => { if (!q.point || (q.id !== s.id && !(s.match && q.match?.sentence === s.match.sentence))) return q; const { point: _, ...rest } = q; return rest; }) });

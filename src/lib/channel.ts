@@ -11,7 +11,7 @@ export interface Channel { lang: VideoLang; faceless: boolean; /** saved since t
   /** the set drawn behind the panels (engine/ground), kept from one project to the next */ ground?: import('./myGround').MyGround;
   /** the hook A/B tests read from the statistics (engine/hookStats): wins per opening, tests already counted */ hooks?: { wins: { A: number; B: number; C: number }; seen: string[] };
   /** the statistics reader of « Prêt à publier » (off by default: the user only edits) */ statsTool?: boolean;
-  /** the hours of the posts, per language (the week plan) */ postHours?: { fr: string; en: string } }
+  /** the hours of the posts, per language (the week plan) */ postHours?: { fr: string; en: string }; /** three Shorts are exported with a long video */ shortsToo?: boolean }
 const KEY = 'forge.channel';
 const DEFAULT: Channel = { lang: 'en', faceless: true };
 const subs = new Set<() => void>();

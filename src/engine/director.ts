@@ -255,7 +255,7 @@ export function directSequences(shots: Shot[], aspect: number, opt: DirectorOpti
           // the camera goes where the voice goes: arrivals on sentence starts and breaths of this shot
           const local = events.map((e) => e - starts[i]).filter((e) => e > 0 && e < s.duration);
           const path = ex.path && syncPath(ex.path, s.duration, local, Math.hypot(pinfo.w, pinfo.h));
-          s.motion = ex.motion; s.path = path; s.shared = ex.shared; s.auto = { ...s.auto!, motion: ex.motion };
+          s.motion = ex.motion; s.path = path; s.shared = ex.shared; s.wake = ex.motion === 'panel-nav' || ex.motion === 'page-glide' ? true : undefined; s.auto = { ...s.auto!, motion: ex.motion };
           if (ex.path) pageModes.push(ex.motion);
           s.why = `${s.why ? s.why + ' · ' : ''}${ex.why}${path && local.length ? ' · calée sur la voix' : ''}${path && ex.path && path.length < ex.path.length ? ` (${ex.path.length - path.length} arrêt(s) retiré(s) pour ne pas courir)` : ''}`;
         }

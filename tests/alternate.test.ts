@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { clearPart, OPENING, screenCamera, simplyTold, SOFT } from '../src/engine/alternate';
+import { clearPart, OPENING, screenCamera, simplyTold, SOFT, unruled } from '../src/engine/alternate';
 import { evalPath } from '../src/engine/camerapath';
 import { cardAt } from '../src/engine/render';
 import { openingsFor, withOpening, withoutOpening } from '../src/engine/identity';
-import { clearOfWords, openedOn, withFormat, withLargerPages, withMoments, withStyle, withStyles } from '../src/engine/staging';
+import { clearOfWords, openedOn, startsLarge, withFormat, withLargerPages, withMoments, withStyle, withStyles } from '../src/engine/staging';
 import { trimmed } from '../src/engine/alone';
 import { withIdentity } from '../src/lib/identity';
 import { sfxEvents } from '../src/engine/sfx';
@@ -136,6 +136,21 @@ describe('un récit s’ouvre sur un splash', () => {
   it('sans grande planche, pas de splash : jamais une petite case étirée', () => {
     const small = { ...p, pages: p.pages.map((g) => (g.id === 'pg2' ? { ...g, kind: 'cover' as const } : g)) }; expect(openingsFor(small)).not.toContain('splash');
   });
+});
+
+describe('un Short s’ouvre en grand, sur ce que disent ses premiers mots', () => {
+  const e = edit(), len = (q: Project) => q.shots.reduce((n, s) => n + s.duration, 0);
+  const made = (page: string, k: number, more: Partial<Project> = {}): Project => { const g = e.pages.find((q) => q.id === page)!, r = g.panels![k]; const q = clearOfWords(withMoments(withStyles({ ...e, ...more, shots: e.shots.map((s, i) => (i ? s : { ...s, pageId: page, rect: r, transition: 'cut' as const, transitionDur: 0 })) }))); return { ...q, shots: q.shots.map((s, i) => (i ? s : unruled(s, true))) }; };
+  const start = (q: Project) => cardAt(q, q.shots[0], 0, 1080, 1920);
+  it('la case dite remplit l’écran dès la première image, seule, sans le papier ni les cases d’à côté', () => {
+    const p = made('pg1', 1), x = startsLarge(p), f = x.shots[0], r = e.pages[1].panels![1]; expect(f.id).toBe(p.shots[0].id); expect(f.pageId).toBe('pg1'); expect(len(x)).toBeCloseTo(len(p), 2); expect(large(f)).toBe(true); expect(f.why).toContain('Short');
+    for (const k of [0, 0.4, 1]) { const { view: v, card: c } = cardAt(x, f, k, 1080, 1920); expect(c.w / v.w).toBeGreaterThan(0.995); expect(v.x).toBeGreaterThanOrEqual(r.x - 0.5); expect(v.x + v.w).toBeLessThanOrEqual(r.x + r.w + 0.5); expect(v.y).toBeGreaterThanOrEqual(r.y - 0.5); expect(v.y + v.h).toBeLessThanOrEqual(r.y + r.h + 0.5); }
+    expect(startsLarge(x).shots).toEqual(x.shots);
+  });
+  it('trop petite dans le scan, elle n’est pas étirée : sa page entière, puis la caméra fonce dessus', () => {
+    const p = made('pg0', 1), x = startsLarge(p); expect(x.opening).toBe('page'); expect(start(x).view.h).toBeGreaterThan(2000); expect(len(x)).toBeCloseTo(len(p), 2);
+  });
+  it('un autre style de montage n’est pas touché', () => { const p = made('pg1', 1, { staging: 'cinema' }); expect(startsLarge(p).shots).toEqual(p.shots); });
 });
 
 describe('un récit dont un personnage dit les premiers mots', () => {

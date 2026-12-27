@@ -99,14 +99,14 @@ describe('case vivante : dans le montage', () => {
   // a large face in every panel
   const faced = (p: Project): Project => ({ ...p, pages: p.pages.map((g) => ({ ...g, faces: g.panels!.map((r) => ({ x: r.x + r.w * 0.4, y: r.y + r.h * 0.2, w: Math.min(r.w, r.h) * 0.3, h: r.h * 0.35, s: 0.9 })) })) as Project['pages'] });
   const base = withStagedFinish({ ...faced(edit()), moments: 0, effects: 'riches' }, 'cases'), lone = base.shots.find((s, i) => i > 0 && !s.stage?.mix && s.stage?.plain)!;
-  it('à la main : sur une case avec quelqu’un, réglable, et retirable', () => {
+  it('à la main : sur la case choisie, réglable, et retirable', () => {
     const p = withMoment(base, lone.id, 'vit')!, s = (q: Project) => q.shots.find((x) => x.id === lone.id)!;
     expect(s(p).stage!.moment).toMatchObject({ kind: 'vit', own: true });
     const lit = withAlive(p, lone.id, { eyes: 1.2, light: 0.5, taps: [{ x: 10, y: 20 }] }); expect(s(lit).stage!.moment!.alive).toEqual({ eyes: 1.2, light: 0.5, taps: [{ x: 10, y: 20 }] });
     expect(s(withAlive(lit, lone.id, { eyes: null, taps: null })).stage!.moment!.alive).toEqual({ light: 0.5 });
     expect(s(withMoment(lit, lone.id, null)!).stage!.moment).toBeUndefined(); expect(calm(s(lit)).transition).toBe(s(base).transition);
-    // nobody there: nothing to bring to life
-    expect(withMoment({ ...base, pages: base.pages.map((g) => ({ ...g, faces: [], bodies: [] })) }, lone.id, 'vit')).toBeNull();
+    // nobody there: its light, its smoke and its depth live all the same
+    expect(s(withMoment({ ...base, pages: base.pages.map((g) => ({ ...g, faces: [], bodies: [] })) }, lone.id, 'vit')!).stage!.moment).toMatchObject({ kind: 'vit' });
   });
   it('tout seul : jamais plus d’une toutes les trente secondes environ, et elle dit pourquoi', () => {
     // a camera that stays put, a long calm phrase on each panel
@@ -115,7 +115,7 @@ describe('case vivante : dans le montage', () => {
     for (let k = 0; k < 12; k++) {
       const x = withMoments({ ...still, id: 'projet' + k, moments: 2 }), total = layoutShots(x).at(-1)!.end, l = x.shots.filter((s) => s.stage?.moment?.kind === 'vit' && s.stage.moment.alive?.from !== 'light');
       expect(l.length).toBeLessThanOrEqual(Math.max(1, Math.round(total / 30))); seen += l.length;
-      for (const s of l) { expect(s.why).toMatch(/prend vie/); const e = s.stage!.moment!.alive?.eyes; if (e !== undefined) { expect(e).toBeGreaterThan(0); expect(e).toBeLessThan(s.duration); } }
+      for (const s of l) { expect(s.why).toMatch(/prend vie|bouge|vers l’écran|lumière rouge|néon/); const e = s.stage!.moment!.alive?.eyes; if (e !== undefined) { expect(e).toBeGreaterThan(0); expect(e).toBeLessThan(s.duration); } }
     }
     expect(seen).toBeGreaterThan(0);
   });

@@ -341,6 +341,34 @@ export async function renderSpectacle(): Promise<Record<string, string>> {
   return out;
 }
 
+/** what binds the videos together: the title that comes off the cover, an earlier panel that comes back, the end that joins the beginning (engine/coverShot, recall, loop) */
+export async function renderEpisodes(): Promise<Record<string, string>> {
+  const [{ drawCover }, { RECALL_TIME }] = await Promise.all([import('../../src/engine/coverShot'), import('../../src/engine/recall')]);
+  const out: Record<string, string> = {}, sheet = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const W = 270, H = 480, box = { x: 24, y: 40, w: 222, h: 64 }, word = (x: CanvasRenderingContext2D, ink: string) => { x.fillStyle = ink; for (let i = 0; i < 6; i++) { x.fillRect(i * 38, 0, 10, 64); x.fillRect(i * 38 + 20, 0, 10, 64); if (i % 2) x.fillRect(i * 38, 26, 30, 10); else { x.fillRect(i * 38, 0, 30, 10); x.fillRect(i * 38, 54, 30, 10); } } };
+  const sky = (x: CanvasRenderingContext2D, dy = 0) => { const g = x.createLinearGradient(0, -dy, 0, H - dy); g.addColorStop(0, '#22345f'); g.addColorStop(1, '#7c3b2b'); x.fillStyle = g; x.fillRect(0, -dy, W, H); x.fillStyle = '#d9a06f'; x.beginPath(); x.ellipse(135, 250 - dy, 52, 68, 0, 0, 7); x.fill(); };
+  const title = sheet(222, 64), side = sheet(222, 64), bare = sheet(222, 64), b = bare.getContext('2d')!; word(title.getContext('2d')!, '#f2c62e'); word(side.getContext('2d')!, '#4a3a10'); b.translate(-box.x, 0); sky(b, box.y);
+  const parts = { title, side, bare, box, ink: Array.from({ length: 6 }, (_, i) => ({ x: (i + 0.4) / 6, y: 0.5 })), faces: [{ x: 90, y: 185, w: 90, h: 130 }] };
+  for (const [name, t, left] of [['debut', 0.12, 2], ['devant', 1.1, 1], ['passe', 1.9, 0.1]] as const) { const c = sheet(W, H), x = c.getContext('2d')!; sky(x); x.save(); x.translate(box.x, box.y); word(x, '#f2c62e'); x.restore(); drawCover(x, parts, { x: 0, y: 0, w: W, h: H }, 3, t, left); out['couverture-' + name] = c.toDataURL('image/png'); }
+  const s0 = await buildScene({ handheld: 0 }, ['cut']), R: Rect[] = [{ x: 30, y: 30, w: 740, h: 360 }, { x: 30, y: 420, w: 360, h: 360 }, { x: 410, y: 420, w: 360, h: 360 }, { x: 30, y: 810, w: 740, h: 360 }], story = s0.pages.slice(0, 3);
+  const p = { ...s0, format: '9:16', fx: [], subtitles: [], audio: [], staging: 'cases', effects: 'simple', loopEnd: true, shots: R.map((rect, i) => ({ ...s0.shots[0], id: 'e' + i, pageId: story[i % 3].id, rect, duration: 3, layout: 'full', framing: 'fit', motion: 'static', shake: 0, transition: 'cut', transitionDur: 0, sfx: 'none',
+    stage: { treat: 'case', plain: true, aim: rect, ...(i === 2 ? { moment: { kind: 'souvenir', at: 0.4, memory: 'e0', own: true } } : {}) }, ...(i === 3 ? { back: 0 } : {}) })) } as unknown as Project;
+  const c = sheet(W, H), x = c.getContext('2d')!, r = createRenderer(W, H), shoot = (name: string, t: number) => { r.draw(x, p, t); out[name] = c.toDataURL('image/png'); };
+  shoot('souvenir-vient', 6.4 + 0.12); shoot('souvenir-la', 6.4 + RECALL_TIME / 2); shoot('boucle-part', 12 - 0.75); shoot('boucle-fin', 12 - 0.001); shoot('boucle-debut', 0);
+  /* what is said to the viewers: a comment answered, the spoiler sign, two languages, the slides of the carousel (engine/notices, twoLangs, carousel) */
+  const text = ['Il y a dix ans cinq gardiens se sont réunis en secret.', 'Leur refuge est un pays caché au bout de la carte.', 'Et toi, tu sauves qui ?'], words: { w: string; s: number; e: number }[] = []; let at = 0.2;
+  for (const l of text) { for (const w of l.split(' ')) { words.push({ w, s: +at.toFixed(2), e: +(at + 0.28).toFixed(2) }); at += 0.32; } at += 0.35; }
+  let k = 0; const lines = text.map((l, i) => { const mine = words.slice(k, (k += l.split(' ').length)); return { id: 'l' + i, s: mine[0].s, e: mine.at(-1)!.e, text: l, words: mine }; });
+  const told = { ...p, loopEnd: undefined, shots: p.shots.map((s) => ({ ...s, back: undefined, stage: { ...s.stage!, moment: undefined } })), subtitles: lines, audio: [{ id: 'v', kind: 'voice', mediaId: 'none', name: 'v', start: 0, offset: 0, duration: 12, sourceDuration: 12, volume: 1, fadeIn: 0, fadeOut: 0, words }] } as unknown as Project;
+  const say = (name: string, q: Project, t: number) => { createRenderer(W, H).draw(x, q, t); out[name] = c.toDataURL('image/png'); };
+  say('reponse-commentaire', { ...told, reply: { text: 'Et si le héros avait refusé ?', who: '@un_abonne' } }, 1.2);
+  say('spoiler', { ...told, spoiler: { from: 'e2' } }, 6.7);
+  say('deux-langues', { ...told, twoLangs: { lang: 'en', lines: [{ of: text[0], text: 'Ten years ago, five guardians met in secret.' }, { of: text[1], text: 'Their refuge is a hidden country at the edge of the map.' }, { of: text[2], text: 'And you, who do you save?' }] } }, 5);
+  const [{ carouselOf }, { drawSlide }] = await Promise.all([import('../../src/engine/carousel'), import('../../src/lib/carousel')]), slides = carouselOf(told, 4);
+  for (const [name, s] of [['debut', slides[0]], ['histoire', slides[1]], ['fin', slides.at(-1)!]] as const) { const d = sheet(W, H); drawSlide(d.getContext('2d', { willReadFrequently: true })!, told, s, W, H); out['carrousel-' + name] = d.toDataURL('image/png'); }
+  return out;
+}
+
 /** a panel that comes alive, on a drawing made here and outlines given (no model): hair, golden eyes, light with a shadow, out of the dark, into the light (engine/alive) */
 export async function renderAlive(): Promise<Record<string, string>> {
   const [{ aliveAt }, { assembleAlive, N }, { paintAlive }] = await Promise.all([import('../../src/engine/alive'), import('../../src/engine/alivePrep'), import('../../src/engine/gl/alive')]);
@@ -362,5 +390,19 @@ export async function renderAlive(): Promise<Record<string, string>> {
     const c = paintAlive(A, aliveAt(A, t, 4, cue, 'light' in cue ? who : null), W, H); if (!c) throw new Error('WebGL 2 absent : la case vivante ne se dessine pas');
     const copy = sheet(); copy.getContext('2d')!.drawImage(c, 0, 0); out['vivante-' + name] = copy.toDataURL('image/png');
   }
+  /* what else moves in the drawing: a fire, a bolt, the lids, the mouth, a fist, a lamp */
+  const more = sheet(), q = more.getContext('2d', { willReadFrequently: true })!; q.drawImage(art, 0, 0); q.fillStyle = '#5d1f16'; q.fillRect(222, 192, 38, 5);
+  const fire: Pen = (x) => { x.beginPath(); x.moveTo(300, 350); x.quadraticCurveTo(290, 270, 330, 220); x.quadraticCurveTo(345, 260, 360, 200); x.quadraticCurveTo(400, 270, 390, 350); x.fill(); }, bolt: Pen = (x) => { x.beginPath(); x.moveTo(330, 10); x.lineTo(300, 70); x.lineTo(330, 74); x.lineTo(306, 130); x.lineTo(352, 60); x.lineTo(324, 56); x.lineTo(350, 10); x.fill(); };
+  for (const [x, keep] of [[q, true], [back.getContext('2d')!, false]] as const) { x.fillStyle = '#ffae22'; fire(x); x.fillStyle = '#eaf6ff'; bolt(x); if (keep) { x.fillStyle = '#c4835f'; x.beginPath(); x.arc(110, 300, 34, 0, 7); x.fill(); x.strokeStyle = '#2a120a'; x.lineWidth = 3; x.stroke(); } }
+  const M = assembleAlive({ art: more, face, eyes: [eye(212), eye(268)], letters: [], depth: null }, { figure: mask(hair, skin, coat), hair: mask(hair), cloth: null, back, bare: null }, { flow: 'feu', spark: true, others: [], mouth: { x: 220 / W, y: 186 / H, w: 42 / W, h: 18 / H }, fist: { x: 110 / W, y: 300 / H, r: 0.12 }, fly: null });
+  for (const [name, t, cue, lids] of [['feu', 1.4, {}, 0], ['paupieres', 1, {}, 1], ['bouche', 1, { talk: 1 }, 0], ['coup', 1.3, { punch: 1.1 }, 0], ['alarme', 0.7, { lamp: 'alerte' }, 0], ['neon', 1.6, { lamp: 'neon' }, 0]] as const) {
+    // the brow of this drawing would keep its eyes open: here they are asked to close
+    M.more!.lids = [!!lids, !!lids];
+    const c = paintAlive(M, { ...aliveAt(M, t, 4, cue, null), blink: lids }, W, H)!, copy = sheet(); copy.getContext('2d')!.drawImage(c, 0, 0); out['vivante-' + name] = copy.toDataURL('image/png');
+  }
+  /* a page whose panels wake one after the other */
+  const { drawWake, wakings } = await import('../../src/engine/wake'), sheetOf = sheet(360, 480), z = sheetOf.getContext('2d')!, rows = [0, 1, 2].map((i) => ({ x: 12, y: 12 + i * 156, w: 336, h: 144 }));
+  z.fillStyle = '#fff'; z.fillRect(0, 0, 360, 480); rows.forEach((r) => z.drawImage(more, 0, 60, W, W * (144 / 336), r.x, r.y, r.w, r.h));
+  drawWake(z, wakings(rows, (t) => ({ cx: 180, cy: 84 + 156 * t, vw: 360, vh: 200 }), 2), 0.95); out['page-reveil'] = sheetOf.toDataURL('image/png');
   return out;
 }

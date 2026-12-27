@@ -14,11 +14,12 @@ import { narration } from './narration';
 import { heroFocus } from './pageFaces';
 import { layoutShots } from './timeline';
 
-export type OpeningId = 'direct' | 'page' | 'splash' | 'image' | 'detail' | 'fin' | 'question';
+export type OpeningId = 'direct' | 'couverture' | 'page' | 'splash' | 'image' | 'detail' | 'fin' | 'question';
 export const OPENINGS: Record<OpeningId, { label: string; hint: string }> = {
   direct: { label: 'Direct', hint: 'La première phrase sur son image, sans détour' },
   page: { label: 'La page', hint: 'Dès la première image, les cases de la page découpées en plein écran, puis la caméra plonge sur celle où c’est dit, seule' },
   splash: { label: 'Splash', hint: 'Dès la première image, la plus grande planche du numéro en plein écran, avec un coup' },
+  couverture: { label: 'La couverture', hint: 'La vraie couverture en plein écran : son titre s’en décolle, vient vers toi et passe, puis l’histoire commence' },
   image: { label: 'Image choc', hint: 'Une seconde sur la plus forte case de la vidéo, puis le début' },
   detail: { label: 'Détail', hint: 'Tout près d’un détail de la première image, puis on découvre' },
   fin: { label: 'La fin d’abord', hint: 'Une seconde sur la dernière image, puis on remonte au début' },
@@ -106,8 +107,17 @@ function splashShot(p: Project, first: Shot): Shot | null {
   if (!cam) return null;
   return opensOn(first, 'splash', g, s.rect, d, thrownAt(cam, at ?? 0, d), at === null ? {} : { hit: at, quiet: true }, s.shape);
 }
+/** the cover of the issue, whole, its title in view: the camera hardly moves, the title does (engine/coverShot) */
+function coverShot(p: Project, first: Shot): Shot | null {
+  const l = p.pages.filter((q) => q.width > 300 && !q.hide?.length && !q.strip), g = l.find((q) => q.kind === 'cover') ?? l.find((q) => q.kind === 'variant'); if (!g) return null;
+  const { w: W, h: H } = FORMATS[p.format], A = W / H, vw = Math.min(g.width, g.height * A), vh = vw / A, d = splashFor(p, first), at = blowIn(p, d), rect = { x: 0, y: 0, w: g.width, h: g.height };
+  // a title is at the top: a wide picture shows that part
+  const cy = vh / 2 + Math.min(g.height - vh, g.height * 0.02), view = (k: number) => ({ cx: g.width / 2, cy: vh / 2 + (cy - vh / 2) * k, vw: r3(vw * k) });
+  const shot = opensOn(first, 'couverture', g, rect, d, [{ t: 0, ...view(1), ease: 'linear' }, { t: 1, ...view(0.965), ease: 'linear' }], at === null ? {} : { hit: at, quiet: true });
+  return { ...shot, relief: null, stage: { ...shot.stage!, cover: true } };
+}
 /** the first shot of the video, on the whole screen from its first frame, with a blow */
-function opensOn(first: Shot, id: 'page' | 'splash', g: Page, rect: R, d: number, path: CamKey[], more: Partial<Mix>, shape?: Shot['shape']): Shot {
+function opensOn(first: Shot, id: 'page' | 'splash' | 'couverture', g: Page, rect: R, d: number, path: CamKey[], more: Partial<Mix>, shape?: Shot['shape']): Shot {
   const auto = first.auto ?? { duration: first.duration, layout: first.layout, motion: first.motion, style: 'dynamic' as const };
   return {
     ...first, id: first.id + TAG, pageId: g.id, rect: { ...rect }, shape, layout: 'full', framing: 'fit', shared: true, focus: undefined, balloons: undefined, cutout: undefined, inPage: undefined, point: undefined, relief: undefined, match: undefined,
@@ -148,6 +158,7 @@ export function openingsFor(p0: Project): OpeningId[] {
   const room = first.duration >= 0.6 && !first.cutout && !(p.overlays ?? []).some((o) => o.start < lenIn(first));
   if (room && pageShot(p, first)) out.push('page');
   if (room && splashShot(p, first)) out.push('splash');
+  if (room && coverShot(p, first)) out.push('couverture');
   if (room && strongest(p, first)) out.push('image');
   if (room && story(p, first)) out.push('detail');
   if (room && t.length > 6 && story(p, last) && !(last.pageId === first.pageId && same(aim(last), aim(first)))) out.push('fin');
@@ -177,8 +188,8 @@ export function withOpening(p0: Project, id: OpeningId): Project {
     const title: FxItem = { id: TITLE, kind: 'hook', start: 0, duration: 2.4, text: questionOf(p)!.toUpperCase() };
     return { ...p, opening: id, fx: [...(p.fx ?? []), title] };
   }
-  if (id === 'splash' || id === 'page') {
-    const first = layoutShots(p)[0].shot, open = (id === 'page' ? pageShot : splashShot)(p, first)!, at = p.shots.findIndex((s) => s.id === first.id);
+  if (id === 'splash' || id === 'page' || id === 'couverture') {
+    const first = layoutShots(p)[0].shot, open = (id === 'page' ? pageShot : id === 'couverture' ? coverShot : splashShot)(p, first)!, at = p.shots.findIndex((s) => s.id === first.id);
     if (!shares(first)) return { ...p, opening: id, openingUnder: first, shots: p.shots.map((s, k) => (k === at ? open : s)) };
     const d = r3(first.duration - open.duration), rest: Shot = { ...first, duration: d, transition: 'cut', transitionDur: 0, ...(first.auto ? { auto: { ...first.auto, duration: d } } : {}) };
     return { ...p, opening: id, shots: [...p.shots.slice(0, at), open, rest, ...p.shots.slice(at + 1)] };

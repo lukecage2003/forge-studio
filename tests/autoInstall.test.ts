@@ -11,7 +11,8 @@ describe('outils installés tout seuls', () => {
     const src = readdirSync('src/engine').filter((f) => f.endsWith('.ts')).map((f) => readFileSync(`src/engine/${f}`, 'utf8')).join('\n'), all = files(PC).join('\n');
     // every model the engines pin to a revision is in the list, at that revision
     for (const m of src.matchAll(/hfUrl\('([^']+)', '([0-9a-f]{40})', '([^']+)'\)/g)) if (!/base-960h/.test(m[1])) expect(all, m[1]).toContain(`${m[1]}/resolve/${m[2]}/${m[3]}`);
-    for (const m of src.matchAll(/repo: '([^']+)', rev: '([0-9a-f]{40})'/g)) expect(files(PC).concat(files(SMALL)).join('\n'), m[1]).toContain(`${m[1]}/resolve/${m[2]}/`);
+    // (the translators of the second subtitle, 110 MB each, come only when someone asks for two languages)
+    for (const m of src.matchAll(/repo: '([^']+)', rev: '([0-9a-f]{40})'/g)) if (!/opus-mt/.test(m[1])) expect(files(PC).concat(files(SMALL)).join('\n'), m[1]).toContain(`${m[1]}/resolve/${m[2]}/`);
     // and the same versions of the libraries
     for (const m of src.matchAll(/https:\/\/cdn\.jsdelivr\.net\/npm\/((?:@[\w.-]+\/)?[\w.-]+@\d+\.\d+\.\d+)/g)) expect(all, m[1]).toContain(m[1]);
     for (const own of ['forge-panels-1024', 'comic-balloons-640', 'silero-vad-v5', 'ocr-det-v3', 'ocr-rec-en-v5', 'lama-512']) { expect(all).toContain(`models/${own}`); expect(readdirSync('public/models').join()).toContain(own); }

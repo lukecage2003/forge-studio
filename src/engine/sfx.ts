@@ -6,6 +6,8 @@ import { lowNote, tuneRate } from './tune';
 import { timeWall, WALL } from './viz/wall';
 import { isAlone } from './alone';
 import type { Project, Shot } from '../types';
+import { BACK_TIME, loopsBack } from './loop';
+import { panOf, sideOf } from './side';
 import { DROP_HIT, SAGA_TIME, stopOf, TITLE_TIME } from './moments';
 import { layoutShots } from './timeline';
 import { hashSeed, rng } from './rng';
@@ -146,11 +148,13 @@ function momentSounds(start: number, s: Shot): SfxEvent[] | null {
   if (m?.kind === 'couleur') add((m.at ?? 0) + 0.1, 'whoosh', 0.4);
   if (m?.kind === 'popup') { add(0.12, 'page', 0.9); add(0.85, 'card', 0.5); }
   if (m?.kind === 'saga') { add(0.1, 'whoosh', 0.4); add(SAGA_TIME - 0.75, 'whoosh', 0.55, { each: true }); }
+  if (m?.kind === 'souvenir') add(m.at ?? 0, 'whoosh', 0.32);
   if (m?.kind === 'loupe') add(stopOf(m, s.duration).found + 0.1, 'swish', 0.5);
   // the light that rises, then the one it hands over to
   if (m?.kind === 'vit' && m.alive?.light !== undefined && m.alive.out && s.duration - m.alive.light > 2) add(s.duration - 2, 'riser', 0.4);
   if (m?.kind === 'vit' && m.alive?.from === 'light') add(0, 'boom', 0.45);
   if (m?.kind === 'vit' && m.alive?.eyes !== undefined) add(m.alive.eyes, 'whoosh', 0.35);
+  if (m?.kind === 'vit' && m.alive?.punch !== undefined) { add(Math.max(0, m.alive.punch - 0.12), 'whoosh', 0.5); add(m.alive.punch + 0.09, 'punch', 0.7); }
   if (mix?.kind === 'dominos') dominoHits(n).forEach((t, i) => add(t, i === n - 1 ? 'impact' : 'card', i === n - 1 ? 0.7 : 0.55 + 0.05 * i, { each: true, pan: [-0.7 + (1.4 * i) / Math.max(1, n - 1), -0.7 + (1.4 * i) / Math.max(1, n - 1), 0.1] }));
   if (mix?.kind === 'couloir') { add(0.35, 'whoosh', 0.4, { pan: [0.8, -0.8, 0.6] }); add(arrivesAt(s) - 0.1, 'card', 0.5); }
   if (mix?.kind === 'diagonale') add(0.12, 'whoosh', 0.45, { pan: across });
@@ -174,18 +178,20 @@ export function sfxEvents(p: Project): SfxEvent[] {
   if (!p.autoSfx?.on) return [];
   const ev: SfxEvent[] = [];
   const timed = layoutShots(p);
+  /** what is drawn on one side is heard from there (engine/side): everything that hits, not the air that moves */
+  const HITS = new Set<Kind>(['impact', 'punch', 'glass', 'stamp']), sided = (from: number, ts: (typeof timed)[number]) => { for (const e of ev.slice(from)) { if (!HITS.has(e.kind) || e.each || ts.shot.stage?.bars) continue; const x = sideOf(p, ts.shot, e.t - ts.start); if (x !== null) e.pan = panOf(x); } };
   for (const ts of timed) {
-    const s = ts.shot;
+    const s = ts.shot, first = ev.length;
     // a sound chosen in the storyboard (or by hand) wins over the automatic one
     // the sound the drawing itself makes, at the moment it is seen: it stands alone
-    if (s.sound && p.autoSfx.pack !== 'synth') { ev.push({ t: ts.start + (s.sound.t ?? 0), kind: 'impact', gain: s.sound.gain ?? 0.7, sound: { id: s.sound.id, at: s.sound.at }, drawn: true }); continue; }
+    if (s.sound && p.autoSfx.pack !== 'synth') { ev.push({ t: ts.start + (s.sound.t ?? 0), kind: 'impact', gain: s.sound.gain ?? 0.7, sound: { id: s.sound.id, at: s.sound.at }, drawn: true }); sided(first, ts); continue; }
     if (s.sfx === 'none') { const bar = barHit(ts.start, s); if (bar) ev.push(bar); continue; }
     // the great drawing a video opens on: heard for real where the voice is silent, felt under it otherwise
     if (s.sfx === 'impact' && s.stage?.mix?.screen === 'first') { const m = s.stage.mix; ev.push({ t: ts.start + (m.hit ?? 0), kind: 'impact', gain: m.quiet ? OPENS_LOUD : 1.4, sound: { id: 'cinematic-slam-big', at: 0.011 } }); continue; }
     // a strong moment brings its own sounds, at the instant it is seen
     const own = momentSounds(ts.start, s);
-    if (own) { ev.push(...own); continue; }
-    if (s.sfx === 'impact') { ev.push({ t: ts.start, kind: 'impact', gain: 0.8, pan: p.staging === 'cases' ? crossing(s.id) : undefined }); continue; }
+    if (own) { ev.push(...own); sided(first, ts); continue; }
+    if (s.sfx === 'impact') { ev.push({ t: ts.start, kind: 'impact', gain: 0.8, pan: p.staging === 'cases' ? crossing(s.id) : undefined }); sided(first, ts); continue; }
     if (s.sfx === 'whoosh') { ev.push({ t: ts.start - 0.18, kind: 'whoosh', gain: 0.7 }); continue; }
     const whoosh = TRANSITION[s.transition]?.sfx ?? 0;
     // what comes in from a side is heard from there
@@ -205,12 +211,15 @@ export function sfxEvents(p: Project): SfxEvent[] {
     else if (s.stage?.mix?.screen === 'opens') ev.push({ t: ts.start - 0.05, kind: 'whoosh', gain: 0.35 });
     else if (s.stage?.mix?.kind === 'mur') ev.push({ t: ts.start + 0.3, kind: 'whoosh', gain: 0.35 });
     if (s.shake > 0.3 || s.transition === 'flash') ev.push({ t: ts.start, kind: 'impact', gain: 0.5 + 0.5 * Math.min(1, s.shake) });
+    sided(first, ts);
   }
   // everything stopped just before: what follows falls very low
   timed.forEach((ts, i) => { if (timed[i - 1]?.shot.stage?.moment?.still) { const t = ts.start + (ts.shot.transition === 'tombe' ? Math.min(ts.shot.transitionDur, ts.shot.duration * 0.9) * DROP_HIT : 0); if (ts.shot.sfx !== 'none') ev.push({ t, kind: 'drop', gain: 0.6, soft: true }); } });
   for (const f of p.fx ?? []) if (f.kind === 'callout') ev.push({ t: f.start, kind: 'impact', gain: 0.6 });
   // the punches on shock words hit; a dark moment is announced by a rising whoosh just before
   for (const f of p.fx ?? []) if (f.kind === 'punch') ev.push({ t: f.start, kind: 'punch', gain: 0.55 }); else if (f.kind === 'duo') { ev.push({ t: Math.max(0, f.start - 0.5), kind: 'whoosh', gain: 0.5 }); ev.push({ t: f.start, kind: 'boom', gain: 0.45 }); }
+  // the end goes back to the opening picture: what is drawn in, before the video starts again
+  if (loopsBack(p) && timed.length) ev.push({ t: timed[timed.length - 1].end - BACK_TIME + 0.05, kind: 'whoosh', gain: 0.4 });
   // nothing may be heard just before a phrase but silence: a sound that rises into its first word is taken for noise
   const starts = phraseStarts(p);
   // …a drawn sound that would rise into it begins just after the word instead

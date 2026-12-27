@@ -37,9 +37,10 @@ export function PhoneModal() {
         </div>
         <p className={s.step === 'erreur' ? 'error-box' : 'phone-say'} role="status">{seen && s.step !== 'joue' ? 'Téléphone relié. ' : ''}{say}</p>
         {!!s.marks && <p className="phone-say">{s.marks > 1 ? `${s.marks} moments notés` : 'Un moment noté'} : tu les retrouves sur la timeline.</p>}
+        {(!!s.checked || !!s.changed) && <p className="phone-say">{[s.checked && `${s.checked} case${s.checked > 1 ? 's' : ''} gardée${s.checked > 1 ? 's' : ''}`, s.changed && `${s.changed} changée${s.changed > 1 ? 's' : ''}`].filter(Boolean).join(', ')} depuis ton téléphone.</p>}
         {(s.step === 'prepare' || s.step === 'envoie') && <div className="progress"><div style={{ width: pct }} /></div>}
         {s.alone && <p className="error-box">Ce réseau bloque la mise en relation avec le téléphone. Essaie un autre Wi-Fi, ou le partage de connexion du téléphone.</p>}
-        <p className="help">Mets en pause sur le téléphone et touche « À revoir ici » : le moment se note dans Forge. Téléphone et ordinateur sur le même Wi-Fi de préférence. La vidéo passe directement de l’un à l’autre, sans être mise en ligne. Garde cette fenêtre ouverte pendant l’envoi. <button className="link-btn" onClick={() => { void navigator.clipboard.writeText(s.address).then(() => toast('Lien copié'), () => toast('Le navigateur refuse la copie', 'error')); }}><Copy size={12} /> Copier le lien</button></p>
+        <p className="help">« Valider les cases » : balaie à droite pour garder, à gauche pour changer. En pause, « À revoir ici » note le moment dans Forge. Téléphone et ordinateur sur le même Wi-Fi de préférence. La vidéo passe directement de l’un à l’autre, sans être mise en ligne. Garde cette fenêtre ouverte pendant l’envoi. <button className="link-btn" onClick={() => { void navigator.clipboard.writeText(s.address).then(() => toast('Lien copié'), () => toast('Le navigateur refuse la copie', 'error')); }}><Copy size={12} /> Copier le lien</button></p>
       </div>
     </div>
   );

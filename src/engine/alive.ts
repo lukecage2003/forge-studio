@@ -21,9 +21,24 @@ export interface AliveParts {
   /** 0..1: how much light there is behind the figure */ light: number;
   /** does something float, and how far its tips go (share of the short side) */ floats: boolean; reach: number;
   /** the outline of the figure, to throw its shadow on someone else */ shape: ImageData | null;
+  /** what else moves (engine/aliveMatter): absent, only the above does */ more?: AliveMore | null;
 }
+/** fire, smoke, water, lightning, a mouth, a fist, a ship: what this very drawing holds */
+export interface AliveMore {
+  /** red: what flows; green: what crackles; blue: how near each part of the scenery is, each other character on one plane */
+  stuff: ImageData; flow: Flow | null;
+  /** what crackles: how strong, its colour, its middle, and its way when it is a line (a shot, a beam) */
+  spark: { k: number; tint: [number, number, number]; x: number; y: number; ax: number; ay: number; line: boolean } | null;
+  /** the eyes drawn open, with a pupil: they can blink */ lids: boolean[];
+  /** the mouth, and where the line between the lips is (share of the panel) */ mouth: AliveEye | null;
+  /** what can jump at the screen: its middle and how far it reaches */ fist: { x: number; y: number; r: number } | null;
+  /** what crosses the panel: cut out, and its way (unit vector of the screen) */ fly: { cut: ImageData; dx: number; dy: number } | null;
+}
+export type Flow = 'feu' | 'fumee' | 'eau';
 /** the picture at one instant */
-export interface AliveLook { t: number; wind: number; sway: number; rays: number; bloom: number; eye: number; eyeTint: [number, number, number]; lit: number; front: number; shade: [number, number, number]; burst: number; rise: number; dust: number; seed: number; cam: [number, number]; gobo: ImageData | null }
+export interface AliveLook { t: number; wind: number; sway: number; rays: number; bloom: number; eye: number; eyeTint: [number, number, number]; lit: number; front: number; shade: [number, number, number]; burst: number; rise: number; dust: number; seed: number; cam: [number, number]; gobo: ImageData | null;
+  /** 0..1: the lids are down; the mouth is open; the fist is here; how far on its way what crosses is (0: where it is drawn) */ blink: number; talk: number; punch: number; fly: number;
+  /** a light of the place: its colour, how strong, and where it turns */ lamp: [number, number, number]; lampK: number; lampAt: number }
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const ease = (k: number) => { const q = clamp(k); return q * q * (3 - 2 * q); };
@@ -96,10 +111,40 @@ export interface AliveCue {
   /** s: a light comes up on the figure from then on, to the end of the shot */ light?: number;
   /** the shot ends in light */ out?: boolean; /** it begins in light, or in the dark */ from?: 'light' | 'dark';
   tint?: [number, number, number]; seed?: number; /** 0..1.5, how much it moves */ k?: number;
+  /** s: a fist, a weapon jumps at the screen then */ punch?: number;
+  /** a red light turns, a neon light fails */ lamp?: 'alerte' | 'neon';
+  /** 0..1, now: how open the mouth is, when the voice reads its balloon */ talk?: number;
 }
+/** pure: 1 when the lids are down. Someone blinks every 2.4 to 5 s, now and then twice in a row */
+export function blinkAt(t: number, seed: number): number {
+  let at = 0.9 + rnd(seed * 91.7) * 1.3;
+  for (let i = 0; at < t + 0.3; i++) {
+    for (const b of rnd(seed * 13.1 + i * 7.9) > 0.8 ? [at, at + 0.3] : [at]) { const d = t - b; if (d > -0.07 && d < 0.13) return d < 0 ? ease(1 + d / 0.07) : d < 0.035 ? 1 : 1 - ease((d - 0.035) / 0.095); }
+    at += 2.4 + rnd(seed * 57.3 + i * 3.3) * 2.6;
+  }
+  return 0;
+}
+/** pure: how open the mouth is while these words are said (s of the shot): it opens on each syllable, closes between two words */
+export function talkAt(words: { s: number; e: number; t?: string }[], t: number): number {
+  const w = words.find((q) => t >= q.s && t < q.e); if (!w) return 0;
+  const long = w.e - w.s, n = Math.max(1, Math.round(long / 0.19)), k = ((t - w.s) / long) * n, i = Math.floor(k);
+  return Math.sin(Math.PI * (k - i)) ** 0.8 * (0.62 + 0.38 * rnd(w.s * 31.7 + i * 5.1)) * Math.min(1, long / 0.12);
+}
+export const PUNCH_TIME = { back: 0.16, out: 0.11, hold: 0.42, down: 0.5 };
+/** pure: the fist draws back, flies out, stays there trembling, and returns to its place (−0.2..1.05) */
+export function punchAt(e: number): number {
+  const P = PUNCH_TIME; if (e <= -P.back) return 0;
+  if (e < 0) return -0.2 * ease(1 + e / P.back);
+  if (e < P.out) return -0.2 + 1.25 * (1 - (1 - e / P.out) ** 3);
+  const h = e - P.out; if (h < P.hold) return 1 + 0.05 * Math.exp(-h * 9) * Math.cos(h * 60) + 0.02 * h;
+  return (1 + 0.02 * P.hold) * (1 - ease((h - P.hold) / P.down));
+}
+/** a neon light that fails: long lit, then it stutters */
+const neon = (t: number, seed: number) => { const n = Math.floor(t / 1.7), e = t - n * 1.7, bad = rnd(n * 3.1 + seed * 11) > 0.35; return bad && e > 0.5 && e < 1.15 ? (rnd(Math.floor(e * 26) * 1.7 + n) > 0.45 ? 1 : 0.12) : 0.94 + 0.06 * Math.sin(t * 40); };
+const rnd = (x: number) => { const v = Math.sin(x * 12.9898 + 4.1) * 43758.5453; return v - Math.floor(v); };
 export const EYES_TIME = { up: 0.5, hold: 1.1, down: 0.9 }, OUT_TIME = 0.42, IN_TIME = 0.95, DARK_TIME = 0.9;
 /** pure: the look of the panel `t` seconds into a shot of `d` seconds */
-export function aliveAt(A: Pick<AliveParts, 'light' | 'floats' | 'eyes' | 'w' | 'h' | 'face'>, t: number, d: number, c: AliveCue = {}, gobo: ImageData | null = null): AliveLook {
+export function aliveAt(A: Pick<AliveParts, 'light' | 'floats' | 'eyes' | 'w' | 'h' | 'face' | 'more'>, t: number, d: number, c: AliveCue = {}, gobo: ImageData | null = null): AliveLook {
   const k = c.k ?? 1, e = c.eyes === undefined || !A.eyes.length ? 0 : t - c.eyes, seed = c.seed ?? 0, U = Math.min(A.w, A.h), W = A.w / U, H = A.h / U;
   const eye = c.eyes === undefined || !A.eyes.length ? 0 : ease(e / EYES_TIME.up) * (1 - ease((e - EYES_TIME.up - EYES_TIME.hold) / EYES_TIME.down));
   const span = Math.max(0.6, d - (c.light ?? 0)), l = c.light === undefined ? 0 : clamp((t - c.light) / span);
@@ -115,5 +160,10 @@ export function aliveAt(A: Pick<AliveParts, 'light' | 'floats' | 'eyes' | 'w' | 
     // the shadow climbs from under the frame and grows: someone is coming
     shade: [W * A.face.x + 0.04, H * (1.3 - (1.3 - A.face.y - 0.17) * ease(l * 1.3)), H * (0.6 + 0.18 * l)],
     burst, rise: c.from === 'dark' ? ease(t / DARK_TIME) : 1, gobo,
+    // eyes full of light do not blink
+    blink: eye > 0.02 || !A.more?.lids.some(Boolean) ? 0 : blinkAt(t, seed) * Math.min(1, k * 1.5), talk: A.more?.mouth ? clamp(c.talk ?? 0) : 0, punch: c.punch === undefined || !A.more?.fist ? 0 : punchAt(t - c.punch),
+    // it comes in from the edge, passes where it is drawn a little after the middle, and goes on
+    fly: A.more?.fly ? (go - 0.62) * 1.05 : 0,
+    lamp: c.lamp === 'neon' ? [0.62, 0.86, 1] : [1, 0.1, 0.05], lampK: !c.lamp ? 0 : ease(t / 0.35) * (c.lamp === 'neon' ? neon(t, seed) : 1), lampAt: c.lamp === 'alerte' ? t * 4.4 + seed * 6 : -1,
   };
 }

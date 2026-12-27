@@ -7,6 +7,7 @@ export function voiceOf(p: Project): VoiceProcessing {
   return { denoise: p.mix?.denoise ?? 'auto', preset, mic: p.mix?.mic ?? 'studio', eq: p.mix?.voiceEq, rich: !!p.mix?.rich, disguise: p.mix?.disguise };
 }
 import { segmentsOf } from './timeline';
+import { castSound, voicesAt, type CastVoice } from './castVoice';
 import { loadSfxPack, panned, scheduleSfx } from './sfx';
 import { scheduleBeds } from './ambience';
 import { scheduleAir } from './roomTone';
@@ -130,6 +131,28 @@ function spansOf(p: Project, c: AudioClip): { at: number; len: number; key: stri
   return c.kind !== 'music' ? [] : soundPlan(p).drums.flatMap(([a, b]) => { const at = Math.max(a, c.start), z = Math.min(b, c.start + c.duration), from = c.offset + at - c.start; return z - at < 0.8 ? [] : [{ at, len: z - at, from, key: `${c.mediaId}:${from.toFixed(3)}:${(z - at).toFixed(3)}` }]; });
 }
 const breaksOf = (p: Project, c: AudioClip): Break[] => spansOf(p, c).flatMap((s) => { const buf = dryMusic.get(s.key); return buf ? [{ at: s.at, len: s.len, buf }] : []; });
+/* ---- the balloons read in the voice of the one who speaks (engine/castVoice): each passage is worked out once, from the voice as it will be heard */
+interface Cast { at: number; len: number; buf: AudioBuffer }
+const castMade = new Map<string, AudioBuffer>();
+/** the change from one voice to the other, in the silence before and after the words */
+const TURN = 0.02;
+function castSpans(p: Project, c: AudioClip): { at: number; len: number; from: number; voice: CastVoice; key: string }[] {
+  if (c.kind !== 'voice' || !p.castVoices?.on) return [];
+  const v = voiceOf(p); return voicesAt(p).flatMap((q) => { const at = Math.max(q.s, c.start), z = Math.min(q.e, c.start + c.duration), from = c.offset + at - c.start; return z - at < 0.3 ? [] : [{ at, len: z - at, from, voice: q.voice, key: `${c.mediaId}:${v.denoise}:${v.preset}:${v.mic ?? ''}:${v.rich ? 1 : 0}:${v.disguise ?? ''}:${(v.eq ?? []).map((b) => `${b.f}${b.g}`).join()}:${from.toFixed(3)}:${(z - at).toFixed(3)}:${q.voice}` }]; });
+}
+const castOf = (p: Project, c: AudioClip): Cast[] => castSpans(p, c).flatMap((s) => { const buf = castMade.get(s.key); return buf ? [{ at: s.at, len: s.len, buf }] : []; });
+async function prepareCast(p: Project) {
+  for (const c of p.audio) for (const s of castSpans(p, c)) {
+    const v = voiceOf(p); if (castMade.has(s.key) || !voiceReady(c.mediaId, v)) continue;
+    const src = voiceBuffer(c.mediaId, v); if (!src) continue;
+    const sr = src.sampleRate, a = Math.round(s.from * sr), n = Math.min(src.length - a, Math.round(s.len * sr)); if (n < sr * 0.2) continue;
+    const out = castSound(Array.from({ length: Math.min(2, src.numberOfChannels) }, (_, i) => src.getChannelData(i).slice(a, a + n)), sr, s.voice), buf = new AudioBuffer({ length: out[0].length, numberOfChannels: out.length, sampleRate: sr });
+    out.forEach((x, i) => buf.copyToChannel(new Float32Array(x), i));
+    if (castMade.size > 60) castMade.delete(castMade.keys().next().value!);
+    castMade.set(s.key, buf);
+    await new Promise((r) => setTimeout(r));
+  }
+}
 /** the passages without drums this edit asks for, made ready */
 export async function prepareBreaks(p: Project) {
   for (const c of p.audio) for (const s of spansOf(p, c)) {
@@ -210,6 +233,18 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
           s2.buffer = b.buf; applyKfs(g2.gain, [[b.at, 0], [b.at + SWAP, 1], [b.at + b.len - 0.004, 1], [b.at + b.len, 0]], t0, T0);
           s2.connect(g2); g2.connect(into); s2.start(T0 + (a - t0), a - at, z - a); nodes.push(s2);
         }
+      }
+    }
+    // a balloon read: the narrator goes silent, the character speaks from the same instant
+    const cast = o.raw ? [] : castOf(p, c).filter((b) => b.at + b.buf.duration > t0 && b.at < until);
+    if (cast.length) {
+      const main = ctx.createGain(); src.disconnect(); src.connect(main); main.connect(g);
+      applyKfs(main.gain, cast.flatMap((b): KF[] => [[b.at, 1], [b.at + TURN, 0], [b.at + b.len - TURN, 0], [b.at + b.len, 1]]), t0, T0);
+      for (const b of cast) {
+        const s2 = ctx.createBufferSource(), at = grid(b.at), a = takenUp(at, t0, b.buf.sampleRate, ctx.sampleRate), z = Math.min(b.at + b.buf.duration, until);
+        if (z <= a) continue;
+        // the end of the clip fades its own voice: the character's is not cut with it
+        const g2 = ctx.createGain(); g2.gain.value = c.volume; s2.buffer = b.buf; s2.connect(g2); g2.connect(voiceIn); s2.start(T0 + (a - t0), a - at, z - a); nodes.push(s2);
       }
     }
     tail.connect(c.kind === 'voice' ? voiceIn : dest);
@@ -317,7 +352,9 @@ export async function prepareVoices(p: Project, sampleRate = 48000) {
   await prepareBreaks(p);
   const v = voiceOf(p);
   const ids = [...(p.aroll ? [p.aroll.mediaId] : []), ...p.audio.filter((c) => c.kind === 'voice').map((c) => c.mediaId)];
-  return Promise.all(ids.map((id) => ensureClean(id, v)));
+  const done = await Promise.all(ids.map((id) => ensureClean(id, v)));
+  await prepareCast(p);
+  return done;
 }
 
 /** the voices ready to be written in a file */

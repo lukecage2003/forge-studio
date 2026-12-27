@@ -4,6 +4,7 @@ import { ANGLE_IDS, ANGLES, leaning, rankAngles } from '../src/engine/angle';
 import { angleFor, noteAngle, stagingFor, withAngle } from '../src/lib/stagingChoice';
 import { SOFT } from '../src/engine/alternate';
 import { captionPlaces, fullView, STAGE_UPSCALE } from '../src/engine/render';
+import { withoutLoopBack } from '../src/engine/loop';
 import { layoutShots } from '../src/engine/timeline';
 import { phraseStarts, sfxEvents } from '../src/engine/sfx';
 import { draftPoints, removeSpan } from '../src/engine/tighten';
@@ -78,7 +79,7 @@ describe('mise en scène', () => {
   it('vidéo large : « Case par case » seulement, chaque case cadrée pour elle ; les autres restent verticales', () => {
     const p = { ...edit(), format: '16:9' as const };
     expect(canStage(p)).toBe(false); expect(withStagedFinish(p, 'cinema')).toBe(p);
-    const x = withStagedFinish(p, 'cases'), v = withStagedFinish(edit(), 'cases'); expect(x.staging).toBe('cases'); expect(x.subtitleStyle.y).toBe(0.86); expect(end(x)).toBeCloseTo(end(p), 1);
+    const x = withStagedFinish(p, 'cases'), v = withoutLoopBack(withStagedFinish(edit(), 'cases')); expect(x.staging).toBe('cases'); expect(x.subtitleStyle.y).toBe(0.86); expect(end(x)).toBeCloseTo(end(p), 1);
     expect([stagingFor(p, 'cinema'), stagingFor(p, 'classique'), stagingFor(edit(), 'cinema'), stagingFor(p)]).toEqual(['cases', 'classique', 'cinema', 'cases']);
     // the same panels on the same words as the vertical one: only their framing is another
     expect(x.shots.map((s) => [s.pageId, s.rect, s.duration])).toEqual(v.shots.map((s) => [s.pageId, s.rect, s.duration])); expect(x.shots.map((s) => s.path)).not.toEqual(v.shots.map((s) => s.path));

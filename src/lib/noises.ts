@@ -1,4 +1,5 @@
 /** The sound of a panel, made on purpose by the PC app (engine/soundWish says what is heard, desktop/music.cjs makes it). */
+import { ask } from './ask';
 import { toast } from '../components/Toast';
 import { layoutShots } from '../engine/timeline';
 import type { NoiseWish } from '../engine/soundWish';
@@ -24,7 +25,7 @@ async function installed(): Promise<boolean> {
 export async function noiseOfShot(id: string) {
   const { noiseFor, noiseFromWords } = await import('../engine/soundWish'), p = getState().project, s = p.shots.find((x) => x.id === id);
   if (!s) return;
-  const guess = noiseFor(p, s), words = window.prompt('Qu’est-ce qu’on entend dans cette case ? (un mot, ou une phrase en anglais)', guess?.name ?? '');
+  const guess = noiseFor(p, s), words = await ask({ title: 'Qu’est-ce qu’on entend dans cette case ?', help: 'Un mot, ou une phrase en anglais.', value: guess?.name ?? '' });
   if (words === null) return;
   const w = guess && words.trim() === guess.name ? guess : noiseFromWords(s, words);
   if (w && await installed()) enqueue('sound.make', { list: [w], again: Date.now() % 100000 }, { force: true });

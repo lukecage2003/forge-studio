@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, BarChart3, CalendarDays, CheckCircle2, Copy, Download, Languages, Loader2, Rocket, Scissors, Split, Wand2, X, XCircle } from 'lucide-react';
+import { AlertTriangle, BarChart3, CalendarDays, CheckCircle2, Copy, Download, Images, Languages, Loader2, Rocket, Scissors, Split, Wand2, X, XCircle } from 'lucide-react';
 import { getState, setUI, update, useStore } from '../store';
 import { toast } from './Toast';
 import { readiness, readyToExport, type Check } from '../engine/readiness';
@@ -12,6 +12,9 @@ import type { PlatformId } from '../engine/delivery';
 import { addWins, hookLesson, hookTests, readStats, type HookTest } from '../engine/hookStats';
 import { toIcs, weekPlan, type Slot } from '../engine/schedule';
 import { getChannel, setChannel } from '../lib/channel';
+import { videoDuration } from '../engine/timeline';
+import { pinnedComments } from '../engine/pinned';
+import type { Carousel } from '../lib/carousel';
 
 /**
  * READY TO PUBLISH — the end of the road from the prompter: every check of the video (engine/readiness)
@@ -32,6 +35,12 @@ export function PublishModal() {
   const sp = useMemo(() => splitPoint(project), [project]);
   const post = useMemo(() => buildPost(project, tab), [project, tab]);
   const ok = readyToExport(checks);
+  const pinned = useMemo(() => pinnedComments(project), [project]);
+  const [pin, setPin] = useState(0), said = pinned[pin % Math.max(1, pinned.length)];
+  // a long video can give three Shorts with it; not a video that is one already
+  const long = !project.short && !project.aroll && videoDuration(project) >= 120;
+  const [alsoShorts, setAlsoShorts] = useState(() => !!getChannel().shortsToo);
+  const [photos, setPhotos] = useState<Carousel | null>(null);
   const [tests, setTests] = useState<HookTest[] | null>(null);
   const [wins, setWins] = useState(() => getChannel().hooks?.wins ?? { A: 0, B: 0, C: 0 });
   const lesson = hookLesson(wins);
@@ -63,6 +72,14 @@ export function PublishModal() {
     const K = await import('../production/kinds');
     const p = getState().project;
     const name = `${p.name.replace(/[\\/:*?"<>|]/g, '_')}.mp4`;
+    if (long && alsoShorts) {
+      // the long one first: the Shorts open their own projects, one after the other
+      setBusy('Export de la vidéo'); setUI({ tasksOpen: true });
+      await K.deliverAndWait({ name, quality: 'high', fps: 30, burn: true, platforms: pfs });
+      const { exportShorts } = await import('../actions'), n = await exportShorts(pfs, setBusy);
+      toast(`La vidéo et ${n} Shorts sont dans « exports », chacun avec ses textes. Les Shorts sont aussi dans tes projets.`);
+      return;
+    }
     await K.deliver({ name, quality: 'high', fps: 30, burn: true, platforms: pfs });
     toast(`Export lancé pour ${pfs.map((x) => PF.find((y) => y.id === x)!.label).join(', ')} : la vidéo et les textes arrivent dans « exports ». Suis la progression dans les tâches.`);
     setUI({ publishOpen: false, tasksOpen: true });
@@ -78,6 +95,12 @@ export function PublishModal() {
       if (v && (await saveAsNewProject({ ...v, name: `${p.name} (accroche ${letter})` }))) made.push(letter);
     }
     toast(made.length ? `Accroches ${made.join(' et ')} créées dans tes projets : même vidéo, autre première image. Publie-les à des jours différents et garde celle qui retient le plus.` : 'Pas d’autre image assez forte pour une deuxième accroche.', made.length ? undefined : 'error');
+  });
+
+  const carousel = () => run('Carrousel', async () => {
+    const { makeCarousel } = await import('../lib/carousel'), { download } = await import('../lib/util'), c = await makeCarousel(getState().project, 8, (k) => setBusy(`Carrousel : ${Math.round(k * 100)} %`));
+    setPhotos(c); download(c.zip, c.name);
+    toast(`Carrousel de ${c.slides.length} photos enregistré, en format TikTok et Instagram, avec le texte à coller.`);
   });
 
   const parts = () => run('Deux parties', async () => {
@@ -199,6 +222,7 @@ export function PublishModal() {
             <div className="pub-export">
               <div className="pub-pf">{PF.map((x) => <label key={x.id}><input type="checkbox" checked={pfs.includes(x.id)} onChange={(e) => setPfs((s) => (e.target.checked ? [...s, x.id] : s.filter((y) => y !== x.id)))} /> {x.label}</label>)}</div>
               <button className="btn primary lg" disabled={!ok || !pfs.length || !!busy} onClick={() => void exportNow()} title={ok ? '' : 'Règle d’abord les points en rouge'}><Rocket size={16} /> Exporter la vidéo et les textes</button>
+              {long && <label className="pub-also"><input type="checkbox" checked={alsoShorts} onChange={(e) => { setAlsoShorts(e.target.checked); setChannel({ shortsToo: e.target.checked }); }} /> Et 3 Shorts tirés de cette vidéo</label>}
               {!ok && <p className="warn">Règle d’abord les points en rouge.</p>}
             </div>
             <ul className="pub-checks">{main.map(row)}</ul>
@@ -217,10 +241,25 @@ export function PublishModal() {
               <p>{post.description}</p>
             </div>
             <button className="btn sm" onClick={() => void navigator.clipboard.writeText(`${post.title}\n\n${post.description}`).then(() => toast('Texte copié : colle-le dans l’application.'), () => toast('Copie refusée par le navigateur : sélectionne le texte à la main.', 'error'))}><Copy size={13} /> Copier titre et description</button>
+            {said && <div className="pub-pin">
+              <b>Commentaire à épingler</b>
+              <p>{said.text}</p>
+              <small className="muted">D’après {said.why}.</small>
+              <div className="pub-pin-row">
+                <button className="btn sm" onClick={() => void navigator.clipboard.writeText(said.text).then(() => toast('Commentaire copié : épingle-le sous ta vidéo.'), () => toast('Copie refusée par le navigateur : sélectionne le texte à la main.', 'error'))}><Copy size={13} /> Copier</button>
+                {pinned.length > 1 && <button className="btn sm ghost" onClick={() => setPin((k) => k + 1)}>Un autre</button>}
+              </div>
+            </div>}
             <details className="pub-src"><summary>D’où vient ce texte</summary><pre>{postText(post).split('D’OÙ VIENT CE TEXTE')[1]?.trim()}</pre></details>
           </section>
           <section className="pub-col">
             <h3>Faire grandir la chaîne</h3>
+            <div className="pub-card">
+              <b><Images size={14} /> Carrousel de photos</b>
+              <p>Tes meilleures cases en photos à faire défiler, avec les phrases de ta voix et une question à la fin.</p>
+              {photos && <div className="pub-slides">{photos.look.map((u, i) => <img key={i} src={u} alt={photos.slides[i].text} title={photos.slides[i].text} />)}</div>}
+              <button className="btn sm" disabled={!!busy || !project.shots.length} onClick={() => void carousel()}>{photos ? 'Refaire le carrousel' : 'Créer le carrousel'}</button>
+            </div>
             <div className="pub-card">
               <b><Wand2 size={14} /> Accroches à tester</b>
               <p>Deux copies de la vidéo qui s’ouvrent sur une autre case forte. Publie-les à des jours différents et garde celle qui retient le plus.</p>
@@ -259,6 +298,8 @@ export function PublishModal() {
                 <button className="btn sm" disabled={!!busy} onClick={() => void makePlan()}>Préparer</button>
               </div>
               {plan && <ul className="pub-plan">{plan.map((x, i) => <li key={i}><span className="mono">{new Date(`${x.date}T00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} {x.time}</span> {x.name} <em className="muted">· {x.why}</em></li>)}</ul>}
+              {!!plan?.length && <button className="btn sm" onClick={() => void Promise.all([import('../lib/calendar'), import('../engine/calendar')]).then(([c, e]) => { c.setCalendar((l) => e.keepSlots(l, plan)); setUI({ publishOpen: false, calendarOpen: true }); })}>Garder dans le calendrier</button>}
+              {!plan && <button className="btn sm ghost" onClick={() => setUI({ publishOpen: false, calendarOpen: true })}>Ouvrir le calendrier</button>}
               {!!plan?.length && <button className="btn sm ghost" onClick={saveIcs}><Download size={13} /> Ajouter à mon agenda (.ics)</button>}
             </div>
           </section>

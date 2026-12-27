@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { withoutLoopBack } from '../src/engine/loop';
 import { accentFrom, closest, comicHues, fingerprint, hueGap, hueOf, likeness, openingsFor, OPENING_IDS, questionOf, TOO_CLOSE, vivid, withBreaths, withOpening, withoutOpening } from '../src/engine/identity';
 import { musicClips, pickTrack, usefulPart, type Track } from '../src/engine/library';
 import { STAGING_IDS, withoutStaging, withStagedFinish } from '../src/engine/staging';
@@ -52,7 +53,7 @@ describe('ouverture', () => {
   it('changer de mise en scène garde l’ouverture, une seule fois ; le classique la retire', () => {
     const x = withOpening(staged(), 'detail'), kept: string[] = [];
     for (const id of STAGING_IDS) {
-      const y = withStagedFinish(x, id), can = openingsFor(y).includes('detail'); // a very short first shot leaves no room for it
+      const y = withoutLoopBack(withStagedFinish(x, id)), can = openingsFor(y).includes('detail'); // a very short first shot leaves no room for it
       expect(y.opening).toBe(can ? 'detail' : 'direct'); expect(y.shots.filter((s) => s.id.endsWith('_opn'))).toHaveLength(can ? 1 : 0);
       // a silence opened before a blow moves the voice with the pictures (engine/moments)
       expect(len(y) - said(y)).toBeCloseTo(len(x) - said(x), 1); if (can) kept.push(id);

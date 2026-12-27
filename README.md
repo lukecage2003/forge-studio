@@ -193,6 +193,12 @@ Bouton couronne (ou Ctrl+K → « Ma chaîne ») :
 - **Le son des moments** : musique étouffée, dernier mot qui résonne, batterie qui s'arrête puis revient sur la case forte.
 - **Images fortes** : le héros en ombre, puis la lumière quand son nom est dit ; la caméra plonge dans son œil et ressort dans la case suivante ; la case se déchire et la suivante est derrière ; un visage devient un autre à la même place ; les personnages se lèvent d'un livre ouvert ; une lampe torche suit ce que tu racontes ; la couleur part du héros ; tous les numéros sont alignés, puis on plonge dans le suivant ; sous la pluie, la case se reflète par terre. Même menu : clic droit → « Moment fort » ou « Ambiance de la case ».
 - **La case prend vie** : les cheveux et la cape flottent, le personnage respire, le décor glisse derrière lui, la lumière traverse la case. Les yeux peuvent s'allumer sur le mot qui le demande, et une lumière peut monter avec l'ombre de celui qui arrive, puis éclater sur sa case. Le dessin est découpé et éclairé, jamais redessiné : seul ce qui était caché derrière est complété. Forge en met quelques-unes par vidéo (plan calme, grand visage) ; pour les tiennes, clic droit sur une case → « Donner vie à cette case », puis « Case vivante ». Une cape ou une écharpe se montre d'un clic sur l'image. La première fois, il faut quelques secondes par case ; ensuite elle est gardée.
+- **Ce que le dessinateur a dessiné bouge aussi** : le feu, la fumée et l'eau, les éclairs (ils éclairent les visages ; un soleil, une bulle ou un bouclier restent calmes), les paupières, la bouche quand tu lis la bulle du personnage. Les personnages du fond ont chacun leur profondeur. Clic droit sur la case → « Toucher ce qui bouge » pour montrer un poing qui part vers l'écran ou un vaisseau qui traverse, et pour poser une alarme rouge ou un néon qui vacille. Sur une page entière, chaque case s'éveille quand la caméra arrive.
+- **La fin rejoint le début** : la vidéo tourne en boucle sur TikTok. Et quand ta voix reparle d'un moment, sa case revient une seconde.
+- **Deux montages côte à côte** : Ctrl+K → « Deux montages de ce passage », tu regardes et tu gardes le tien.
+- **Noms des héros**, seulement si tu le demandes : le nom s'affiche une fois, à la première apparition. **Résumé de l'épisode précédent** : dix secondes au début, avec sa vraie voix et ses vraies cases. **Ouverture « La couverture »** : le vrai titre se décolle et passe devant l'objectif.
+- **Pas deux fois la même case** : Forge retient les cases de tes vidéos exportées et en prend d'autres.
+- **Voix des personnages** (éteint par défaut) : quand tu lis une bulle, le personnage peut avoir sa voix, sept au choix. Un coup dessiné à gauche s'entend à gauche ; l'ambiance d'un lieu continue tant que l'histoire y reste ; un passage lu sur une seule note est signalé.
 - **Plusieurs cases à la fois** : les dominos, le couloir de cases, « Pendant ce temps » (l'écran coupé en biais), « Qui gagne ? » (trois secondes pour voter en commentaire) et la mosaïque finale, où toutes les cases de la vidéo forment la couverture. Clic droit → « Style de la case ».
 - **« Tu l'as vu ? »** : sur un détail entouré à la main, l'image s'arrête deux secondes, puis une loupe le montre. La pause se pose dans un vrai silence de ta voix, jamais dans un mot ; la voix et les images sont décalées ensemble.
 - **Barres de vie** : pendant un combat entre deux héros nommés, chaque coup raconté fait baisser la barre de celui qui le prend.
@@ -210,6 +216,17 @@ Bouton couronne (ou Ctrl+K → « Ma chaîne ») :
   Les PNG transparents sont utilisés tels quels ; sinon le fond est retiré tout seul (BiRefNet sur WebGPU, Magic Touch de MediaPipe sinon). Contour blanc, ombre, placement façon affiche et logo en bas à gauche sont automatiques.
 
 Le logo et ses variantes sont dans `brand-kit/` (SVG).
+
+### Avec ceux qui te regardent
+
+Tout est dans *Publier* ou dans Ctrl+K :
+- **Répondre à un commentaire** : tu écris son commentaire, il s'affiche au début de la vidéo.
+- **Avertissement spoiler** : il dit à quelle heure reprendre. Il se pose où est la tête de lecture ; clic droit dessus pour changer la fin.
+- **Commentaire à épingler** : écrit d'après l'histoire, à copier.
+- **Carrousel de photos** pour TikTok et Instagram, avec tes meilleures cases et tes phrases (un dossier de photos 1080×1920).
+- **Trois Shorts** exportés avec une longue vidéo. Chacun s’ouvre en plein écran sur la case dont parlent ses premiers mots ; trop petite dans le scan, elle n’est pas étirée : sa page découpée s’affiche, puis la caméra fonce dessus. Si la page ne s’y prête pas, la case reste encadrée.
+- **Sous-titres en deux langues** : traduits par ton IA si elle est branchée, sinon sur ton ordinateur (110 Mo, une seule fois). Relis avant de publier : la traduction locale se trompe parfois.
+- **Calendrier** de tes prochaines vidéos, gardé sur ton ordinateur.
 
 ## 17. Fiabilité
 
@@ -338,6 +355,10 @@ Vérifié sur un film de 60 minutes parlé d'un bout à l'autre, en petite image
 ## Parler à l'assistant
 
 *Outils → Assistant de montage* : une vraie conversation. Sans aucune IA branchée, il répond déjà sur le montage (« où je parle de Thor ? »), dit ce qui ne va pas avec les corrections à appliquer, lit les demandes précises (« plan 3 : 4 s, transition fondu ») et ouvre les outils de Forge demandés en français. Avec une IA activée (carte graphique ou offre gratuite), il discute aussi du script. Rien ne change sans ton accord ; « oui » applique ce qu'il vient de proposer.
+
+**À la voix** : le bouton micro de l'assistant, ou Ctrl+K → « Corriger le montage à la voix ». Dis « change cette case », « plus longtemps », « la case suivante », « musique moins forte », « note ça », « annule ». Ta parole est écrite sur ton ordinateur, rien n'est envoyé ; ce qui n'est pas une demande est ignoré.
+
+**Depuis ton téléphone** : Ctrl+K → « Voir sur mon téléphone », scanne le code, puis « Valider les cases ». À droite tu gardes, à gauche Forge met une autre case, et la vidéo suit.
 
 ## Installer Forge comme une application (Windows)
 

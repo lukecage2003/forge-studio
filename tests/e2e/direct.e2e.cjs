@@ -73,7 +73,7 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   // the identity: an opening chosen and remembered, changed from the menu, undone; the alert before the export
   // when the last video had the same recipe, and the button that makes this one different
   const opening = p.locator('label.alone', { hasText: 'Ouverture' }).locator('select');
-  const own = () => p.evaluate(() => { const x = window.__forge.getState().project; return { op: x.opening, dur: +x.shots.reduce((n, s) => n + s.duration, 0).toFixed(2), sig: JSON.stringify(x.shots), fx: x.fx.some((f) => f.id === 'opn_question'), past: JSON.parse(localStorage.getItem('forge.videos') || '[]') }; });
+  const own = () => p.evaluate(() => { const x = window.__forge.getState().project; return { op: x.opening, dur: +x.shots.reduce((n, s) => n + s.duration, 0).toFixed(2), back: x.shots.at(-1)?.back ?? 0, sig: JSON.stringify(x.shots), fx: x.fx.some((f) => f.id === 'opn_question'), past: JSON.parse(localStorage.getItem('forge.videos') || '[]') }; });
   const op0 = await own(), free = await opening.locator('option:not([disabled])').evaluateAll((o) => o.map((x) => x.value));
   check(!!op0.op && await opening.inputValue() === op0.op && op0.past.length === 1 && op0.past[0].opening === op0.op, `ouverture choisie et vidéo retenue (${op0.op} ; possibles : ${free.join(', ')})`);
   const other = free.find((o) => o !== op0.op);
@@ -98,7 +98,8 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   // another staging from the menu: the ideas filmed in their pages, one undo step
   await pick.selectOption('cinema');
   const cine = await p.evaluate(() => { const x = window.__forge.getState().project; return { id: x.staging, treats: x.shots.map((s) => s.stage?.treat), dur: +x.shots.reduce((n, s) => n + s.duration, 0).toFixed(2) }; });
-  check(cine.id === 'cinema' && cine.treats.every(Boolean) && new Set(cine.treats).size >= 2 && cine.dur === op0.dur, `mise en scène « Cinéma » : variée, même durée (${cine.treats.join(', ')})`);
+  // the way back to the first picture (engine/loop) is written on the last shot: « Case par case » alone has it
+  check(cine.id === 'cinema' && cine.treats.every(Boolean) && new Set(cine.treats).size >= 2 && Math.abs(cine.dur - (op0.dur - op0.back)) < 0.02, `mise en scène « Cinéma » : variée, même durée (${cine.treats.join(', ')})`);
   await p.keyboard.press('Control+z'); check((await own()).sig === op0.sig, 'mise en scène : Ctrl+Z rend « Case par case »');
   await pick.selectOption('classique');
   // the panel alone: in the middle of every shot, one panel colour only (each panel of a test page has its own)

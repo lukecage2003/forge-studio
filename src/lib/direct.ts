@@ -241,6 +241,9 @@ export async function directEdit({ prepareOnly = false }: { prepareOnly?: boolea
     const { withPointed } = await import('../engine/findThing'), pointed = await withPointed(dressed, (i, n, load) => set({ detail: load !== undefined && load < 1 ? `Repérage des détails : téléchargement ${Math.round(load * 100)} %` : `Repérage des détails que tu montres ${i + 1} / ${n}…` })).catch(() => ({ project: dressed, drawn: 0 }));
     const { frameOf, withStagedFinish } = await import('../engine/staging');
     pointed.project = (await import('../engine/tooEarly')).notTooEarly(pointed.project).project;
+    // a panel an earlier video has shown gives way to another one meant for the same sentence
+    const old = (await import('./seenPanels')).seenBefore(pointed.project), fresh = old.filter((r) => r.instead);
+    if (fresh.length) { pointed.project = (await import('../engine/seenPanels')).renewed(pointed.project, old); toast(`${fresh.length} case${fresh.length > 1 ? 's' : ''} déjà montrée${fresh.length > 1 ? 's' : ''} dans « ${fresh[0].name} » : Forge en a pris ${fresh.length > 1 ? 'd’autres' : 'une autre'} (clic droit, « Essayer une autre case », pour y revenir).`); }
     // where the characters look: the camera goes from the face to what it sees (engine/gaze)
     if (choice === 'cases') { const f = frameOf(pointed.project), { withLooks } = await import('../engine/gaze'); pointed.project = await withLooks(pointed.project, f.aspect, f.tight, (i, n, load) => set({ detail: load !== undefined && load < 1 ? `Regard des personnages : téléchargement ${Math.round(load * 100)} %` : `Ce que les personnages regardent ${i + 1} / ${n}…` })).catch(() => pointed.project); }
     const staged = choice === 'classique' || dressed.alone === 'always' ? pointed.project : withStagedFinish({ ...pointed.project, angle: angleFor(dressed) }, choice);

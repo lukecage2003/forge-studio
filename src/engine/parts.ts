@@ -5,6 +5,7 @@
  * number goes in the publication text only. Pure: the project given is never changed.
  */
 import type { AudioClip, CutoutPlan, Project, Shot } from '../types';
+import { withoutLoopBack } from './loop';
 import { videoDuration } from './timeline';
 
 export const LONG = 90;
@@ -187,7 +188,9 @@ function withRecall(part2: Project, last: Shot | undefined): Project {
 }
 
 /** the two parts of a long video cut at t (part 2 opens on the last picture of part 1 unless recall is off) */
-export function splitInTwo(p: Project, t: number, o: { recall?: boolean } = {}): [Project, Project] {
+export function splitInTwo(whole: Project, t: number, o: { recall?: boolean } = {}): [Project, Project] {
+  // the end that joined the beginning of the whole video joins none of the two parts
+  const p = withoutLoopBack(whole);
   const dur = videoDuration(p);
   const one = between(p, 0, t, 1), two = between(p, t, dur + 1, 2);
   if (o.recall === false) return [one, two];

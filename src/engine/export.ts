@@ -166,7 +166,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
 
   // the figure of a strong moment is always cut out; the parallax of the others only when it is on
   const [{ ensureLayers }, { FIGURE }] = await Promise.all([import('./layers'), import('./moments')]), lifts = project.look?.parallax !== false;
-  const lifted = (s: Project['shots'][number]) => { const m = s.stage?.moment?.kind; return !!s.pageId && !s.zone && s.layout === 'full' && (lifts || (!!m && (m === 'relief' || m === 'vit' || FIGURE.has(m)))); };
+  const lifted = (s: Project['shots'][number]) => { const m = s.stage?.moment?.kind; return !!s.pageId && !s.zone && s.layout === 'full' && (lifts || !!s.stage?.cover || (!!m && (m === 'relief' || m === 'vit' || FIGURE.has(m)))); };
   {
     const all = project.shots.filter(lifted);
     // more than the memory holds: each part prepares its own, just before it is drawn
@@ -178,7 +178,9 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
   const line = layoutShots(project), fineOf = new Map(project.pages.map((g) => [g.id, g]));
   /** the pages and the lifted panels of a passage, decoded and ready: nothing is ever drawn half-way */
   const ready = async (a: number, b: number) => {
-    const here = line.filter((x) => x.end > a - 1.5 && x.start < b + 1.5);
+    const near = line.filter((x) => x.end > a - 1.5 && x.start < b + 1.5), back = new Set(near.map((x) => x.shot.stage?.moment?.memory).filter(Boolean));
+    // the panel that comes back in a memory, and the opening one when the end goes back to it
+    const here = [...near, ...line.filter((x, i) => !near.includes(x) && (back.has(x.shot.id) || (i < 3 && x.start < 1 && near.some((y) => y.shot.back !== undefined))))];
     await wakeImages(here.flatMap(({ shot }) => { const g = shot.pageId ? fineOf.get(shot.pageId) : null; return g ? [g.mediaId, ...(g.fine ? [g.fine] : [])] : []; }));
     for (const { shot } of here) if (lifted(shot)) await ensureLayers(project, shot);
   };

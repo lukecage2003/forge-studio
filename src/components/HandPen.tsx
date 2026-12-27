@@ -22,8 +22,8 @@ export function HandPen() {
       onPointerMove={(e) => { if (drag) { const q = at(e); setDrag({ ...drag, x1: q.x, y1: q.y }); } }}
       onPointerUp={() => { setDrag(null); if (area && drawnByHand(pen, area)) setUI({ pen: undefined }); }}
       onContextMenu={(e) => { e.preventDefault(); setUI({ pen: undefined }); }}>
-      {area && <span className={`hand-box ${pen === 'loupe' || pen === 'flotte' ? 'cercle' : pen}`} style={{ left: `${area.x * 100}%`, top: `${area.y * 100}%`, width: `${area.w * 100}%`, height: `${area.h * 100}%` }} />}
-      {!drag && <span className="hand-hint">{pen === 'trait' ? 'Encadre les mots à souligner' : pen === 'loupe' ? 'Encadre le détail caché' : pen === 'flotte' ? 'Touche ce qui doit flotter : cape, écharpe, mèche' : 'Encadre le détail à montrer'} · Échap pour arrêter</span>}
+      {area && <span className={`hand-box ${pen === 'loupe' || pen === 'flotte' || pen === 'coup' || pen === 'passe' ? 'cercle' : pen}`} style={{ left: `${area.x * 100}%`, top: `${area.y * 100}%`, width: `${area.w * 100}%`, height: `${area.h * 100}%` }} />}
+      {!drag && <span className="hand-hint">{pen === 'trait' ? 'Encadre les mots à souligner' : pen === 'loupe' ? 'Encadre le détail caché' : pen === 'flotte' ? 'Touche ce qui doit flotter : cape, écharpe, mèche' : pen === 'coup' ? 'Touche le poing ou l’arme' : pen === 'passe' ? 'Touche ce qui traverse la case : vaisseau, tir, oiseau' : 'Encadre le détail à montrer'} · Échap pour arrêter</span>}
     </div>
   );
 }

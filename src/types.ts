@@ -164,7 +164,7 @@ export interface Shot {
    *  stacked edge to edge ('pile'), or the whole page ('page'); rects are fractions of the page [x, y, w, h] */
   cutout?: CutoutPlan;
   caption: Caption;
-  nameTag?: string; // e.g. character name, shown as a lower third
+  nameTag?: string; /** written by « Noms des héros » (engine/heroNames) */ nameAuto?: true; // e.g. character name, shown as a lower third
   /** schema / timeline built from comic panels (title-card shots only) */
   diagram?: Diagram;
   titleBg?: string;
@@ -184,6 +184,10 @@ export interface Shot {
   path?: { t: number; cx: number; cy: number; vw: number; hold?: number; ease?: 'smooth' | 'linear' | 'in' | 'out' }[];
   /** filmed inside the whole page (overlapping or irregular panels): no cut-out, the neighbours stay */
   shared?: boolean;
+  /** the panels of the page sleep until the camera comes to them (engine/wake) */
+  wake?: true;
+  /** the last shot goes back to the opening picture (engine/loop): how many seconds it was held longer for that */
+  back?: number;
   /** a page move chosen by the story: the whole page then the dive, or a slide to the next panel (engine/pageMoves) */
   inPage?: 'reveal' | 'travel';
   /** real outline of the panel (slanted gutters), page px: a non-destructive mask */
@@ -191,7 +195,7 @@ export interface Shot {
   /** point of interest inside the panel (0..1 of rect): zooms aim here instead of the centre */
   focus?: { x: number; y: number };
   /** put on stage by engine/staging: the treatment, and the panel the shot is about (kept when the frame shows the whole page) */
-  stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect; /** the panel asked for, when this idea goes on to the next one of the page */ asked?: Rect; /** after a panel on the whole screen it cannot glide out of it: how it came in otherwise (engine/alternate) */ came?: { transition: Transition; transitionDur: number }; /** the panel cut out on a plain dark ground: nothing of its page around it, the subtitles under it */ plain?: true; /** the side the panel comes from when it pushes the one before (engine/cases `wayTo`) */ way?: [number, number]; /** a strong moment: on the channel's ground the panel grows to the whole width */ full?: true; /** the face of the one who hears it, for the end of the sentence before (engine/reaction) */ react?: true; /** another style than the panel alone: face to face, stack, band on a look… (engine/mix) */ mix?: import('./engine/mix').Mix; /** what the picture does when the story asks for more (engine/moments) */ moment?: import('./engine/moments').Moment; /** the life bars of a fight on this shot (engine/fight) */ bars?: import('./engine/fight').Bars; /** its framing in the other shapes of video, kept when the format changes */ paths?: Partial<Record<Format, { r: Rect; path: import('./engine/camerapath').CamKey[]; mix?: import('./engine/mix').Mix }>> };
+  stage?: { /** the real cover, whose printed title comes off the paper (engine/coverShot) */ cover?: true; treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect; /** the panel asked for, when this idea goes on to the next one of the page */ asked?: Rect; /** after a panel on the whole screen it cannot glide out of it: how it came in otherwise (engine/alternate) */ came?: { transition: Transition; transitionDur: number }; /** the panel cut out on a plain dark ground: nothing of its page around it, the subtitles under it */ plain?: true; /** the side the panel comes from when it pushes the one before (engine/cases `wayTo`) */ way?: [number, number]; /** a strong moment: on the channel's ground the panel grows to the whole width */ full?: true; /** the face of the one who hears it, for the end of the sentence before (engine/reaction) */ react?: true; /** another style than the panel alone: face to face, stack, band on a look… (engine/mix) */ mix?: import('./engine/mix').Mix; /** what the picture does when the story asks for more (engine/moments) */ moment?: import('./engine/moments').Moment; /** the life bars of a fight on this shot (engine/fight) */ bars?: import('./engine/fight').Bars; /** its framing in the other shapes of video, kept when the format changes */ paths?: Partial<Record<Format, { r: Rect; path: import('./engine/camerapath').CamKey[]; mix?: import('./engine/mix').Mix }>> };
   /** the figure of a panel stands out while the camera travels in the page (engine/relief); null: flat, chosen by hand */
   relief?: import('./engine/relief').Relief | null;
   /** why the auto editor made this shot like this (shown in the live view) */
@@ -421,6 +425,18 @@ export interface Project {
   effects?: 'simple' | 'riches';
   /** episode number in a series (series mode): numbered titles and publication text */
   episode?: number;
+  /** the comment this video answers, shown while the first sentence is said (engine/notices) */
+  reply?: { text: string; who?: string };
+  /** where the end of the story is told: from a shot to another (absent: to the end), with a warning on screen (engine/notices) */
+  spoiler?: { from: string; to?: string };
+  /** the same words in the other language, under the subtitles (engine/twoLangs) */
+  twoLangs?: import('./engine/twoLangs').TwoLangs;
+  /** taken from a longer video: its name */
+  short?: { of: string; title?: string };
+  /** the project of the episode before this one */
+  previous?: string;
+  /** the last episode told again in front of this one (engine/recap): its seconds, where it comes from, the pages it brought */
+  recap?: { d: number; from: string; name: string; pages: string[] };
   /** overlay tracks above the main track (absent in projects before schema 3) */
   overlays?: Overlay[];
   look: Look;
@@ -449,7 +465,7 @@ export interface Project {
   /** the staging written in plain French, as last played on this edit (engine/sceneScript) */
   scene?: { v: number; text: string };
   /** how the first seconds are shown (engine/identity) */
-  opening?: 'direct' | 'page' | 'splash' | 'image' | 'detail' | 'fin' | 'question';
+  opening?: 'direct' | 'couverture' | 'page' | 'splash' | 'image' | 'detail' | 'fin' | 'question';
   /** a first shot too short to share its time: kept here while the opening stands in its place */
   openingUnder?: Shot;
   /** the opening Forge chose by itself; another `opening` was set by hand */
@@ -462,6 +478,8 @@ export interface Project {
   subject?: 'recit' | 'explication' | 'theorie' | 'portrait';
   /** « Trois versions » (engine/cuts): which version each part of the story comes from */
   takes?: { pick: ('calme' | 'nerveuse' | 'spectaculaire')[] };
+  /** the characters' own voices when their balloon is read (engine/castVoice); absent: the narrator's */
+  castVoices?: { on: boolean; /** by name; null = the narrator's */ by: Record<string, import('./engine/castVoice').CastVoice | null> };
   /** place sounds under the voice (engine/ambience); absent (older edits): none */
   ambience?: { on: boolean; volume?: number };
   /** automatic sound design: whooshes on transitions, impacts on splashes */
