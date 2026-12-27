@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { installText, type Install } from '../src/lib/autoInstall';
+import { installText, Refused, sameCut, tryAgainIn, type Install } from '../src/lib/autoInstall';
 import { cacheOf, keyOf, toolPacks } from '../src/lib/toolFiles';
 
 const PC = { gpu: true, f16: true, memoryGb: 16 }, OFFICE = { gpu: false, f16: false, memoryGb: 8 }, SMALL = { gpu: false, f16: false, memoryGb: 2 };
@@ -27,5 +27,12 @@ describe('outils installés tout seuls', () => {
     const i: Install = { state: 'installing', label: 'Relief 2.5D', ready: 8, total: 16, mb: 1000, mbTotal: 2600, failed: [] };
     expect(installText(i)).toBe('Installation des outils : Relief 2.5D · 8/16 prêts · encore 1,6 Go. Tu peux travailler.');
     expect(installText({ ...i, state: 'private' })).toMatch('Navigation privée'); expect(installText({ ...i, state: 'full' })).toMatch('1,6 Go'); expect(installText({ ...i, state: 'failed', failed: ['Bruitages'] })).toMatch('Bruitages');
+  });
+  it('une coupure ou « trop de demandes » : il attend puis réessaie ; un fichier absent : il n’insiste pas', () => {
+    expect(tryAgainIn(new Refused(429, 60), 1)).toBe(60); expect(tryAgainIn(new Refused(429, 9999), 1)).toBe(300); expect(tryAgainIn(new Refused(503), 2)).toBe(15);
+    expect(tryAgainIn(new TypeError('Failed to fetch'), 1)).toBe(3); expect(tryAgainIn(new Refused(404), 1)).toBeNull();
+    // the same megabyte twice is a full disk, not a bad line
+    expect(sameCut(220.3, 220.5)).toBe(true); expect(sameCut(220.3, 91)).toBe(false); expect(sameCut(0, 0)).toBe(false);
+    expect(tryAgainIn(new TypeError('Failed to fetch'), 5)).toBeNull(); expect(tryAgainIn(Object.assign(new Error(), { name: 'UnknownError' }), 1)).toBeNull();
   });
 });

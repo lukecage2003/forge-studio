@@ -232,6 +232,7 @@ Chaque idée a été essayée sur de vraies pages et de vraies voix quand c'éta
 - **Son** : place pour la voix dans la musique (`voiceRoom.ts`, la voix ressort de 1,6 à 5,9 dB de plus selon la musique), air entre les phrases (`roomTone.ts`, 4 trous de silence complet en 60 s, puis 0, volume final inchangé), réécoute (`relisten.ts`).
 - **Pages** : photo remise à plat (`unwarp.ts`).
 - **Mots** : nuance par personnage (`heroShade.ts`), police de ton écriture (`myHand.ts`, essayée sur deux photos simulées de travers, avec ombre et lumière jaune : 82 lettres écrites, 82 lues ; **pas encore essayée avec une vraie écriture**).
+- **Installation des outils** : un téléchargement coupé, ou refusé un moment par le site des modèles, reprend seul après une pause ; deux coupures au même endroit veulent dire que le disque est plein, et Forge le dit (`autoInstall.ts`). Vérifié sur un disque rempli exprès.
 - **Confort** : « À revoir » (`marks.ts`), deux versions côte à côte, choix des Shorts (`polish.ts`).
 
 ### Essayé et écarté
