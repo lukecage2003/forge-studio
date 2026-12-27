@@ -120,6 +120,7 @@ Aucun trouvé. La recherche de « TODO », « bientôt », « simulé » et « m
 | MiniLM multilingue, depth-anything-v2-small, PaddleOCR, Tesseract | Apache-2.0 | |
 | BiRefNet lite | MIT | |
 | wllama (llama.cpp) | MIT | |
+| Opus-MT français ↔ anglais (Helsinki-NLP, version Xenova) | Apache-2.0 | second sous-titre ; téléchargé seulement si on le demande, version exacte figée |
 | Qwen3-VL 2B, Qwen2.5 1.5B (GGUF), SAM 2.1 tiny, wav2vec 2.0 français et anglais | Apache-2.0 | version exacte figée dans le code |
 | TransNetV2, Beat This! | MIT | coupes et temps ; versions figées dans le code |
 | CLAP (laion/clap-htsat-unfused) | Apache-2.0 | ambiance ; seule la partie son est téléchargée |
@@ -254,3 +255,21 @@ Chaque idée a été essayée sur de vraies pages et de vraies voix quand c'éta
 | Règle de coupe d'auto-editor | garde 178 s d'une vraie voix là où Forge en garde 163 : elle laisse les phrases redites |
 | Export CapCut | impossible à vérifier sans CapCut ; l'outil libre vise la version chinoise |
 | Velocut, bang-motion, OpenCut | lus : rien à reprendre que Forge ne fasse déjà |
+
+## Trente idées — 27 décembre 2026
+
+### Ajouté
+- **Cases animées** (`aliveMatter.ts`) : feu, fumée, eau, éclairs, paupières, bouche, poing, ce qui traverse, profondeur de chaque personnage. CLIP dit ce que la case montre, les couleurs disent où, SAM 2.1 découpe ; dans le doute, rien ne bouge. Chaque lumière forte est jugée de près : sur 32 cases réelles, le soleil couchant, le bouclier et les bulles ne crépitent plus, les pouvoirs et les explosions oui. Cape trouvée sans clic, page qui s'éveille case par case (`wake.ts`).
+- **Montage** : boucle (`loop.ts`), case qui revient (`recall.ts`), résumé de l'épisode précédent (`recap.ts`), titre détaché de la couverture (`coverTitle.ts`, `coverShot.ts`), noms des héros (`heroNames.ts`, éteint par défaut), cases déjà vues dans une ancienne vidéo (`seenPanels.ts`), deux montages côte à côte (`TwoCutsModal.tsx`).
+- **Son** : ambiance suivie (`ambience.ts`), voix des personnages (`castVoice.ts`, éteint par défaut), côté du bruit (`side.ts`), voix monotone (`melody.ts`).
+- **Publication** : réponse à un commentaire et avertissement spoiler (`notices.ts`), commentaire à épingler (`pinned.ts`), carrousel (`carousel.ts`), Shorts, deux langues (`twoLangs.ts`, `translate.ts`), calendrier (`calendar.ts`).
+- **Confort** : ordres à la voix (`spoken.ts`, `voiceOrders.ts`), cases validées au téléphone (`swipe.ts`, `src/tel/deck.ts`).
+
+### Mesuré
+- Ordres à la voix, micro simulé et voix de synthèse naturelle : 8 ordres sur 8 compris, 1 à 2 s chacun. **Pas encore essayé avec un vrai micro.** Une voix robotique est mal comprise ; seules les phrases qui commencent comme une demande agissent.
+- Traduction locale (Opus-MT) : 37 phrases en 25 s sans carte graphique, avec des fautes ; la fenêtre de relecture s'ouvre après chaque traduction.
+- Sous-titres sur un montage réel (131 phrases) : 2 posés sur du texte dessiné et 1 sur un visage ; en deux langues, 5 et 2.
+
+### Limites
+- Une très petite silhouette (trente points de haut) garde un léger bord clair quand elle traverse la case.
+- Les personnages du fond demandent un visage visible, ou un corps repéré.
