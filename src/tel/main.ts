@@ -21,7 +21,7 @@ play.type = 'button'; play.append(icon('M7 4.5v15l13-7.5z')); play.setAttribute(
 bar.append(fill); card.append(title, text, bar); card.setAttribute('role', 'status');
 /** what the application lays over the film; « Rien » shows it bare */
 const LOOKS = [['tiktok', 'TikTok'], ['shorts', 'Shorts'], ['nu', 'Rien']] as const;
-const looks = el('div', 'looks'), who = el('b'), name = el('span'), line = el('div', 'line');
+const looks = el('div', 'looks'), mark = el('button', 'mark', 'À revoir ici'), who = el('b'), name = el('span'), line = el('div', 'line');
 for (const [id, label] of LOOKS) { const b = el('button', '', label); b.type = 'button'; b.onclick = () => { root.dataset.look = id; for (const o of looks.children) o.setAttribute('aria-pressed', String(o === b)); }; b.setAttribute('aria-pressed', String(id === 'tiktok')); looks.append(b); }
 {
   const top = el('div', 'top'); for (const t of ['Abonnements', 'Pour toi']) top.append(el('span', '', t));
@@ -29,7 +29,7 @@ for (const [id, label] of LOOKS) { const b = el('button', '', label); b.type = '
   const low = el('div', 'low'); low.append(who, name, el('span', 'tune', '♪ son original'));
   over.setAttribute('aria-hidden', 'true'); over.append(top, side, low, line);
 }
-frame.append(video, over); stage.append(frame, play); root.dataset.look = 'tiktok'; root.append(stage, card, looks); looks.hidden = true;
+frame.append(video, over); stage.append(frame, play); root.dataset.look = 'tiktok'; mark.type = 'button'; root.append(stage, card, looks, mark); looks.hidden = mark.hidden = true;
 
 const say = (t: string, x?: number) => { text.textContent = t; bar.hidden = x == null; if (x != null) fill.style.width = `${Math.round(x * 100)}%`; card.hidden = false; root.dataset.busy = video.src ? 'fin' : 'plein'; };
 const quiet = () => { card.hidden = true; delete root.dataset.busy; };
@@ -39,8 +39,8 @@ const fit = () => { const a = video.videoWidth / video.videoHeight || 9 / 16, w 
 addEventListener('resize', fit); video.onloadedmetadata = fit;
 video.ontimeupdate = () => { line.style.setProperty('--x', String(video.duration ? video.currentTime / video.duration : 0)); };
 // the choice of the application only shows on a stopped film: nothing of Forge covers it while it plays
-let tall = false;
-video.onplay = () => { play.hidden = looks.hidden = true; }; video.onpause = () => { play.hidden = false; looks.hidden = !tall; };
+let tall = false, /** the computer listens: a moment can be noted */ linkedUp = false;
+video.onplay = () => { play.hidden = looks.hidden = mark.hidden = true; }; video.onpause = () => { play.hidden = false; looks.hidden = !tall; mark.hidden = !linkedUp; };
 video.onerror = () => say('Ce téléphone ne sait pas lire cette vidéo. Mets-le à jour, ou essaie avec un autre navigateur.');
 const start = () => { void video.play().catch(() => { play.hidden = false; }); };
 stage.onclick = () => {
@@ -60,16 +60,18 @@ const link = readAddress(location.hash, location.hostname);
 if (!link) say('Ce lien n’est pas complet. Scanne de nouveau le code affiché par Forge sur ton ordinateur.');
 else {
   say('Je cherche ton ordinateur…'); void light();
-  const room = joinRoom(meeting(link), link.room), news = room.makeAction<{ step: string; x: number; note?: string }>('etat'), film = room.makeAction<Blob>('film');
+  const room = joinRoom(meeting(link), link.room), news = room.makeAction<{ step: string; x: number; note?: string }>('etat'), film = room.makeAction<Blob>('film'), note = room.makeAction<{ t: number; seconds: number }>('revoir');
   let linked = false, url = '';
   const slow = window.setTimeout(() => { if (!linked) say('Je ne trouve pas ton ordinateur. Laisse la fenêtre du code ouverte dans Forge, et mets le téléphone sur le même Wi-Fi.'); }, 25_000);
-  room.onUserJoin(() => { linked = true; clearTimeout(slow); if (!video.src) say('Relié à Forge.'); });
-  room.onUserLeave(() => { linked = false; if (video.src) quiet(); else say('Forge s’est fermé. Rouvre la fenêtre du code sur ton ordinateur.'); });
+  room.onUserJoin(() => { linked = linkedUp = true; clearTimeout(slow); if (!video.src) say('Relié à Forge.'); });
+  room.onUserLeave(() => { linked = linkedUp = false; mark.hidden = true; if (video.src) quiet(); else say('Forge s’est fermé. Rouvre la fenêtre du code sur ton ordinateur.'); });
   news.onMessage((n) => {
     const s = n as unknown as PhoneNews;
     if (s.step === 'erreur') say(`Forge n’a pas pu préparer la vidéo. ${s.note ?? ''}`);
     else if (s.step === 'prepare') say(video.src ? 'Nouvelle version en préparation…' : 'Forge prépare ta vidéo…', s.x);
   });
+  // paused where something is wrong: the moment goes back to the timeline, and the film goes on
+  mark.onclick = () => { const t = video.currentTime; mark.disabled = true; void note.send({ t, seconds: video.duration }).then(() => { mark.textContent = 'Noté dans Forge'; setTimeout(() => { mark.textContent = 'À revoir ici'; mark.disabled = false; start(); }, 700); }, () => { mark.disabled = false; mark.textContent = 'Pas envoyé, réessaie'; }); };
   film.onReceiveProgress((x) => say(video.src ? 'La nouvelle version arrive…' : 'Ta vidéo arrive…', x));
   film.onMessage((data, { metadata }) => {
     const f = metadata as unknown as Film, bytes = data as unknown as BlobPart;
@@ -78,6 +80,6 @@ else {
     who.textContent = f.who ? (f.who.startsWith('@') ? f.who : `@${f.who}`) : '@ta_chaine'; name.textContent = f.name;
     // a wide film is not shown under these buttons
     tall = f.format === '9:16'; root.toggleAttribute('data-wide', !tall);
-    video.src = url; quiet(); play.hidden = false; looks.hidden = !tall; start();
+    video.src = url; quiet(); play.hidden = false; looks.hidden = !tall; mark.hidden = !linkedUp; start();
   });
 }

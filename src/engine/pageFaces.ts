@@ -6,7 +6,7 @@
  */
 import type { Rect } from '../types';
 
-export interface PageFace extends Rect { s: number; n: number }
+export interface PageFace extends Rect { s: number; n: number; /** where this one looks, page px (engine/gaze) */ look?: { x: number; y: number } }
 type Box = Rect & { s: number };
 
 const iou = (a: Rect, b: Rect) => {
@@ -51,6 +51,25 @@ export function heroFocus(rect: Rect, pg?: { faces?: PageFace[]; bodies?: Rect[]
   if (area(hidden) < seen * 2.5) return f;
   const cl = (v: number) => +Math.min(0.92, Math.max(0.08, v)).toFixed(3), head = Math.min(hidden.h * 0.4, Math.max(hidden.h * 0.1, hidden.w * 0.3));
   return { x: cl((hidden.x + hidden.w / 2 - rect.x) / rect.w), y: cl((hidden.y + head - rect.y) / rect.h) };
+}
+
+/** what the one the camera aims at looks at in this panel (shares of it), far enough to go there; null when nobody does, or when it is a balloon */
+export function lookedAt(r: Rect, pg: { faces?: PageFace[]; letters?: Rect[] } | undefined, view: number): { x: number; y: number } | null {
+  const f = faceFocus(r, pg?.faces)?.face, l = f?.look;
+  if (!f || !l || l.x < r.x || l.x > r.x + r.w || l.y < r.y || l.y > r.y + r.h) return null;
+  const away = Math.abs(l.x - f.x - f.w / 2);
+  if (away < view * 0.3 || away < f.w * 0.9) return null;
+  if (pg?.letters?.some((q) => l.x > q.x && l.x < q.x + q.w && l.y > q.y && l.y < q.y + q.h)) return null;
+  return { x: +((l.x - r.x) / r.w).toFixed(3), y: +((l.y - r.y) / r.h).toFixed(3) };
+}
+
+/**
+ * the room a frame leaves before a look (share of the panel, signed): someone who looks to the right stands a little to
+ * the left, and the other way round. Two people who answer each other so keep each their side, without a drawing turned over.
+ */
+export function roomBefore(r: Rect, pg: { faces?: PageFace[] } | undefined, view: number): number {
+  const f = faceFocus(r, pg?.faces)?.face, dx = f?.look ? f.look.x - f.x - f.w / 2 : 0;
+  return f && Math.abs(dx) > f.w * 0.6 ? (Math.sign(dx) * Math.min(view * 0.14, Math.abs(dx) * 0.5)) / r.w : 0;
 }
 
 const whole = (f: PageFace): PageFace => ({ n: f.n, x: Math.round(f.x), y: Math.round(f.y), w: Math.round(f.w), h: Math.round(f.h), s: +f.s.toFixed(2) });

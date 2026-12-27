@@ -52,6 +52,7 @@ import { drawGrading } from './grading';
 import { drawCine } from './cine';
 import { drawsVisual, drawVisual, ensureViz, vizReady } from './viz';
 import type { Picture, TextLog } from './viz/kit';
+import { shadeAtName } from './heroShade';
 import { keyToken, keywordsOf } from './scriptIntel';
 
 const keyCache = new WeakMap<object, Set<string>>();
@@ -3106,8 +3107,8 @@ export function createRenderer(W: number, H: number): Renderer {
             const type = project.subtitleStyle.type ?? 'affiche', key = `${type}|${project.subtitleStyle.size}|${W}`;
             let mine = blockMemo.get(living.g);
             if (!mine || mine.key !== key || !mine.ready) { mine = { key, ready: typeReady(), b: layGroup(living.g, (font, text) => { ctx.font = font; return ctx.measureText(text).width; }, W, H, project.subtitleStyle.size ?? 1, type) }; blockMemo.set(living.g, mine); }
-            drawLiving(ctx, W, H, living.g, mine.b, { ...spot, y }, t, living.t1, type, project.subtitleStyle.keywords === false ? null : project.accent);
-          } else if (sc) drawSimple(ctx, W, H, sc.c, t, y, project.subtitleStyle.size * spot.scale, FONT_STACK.inter, project.subtitleStyle.keywords === false ? null : project.accent);
+            drawLiving(ctx, W, H, living.g, mine.b, { ...spot, y }, t, living.t1, type, project.subtitleStyle.keywords === false ? null : shadeAtName(project, living.g.s, living.g.e) ?? project.accent);
+          } else if (sc) drawSimple(ctx, W, H, sc.c, t, y, project.subtitleStyle.size * spot.scale, FONT_STACK.inter, project.subtitleStyle.keywords === false ? null : (w) => shadeAtName(project, w.s, w.e) ?? project.accent);
           else if (project.subtitleStyle.tier) drawTierCaption(ctx, W, H, sub, t, y, project, subtitleKeys(project));
           else drawCaption(ctx, W, H, cap, t - sub.s, sub.e - sub.s, false, sub.words.map((w) => w.s - sub.s), project.accent, project.subtitleStyle.keywords === false ? undefined : subtitleKeys(project));
         }

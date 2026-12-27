@@ -6,6 +6,7 @@
  * set apart above them. It moves with the time of the video, not of the shot, so it runs on
  * unbroken when the panels change. Pure function of (size, look, t): the preview is the export.
  */
+import { hashSeed, rng } from './rng';
 import { shadeAt, shadesOf } from './shades';
 
 type Ctx = CanvasRenderingContext2D;
@@ -161,6 +162,20 @@ function rays(ctx: Ctx, W: number, H: number, U: number, k: string, g: GroundLoo
     for (const y of [0.12, 0.43, 0.86]) { x.fillText(name, cx, H * y); x.strokeText(name, cx, H * y); }
   }), 0, 0);
 }
+let dusted: HTMLCanvasElement | null = null;
+/**
+ * A dark blue that fades over a whole screen only has some thirty shades to do it with: the eye sees their edges, and
+ * the video makes them worse. One to three levels of light scattered at random, always the same, hide them.
+ */
+function dust(): HTMLCanvasElement | null {
+  if (dusted) return dusted;
+  const c = document.createElement('canvas'), n = 256; c.width = c.height = n;
+  const x = c.getContext('2d'); if (!x?.createImageData) return null;
+  const im = x.createImageData(n, n), r = rng(hashSeed('poussiere'));
+  for (let i = 0; i < im.data.length; i += 4) { im.data[i] = im.data[i + 1] = im.data[i + 2] = 255; im.data[i + 3] = Math.floor((r() + r()) * 2); }
+  x.putImageData(im, 0, 0);
+  return (dusted = c);
+}
 
 /** the whole frame, opaque. `t` = seconds of the video; `by`: how far the panels have pushed it (shares of the width) */
 export function drawGround(ctx: Ctx, W: number, H: number, g: GroundLook, t: number, by: Pt = { x: 0, y: 0 }) {
@@ -177,5 +192,6 @@ export function drawGround(ctx: Ctx, W: number, H: number, g: GroundLook, t: num
   const calm = ctx.createLinearGradient(0, H * 0.58, 0, H);
   calm.addColorStop(0, rgba(base, 0)); calm.addColorStop(0.3, rgba(base, 0.5)); calm.addColorStop(0.7, rgba(base, 0.5)); calm.addColorStop(1, rgba(base, 0.1));
   ctx.fillStyle = calm; ctx.fillRect(0, H * 0.58, W, H * 0.42);
+  const d = dust(); if (d) { ctx.fillStyle = ctx.createPattern(d, 'repeat')!; ctx.fillRect(0, 0, W, H); }
   ctx.restore();
 }

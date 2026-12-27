@@ -7,7 +7,7 @@ import { tr } from './engine/lang';
 import type { AudioClip, AudioKind, Overlay, OverlaySource, Page, Project, Rect, Shot } from './types';
 import { FORMATS } from './types';
 import { amend, getState, newShot, setUI, update, updateSilently } from './store';
-import { getAudio, getImage, importAudio, importImage, importVideo } from './engine/media';
+import { ensureMedia, getAudio, getImage, importAudio, importImage, importVideo } from './engine/media';
 import { bestPlace, chooseCorner, detailOf } from './engine/overlays';
 import { createRenderer, fullView } from './engine/render';
 import { cachedLines, readLines } from './engine/paddleOcr';
@@ -179,6 +179,27 @@ export async function redetect(pageId: string) {
   replacePageShots(pageId, cut.rects, cut.kind === 'panels' ? undefined : cut.kind);
   const who = cut.by === 'ia' ? ' (IA locale)' : '';
   toast(cut.kind === 'panels' ? `${cut.rects.length} cases détectées${who}` : cut.kind === 'splash' ? `Pleine page${who}` : `Cases non fiables : page animée par zones (${cut.rects.length})`);
+}
+
+/** another picture for a page: what was found on the one before no longer stands, its panels are looked for again */
+async function repicture(pageId: string, mediaId: string, photo: string | undefined) {
+  const a = await ensureMedia(mediaId, 'image').then(() => getImage(mediaId)); if (!a) return;
+  update((p) => ({ ...p, pages: p.pages.map((x) => (x.id === pageId ? { ...x, mediaId, photo, width: a.width, height: a.height, fine: undefined, faces: undefined, bodies: undefined, letters: undefined, noises: undefined, panels: undefined, hide: undefined } : x)) }));
+  await redetect(pageId);
+}
+/** a page photographed bent or askew, made flat on this computer; the photo is kept */
+export async function flattenPage(pageId: string) {
+  const pg = getState().project.pages.find((p) => p.id === pageId), a = pg && getImage(pg.mediaId);
+  if (!pg || !a || pg.photo) return;
+  setUI({ busy: 'Je redresse la photo…' });
+  try {
+    const { unwarp } = await import('./engine/unwarp'), c = await unwarp(a.img, a.width, a.height, (k) => setUI({ busy: k < 1 ? `Outil à télécharger une fois : ${Math.round(k * 100)} %` : 'Je redresse la photo…' }));
+    const b = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/webp', 0.95)); if (!b) throw new Error('image illisible');
+    await repicture(pageId, (await importImage(b)).id, pg.mediaId);
+  } catch (e) { toast(`La photo n’a pas pu être redressée : ${(e as Error).message}`, 'error'); } finally { setUI({ busy: null }); }
+}
+export async function photoPage(pageId: string) {
+  const pg = getState().project.pages.find((p) => p.id === pageId); if (pg?.photo) await repicture(pageId, pg.photo, undefined);
 }
 
 /** classic gutter algorithm only, for comparison or when the AI cut is wrong */

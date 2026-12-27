@@ -35,6 +35,12 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   await p.locator('.pj-list li', { hasText: 'Avant finition' }).getByRole('button', { name: 'Comparer avec maintenant' }).click();
   const diff = await p.locator('.pj-diff').innerText();
   check(/Couleurs harmonisées .* 1 planche/.test(diff), `la comparaison de versions le dit (${diff.replace(/\n/g, ' · ')})`);
+  // the two versions played together, at the same second
+  await p.getByRole('button', { name: 'Voir côte à côte' }).click();
+  const both = p.locator('.twin-play'); await both.getByRole('button', { name: 'Lire les deux' }).click({ timeout: 30000 }); await p.waitForTimeout(1500); await both.getByRole('button', { name: 'Pause' }).click();
+  const shown = await p.evaluate(() => [...document.querySelectorAll('.twin-pics canvas')].map((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 4 * 97) seen.add(d[i] >> 4); return seen.size; }));
+  check(shown.length === 2 && shown.every((n) => n > 3) && await p.evaluate(() => window.__forge.getState().ui.playhead > 0.2), `les deux versions jouent ensemble (${shown.join(' / ')} tons à l’image)`);
+  if (process.argv[3]) await both.screenshot({ path: `${process.argv[3]}/cote-a-cote.png` });
   await p.evaluate(() => import('/src/store.ts').then((s) => s.undo()));
   check(await p.evaluate(() => !window.__forge.getState().project.pages.some((pg) => pg.tone)), 'Ctrl+Z annule l’harmonisation');
   check(errs.length === 0, `aucune erreur de page ${errs.slice(0, 2).join(' | ')}`);

@@ -1,11 +1,13 @@
 import { addressOf, meeting, newLink, type Film, type PhoneLink, type PhoneNews } from '../engine/phoneLink';
 import type { Project } from '../types';
 import { videoDuration } from '../engine/timeline';
-import { getState } from '../store';
+import { getState, update } from '../store';
+import { withMark } from '../engine/marks';
+import { uid } from './util';
 
 /** the published Forge: the PC application is not on the web, the phone opens this page instead */
 const SITE = 'https://lukecage2003.github.io/forge-studio/';
-export interface PhoneState { address: string; /** phones connected */ phones: number; step: 'attend' | 'prepare' | 'envoie' | 'joue' | 'erreur'; x: number; note?: string; /** no relay answers: this network forbids them */ alone?: boolean }
+export interface PhoneState { address: string; /** phones connected */ phones: number; step: 'attend' | 'prepare' | 'envoie' | 'joue' | 'erreur'; x: number; note?: string; /** no relay answers: this network forbids them */ alone?: boolean; /** moments noted on the phone since the window opened */ marks?: number }
 const NONE: PhoneState = { address: '', phones: 0, step: 'attend', x: 0 };
 let state = NONE;
 const ears = new Set<() => void>();
@@ -30,7 +32,7 @@ export async function openPhone(): Promise<void> {
   const { joinRoom, getRelaySockets } = await import('@trystero-p2p/nostr');
   await gone;
   if (over) return;
-  const room = joinRoom(meeting(link), link.room), news = room.makeAction<{ step: string; x: number; note?: string }>('etat'), film = room.makeAction<Blob>('film');
+  const room = joinRoom(meeting(link), link.room), news = room.makeAction<{ step: string; x: number; note?: string }>('etat'), film = room.makeAction<Blob>('film'), note = room.makeAction<{ t: number; seconds: number }>('revoir');
   const had = new Map<string, Blob>(), people = new Set<string>();
   let wait = new AbortController(), wanted: Project | null = null;
   const tell = (n: PhoneNews, target?: string) => { if (people.size) void news.send({ step: n.step, x: n.x, ...(n.note ? { note: n.note } : {}) }, target ? { target } : undefined).catch(() => {}); };
@@ -56,6 +58,15 @@ export async function openPhone(): Promise<void> {
     set({ step: people.size ? 'envoie' : 'attend', x: 0, note: undefined });
     await Promise.all([...people].map((id) => give(id, p, blob!)));
   };
+  // a moment noted on the phone: kept in the project when it is still the film that was sent
+  note.onMessage((n) => {
+    const { t, seconds } = n as unknown as { t: number; seconds: number }, p = getState().project;
+    if (!Number.isFinite(t) || !wanted || wanted.id !== p.id || t < 0 || t > Math.min(seconds, videoDuration(wanted)) + 1) return;
+    const x = withMark(p, t, 'tel', uid('r_')); if (x === p) return;
+    // the film on the phone is still this edit: a note does not make it a new one
+    update(() => x); const same = films.get(wanted), now = getState().project; if (same) films.set(now, same); wanted = now;
+    set({ marks: (state.marks ?? 0) + 1 });
+  });
   room.onUserJoin(({ userId }) => { people.add(userId); settle(); const p = wanted, b = p && films.get(p); if (b) void give(userId, p, b); else tell({ step: 'prepare', x: state.x }, userId); });
   room.onUserLeave(({ userId }) => { people.delete(userId); had.delete(userId); settle(); if (!people.size && state.step !== 'prepare') set({ step: 'attend', x: 0 }); });
   // the relays only introduce the two machines; a network that blocks them all is said, not left waiting

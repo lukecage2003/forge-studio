@@ -10,7 +10,7 @@ import type { Page, Project, Rect, Shot, Transition } from '../types';
 import { partOf, plainLift, type CaseLook, type CaseSay } from './cases';
 import { evalPath, type CamKey, type View } from './camerapath';
 import { alone, type MixBy } from './mix';
-import { heroFocus } from './pageFaces';
+import { heroFocus, lookedAt } from './pageFaces';
 import { subjectOf } from './subject';
 import type { TimedShot } from './timeline';
 
@@ -58,7 +58,7 @@ export function clearPart(r: Rect, aspect: number, shape?: Pt[], panels: Rect[] 
   return left;
 }
 
-export interface ScreenLook extends CaseLook { /** where the camera already is (the same panel, seen just before) */ from?: View; /** the panel was already on the whole screen */ stays?: boolean; /** a blow: the camera jumps closer at once */ hit?: boolean; /** starts on what matters and shows the rest */ back?: boolean; /** nearly still: what is written in the drawing keeps its place */ calm?: boolean; /** wanted large even when the screen holds only a part of it */ anyway?: boolean }
+export interface ScreenLook extends CaseLook { /** where the camera already is (the same panel, seen just before) */ from?: View; /** the panel was already on the whole screen */ stays?: boolean; /** a blow: the camera jumps closer at once */ hit?: boolean; /** starts on what matters and shows the rest */ back?: boolean; /** nearly still: what is written in the drawing keeps its place */ calm?: boolean; /** what the one it aims at looks at (engine/gaze, page px): it goes there from the face */ toward?: { x: number; y: number }; /** wanted large even when the screen holds only a part of it */ anyway?: boolean }
 /** the camera of a panel on the whole screen; `null` when the drawing would be blurred or lose what it tells */
 export function screenCamera(r: Rect, eye: { x: number; y: number }, o: ScreenLook): CamKey[] | null {
   const A = o.aspect, vw = Math.min(r.w, r.h * A), vh = vw / A, tight = o.tight * SOFT;
@@ -76,16 +76,20 @@ export function screenCamera(r: Rect, eye: { x: number; y: number }, o: ScreenLo
   const least = Math.min(vw, Math.max(tight, face ? Math.max(face.w * 1.35, face.h * 1.35 * A) : 0));
   const close = (k: number) => Math.max(least, vw * (1 - k * Math.min(1, 0.4 + move / 3.5)));
   const share = (vw * vh) / (r.w * r.h), wide = part(vw), long = (roomX > vw * 0.35 || roomY > vh * 0.35) && !(o.hit && share > 0.55);
-  let a: View, b: View;
+  let a: View, b: View, follow: { from: View; to: View } | null = null;
   if (long) {
     // across the drawing, towards what matters: it is seen in full, one part after the other
     b = part(close(vw > o.tight * 1.4 ? 0.2 : 0.1));
     const go = PACE * move, x = Math.min(roomX, vw * go), y = Math.min(roomY, vh * go * 0.8), dx = eye.x > 0.5 ? -1 : 1, dy = eye.y > 0.5 ? -1 : 1;
     // the side that has the more room beyond what matters is crossed
     const far = (c: number, d: number, n: number, put: (c: number, w: number) => number) => { const p = put(c + d * n, vw), q = put(c - d * n, vw); return Math.abs(p - c) >= Math.abs(q - c) * 0.6 ? p : q; };
+    // someone looks at something: from the face to what it sees, when the shot is long enough to reach it
+    const m = part(vw), goal = o.toward ? inX(o.toward.x, vw) - m.cx : 0, step = Math.sign(goal) * Math.min(Math.abs(goal), vw * go);
+    if (o.toward && !o.hit && Math.abs(step) > vw * 0.25 && Math.abs(o.toward.x - m.cx - step) < vw * 0.45) follow = { from: m, to: { cx: r1(m.cx + step), cy: m.cy, vw: r1(Math.max(least, vw * 0.97)) } };
     a = { cx: r1(roomX > vw * 0.12 ? far(b.cx, dx, x, inX) : inX(b.cx, vw)), cy: r1(roomY > vh * 0.12 ? far(b.cy, dy, y, inY) : inY(b.cy, vw)), vw: r1(vw) };
   } else { a = wide; b = part(close(0.3)); }
-  if (o.back && !opens && !(o.hit && !long)) [a, b] = [b, a];
+  if (follow) { a = follow.from; b = follow.to; }
+  else if (o.back && !opens && !(o.hit && !long)) [a, b] = [b, a];
   if (o.calm) { a = wide; b = part(Math.max(least, vw * 0.94)); }
   // what is never seen: too much of the panel, and the shot told only a corner of it
   const w = Math.max(a.vw, b.vw), seen = ((Math.abs(a.cx - b.cx) + w) * (Math.abs(a.cy - b.cy) + w / A)) / (r.w * r.h);
@@ -135,13 +139,14 @@ export function unruled(s0: Shot, all?: boolean): Shot {
   return { ...s, ...(s.transition === 'cut' ? was : {}), stage };
 }
 /** the panels in their frame and those on the whole screen, one after the other; what was chosen by hand stays; `kept`: shots that must stay in their frame */
+export const gazeOf = (r: Rect, g: Page, aspect: number) => { const l = lookedAt(r, g, Math.min(r.w, r.h * aspect)); return l ? { x: r.x + l.x * r.w, y: r.y + l.y * r.h } : undefined; };
 export function alternate(p: Project, timed: TimedShot[], by: Pick<MixBy, 'said' | 'says' | 'tight' | 'aspect'>, kept?: ReadonlySet<string>): Shot[] {
   const shots = p.shots.map((s) => unruled(s)), T = timed.length, pages = new Map(p.pages.map((g) => [g.id, g]));
   if (!T) return shots;
   const pageOf = (s: Shot): Page | undefined => pages.get(s.pageId ?? ''), same = (i: number) => i > 0 && !!shots[i].pageId && shots[i].pageId === shots[i - 1].pageId && near(shots[i].rect, shots[i - 1].rect);
   const plain = (i: number) => !!shots[i]?.pageId && !!shots[i].stage?.plain && !!shots[i].path?.length && !shots[i].diagram;
   const free = (i: number) => { const s = shots[i], m = s?.stage?.moment; return plain(i) && !s.stage!.mix && !(m?.own && m.kind) && !(s.match?.heard && !s.match.heard.off) && !s.point?.length; };
-  const look = (i: number, more: Partial<ScreenLook> = {}): ScreenLook => { const g = pageOf(shots[i])!; return { aspect: by.aspect, tight: by.tight(g), d: shots[i].duration, letters: g.letters, faces: g.faces, bodies: g.bodies, hit: shots[i].sfx === 'impact', back: shots[i].stage!.treat === 'open' || shots[i].stage!.treat === 'page', ...more }; };
+  const look = (i: number, more: Partial<ScreenLook> = {}): ScreenLook => { const g = pageOf(shots[i])!; return { aspect: by.aspect, tight: by.tight(g), d: shots[i].duration, letters: g.letters, faces: g.faces, bodies: g.bodies, toward: gazeOf(area[i], g, by.aspect), hit: shots[i].sfx === 'impact', back: shots[i].stage!.treat === 'open' || shots[i].stage!.treat === 'page', ...more }; };
   const area = shots.map((s, i) => (plain(i) ? clearPart(s.rect, by.aspect, s.shape, pageOf(s)?.panels) : s.rect)), eye = (i: number) => heroFocus(area[i], pageOf(shots[i])) ?? { x: 0.5, y: 0.45 };
   /** what is on screen when a shot ends; a framed panel sits a little high, over its words */
   const seenAt = (i: number): View => { const v = evalPath(shots[i].path!, 1), h = v.vw / by.aspect, m = shots[i].stage?.mix; return m?.screen || by.aspect >= 1 ? v : { ...v, cy: r1(v.cy + h * plainLift(shots[i].rect.h / h)) }; };

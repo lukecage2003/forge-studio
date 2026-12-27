@@ -10,6 +10,7 @@ import { getState, setUI, update, useStore } from '../store';
 import { layoutShots, rollCut, segmentsOf, videoDuration, voiceWordTimes } from '../engine/timeline';
 import { getImage } from '../engine/media';
 import { peaks } from '../engine/audio';
+import { marksOf, withoutMark } from '../engine/marks';
 import { seek } from '../engine/transport';
 import { useMediaVersion } from '../lib/hooks';
 import { moveShot, replacePanel } from '../actions';
@@ -186,7 +187,7 @@ export function Timeline() {
   const bare = (k: string) => (k === 'overlay' ? !project.overlays?.length : k === 'text' ? !project.subtitles.length && !project.shots.some((x) => x.caption.text.trim())
     : k === 'fx' ? !project.fx?.length : k === 'voice' || k === 'music' || k === 'sfx' ? !project.audio.some((c) => c.kind === k) : false) ? ' bare' : '';
   const step = pps > 120 ? 0.5 : pps > 50 ? 1 : pps > 20 ? 5 : pps > 4 ? 10 : pps > 1 ? 60 : 300;
-  const ticks: number[] = [];
+  const ticks: number[] = [], notes = marksOf(project);
   for (let t = Math.max(0, Math.ceil(va / step) * step); t <= Math.min(total, vb); t += step) ticks.push(t);
 
   return (
@@ -216,6 +217,10 @@ export function Timeline() {
             <div className="tl-ruler" onPointerDown={scrub} onPointerMove={(e) => setHover(xToT(e.clientX))} onPointerLeave={() => setHover(null)}>
               {hover != null && <div className="tl-hover" style={{ left: hover * pps }}><span>{fmtTime(hover, project.fps)}</span></div>}
               {project.staging && <EnergyLine project={project} pps={pps} width={width} scroller={scrollRef} onGo={(t) => seek(t + 0.001)} />}
+              {notes.map(({ mark, t }) => (
+                <button key={mark.id} className="tl-mark" style={{ left: t * pps }} title={`À revoir (${fmtShort(t)}) : clique pour y aller, clic droit pour l’enlever`} aria-label={`À revoir à ${fmtShort(t)}`}
+                  onPointerDown={(e) => e.stopPropagation()} onClick={() => seek(t)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); update((p) => withoutMark(p, mark.id)); }} />
+              ))}
               {ticks.map((t) => (
                 <div key={t} className={`tick ${t % (step * 2) === 0 ? 'major' : ''}`} style={{ left: t * pps }}>
                   {t % (step * 2) === 0 && <span>{t < 60 ? `${t}s` : `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`}</span>}

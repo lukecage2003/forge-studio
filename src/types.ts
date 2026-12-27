@@ -17,6 +17,8 @@ export interface Page {
   height: number;
   /** copy enlarged twice, drawn instead of `mediaId` (engine/upscale); every coordinate stays in the page's own pixels */
   fine?: string;
+  /** the photo this page was before it was made flat (engine/unwarp): `mediaId` is then the flat copy */
+  photo?: string;
   /** excluded from the auto edit (ads, credits…) */
   skip?: boolean;
   /** left out once by the auto edit because it is too small to be sharp (engine/alone): never left out again if the user puts it back */
@@ -34,7 +36,7 @@ export interface Page {
   /** every panel of the page in reading order (kept by the auto edit: the finish cuts between neighbours) */
   panels?: Rect[];
   /** drawn faces found on the page (engine/pageFaces, local): where the camera aims */
-  faces?: (Rect & { s: number; n: number })[];
+  faces?: (Rect & { s: number; n: number; /** where this one looks, page px (engine/gaze) */ look?: { x: number; y: number } })[];
   /** whole characters found on the page, head to feet, also where no face shows (engine/bodies, local) */
   bodies?: (Rect & { s: number })[];
   /** where the page has lettering (balloons, captions, sound effects), found on this computer: the subtitles stay off it */
@@ -393,6 +395,8 @@ export interface Project {
   defaultCaption: Omit<Caption, 'text'>;
   watermark: string;
   progressBar: boolean;
+  /** moments noted while watching, to come back to (engine/marks) */
+  marks?: { id: string; shot: string; at: number; from: 'tel' | 'forge' }[];
   accent: string;
   /** art direction (engine/styles): base direction, components borrowed from others, overrides */
   art?: { base: string; from?: Record<string, string>; accent?: string };

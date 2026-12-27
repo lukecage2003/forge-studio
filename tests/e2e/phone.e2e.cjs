@@ -44,6 +44,10 @@ const until = async (f, ms) => { const end = Date.now() + ms; for (;;) { const v
   check(await t.evaluate((x) => !document.querySelector('video').paused && document.querySelector('video').currentTime !== x, a), 'un toucher la lance');
   check(await t.getByText('@ma_chaine').isVisible(), 'les textes de l’application sont posés dessus, avec le nom de la chaîne');
   if (out) await t.screenshot({ path: `${out}/tel-tiktok.png` });
+  // a moment to come back to, noted on the phone, found in the project, without sending the film again
+  await t.locator('.stage').tap(); await t.getByRole('button', { name: 'À revoir ici' }).tap();
+  check(await until(() => p.evaluate(() => (window.__forge.getState().project.marks ?? []).length === 1), 8000) && !!(await until(() => box.getByText('Un moment noté').count(), 4000)), 'un moment noté sur le téléphone arrive dans Forge');
+  await t.waitForTimeout(1200); check((await got()).src === film.src && !(await t.locator('.card').isVisible()), 'le noter ne refait pas la vidéo');
   await t.locator('.stage').tap(); await t.getByRole('button', { name: 'Shorts' }).tap(); if (out) await t.screenshot({ path: `${out}/tel-shorts.png` });
   await t.getByRole('button', { name: 'Rien' }).tap(); check(!(await t.locator('.over').isVisible()), 'on peut les enlever');
 
@@ -51,6 +55,7 @@ const until = async (f, ms) => { const end = Date.now() + ms; for (;;) { const v
   await p.keyboard.press('Escape'); await box.waitFor({ state: 'detached' });
   await p.evaluate(async () => { const s = await import('/src/store.ts'); s.update((q) => ({ ...q, shots: q.shots.slice(0, 2) })); });
   await p.getByRole('button', { name: 'Fichier', exact: true }).click(); await p.getByRole('menuitem', { name: 'Voir sur mon téléphone' }).click();
+  check(await p.locator('.tl-mark').count() === 1, 'son repère est sur la timeline');
   const next = await until(async () => { const v = await got(); return v && v.src !== film.src ? v : null; }, 90000);
   check(next && Math.abs(next.d - 2) < 0.2, 'après une retouche, la nouvelle version arrive toute seule sur le même téléphone');
 

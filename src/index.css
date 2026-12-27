@@ -326,6 +326,11 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .tl-soft { position: absolute; bottom: 0; height: 4px; padding: 0; border: 0; border-radius: 2px; background: var(--muted); opacity: 0.7; cursor: pointer; z-index: 2; }
 .tl-soft:hover { height: 8px; opacity: 1; }
 .tick { position: absolute; bottom: 0; width: 1px; height: 5px; background: var(--border-2); }
+.tl-mark { position: absolute; bottom: 0; width: 13px; height: 17px; margin-left: -6.5px; padding: 0; border: 0; background: #2fa8ff; clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%); cursor: pointer; z-index: 3; }
+.tl-mark::after { content: ''; position: absolute; inset: -6px; } .tl-mark:hover, .tl-mark:focus-visible { background: #9bd6ff; }
+.twin-play { width: 100%; display: grid; gap: 8px; } .twin-pics { display: flex; justify-content: center; gap: 10px; }
+.twin-pics figure { margin: 0; min-width: 0; display: grid; gap: 4px; justify-items: center; font-size: 12px; color: var(--text-2); } .twin-pics canvas { max-width: 100%; max-height: 46vh; border-radius: 6px; background: #000; }
+.twin-bar { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; } .twin-bar input { flex: 1; min-width: 0; }
 .tick.major { height: 9px; background: #4a4a55; }
 .tick span { position: absolute; bottom: 10px; left: 3px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tl-lane { height: 40px; position: relative; border-bottom: 1px solid #18181c; }

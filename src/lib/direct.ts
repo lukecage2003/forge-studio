@@ -239,7 +239,10 @@ export async function directEdit({ prepareOnly = false }: { prepareOnly?: boolea
     const dressed = await withAutoOverlays(await withLetters(seen.project, reading).catch(() => seen.project));
     // « regarde sa main », « tu vois ce symbole »: found in the panel, a hand draws on it at that word
     const { withPointed } = await import('../engine/findThing'), pointed = await withPointed(dressed, (i, n, load) => set({ detail: load !== undefined && load < 1 ? `Repérage des détails : téléchargement ${Math.round(load * 100)} %` : `Repérage des détails que tu montres ${i + 1} / ${n}…` })).catch(() => ({ project: dressed, drawn: 0 }));
-    const { withStagedFinish } = await import('../engine/staging');
+    const { frameOf, withStagedFinish } = await import('../engine/staging');
+    pointed.project = (await import('../engine/tooEarly')).notTooEarly(pointed.project).project;
+    // where the characters look: the camera goes from the face to what it sees (engine/gaze)
+    if (choice === 'cases') { const f = frameOf(pointed.project), { withLooks } = await import('../engine/gaze'); pointed.project = await withLooks(pointed.project, f.aspect, f.tight, (i, n, load) => set({ detail: load !== undefined && load < 1 ? `Regard des personnages : téléchargement ${Math.round(load * 100)} %` : `Ce que les personnages regardent ${i + 1} / ${n}…` })).catch(() => pointed.project); }
     const staged = choice === 'classique' || dressed.alone === 'always' ? pointed.project : withStagedFinish({ ...pointed.project, angle: angleFor(dressed) }, choice);
     const dressedUp = staged.staging ? staged : withProFinish(pointed.project), cut = { ...dressedUp, ambience: dressedUp.ambience ?? { on: true } };
     // the radio voice goes further on a take given as it is (engine/radio); a choice already made stays

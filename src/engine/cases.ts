@@ -17,6 +17,8 @@ interface Point { x: number; y: number }
 
 /** the share of a vertical frame a wide panel should fill: under half of it, the video looks empty; over it, no room for the words */
 export const FILL = 0.55, FULL = 0.6;
+/** a face lower than this share of the picture is hard to read on a phone */
+export const SMALL_FACE = 0.09;
 /** a frame wider than this is a wide video; the share of a tall panel's height seen in it at once */
 const WIDE = 1.2, STAND = 0.74;
 const r1 = (v: number) => +v.toFixed(1), clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -61,7 +63,7 @@ function stop(want: number, w: number, letters: [number, number][], faces: [numb
   return best;
 }
 
-export interface CaseLook { aspect: number; tight: number; /** seconds */ d: number; /** balloons and drawn faces of the page (page px) */ letters?: Rect[]; faces?: Rect[]; /** its characters, head to feet */ bodies?: Rect[] }
+export interface CaseLook { aspect: number; tight: number; /** seconds */ d: number; /** balloons and drawn faces of the page (page px) */ letters?: Rect[]; faces?: Rect[]; /** its characters, head to feet */ bodies?: Rect[]; /** how fast the voice speaks here, 1 as usual in this video: the camera goes with it */ pace?: number }
 /**
  * the camera of one panel, from one point of it to another. The view never leaves the panel (a side smaller than the
  * view is centred), never goes closer than `tight`, the narrowest view still sharp, and rests where no balloon is cut.
@@ -70,9 +72,12 @@ export function caseCamera(r: Rect, move: CaseMove, from: Point, to: Point, o: C
   const A = o.aspect, base = caseWidth(r, A, o.tight), max = Math.max(r.w, r.h * A), least = Math.min(o.tight, base);
   // a wide panel never grows over the words; one already as tall as the frame only follows the sharpness
   const nearest = (r.h * A) / base < FULL ? Math.max(least, (r.h * A) / FULL) : least;
-  const close = (k: number) => Math.min(max, Math.max(nearest, base * k));
+  // the face looked at would be tiny on a phone: closer, as far as the drawing stays sharp
+  const eye = (o.faces ?? []).filter((f) => Math.abs(f.x + f.w / 2 - r.x - to.x * r.w) < f.w && Math.abs(f.y + f.h / 2 - r.y - to.y * r.h) < f.h).sort((a, b) => b.h - a.h)[0];
+  const near = eye ? clamp(eye.h / (base / A) / SMALL_FACE, 0.7, 1) : 1;
+  const close = (k: number) => Math.min(max, Math.max(nearest, base * k * near));
   // a short shot has no time for a long move: what is seen counts more than the way there
-  const soft = Math.min(1, 0.35 + o.d / 3);
+  const soft = Math.min(1, 0.35 + o.d / 3) * clamp(o.pace ?? 1, 0.7, 1.35);
   const inside = (q: Rect) => q.x + q.w / 2 > r.x && q.x + q.w / 2 < r.x + r.w && q.y + q.h / 2 > r.y && q.y + q.h / 2 < r.y + r.h;
   const spans = (l: Rect[] | undefined, x: boolean) => (l ?? []).filter(inside).map((q): [number, number] => (x ? [(q.x - r.x) / r.w, (q.x + q.w - r.x) / r.w] : [(q.y - r.y) / r.h, (q.y + q.h - r.y) / r.h]));
   const lx = spans(o.letters, true), ly = spans(o.letters, false), fx = spans(o.faces, true), fy = spans(o.faces, false), bx = spans(o.bodies, true), by = spans(o.bodies, false);

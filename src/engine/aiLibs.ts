@@ -50,3 +50,7 @@ const engine = async (card = true) => {
 
 /** the detector that finds a thing by its name (engine/findThing) */
 export const FINDER = { repo: 'onnx-community/grounding-dino-tiny-ONNX', rev: 'ff690b0a8050566c290287545bd059350f3e9096', files: ['config.json', 'preprocessor_config.json', 'tokenizer_config.json', 'tokenizer.json', 'onnx/model_quantized.onnx'], mb: 205 };
+/** what sees where someone looks (engine/gaze): the picture's part, the rest ships with Forge */
+/** a photographed page made flat (engine/unwarp) */
+export const UNWARP = { repo: 'fredcallagan/uvdoc-grid-onnx', rev: '39c8284d324446cfbbba3fd0695c2b3358fefaca', file: 'UVDoc_grid.onnx', data: 'UVDoc_grid.onnx.data', mb: 32 };
+export const GAZE = { repo: 'onnx-community/dinov2-base-ONNX', rev: '9a1732c724ef0847dcedf00d3d5a93f61dea0370', file: 'onnx/model_q4.onnx', mb: 64 };

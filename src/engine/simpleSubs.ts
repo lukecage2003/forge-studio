@@ -106,7 +106,7 @@ export function chunkAt(ch: Chunk[], t: number): { c: Chunk; t0: number; t1: num
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 /** two balanced lines at most, centred on y (a fraction of H) */
-export function drawSimple(ctx: Ctx, W: number, H: number, c: Chunk, t: number, y: number, size: number, font: string, hi: string | null) {
+export function drawSimple(ctx: Ctx, W: number, H: number, c: Chunk, t: number, y: number, size: number, font: string, hi: ((w: { s: number; e: number }) => string) | null) {
   const fs = Math.min(W, H) * 0.064 * size;
   ctx.save();
   ctx.font = `800 ${fs}px ${font}`;
@@ -143,7 +143,7 @@ export function drawSimple(ctx: Ctx, W: number, H: number, c: Chunk, t: number, 
       ctx.strokeStyle = '#000';
       ctx.strokeText(w.w, x, ly);
       const spoken = hi && t >= w.s && (t < w.e + 0.05 || w === c.words[c.words.length - 1]) && t < c.e + 0.4;
-      ctx.fillStyle = spoken ? hi : '#fff';
+      ctx.fillStyle = spoken ? hi(w) : '#fff';
       ctx.fillText(w.w, x, ly);
       x += w.wd + space;
     }
