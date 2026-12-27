@@ -96,9 +96,8 @@ async function make(p: Project, s: Shot, g: Page, page: ImageAsset, k: string, o
   }
   if (!kept.eyes) { kept = { ...kept, eyes: kept.face ? P.eyesOf(await seen('eyes'), kept.face) : [] }; if (!missed) void idb.put('media', id, kept).catch(() => undefined); }
   if (kept.matter === undefined || (want !== '' && kept.asked !== want)) {
-    const c = cueOf(s), at = (t?: Spot) => t && { x: (t.x - r.x) / r.w, y: (t.y - r.y) / r.h }, faces = (g.faces ?? []).filter(mid).map(part), bodies = (g.bodies ?? []).filter(mid).map(part), main = kept.face, near = (a: Rect, b: Rect) => Math.abs(a.x + a.w / 2 - b.x - b.w / 2) < Math.max(a.w, b.w) * 0.5 && a.y + a.h / 2 > b.y - b.h * 0.2 && a.y + a.h / 2 < b.y + b.h;
-    // the others: their body, else what stands under their face
-    const others = [...bodies.filter((b) => !main || !near(main, b)), ...faces.filter((f) => f.h > 0.1 && (!main || !near(f, main)) && !bodies.some((b) => near(f, b))).map((f) => ({ x: Math.max(0, f.x - f.w), y: Math.max(0, f.y - f.h * 0.35), w: f.w * 3, h: Math.min(1, f.h * 4.2) }))].sort((a, b) => b.w * b.h - a.w * a.h);
+    const c = cueOf(s), at = (t?: Spot) => t && { x: (t.x - r.x) / r.w, y: (t.y - r.y) / r.h }, faces = (g.faces ?? []).filter(mid).map(part), bodies = (g.bodies ?? []).filter(mid).map(part), main = kept.face;
+    const others = M.othersOf(main, faces, bodies);
     const matter = await M.findMatter({ key: k, art, n: P.N, figure: found.figure, letters, face: main, others, fistAt: at(c.punchAt), flyAt: at(c.flyAt), want: { mouth: want.startsWith('m'), fist: c.punch !== undefined && !c.punchAt }, seen: able ? seen : null }).catch((e) => { console.warn('Case vivante, ce qui bouge :', (e as Error).message); missed = true; return null; });
     const gone = matter?.fly && Float32Array.from(matter.fly, (v) => v / 255), clear = gone ? await P.refilled(found.back ?? art, gone, P.lettered(letters), p.look?.parallaxFill !== 'blur') : null;
     kept = { ...kept, matter, asked: want, clear: await blobOf(clear) }; if (!missed) void idb.put('media', id, kept).catch(() => undefined);

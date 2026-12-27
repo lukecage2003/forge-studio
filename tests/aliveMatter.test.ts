@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { aliveAt, blinkAt, punchAt, PUNCH_TIME, talkAt, type AliveParts } from '../src/engine/alive';
-import { axisOf, capeLike, capePoints, fromHeart, lipLine, matterOf, mouthOf, opened, settle, shares, wayOf } from '../src/engine/aliveMatter';
+import { axisOf, capeLike, capePoints, cutClean, fromHeart, headOf, othersOf, spotsOf, lipLine, matterOf, mouthOf, opened, settle, shares, wayOf } from '../src/engine/aliveMatter';
 import type { Rect } from '../src/types';
 
 const N = 64;
@@ -74,5 +74,25 @@ describe('les gestes', () => {
   });
   it('rien ne bouge de ce qui n’a pas été trouvé', () => {
     const A = { more: null, floats: false, eyes: [], w: 100, h: 100, face: { x: 0.5, y: 0.4, r: 0.2 } } as unknown as AliveParts, L = aliveAt(A, 1.3, 4, { punch: 1.2, talk: 1 }); expect([L.blink, L.talk, L.punch]).toEqual([0, 0, 0]);
+  });
+  it('chaque lumière forte est une tache à part, la plus grande d’abord', () => {
+    const m = new Float32Array(N * N); for (let y = 4; y < 20; y++) for (let x = 4; x < 20; x++) m[y * N + x] = 1; for (let y = 50; y < 54; y++) for (let x = 40; x < 44; x++) m[y * N + x] = 1;
+    const s = spotsOf(m, N); expect(s.map((q) => q.cells.length)).toEqual([256, 16]); expect(s[0].x).toBeCloseTo(4 / N, 5); expect(s[1].w).toBeCloseTo(4 / N, 5);
+  });
+  it('un héros aux bras écartés a les visages des autres dans son cadre : ils restent à eux', () => {
+    const hero = { x: 0.45, y: 0.1, w: 0.12, h: 0.25 }, left = { x: 0.02, y: 0.18, w: 0.1, h: 0.17 }, right = { x: 0.86, y: 0.15, w: 0.1, h: 0.15 }, wide = { x: 0.02, y: 0.06, w: 0.94, h: 0.94 };
+    expect(headOf(hero, wide)).toBe(true); expect(headOf(left, wide)).toBe(false);
+    const o = othersOf(hero, [hero, left, right], [wide]); expect(o.length).toBe(2); expect(o.map((q) => q.face)).toEqual([left, right]); for (const q of o) { expect(q.x).toBeGreaterThanOrEqual(0); expect(q.x + q.w).toBeLessThanOrEqual(1.0001); }
+    // a body whose head was seen is one character, not two
+    expect(othersOf(hero, [hero, left], [wide, { x: 0, y: 0.15, w: 0.16, h: 0.7 }]).length).toBe(1);
+  });
+  it('ce qui vole n’emporte pas de ciel sur ses bords', () => {
+    const W = 256, H = 256, px = paint((x, y) => (x > 118 && x < 138 && y > 100 && y < 156 ? [40, 30, 50] : [235, 230, 245]), W, H), m = new Float32Array(N * N);
+    for (let y = 24; y < 40; y++) for (let x = 28; x < 36; x++) m[y * N + x] = 1; // the outline is wider than the drawing
+    const c = cutClean(px, W, H, m, N), a = (x: number, y: number) => c[(y * W + x) * 4 + 3];
+    expect(a(128, 128)).toBeGreaterThan(240); expect(a(114, 128)).toBeLessThan(12); expect(a(128, 97)).toBeLessThan(12); expect(a(10, 10)).toBe(0);
+  });
+  it('un trait dessiné dans un nuage ne se dédouble pas', () => {
+    const sky = matterOf(paint((_x, y) => (y === 32 ? [130, 130, 140] : [210, 210, 220])), N, none).pale; expect(sky[32 * N + 30]).toBeLessThan(0.2); expect(sky[8 * N + 30]).toBeGreaterThan(0.9);
   });
 });
