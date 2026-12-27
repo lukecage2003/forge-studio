@@ -18,7 +18,7 @@ import { hashSeed } from './rng';
 import { memoryOf, RECALL_TIME, REMINDS, talkOf } from './recall';
 import { layoutShots, type TimedShot } from './timeline';
 
-export type MomentKind = 'sort' | 'trainee' | 'bruit' | 'mot' | 'mot3d' | 'titre' | 'numero' | 'relief' | 'ombre' | 'torche' | 'couleur' | 'popup' | 'saga' | 'coeur' | 'loupe' | 'vit' | 'souvenir';
+export type MomentKind = 'sort' | 'trainee' | 'bruit' | 'mot' | 'mot3d' | 'titre' | 'numero' | 'relief' | 'ombre' | 'torche' | 'couleur' | 'popup' | 'saga' | 'coeur' | 'loupe' | 'vit' | 'souvenir' | 'maree';
 export type Edge = 'casse' | 'tremble' | 'doux';
 export type Air = 'pluie' | 'neige' | 'braises';
 /** where the voice is heard (engine/soundStage) */
@@ -63,7 +63,7 @@ export interface Moment {
 
 export const MOMENT_FR: Record<MomentKind | Breaking, string> = {
   sort: 'Le héros sort de sa case', trainee: 'Traînée de vitesse', bruit: 'Le bruit dessiné jaillit', mot: 'Mot géant derrière le héros', mot3d: 'Mot en relief dans la scène', titre: 'Titre rempli par le dessin', numero: 'Le numéro s’ouvre en 3D', relief: 'La case se creuse en relief',
-  ombre: 'L’ombre d’abord', torche: 'La lampe torche', couleur: 'La couleur qui arrive', popup: 'Le livre pop-up', saga: 'La saga vue de loin', coeur: 'Le cœur qui bat', loupe: '« Tu l’as vu ? »', vit: 'La case prend vie', souvenir: '« Souviens-toi » : une case d’avant revient',
+  ombre: 'L’ombre d’abord', torche: 'La lampe torche', couleur: 'La couleur qui arrive', popup: 'Le livre pop-up', saga: 'La saga vue de loin', coeur: 'Le cœur qui bat', loupe: '« Tu l’as vu ? »', vit: 'La case prend vie', souvenir: '« Souviens-toi » : une case d’avant revient', maree: 'L’encre noire monte et avale la case',
   eclats: 'La case vole en éclats', tourne: 'La page se tourne', tombe: 'La case tombe de tout son poids', oeil: 'À travers l’œil', dechire: 'La page déchirée', visage: 'Deux époques, un visage',
 };
 export const PLACE_FR: Record<Place, string> = { grotte: 'Ma voix dans une grotte', radio: 'Ma voix à la radio' };
@@ -79,6 +79,8 @@ export const BREAK_TIME: Record<Breaking, number> = { eclats: 0.7, tourne: 0.75,
 /** « Tu l'as vu ? »: when the picture stops, and when the glass comes in (s in the shot) */
 export const stopOf = (m: Moment, d: number): { from: number; found: number } => { const from = m.at ?? 0; return { from, found: from + Math.min(LOOK_TIME, Math.max(0.6, d - from - 1.2)) }; };
 export const LOOK_TIME = 2, COLOUR_TIME = 1.15, BEAT = 0.92, REVEAL_TIME = 0.55;
+/** `maree`: the ink takes this long to swallow the picture (it is black when the shot ends), then to go down over the next one */
+export const TIDE = { most: 2.3, least: 0.9, out: 0.6 } as const;
 /** seconds until the camera is on the panel, once it has seen every issue */
 export const SAGA_TIME = 2.6;
 
@@ -295,6 +297,8 @@ const HEART = / (coeurs?|battements?|souffle|dernier souffle|retient son|entre l
 const BLAZE = / (yeux|regards?|pouvoirs?|puissan\w*|energie|rage|colere|fureur|furieu\w*|dieux?|divin\w*|cosmique|eyes?|powers?|powerful|energy|fury|wrath|gods?|cosmic) /;
 const EYE = / (yeux|oeil|regard\w*|vision\w*|dans sa tete|dans son esprit|pens(e|ent|ait)|rev(e|es|ent|ait)|imagin\w*|eyes?|visions?|in (his|her) mind|thinks?|dreams?|imagines?) /;
 const TEAR = / (dechir\w*|separ\w*|rompt|rompu\w*|rupture|divis\w*|quitt\w*|trahi\w*|abandonn\w*|tears?|torn|split\w*|divid\w*|leaves|betray\w*|abandon\w*) /;
+/** what makes the picture go under: a death, a disappearance, nothing left */
+const GONE = / (meurt|meurent|mourir|mourr\w*|mort\w*|disparai\w*|disparu\w*|disparition|aneanti\w*|englouti\w*|aval\w*|submerg\w*|neant|tenebres|fin du monde|fin de tout|perd tout|tout perdu|plus aucun espoir|dies?|dying|death|dead|vanish\w*|disappear\w*|swallow\w*|void|oblivion|darkness|end of (the world|everything)) /;
 const LOOK = / (regard\w* bien|(l |vous l |tu l )?a(s|vez) (deja )?(vu|remarque)|remarqu\w*|details?|cache\w*|au fond|en arriere plan|easter egg|look closely|did you (see|notice)|notice\w*|hidden|in the background) /;
 const CAVE = / (grottes?|cavernes?|caves?|tunnels?|cryptes?|cathedrales?|temples?|tombeaux?|mausolees?|necropoles?|catacombes?|cite des morts|souterrain\w*|gouffre|tombs?|catacombs?|caverns?|crypt|cathedral|underground) /, RADIO = / (radio|transmission|communicat\w*|haut parleurs?|telephone|au bout du fil|talkie|message enregistre|speaker|phone|transmission|recorded message) /;
 const RAIN = / (pluie|pleut|averse|orage|tempete|deluge|rain\w*|storm\w*) /, SNOW = / (neige\w*|glace\w*|glacial\w*|blizzard|hiver|snow\w*|frozen|winter) /, FIRE = / (feu|flamm\w*|brul\w*|incendi\w*|enfer|braise\w*|cendre\w*|volcan\w*|lave|fire|flames?|burn\w*|hell|ash\w*|ember\w*) /;
@@ -320,6 +324,23 @@ export function strongWord(words: Said[]): { text: string; s: number; score: num
   return best;
 }
 
+/** when the ink starts (s in the shot): on the word when there is time for it, always early enough to have covered everything at the end */
+export function tideStart(d: number, said?: number, start = 0): number {
+  const last = Math.max(0.1, d - TIDE.least), usual = Math.max(0.1, d - Math.min(TIDE.most, d * 0.62));
+  return r3(said === undefined ? usual : clamp(said - start, Math.min(usual, last), last));
+}
+/** how much of the frame the ink covers at `t` (s of the video), 0..1, and whether it goes down again; null: none */
+export function tideAt(timed: TimedShot[], i: number, t: number): { k: number; down: boolean } | null {
+  const now = timed[i], m = now?.shot.stage?.moment;
+  if (m?.kind === 'maree') {
+    const a = now.start + (m.at ?? 0), u = clamp((t - a) / Math.max(0.05, now.end - 0.07 - a), 0, 1);
+    // slow at first, then nothing stops it
+    if (u > 0) return { k: 0.32 * u + 0.68 * u * u * u * (1 + 0.6 * (1 - u)), down: false };
+  }
+  const old = timed[i - 1]; if (old?.shot.stage?.moment?.kind !== 'maree' || now.start - old.end > 0.05) return null;
+  const u = clamp((t - now.start) / Math.min(TIDE.out, (now.end - now.start) * 0.6), 0, 1);
+  return u < 1 ? { k: 1 - u * u * (3 - 2 * u), down: true } : null;
+}
 /** the shot without its automatic moment */
 export function calm(s: Shot): Shot {
   const m = s.stage?.moment;
@@ -330,7 +351,7 @@ export function calm(s: Shot): Shot {
 /** the shot with a moment; what it already had is kept beside it */
 const WHOLE: ReadonlySet<MomentKind> = new Set(['ombre', 'torche', 'couleur', 'popup', 'saga', 'numero', 'coeur', 'vit']);
 /** the moments that make a sound of their own (engine/sfx): « Case par case » keeps its panels silent, not these */
-const HEARD: ReadonlySet<MomentKind> = new Set(['sort', 'trainee', 'bruit', 'titre', 'numero', 'ombre', 'couleur', 'popup', 'saga', 'loupe', 'vit', 'souvenir']);
+const HEARD: ReadonlySet<MomentKind> = new Set(['sort', 'trainee', 'bruit', 'titre', 'numero', 'ombre', 'couleur', 'popup', 'saga', 'loupe', 'vit', 'souvenir', 'maree']);
 export function moved(s: Shot, m: Omit<Moment, 'was'>, o: { transition?: Breaking; relief?: Shot['relief'] } = {}): Shot {
   const was: Moment['was'] = s.stage?.moment?.was ?? { transition: s.transition, transitionDur: s.transitionDur, sfx: s.sfx, relief: s.relief ?? null, ...(s.stage?.full ? { full: true as const } : {}) };
   const next: Moment = { ...s.stage?.moment, ...m, was };
@@ -439,6 +460,8 @@ export function planMoments(p: Project, timed: TimedShot[], by: MomentBy): Shot[
     if (d >= 2 && (ALARM.test(x) || NEON.test(x)) && !by.flat?.has(s.id)) add(i, 'vit', 2.6, ALARM.test(x) ? 'l’alerte : une lumière rouge tourne dans la case' : 'un néon vacille dans la case', { at: 0 });
     // the flames, the storm, the power that the voice names and that the artist drew
     if (still0 && d >= 1.9 && (FIRE.test(x) || POWER.test(x)) && !by.flat?.has(s.id)) add(i, 'vit', 2.3, 'ce qui brûle ou crépite dans le dessin bouge', { at: 0 });
+    // someone dies, a world goes: the ink rises and takes the picture; the next one comes out of it
+    if (d >= 1.8 && i < T - 1 && GONE.test(x) && !isBreaking(shots[i + 1].transition)) add(i, 'maree', 2.6, 'tout disparaît : l’encre noire monte et avale la case', { at: tideStart(d, words[i].find((q) => GONE.test(` ${plain(q.w).trim()} `))?.s, timed[i].start) });
     // the voice speaks again of something already shown: its panel comes back a second
     if (d >= RECALL_TIME + 0.6 && timed[i].start > 14) {
       const asked = REMINDS.test(x), old = memoryOf(timed, i, talk, who, asked ? 0.75 : 2.6);
@@ -540,6 +563,7 @@ export function withMoment(p: Project, id: string, what: MomentKind | Breaking |
   // chosen by hand, a panel without anyone lives too: its fire, its smoke, its light, its depth
   if (what === 'vit') return put(moved(base, { kind: what, own: true, at: 0, alive: {} }));
   if (what === 'relief') return put(moved(base, { kind: what, own: true, at: 0 }));
+  if (what === 'maree') return s.duration >= TIDE.least + 0.3 ? put(moved(base, { kind: what, own: true, at: tideStart(s.duration) })) : null;
   if (what === 'numero' || what === 'coeur') return put(moved(base, { kind: what, own: true, at: 0 }));
   const pg = p.pages.find((g) => g.id === s.pageId), start0 = layoutStart(p, n);
   if (what === 'souvenir') {

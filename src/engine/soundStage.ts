@@ -13,7 +13,7 @@ import { layoutShots } from './timeline';
 import { skyOf, skySounds, type SkySound } from './skySounds';
 
 type Span = [number, number];
-export type StageSound = 'heart' | 'tick' | 'last' | 'tear' | 'click' | 'theme' | SkySound;
+export type StageSound = 'heart' | 'tick' | 'last' | 'tear' | 'click' | 'ink' | 'theme' | SkySound;
 export interface StageEvent { t: number; kind: StageSound; gain: number; /** the hero whose notes they are */ who?: string; pan?: [number, number, number] }
 export interface StagePlan { /** nothing else is heard but the heart */ mute: Span[]; places: { a: number; b: number; kind: 'grotte' | 'radio' }[]; events: StageEvent[] }
 
@@ -36,6 +36,7 @@ export function stagePlan(p: Project): StagePlan {
     }
     if (m?.place) { const last = plan.places[plan.places.length - 1]; if (last && last.kind === m.place && start - last.b < 0.3) last.b = r3(end); else plan.places.push({ a: r3(start), b: r3(end), kind: m.place }); }
     if (m?.theme) add(start + 0.06, 'theme', 0.5, { who: m.theme });
+    if (m?.kind === 'maree') add(Math.max(0, end - INK_TIME), 'ink', 0.85);
     if (m?.kind === 'torche') add(start + 0.03, 'click', 0.5);
     if (m?.kind === 'loupe') { const q = stopOf(m, d); if (m.pause) { add(start + q.from + 0.05, 'last', 0.45); for (let k = 1; k * 0.5 < q.found - q.from - 0.1; k++) add(start + q.from + k * 0.5, 'tick', 0.22); } }
     if (s.stage?.mix?.kind === 'vote') for (let k = 0; k < COUNT; k++) { const at = k - countAt(s, 0); if (at > 0.1) add(start + at, k === COUNT - 1 ? 'last' : 'tick', 0.5); }
@@ -84,6 +85,27 @@ function tear(l: Float32Array, r: Float32Array, sr: number) {
     l[i] = v * (0.22 + env) * Math.min(1, u * 14) * Math.pow(1 - u, 0.6) * 1.9 * close(i, n, sr) * (D ? 1 : 0); r[i] = l[i];
   }
 }
+/** the ink that rises: a mass that swells from very low, bubbles closer and closer, then it closes over everything (its end is the end of the shot) */
+export const INK_TIME = 2.4;
+function ink(l: Float32Array, r: Float32Array, sr: number) {
+  const q = rng(hashSeed('encre')), n = l.length;
+  for (const ch of [l, r]) {
+    let a = 0, b = 0, ph = 0;
+    for (let i = 0; i < n; i++) {
+      const u = i / n, up = u * u, w = q() * 2 - 1, cut = (2 * Math.PI * (70 + 520 * up)) / sr; a = faint(a + (w - a) * cut); b = faint(b + (a - b) * cut);
+      ph += (2 * Math.PI * (36 + 26 * up)) / sr; ch[i] = (b * 5.2 * (0.25 + up) + Math.sin(ph) * 0.42 * up) * Math.min(1, u * 5) * (0.2 + 0.8 * up);
+    }
+  }
+  // each bubble: a short note that climbs as it bursts, somewhere between the two ears
+  for (let k = 0; k < 46; k++) {
+    const at = Math.pow(q(), 0.55) * 0.94, i0 = Math.round(at * n), f = 170 + 620 * q() * q(), long = 0.03 + 0.06 * q(), g = 0.26 * (0.3 + at) * (0.4 + 0.6 * q()), side = 0.2 + 0.6 * q();
+    let ph = 0; for (let i = i0; i < Math.min(n, i0 + Math.round(long * 5 * sr)); i++) { const t = (i - i0) / sr; ph += (2 * Math.PI * f * (1 + 5 * t)) / sr; const v = Math.sin(ph) * Math.exp(-t / long) * (1 - Math.exp(-t * 700)) * g; l[i] += v * (1 - side) * 1.5; r[i] += v * side * 1.5; }
+  }
+  // what is left of the sound goes under with the picture
+  const gulp = Math.round(n - 0.26 * sr); let ph = 0;
+  for (let i = gulp; i < n; i++) { const t = (i - gulp) / sr; ph += (2 * Math.PI * (48 + 120 * Math.exp(-t * 11))) / sr; const v = Math.sin(ph) * (1 - Math.exp(-t * 160)) * 0.6; l[i] = l[i] * (1 - 0.55 * t / 0.26) + v; r[i] = r[i] * (1 - 0.55 * t / 0.26) + v; }
+  for (let i = 0; i < n; i++) { const e = Math.min(1, (n - i) / (0.05 * sr)); l[i] = Math.tanh(l[i] * 1.15) * 0.9 * e; r[i] = Math.tanh(r[i] * 1.15) * 0.9 * e; }
+}
 function click(l: Float32Array, r: Float32Array, sr: number) {
   const q = rng(hashSeed('lampe'));
   for (const [at, g] of [[0, 1], [0.055, 0.55]] as const) for (let i = Math.round(at * sr); i < l.length; i++) { const t = i / sr - at; l[i] += ((q() * 2 - 1) * Math.exp(-t * 900) + 0.6 * Math.sin(2 * Math.PI * 1900 * t) * Math.exp(-t * 420)) * g * 0.6; r[i] = l[i]; }
@@ -122,7 +144,7 @@ function theme(l: Float32Array, r: Float32Array, sr: number, who: string, tonic:
 export function soundOf(ctx: BaseAudioContext, e: Pick<StageEvent, 'kind' | 'who'>, tonic?: number): AudioBuffer {
   if (e.kind === 'theme') return stereo(ctx, `theme:${e.who}:${tonic ?? ''}`, 2.1, (l, r, sr) => theme(l, r, sr, e.who!, tonic));
   const sky = skyOf(e.kind); if (sky) return stereo(ctx, e.kind, sky.sec, sky.fill);
-  return e.kind === 'heart' ? stereo(ctx, 'heart', 0.8, heart) : e.kind === 'tick' ? stereo(ctx, 'tick', 0.2, (l, r, sr) => tick(l, r, sr, 1320, 0.028)) : e.kind === 'last' ? stereo(ctx, 'last', 0.7, (l, r, sr) => tick(l, r, sr, 880, 0.16)) : e.kind === 'tear' ? stereo(ctx, 'tear', 0.62, tear) : stereo(ctx, 'click', 0.14, click);
+  return e.kind === 'heart' ? stereo(ctx, 'heart', 0.8, heart) : e.kind === 'tick' ? stereo(ctx, 'tick', 0.2, (l, r, sr) => tick(l, r, sr, 1320, 0.028)) : e.kind === 'last' ? stereo(ctx, 'last', 0.7, (l, r, sr) => tick(l, r, sr, 880, 0.16)) : e.kind === 'tear' ? stereo(ctx, 'tear', 0.62, tear) : e.kind === 'ink' ? stereo(ctx, 'ink', INK_TIME, ink) : stereo(ctx, 'click', 0.14, click);
 }
 /** what a cave gives back of a sound: a few clear returns, then a tail that gets darker (2.2 s) */
 export function caveOf(ctx: BaseAudioContext): AudioBuffer {

@@ -85,6 +85,45 @@ export function drawHeart(ctx: Ctx, W: number, H: number, t: number, cy: number)
 
 /* ------------------------------------------------------------ on the screen */
 
+/**
+ * the ink that rises from the bottom of the frame and takes everything (`k` 0..1: nothing, all of it), or goes down
+ * again over the next picture. Its edge is thick and never still, a few tongues climb ahead of it, and the light of
+ * the channel runs along it. Black but not flat: under its surface it keeps a little blue.
+ */
+export function drawTide(ctx: Ctx, W: number, H: number, k: number, t: number, tint: string, seed: string, down = false) {
+  if (k <= 0) return;
+  const U = Math.min(W, H), r = rng(hashSeed(seed + 'encre')), p0 = r() * 6.283, p1 = r() * 6.283, p2 = r() * 6.283, swell = U * 0.052, n = 96;
+  // in the middle of its way the tongues are the tallest; at both ends the edge is out of the frame
+  const mid = Math.sin(Math.PI * clamp(k, 0, 1)), tongues = Array.from({ length: down ? 5 : 9 }, (_, i, l = down ? 5 : 9) => ({ x: ((i + 0.2 + 0.6 * r()) / l) * W, w: U * (0.02 + 0.042 * r()), h: U * (0.07 + 0.36 * r() * r()) * (down ? -0.4 : 1), f: 0.7 + r() * 1.3, p: r() * 6.283 }));
+  const base = H + swell * 1.3 - k * (H + swell * 2.9);
+  const y = Array.from({ length: n + 1 }, (_, i) => {
+    const x = (i / n) * W, q = x / U;
+    let v = base + swell * (0.52 * Math.sin(q * 7.2 + t * 1.5 + p0) + 0.31 * Math.sin(q * 17.7 - t * 2.4 + p1) + 0.17 * Math.sin(q * 40 + t * 3.5 + p2));
+    for (const g of tongues) v -= g.h * mid * (0.72 + 0.28 * Math.sin(t * g.f * 2.2 + g.p)) * Math.exp(-(((x - g.x - U * 0.012 * Math.sin(t * g.f * 1.7 + g.p)) / g.w) ** 2));
+    return v;
+  });
+  const edge = (dy: number) => { ctx.beginPath(); ctx.moveTo(-U * 0.02, y[0] + dy); for (let i = 0; i < n; i++) { const x = (i / n) * W, x1 = ((i + 1) / n) * W; ctx.quadraticCurveTo(x, y[i] + dy, (x + x1) / 2, (y[i] + y[i + 1]) / 2 + dy); } ctx.lineTo(W * 1.02, y[n] + dy); };
+  ctx.save(); ctx.lineJoin = 'round';
+  // the light goes out of the picture before the ink reaches it
+  ctx.globalAlpha = 0.42 * (down ? k * k : Math.min(1, k * 1.15)); ctx.fillStyle = '#03050d'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+  // drops thrown ahead of it
+  if (!down) for (let i = 0; i < 16; i++) {
+    const g = tongues[i % tongues.length], life = (t * (0.5 + 0.35 * r()) + r()) % 1, q = U * (0.003 + 0.008 * r()) * Math.sin(Math.PI * life) * mid, x = g.x + (r() - 0.5) * U * 0.09, at = y[clamp(Math.round((x / W) * n), 0, n)] - U * (0.01 + 0.1 * r()) * (4 * life * (1 - life)) - q;
+    if (q > 0.3) { ctx.beginPath(); ctx.ellipse(x, at, q, q * 1.35, 0, 0, 7); ctx.fillStyle = '#080a14'; ctx.fill(); }
+  }
+  edge(0); ctx.lineTo(W * 1.02, H + 4); ctx.lineTo(-U * 0.02, H + 4); ctx.closePath(); ctx.fillStyle = '#06070f'; ctx.fill();
+  // seen through its surface, then the line of light
+  ctx.save(); ctx.clip();
+  for (let i = 14; i >= 1; i--) { edge(U * 0.0045 * i); ctx.lineWidth = U * 0.0095 * i; ctx.strokeStyle = 'rgba(38,48,84,0.034)'; ctx.stroke(); }
+  ctx.restore();
+  // wet, not outlined: the light catches it here and there, and slides along as it moves
+  const shine = 0.35 + 0.65 * Math.min(1, mid * 1.6), wet = ctx.createLinearGradient(0, 0, W, 0), [R, G, B] = [0, 2, 4].map((i) => parseInt(tint.replace('#', '').padEnd(6, 'f').slice(i, i + 2), 16) || 0);
+  for (let i = 0; i <= 24; i++) { const q = ((i / 24) * W) / U, v = Math.max(0, 0.5 + 0.5 * Math.sin(q * 9.1 + t * 1.1 + p1) * Math.cos(q * 3.7 - t * 0.7 + p2) + 0.25 * Math.sin(q * 23 - t * 2 + p0)); wet.addColorStop(i / 24, `rgba(${R},${G},${B},${(0.06 + 0.94 * Math.min(1, v * v * 1.5)).toFixed(3)})`); }
+  ctx.globalCompositeOperation = 'screen'; ctx.strokeStyle = wet;
+  for (const [w, a, dy] of [[0.05, 0.045, 0.024], [0.034, 0.06, 0.017], [0.02, 0.09, 0.011], [0.012, 0.16, 0.007], [0.006, 0.55, 0.004]] as const) { ctx.globalAlpha = a * shine; edge(U * dy); ctx.lineWidth = Math.max(1, U * w); ctx.stroke(); }
+  ctx.restore();
+}
+
 /** the panel seen again in the wet ground under it: upside down, broken by the water, gone a little further. `src`: the panel alone on nothing */
 export function drawWet(ctx: Ctx, src: HTMLCanvasElement, card: Rect, U: number, t: number, H: number, seed: string) {
   const top = card.y + card.h + U * 0.008, room = Math.min(H - top, card.h * 0.8, U * 0.5);

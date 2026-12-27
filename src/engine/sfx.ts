@@ -149,6 +149,7 @@ function momentSounds(start: number, s: Shot): SfxEvent[] | null {
   if (m?.kind === 'popup') { add(0.12, 'page', 0.9); add(0.85, 'card', 0.5); }
   if (m?.kind === 'saga') { add(0.1, 'whoosh', 0.4); add(SAGA_TIME - 0.75, 'whoosh', 0.55, { each: true }); }
   if (m?.kind === 'souvenir') add(m.at ?? 0, 'whoosh', 0.32);
+  if (m?.kind === 'maree') add(s.duration - 0.06, 'boom', 0.6);
   if (m?.kind === 'loupe') add(stopOf(m, s.duration).found + 0.1, 'swish', 0.5);
   // the light that rises, then the one it hands over to
   if (m?.kind === 'vit' && m.alive?.light !== undefined && m.alive.out && s.duration - m.alive.light > 2) add(s.duration - 2, 'riser', 0.4);

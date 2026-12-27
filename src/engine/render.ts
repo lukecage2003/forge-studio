@@ -2,11 +2,11 @@ import { aloneRect, aloneView, isAlone, trimmed } from './alone';
 import { plainLift, wayTo } from './cases';
 import { arrivesAt, boardAt, boardFloor, CLASH, COUNT, countAt, HEAVY, isBoard, sinceHit, splitAt2, splitTime, TRAVEL, WALL_TIME, wallCards, wallZoom, type Card } from './mix';
 import { drawMosaic, MOSAIC } from './mosaic';
-import { drawColourless, drawGlass, drawHeart, drawLife, drawQuestion, drawSameFace, drawShadow, drawSlant, drawTear, drawThroughEye, drawTorch, drawVote, drawWet, eyeOf, glassOver, pulseAt } from './spectacle';
+import { drawColourless, drawGlass, drawHeart, drawLife, drawQuestion, drawSameFace, drawShadow, drawSlant, drawTear, drawThroughEye, drawTide, drawTorch, drawVote, drawWet, eyeOf, glassOver, pulseAt } from './spectacle';
 import { drawCorridor, drawDominos, drawPopup, drawSaga } from './stage3d';
 import { backAt, loopsBack } from './loop';
 import { memoryAt, RECALL_TIME } from './recall';
-import { cameraTime, COLOUR_TIME, DROP_HIT, FIGURE, isBreaking, keptBy, leapOf, REVEAL_TIME, SAGA_TIME, stillness, stopOf, TITLE_TIME, wordPlace, type Edge, type Figure, type Leap } from './moments';
+import { cameraTime, COLOUR_TIME, DROP_HIT, FIGURE, isBreaking, keptBy, leapOf, REVEAL_TIME, SAGA_TIME, stillness, stopOf, tideAt, TITLE_TIME, wordPlace, type Edge, type Figure, type Leap } from './moments';
 import { drawAir, drawClash, drawCracks, drawDrop, drawFigure, drawInk, drawShards, drawSolidWord, drawTitle, drawTrail, drawWord, edgeOf, featherEdge, figureIn, jolt, leapTime, noiseTime, ONE, wordBox } from './momentsDraw';
 import { OPENING } from './alternate';
 import { coverFor, drawCover } from './coverShot';
@@ -3307,15 +3307,18 @@ export function createRenderer(W: number, H: number): Renderer {
       const sameShot = prev.kind === 'shot' && prev.ts.shot.id === shot.id;
       // a camera gliding over the page would show the panels in between: a plain cut instead
       const noGlide = shot.transition === 'glide' && isAlone(project, shot);
-      const inTrans = shot.transition !== 'cut' && !noGlide && local < td && !sameShot && prev.kind !== 'empty';
+      // the ink that has swallowed the shot before goes down over this one: nothing else joins them
+      const at0 = timed.indexOf(cur.ts), tide = at0 >= 0 ? tideAt(timed, at0, t) : null, drowned = at0 > 0 && timed[at0 - 1].shot.stage?.moment?.kind === 'maree';
+      const inTrans = shot.transition !== 'cut' && !noGlide && !drowned && local < td && !sameShot && prev.kind !== 'empty';
       const rtl = project.readingOrder === 'rtl';
       const prevShot = prev.kind === 'shot' ? prev.ts.shot : null;
       const glideOk = shot.transition === 'glide' && !noGlide && prevShot?.pageId && prevShot.pageId === shot.pageId
         && effectiveLayout(shot, !!project.aroll) === 'full' && effectiveLayout(prevShot, !!project.aroll) === 'full';
 
       if (!inTrans) {
-        renderShot(ctx, project, cur.ts, t, face, segs, glideOk ? td : 0);
+        renderShot(ctx, project, cur.ts, t, face, segs, glideOk && !drowned ? td : 0);
         remember(ctx, project, cur.ts, t, face, segs);
+        if (tide) drawTide(ctx, W, H, tide.k, t, tones?.light ?? groundOf(project).tint, (tide.down ? timed[at0 - 1] : cur.ts).shot.id, tide.down);
         overlays(ctx, project, t, total, cur);
         return;
       }
