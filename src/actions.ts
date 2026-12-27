@@ -1101,6 +1101,16 @@ export async function toggleLoopBack() {
   toast('La dernière seconde revient à l’image du début : sur TikTok, on ne voit pas où la vidéo recommence.');
 }
 
+/** the characters speak with a voice of their own when their balloon is read (engine/castVoice), or not */
+export async function toggleCastVoices() {
+  const C = await import('./engine/castVoice'), p = getState().project, on = !p.castVoices?.on;
+  if (!on) { update((x) => ({ ...x, castVoices: { on: false, by: x.castVoices?.by ?? {} } })); toast('Voix des personnages enlevées : ta voix partout.'); return; }
+  const next = { ...p, castVoices: { on: true, by: p.castVoices?.by ?? {} } }, l = C.castLines(next), known = l.filter((q) => q.voice);
+  if (!l.length) { toast('Voix des personnages : dans cette vidéo, ta voix ne lit aucune bulle.', 'error'); return; }
+  update(() => next);
+  const who = [...new Map(known.flatMap((q) => (q.who ? [[q.who, C.CAST_VOICES[q.voice!].label] as const] : []))).entries()].slice(0, 4).map(([n, v]) => `${n} (${v.toLowerCase()})`);
+  toast(known.length ? `Voix des personnages : ${who.join(', ')}. Clic droit sur la case, « Voix du personnage », pour changer.` : `${l.length} bulle${l.length > 1 ? 's' : ''} lue${l.length > 1 ? 's' : ''}, mais Forge ne sait pas qui parle : clic droit sur la case, « Voix du personnage ».`);
+}
 /** the names of the heroes at their first appearance (engine/heroNames), or not */
 export async function toggleHeroNames() {
   const N = await import('./engine/heroNames'), p = getState().project;

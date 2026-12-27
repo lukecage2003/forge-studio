@@ -8,6 +8,8 @@ import { harmonize, measurePage } from './color';
 import { sourceAudio } from './audioCheck';
 import { canLoopBack, loopsBack, withLoopBack } from './loop';
 import { seenBefore } from '../lib/seenPanels';
+import { flatIn } from '../lib/voiceTune';
+import { flatText } from './melody';
 import { renewed } from './seenPanels';
 import { withStagedFinish } from './staging';
 import { layoutShots, videoDuration } from './timeline';
@@ -16,7 +18,7 @@ import { lostLetters, plainLetter, relettered } from './glyphs';
 import { directSequences, motionClash, variety } from './director';
 import { holdFor, HOLD_KIND_FR } from './hold';
 import type { SeqType } from './director';
-import { narration } from './narration';
+import { narration, narrationWords } from './narration';
 import { tooFastToRead } from './readTime';
 import { travels } from './filmed';
 import { buildSubtitles, timelineWords } from './auto';
@@ -92,6 +94,9 @@ export function checkProject(p: Project): Issue[] {
     if (a.lowLevel) out.push({ level: 'warn', text: `Voix enregistrée bas dans ${src.name} (${a.speechDb.toFixed(0)} dB) : le nettoyage la remonte, mais le souffle monte avec.` });
     if (a.noisy) out.push({ level: 'warn', text: `Bruit de fond élevé dans ${src.name} (voix ${(a.speechDb - a.noiseDb).toFixed(0)} dB au-dessus du fond) : active la réduction de bruit (Export → Voix).` });
   }
+
+  // the melody of the voice: only the speaker can give it back
+  { const f = flatIn(p); if (f) out.push({ level: 'warn', at: f.s, text: flatText({ ...f.flat, s: f.s, e: f.e }, narrationWords(p)) }); }
 
   // shots too short to be read
   const short = timed.filter((t) => t.shot.pageId && t.shot.duration < 0.7 && !t.shot.match);

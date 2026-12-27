@@ -14,7 +14,7 @@ import { comicNames } from '../engine/lexicon';
 import { hasGoogle } from '../engine/google';
 import { layoutShots } from '../engine/timeline';
 import { play, seek } from '../engine/transport';
-import { PAGE_KINDS, type AudioKind, type Motion, type OverlayPlace, type PageKind, type Pointed, type Shot, type Transition } from '../types';
+import { PAGE_KINDS, type AudioKind, type Motion, type OverlayPlace, type PageKind, type Pointed, type Project, type Shot, type Transition } from '../types';
 import { pick } from './commands';
 import { voiceSpeedOf } from '../engine/voiceSpeed';
 import { setVoiceSpeed } from './voiceSpeed';
@@ -26,6 +26,7 @@ import { uid } from './util';
 import { toast } from '../components/Toast';
 import { inPcApp } from './pcApp';
 import { tidy, type MenuEntry, type MenuItem } from './menu';
+import { CAST_VOICE_IDS, CAST_VOICES, castLines, speakerOf, withCastVoice, type CastVoice } from '../engine/castVoice';
 
 /**
  * WHAT A RIGHT CLICK OFFERS, element by element. Every entry runs an action that already exists elsewhere in
@@ -120,6 +121,10 @@ function drawing(s: Shot): MenuItem[] {
   return [{ label: 'Dessiner sur l’image', title: 'Un trait fait main, au mot que tu dis à cet instant', items: [{ label: 'Entourer', run: take('cercle') }, { label: 'Montrer d’une flèche', run: take('fleche') }, { label: 'Souligner', run: take('trait') }, ...(s.point?.length ? [{ label: 'Effacer les traits de ce plan', run: () => update((p) => withoutMarks(p, s)) }] : [])] }];
 }
 
+function castItems(p: Project, s: Shot): MenuItem[] {
+  const now = p.castVoices?.on ? castLines(p).find((l) => l.shot === s.id)?.voice ?? null : null, set = (v: CastVoice | null) => () => update((x) => withCastVoice(x, s.id, v));
+  return [{ label: 'La tienne', checked: !now, run: set(null) }, '-', ...CAST_VOICE_IDS.map((v) => ({ label: CAST_VOICES[v].label, title: CAST_VOICES[v].desc, checked: now === v, run: set(v) }))];
+}
 export function shotMenu(id: string): MenuItem[] {
   const { project: p, ui } = getState();
   const i = p.shots.findIndex((s) => s.id === id), s = p.shots[i], at = layoutShots(p).find((t) => t.shot.id === id);
@@ -130,6 +135,7 @@ export function shotMenu(id: string): MenuItem[] {
     !!s.pageId && ui.mode !== 'cut' && { label: 'Voir la case dans sa planche', run: () => setUI({ mode: 'cut', activePageId: s.pageId }) },
     '-',
     !!s.match?.altPanels?.length && { label: 'Essayer une autre case', title: 'La prochaine case proposée pour cette phrase', run: swapAlternative },
+    !!s.match?.heard && { label: `Voix du personnage${speakerOf(s) ? ` (${speakerOf(s)})` : ''}`, title: 'Quand ta voix lit cette bulle', items: castItems(p, s) },
     !!p.staging && !p.aroll && { label: 'Deux montages de ce passage…', title: 'Le tien et un autre, côte à côte, sur la même voix : tu gardes le meilleur', run: () => setUI({ twoCuts: at.start + 0.05 }) },
     !!s.match && s.match.conf < 0.5 && { label: 'C’est la bonne case', run: () => confirmMatch(id) },
     ...(s.pageId ? [

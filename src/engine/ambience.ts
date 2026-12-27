@@ -26,22 +26,29 @@ export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];
 const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’'-]/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ')} `;
 export const placeOf = (text: string): PlaceId | null => { const t = plain(text); return PLACE_IDS.find((k) => PLACES[k].says.test(t) && !PLACES[k].not?.test(t)) ?? null; };
 
-export interface Bed { place: PlaceId; start: number; end: number }
-/** how long a place is still heard after the sentence that names it, when no other one comes */
-const HOLD = 5;
+export interface Bed { place: PlaceId; start: number; end: number; /** from there on it is only a background: the place was not named again */ soft?: number }
+/** how long a place is still heard after the sentence that names it, when the story is not in it; and the longest a place lasts without being named again */
+const HOLD = 5, STAY = 45;
+/** somebody is there: « dans la grotte », « sur le toit », not « une planète apparaît » */
+const INTO = / (dans|sur|sous|a|au|aux|vers|devant|derriere|pres|jusqu|au milieu|au coeur|au fond|in|inside|into|on|onto|at|under|beneath|through|across)( (de|du|des|d|l|la|le|les|un|une|ce|cet|cette|ces|son|sa|ses|leur|leurs|the|a|an|this|that|his|her|their|its|of))* ([a-z0-9]+ )?$/;
+/** the story leaves: another moment, another place */
+const LEAVES = / (plus tard|le lendemain|la veille|pendant ce temps|au meme moment|ailleurs|quitt\w*|s enfui\w*|s echapp\w*|sort|sortent|repart\w*|rentr\w* (chez|a)|de retour|il y a \w+ ans|des annees|une semaine|autrefois|later|the next (day|morning|week|year)|meanwhile|elsewhere|leaves?|left|escap\w+|back (home|at|in|to)|years (ago|before|later)|long ago) /;
+/** the story is in this place, it does not only speak of it */
+export function staysIn(text: string, place: PlaceId): boolean { const t = plain(text), re = new RegExp(PLACES[place].says.source, 'g'); for (let m = re.exec(t); m; m = re.exec(t)) { if (INTO.test(t.slice(0, m.index + 1))) return true; re.lastIndex = m.index + 1; } return false; }
 /** the places of the story, in time: at least four seconds each, never two at once */
 export function bedsOf(p: Project): Bed[] {
   if (!p.ambience?.on || !layoutShots(p).length && !p.aroll) return [];
   const S = narration(p).sentences, end = videoDuration(p), out: Bed[] = [];
   S.forEach((s, i) => {
     const place = placeOf(s.text), last = out[out.length - 1];
-    if (!place) return;
-    const next = S[i + 1]?.s ?? end, till = Math.min(end, next + HOLD);
-    if (last && last.place === place && s.s - last.end < 6) { last.end = till; return; }
-    if (last && last.end > s.s) last.end = s.s;
-    out.push({ place, start: Math.max(0, s.s - 0.4), end: till });
+    // the story went on without naming a place: it is still there, until it says it leaves
+    if (!place) { if (last && last.end > s.s && (LEAVES.test(plain(s.text)) || /\?["”»)]?$/.test(s.text) && i >= S.length - 2)) { last.end = s.s; if (last.soft !== undefined && last.soft > last.end - 5) delete last.soft; } return; }
+    const next = S[i + 1]?.s ?? end, here = staysIn(s.text, place), short = Math.min(end, next + HOLD), till = here ? Math.min(end, next + STAY) : short;
+    if (last && last.place === place && s.s - last.end < 6) { last.end = Math.max(till, last.end); if (last.end - short > 5) last.soft = short; else delete last.soft; return; }
+    if (last && last.end > s.s) { last.end = s.s; if (last.soft !== undefined && last.soft > last.end - 5) delete last.soft; }
+    out.push({ place, start: Math.max(0, s.s - 0.4), end: till, ...(till - short > 5 ? { soft: short } : {}) });
   });
-  return out.filter((b) => b.end - b.start >= 3).map((b) => ({ ...b, start: +b.start.toFixed(3), end: +b.end.toFixed(3) }));
+  return out.filter((b) => b.end - b.start >= 3).map((b) => ({ ...b, start: +b.start.toFixed(3), end: +b.end.toFixed(3), ...(b.soft !== undefined ? { soft: +b.soft.toFixed(3) } : {}) }));
 }
 
 const SECONDS = 9, FADE = 1.2;
@@ -102,12 +109,12 @@ export function scheduleBeds(ctx: BaseAudioContext, dest: AudioNode, p: Project,
   for (const b of bedsOf(p)) {
     const end = Math.min(b.end, until);
     if (end <= t0 || b.start >= until) continue;
-    const src = ctx.createBufferSource(), g = ctx.createGain(), full = LEVEL * vol * PLACES[b.place].gain, f = Math.min(1.1, (b.end - b.start) / 3), at = (t: number) => full * Math.max(0, Math.min(1, (t - b.start) / f, (b.end - t) / f));
+    const src = ctx.createBufferSource(), g = ctx.createGain(), full = LEVEL * vol * PLACES[b.place].gain, f = Math.min(1.1, (b.end - b.start) / 3), low = b.soft ?? Infinity, at = (t: number) => full * Math.max(0, Math.min(1, (t - b.start) / f, (b.end - t) / f)) * (1 - 0.4 * Math.min(1, Math.max(0, (t - low) / 3)));
     src.buffer = bufferOf(ctx, b.place); src.loop = true;
     const from = Math.max(b.start, t0);
     // the value too: between two samples the source can begin before its first instruction, at full volume (one click)
     g.gain.value = at(from); g.gain.setValueAtTime(at(from), T0 + from - t0);
-    for (const t of [b.start + f, b.end - f, b.end]) if (t > from) g.gain.linearRampToValueAtTime(at(t), T0 + t - t0);
+    for (const t of [b.start + f, ...(b.soft !== undefined ? [b.soft, b.soft + 3] : []), b.end - f, b.end]) if (t > from) g.gain.linearRampToValueAtTime(at(t), T0 + t - t0);
     src.connect(g); g.connect(dest);
     src.start(T0 + from - t0, (from - Math.round(b.start * ctx.sampleRate) / ctx.sampleRate + SECONDS) % SECONDS); src.stop(T0 + end - t0);
     nodes.push(src);

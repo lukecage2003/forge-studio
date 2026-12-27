@@ -470,6 +470,8 @@ export interface Project {
   subject?: 'recit' | 'explication' | 'theorie' | 'portrait';
   /** « Trois versions » (engine/cuts): which version each part of the story comes from */
   takes?: { pick: ('calme' | 'nerveuse' | 'spectaculaire')[] };
+  /** the characters' own voices when their balloon is read (engine/castVoice); absent: the narrator's */
+  castVoices?: { on: boolean; /** by name; null = the narrator's */ by: Record<string, import('./engine/castVoice').CastVoice | null> };
   /** place sounds under the voice (engine/ambience); absent (older edits): none */
   ambience?: { on: boolean; volume?: number };
   /** automatic sound design: whooshes on transitions, impacts on splashes */

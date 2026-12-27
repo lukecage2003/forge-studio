@@ -121,8 +121,10 @@ function under(x: Float32Array, sr: number, f: number): Float32Array {
 }
 
 /** the take in another voice: same length, same words at the same times */
-export function disguise(ch: Float32Array[], sr: number, kind: Disguise): Float32Array[] {
-  const { pitch, timbre } = DISGUISES[kind], n = ch[0]?.length ?? 0;
+export const disguise = (ch: Float32Array[], sr: number, kind: Disguise): Float32Array[] => reshape(ch, sr, DISGUISES[kind]);
+/** another height and another throat (engine/castVoice too) */
+export function reshape(ch: Float32Array[], sr: number, { pitch, timbre }: { pitch: number; timbre: number }): Float32Array[] {
+  const n = ch[0]?.length ?? 0;
   if (n < sr * 0.1) return ch.map((c) => c.slice());
   const mono = ch.length === 1 ? ch[0] : Float32Array.from(ch[0], (_, i) => ch.reduce((s, c) => s + c[i], 0) / ch.length);
   const f0 = pitchTrack(mono, sr), marks = marksOf(mono, sr, f0), up = 2 ** (pitch / 12), hiss = timbre ** 0.3;

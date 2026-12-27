@@ -69,7 +69,8 @@ export function Preview() {
   const denoise = project.mix?.denoise ?? 'auto';
   const voiceIds = [project.aroll?.mediaId, ...project.audio.filter((a) => a.kind === 'voice').map((a) => a.mediaId)].filter(Boolean).join(',');
   const voiceMode = `${denoise}:${project.mix?.voice ?? ''}:${project.mix?.voiceClean}:${project.mix?.disguise ?? ''}`;
-  useEffect(() => { if (voiceIds) void import('../engine/audio').then((m) => m.prepareVoices(project)); }, [voiceIds, voiceMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  const castMode = project.castVoices?.on ? JSON.stringify(project.castVoices.by) + project.shots.map((s) => s.match?.heard?.voice ?? '').join() + project.audio.map((a) => (a.kind === 'voice' ? `${a.start}:${a.offset}` : '')).join() : '';
+  useEffect(() => { if (voiceIds) void import('../engine/audio').then((m) => m.prepareVoices(project)); }, [voiceIds, voiceMode, castMode]); // eslint-disable-line react-hooks/exhaustive-deps
   // so are the passages where the drums stop: known only once the moments and the music are
   const dry = useMemo(() => project.shots.map((s) => s.stage?.moment?.drums ?? '').join('|') + project.audio.filter((a) => a.kind === 'music').map((a) => `${a.mediaId}${a.start}${a.offset}`).join(), [project.shots, project.audio]);
   useEffect(() => { void import('../engine/audio').then((m) => m.prepareBreaks(project)); }, [dry]); // eslint-disable-line react-hooks/exhaustive-deps

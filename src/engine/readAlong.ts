@@ -11,7 +11,7 @@ import { narration } from './narration';
  * 2. `readTimes`: when each is said, also when the voice says it in another language (French over an English page);
  * 3. `readingFor`: the list of each shot that shows it, in page pixels and in seconds of the shot.
  */
-export interface Heard { pageId: string; /** the words of the voice that repeat the balloon */ said: string; words: ({ t: string } & Rect)[]; /** the lightest colour there (paper, or white letters on black): what the light must stand out on */ light?: string; /** switched off by hand */ off?: true }
+export interface Heard { pageId: string; /** the words of the voice that repeat the balloon */ said: string; words: ({ t: string } & Rect)[]; /** the lightest colour there (paper, or white letters on black): what the light must stand out on */ light?: string; /** switched off by hand */ off?: true; /** the voice of this balloon, when nobody is known to say it (engine/castVoice) */ voice?: import('./castVoice').CastVoice | null }
 export interface ReadWord extends Rect { s: number; e: number }
 
 const plain = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/œ/g, 'oe').replace(/[^a-z0-9]/g, '');
