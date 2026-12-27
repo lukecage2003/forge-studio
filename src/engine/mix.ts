@@ -48,7 +48,7 @@ export interface Mix {
   /** « pile »: the panels fall with all their weight */
   heavy?: true;
   /** « plein », in a story told simply (engine/alternate): on the whole screen at once, opened from its frame, or already there */
-  screen?: 'large' | 'opens' | 'stays' | /** the first picture of the video: already large on its first frame */ 'first'; /** the camera it was given: another one now, and the user's hand is on it */ cam?: string; /** nearly still, for the words to keep off what is written in the drawing */ calm?: true; /** seconds into the shot where its blow falls (its start when absent) */ hit?: number; /** …in a silence of the voice: it can be loud */ quiet?: true; /** a whole page on the screen: the panel the camera then dives on */ to?: Rect;
+  screen?: 'large' | 'opens' | 'stays' | /** the first picture of the video: already large on its first frame */ 'first'; /** the camera it was given: another one now, and the user's hand is on it */ cam?: string; /** nearly still, for the words to keep off what is written in the drawing */ calm?: true; /** seconds into the shot where its blow falls (its start when absent) */ hit?: number; /** « opens »: seconds it waits in its frame first (engine/grand) */ opensAt?: number; /** its own camera, before it went on from where a great moment ends (engine/grand) */ prior?: { path: CamKey[]; cam?: string }; /** …in a silence of the voice: it can be loud */ quiet?: true; /** a whole page on the screen: the panel the camera then dives on */ to?: Rect;
   /** « vote »: the voice is silent so long for it, at the end of the shot (engine/pauses) */
   pause?: { at: number; d: number };
   /** the shot as it was, to go back to the panel alone */

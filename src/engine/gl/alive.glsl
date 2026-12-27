@@ -15,6 +15,8 @@ uniform float flow, sparkK, line, blink, talk, punch, passing, lampK, lampAt; //
 uniform vec3 sparkTint, lamp, fist; // fist: middle, reach
 uniform vec4 spark, mouth, lids;    // spark: middle, way; mouth: middle, half size
 uniform vec2 way;
+// a great moment (engine/grand): the figure comes forward, the blast blows what floats away from the light, and the figure is given in the fourth channel
+uniform float near, blow, mask;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -94,6 +96,7 @@ vec2 floats(vec2 uv) {
     float s = m.g, f = s * sqrt(s), ph = 6.2832 * (t * 0.37 - s * 0.34) + 1.3 * noise(q * size * 1.2 + seed);
     vec2 n = m.ba * 2.0 - 1.0;
     q = uv - (n * (sin(ph) + 0.22 * f * sin(ph * 2.13 + 1.3)) + vec2(n.y, -n.x) * 0.25 * cos(ph * 0.6)) * wind * reach * f * gust * rim(uv) / size;
+    if (blow > 0.0) { vec2 a = (uv - sun) * size; q -= (a / max(length(a), 1e-3) * 1.15 + n * 0.5 * sin(t * 31.0 - s * 9.0)) * blow * reach * f * rim(uv) / size; }
   }
   return q;
 }
@@ -101,6 +104,7 @@ float solid(vec2 uv) { return max(texture(under, uv).a, texture(loose, uv).a); }
 
 void main() {
   vec2 uv = mix(crop.xy, crop.zw, v), qb = body(uv);
+  if (near != 0.0) { vec2 foot = vec2(0.5, 1.06); qb = foot + (qb - foot) / (1.0 + near); }
   vec2 far = (uv - 0.5) * 0.976 + 0.5 + cam * 0.55 / size;
   // nobody cut out: a face still blinks and speaks on the scenery itself
   vec2 qf = speaks(lidded(qb)), qs = speaks(lidded(far));
@@ -181,5 +185,5 @@ void main() {
   // out of the dark, the brightest first; and into the light
   if (rise < 1.0) c = max(c - (1.0 - rise) * 0.55, 0.0) * smoothstep(0.0, 1.0, rise * 1.15);
   if (burst > 0.0) { float b = clamp(burst * 1.25 - 0.25 * length((uv - sun) * size) * (1.0 - burst), 0.0, 1.0); c = mix(c * (1.0 + 2.6 * b), vec3(1.0, 0.99, 0.95), smoothstep(0.08, 0.92, b)); }
-  o = vec4(clamp(c, 0.0, 1.0), 1.0);
+  o = vec4(clamp(c, 0.0, 1.0), mask > 0.5 ? fig : 1.0);
 }

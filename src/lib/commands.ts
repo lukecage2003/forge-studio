@@ -50,6 +50,7 @@ export function commands(): Cmd[] {
     })),
     { id: 'alterner', studios: ['editing', 'finishing'], label: 'Montage simple : alterner cases encadrées et plein écran', group: 'Montage', run: () => import('../actions').then((m) => m.setEffects('simple')) },
     { id: 'melange', studios: ['editing', 'finishing'], label: 'Mélanger les styles de cases (tous les effets)', group: 'Montage', run: () => import('../actions').then((m) => m.setEffects('riches')) },
+    { id: 'grands', studios: ['editing', 'finishing'], label: 'Grands moments : ouvrir la case en plein écran sur les mots forts', group: 'Montage', run: () => import('../actions').then((m) => m.setGrands(true)) },
     { id: 'export', studios: ['publishing','finishing'], label: 'Exporter la vidéo', group: 'Montage', run: () => setUI({ exportOpen: true }) },
     { id: 'play', label: 'Lecture / pause', group: 'Montage', keys: 'Espace', run: toggle },
     { id: 'undo', label: 'Annuler', group: 'Montage', keys: 'Ctrl Z', run: undo },

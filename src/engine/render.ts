@@ -9,6 +9,7 @@ import { memoryAt, RECALL_TIME } from './recall';
 import { cameraTime, COLOUR_TIME, DROP_HIT, FIGURE, isBreaking, keptBy, leapOf, REVEAL_TIME, SAGA_TIME, stillness, stopOf, tideAt, TITLE_TIME, wordPlace, type Edge, type Figure, type Leap } from './moments';
 import { drawAir, drawClash, drawCracks, drawDrop, drawFigure, drawInk, drawShards, drawSolidWord, drawTitle, drawTrail, drawWord, edgeOf, featherEdge, figureIn, jolt, leapTime, noiseTime, ONE, wordBox } from './momentsDraw';
 import { OPENING } from './alternate';
+import { GRAND_TIME } from './grand';
 import { coverFor, drawCover } from './coverShot';
 import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
 import { holdTable, lookOf } from './attention';
@@ -25,7 +26,7 @@ import { personMask } from './segment';
 import { faceAt } from './faces';
 import { layersFor, softOf, type Layers } from './layers';
 import { pinsOf, reliefAt } from './relief';
-import { aliveFor, drawAlive } from './aliveShot';
+import { aliveFor, drawAlive, drawGrand } from './aliveShot';
 import { drawWake, sleepers, wakings, type Waking } from './wake';
 import { deepFor, drawDeep, orbit } from './deep';
 import { emphasisAt } from './emphasis';
@@ -527,7 +528,7 @@ function blowOf(project: Project, prev: Shot | null, W: number, H: number): { x:
 }
 
 /** the share of the frame a panel takes on the channel's ground: a strong moment grows to the whole of it, at once */
-const cardOf = (shot: Shot, p: number) => (!shot.stage?.full ? CARD : shot.stage.mix?.screen === 'stays' || shot.stage.mix?.screen === 'first' ? 1 : lerp(CARD, 1, EASE.enter(clamp((p * shot.duration) / (shot.stage.mix?.screen === 'opens' ? OPENING : 0.28), 0, 1))));
+const cardOf = (shot: Shot, p: number) => (!shot.stage?.full ? CARD : shot.stage.mix?.screen === 'stays' || shot.stage.mix?.screen === 'first' ? 1 : lerp(CARD, 1, EASE.enter(clamp((p * shot.duration - (shot.stage.mix?.opensAt ?? 0)) / (shot.stage.mix?.opensAt !== undefined ? GRAND_TIME.open : shot.stage.mix?.screen === 'opens' ? OPENING : 0.28), 0, 1))));
 /** the part of the page a panel shows at one moment of its shot (page px): what the moments are measured on (engine/momentsSettle) */
 export function cardAt(project: Project, shot: Shot, p: number, W: number, H: number): { view: Rect; card: Rect } {
   const v = fullView(project, shot, p, W / H), h = v.vw * (H / W), k = project.background === 'chaine' && shot.stage?.plain ? cardOf(shot, p) : 1, r = trimmed(project, shot, (1 - k) / (1 - CARD));
@@ -2831,7 +2832,7 @@ export function createRenderer(W: number, H: number): Renderer {
           layers = { L, dx: dir[0] * A, dy: dir[1] * A, s: 1 + (m === 'zoom-out' ? 0.006 : L.redrawn ? 0.024 : 0.014) * env };
         }
         // what the picture does when the story asks for more (engine/moments); nothing moves any more once everything is suspended
-        const mo = !override && shot.stage?.plain && !shot.stage.mix ? shot.stage.moment : undefined, now = mo?.still ? Math.min(local, shot.duration - mo.still) : local;
+        const mo = !override && shot.stage?.plain && (!shot.stage.mix || shot.stage.moment?.kind === 'grand') ? shot.stage.moment : undefined, now = mo?.still ? Math.min(local, shot.duration - mo.still) : local;
         const solo = () => { if (project.background === 'chaine') channelGround(ctx, project, full); else if (!bare) { ctx.fillStyle = PLAIN; ctx.fillRect(0, 0, W, H); } }, hues = tones ?? shadesOf(project.accent), mk = !override && shot.stage?.plain ? shot.stage.mix?.kind : undefined;
         // a scene in space comes first, until `until`: the camera ends on the panel, and the shot as it is filmed comes through
         const arrive = (until: number, draw: () => boolean): boolean => {
@@ -2914,9 +2915,9 @@ export function createRenderer(W: number, H: number): Renderer {
         const onPage = (c: Ctx, draw: () => void) => { c.save(); c.translate(W / 2, H / 2); c.scale(kk1, kk1); c.translate(-view.cx, -view.cy); draw(); c.restore(); };
         const inked = mo?.ink !== undefined && now >= mo.ink, tint1 = groundOf(project).tint;
         if (inked) { onGround(); onPage(ctx, () => drawInk(ctx, card1, U1 / kk1, now - mo!.ink!, shot.duration - local, tint1, shot.id)); }
-        const pg0 = project.pages.find((g) => g.id === shot.pageId), deep = mo?.kind === 'relief' ? deepFor(project, shot) : null, lives = mo?.kind === 'vit' ? aliveFor(project, shot) : null;
+        const pg0 = project.pages.find((g) => g.id === shot.pageId), deep = mo?.kind === 'relief' ? deepFor(project, shot) : null, lives = mo?.kind === 'vit' || mo?.kind === 'grand' ? aliveFor(project, shot) : null;
         const act = acts && acts.f && acts.since > 0 ? acts : undefined, words = act && (mo!.kind === 'mot' || mo!.kind === 'mot3d'), hollow = act && (mo!.kind === 'sort' || words);
-        const inside: PanelOpts['inside'] = hollow ? { L: act!.L, rect: act!.r } : act && mo!.kind === 'trainee' ? { L: act.L, rect: act.r, figure: true, between: (c) => drawTrail(c, act.L, act.r, card1, trailSide(project, shot, act.f!, act.r), act.since, ONE, tint1) } : lives ? { rect: shot.rect, between: (c) => drawAlive(c, project, shot, lives, now, card1, kk1) } : deep ? { rect: shot.rect, between: (c) => drawDeep(c, deep, shot.rect, orbit(p, hashSeed(shot.id) % 2 ? 1 : -1)) } : mo?.air ? { rect: clipR, between: (c) => drawAir(c, mo.air!, card1, U1 / kk1, clock, clamp(now / 0.5, 0, 1), shot.id) } : undefined;
+        const inside: PanelOpts['inside'] = hollow ? { L: act!.L, rect: act!.r } : act && mo!.kind === 'trainee' ? { L: act.L, rect: act.r, figure: true, between: (c) => drawTrail(c, act.L, act.r, card1, trailSide(project, shot, act.f!, act.r), act.since, ONE, tint1) } : mo?.kind === 'grand' ? { rect: shot.rect, between: (c) => drawGrand(c, project, shot, lives, now, card1, kk1) } : lives ? { rect: shot.rect, between: (c) => drawAlive(c, project, shot, lives, now, card1, kk1) } : deep ? { rect: shot.rect, between: (c) => drawDeep(c, deep, shot.rect, orbit(p, hashSeed(shot.id) % 2 ? 1 : -1)) } : mo?.air ? { rect: clipR, between: (c) => drawAir(c, mo.air!, card1, U1 / kk1, clock, clamp(now / 0.5, 0, 1), shot.id) } : undefined;
         // the edges of the card close in behind the figure, which stays where it is drawn
         const leap = hollow && !words ? leapOf(card1, act!.r, { x: view.cx - view.vw / 2, y: view.cy - H / kk1 / 2, w: view.vw, h: H / kk1 }, act!.f!, keptBy(pg0, act!.f!, act!.r)) : null, came = leap ? leapTime(act!.since, shot.duration - local) : 0;
         const closed = leap ? { x: lerp(card1.x, leap.cut.x, came), y: lerp(card1.y, leap.cut.y, came), w: lerp(card1.w, leap.cut.w, came), h: lerp(card1.h, leap.cut.h, came) } : undefined;

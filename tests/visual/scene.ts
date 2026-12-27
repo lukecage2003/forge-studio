@@ -315,7 +315,7 @@ export async function renderBlue(): Promise<Record<string, string>> {
 
 /** the strong pictures: one panel that lives, a panel that gives way to the next, several panels together (engine/spectacle, stage3d, mix, mosaic) */
 export async function renderSpectacle(): Promise<Record<string, string>> {
-  const [{ BLUE }, { withTouch }, { withMomentAt, withStyle }, { ensure3D }, { alternate }] = await Promise.all([import('../../src/engine/shades'), import('../../src/engine/moments'), import('../../src/engine/staging'), import('../../src/engine/scene3d'), import('../../src/engine/alternate')]);
+  const [{ BLUE }, { withTouch }, { withGrandAt, withMomentAt, withStyle }, { ensure3D }, { alternate }] = await Promise.all([import('../../src/engine/shades'), import('../../src/engine/moments'), import('../../src/engine/staging'), import('../../src/engine/scene3d'), import('../../src/engine/alternate')]);
   await ensure3D();
   const s0 = await buildScene({ handheld: 0 }, ['cut']), R: Rect[] = [{ x: 30, y: 30, w: 740, h: 360 }, { x: 30, y: 420, w: 360, h: 360 }, { x: 410, y: 420, w: 360, h: 360 }, { x: 30, y: 810, w: 740, h: 360 }], out: Record<string, string> = {};
   const faces = [{ x: 420, y: 90, w: 190, h: 240, score: 1 }, { x: 120, y: 500, w: 170, h: 220, score: 1 }, { x: 500, y: 500, w: 170, h: 220, score: 1 }, { x: 300, y: 860, w: 190, h: 240, score: 1 }], story = s0.pages.slice(0, 3);
@@ -338,6 +338,9 @@ export async function renderSpectacle(): Promise<Record<string, string>> {
     const simple = { ...q, shots: alternate(q, layoutShots(q), { aspect: W / H, tight: () => Math.min((format === '9:16' ? 1080 : 1920) / 2.2, 800), says: () => new Set(), said: () => '' }, new Set(['n0', 'n2'])) };
     if (simple.shots.map((s) => s.stage?.mix?.screen ?? '-').join() !== '-,opens,-,large') throw new Error('alternance : ' + simple.shots.map((s) => s.stage?.mix?.screen ?? '-').join());
     shoot('simple-encadre', simple, 0, 1.5); shoot('simple-ouvre', simple, 1, 0.2); shoot('simple-plein', simple, 1, 1.6); shoot('simple-traverse', simple, 3, 2.2);
+    // the great moment: the light rises in the frame, then the panel is on the whole screen and one thing happens
+    const big = (act: 'explose' | 'coup' | 'arrive' | 'final') => withGrandAt(q, 'n0', { act, at: 1 });
+    shoot('grand-avant', big('explose'), 0, 0.85); shoot('grand-explose', big('explose'), 0, 1.35); shoot('grand-coup', big('coup'), 0, 1.12); shoot('grand-arrive', big('arrive'), 0, 1.5); shoot('grand-final', big('final'), 0, 2.2);
   }
   return out;
 }
@@ -400,6 +403,12 @@ export async function renderAlive(): Promise<Record<string, string>> {
     // the brow of this drawing would keep its eyes open: here they are asked to close
     M.more!.lids = [!!lids, !!lids];
     const c = paintAlive(M, { ...aliveAt(M, t, 4, cue, null), blink: lids }, W, H)!, copy = sheet(); copy.getContext('2d')!.drawImage(c, 0, 0); out['vivante-' + name] = copy.toDataURL('image/png');
+  }
+  /* the great moment of a living panel: the light behind the figure, the pieces of the scenery in front (engine/grand) */
+  const [{ paintGrand }, { blastAt, joltAt }] = await Promise.all([import('../../src/engine/gl/alive'), import('../../src/engine/grand')]);
+  for (const [name, act, t] of [['explose', 'explose', 0.45], ['arrive', 'arrive', 0.5]] as const) {
+    const blast = blastAt(act, t), c = paintGrand({ alive: { A, L: { ...aliveAt(A, 1 + t, 4, {}, null), rays: 0, dust: 0 } }, w: W, h: H, sun: { x: 0.72, y: 0.3 }, warm: A.warm, blast, jolt: joltAt(blast.shake, 1 + t, 0.4), seed: 0.4 }, W, H, [0, 0, 1, 1])!, copy = sheet();
+    copy.getContext('2d')!.drawImage(c, 0, 0); out['vivante-grand-' + name] = copy.toDataURL('image/png');
   }
   /* a page whose panels wake one after the other */
   const { drawWake, wakings } = await import('../../src/engine/wake'), sheetOf = sheet(360, 480), z = sheetOf.getContext('2d')!, rows = [0, 1, 2].map((i) => ({ x: 12, y: 12 + i * 156, w: 336, h: 144 }));

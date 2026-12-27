@@ -11,14 +11,16 @@
  */
 import type { Page, Project, Rect, Shot, Transition } from '../types';
 import { evalPath } from './camerapath';
+import type { GrandAct } from './grand';
 import { CARD } from './ground';
 import { heroesSaid, shows } from './heroes';
 import { STRESS } from './lettering';
 import { hashSeed } from './rng';
 import { memoryOf, RECALL_TIME, REMINDS, talkOf } from './recall';
+import type { Mix } from './mix';
 import { layoutShots, type TimedShot } from './timeline';
 
-export type MomentKind = 'sort' | 'trainee' | 'bruit' | 'mot' | 'mot3d' | 'titre' | 'numero' | 'relief' | 'ombre' | 'torche' | 'couleur' | 'popup' | 'saga' | 'coeur' | 'loupe' | 'vit' | 'souvenir' | 'maree';
+export type MomentKind = 'sort' | 'trainee' | 'bruit' | 'mot' | 'mot3d' | 'titre' | 'numero' | 'relief' | 'ombre' | 'torche' | 'couleur' | 'popup' | 'saga' | 'coeur' | 'loupe' | 'vit' | 'souvenir' | 'maree' | 'grand';
 export type Edge = 'casse' | 'tremble' | 'doux';
 export type Air = 'pluie' | 'neige' | 'braises';
 /** where the voice is heard (engine/soundStage) */
@@ -43,6 +45,7 @@ export interface Moment {
   alive?: { eyes?: number; light?: number; from?: 'light' | 'dark'; out?: true; taps?: { x: number; y: number }[];
     /** when a fist or a weapon jumps at the screen (s in the shot), and where it was touched; what crosses the panel, touched; a light of the place */ punch?: number; punchAt?: { x: number; y: number }; flyAt?: { x: number; y: number }; lamp?: 'alerte' | 'neon' };
   /** `souvenir` (engine/recall): the shot whose panel comes back for a second */ memory?: string;
+  /** `grand` (engine/grand): the one thing that happens once the panel fills the screen; where its light comes from, when it was touched (page px) */ act?: GrandAct; lightAt?: { x: number; y: number }; /** a great moment was taken away here by hand: Forge lays no other in its place */ never?: true;
   /** the word shown (`mot`, `mot3d`, `titre`) */
   text?: string;
   /** ink thrown behind the panel, seconds in the shot */
@@ -58,12 +61,12 @@ export interface Moment {
   /** chosen by hand: the automatic choice leaves it */
   own?: true;
   /** the shot as it was */
-  was?: { transition: Transition; transitionDur: number; sfx: Shot['sfx']; relief: Shot['relief'] | null; /** the panel grew to the whole frame */ full?: true };
+  was?: { transition: Transition; transitionDur: number; sfx: Shot['sfx']; relief: Shot['relief'] | null; /** the panel grew to the whole frame */ full?: true; /** `grand` gives the shot a camera of its own */ cam?: { path: Shot['path']; shake: number; relief?: Shot['relief']; mix?: Mix; way?: [number, number]; why?: string } };
 }
 
 export const MOMENT_FR: Record<MomentKind | Breaking, string> = {
   sort: 'Le héros sort de sa case', trainee: 'Traînée de vitesse', bruit: 'Le bruit dessiné jaillit', mot: 'Mot géant derrière le héros', mot3d: 'Mot en relief dans la scène', titre: 'Titre rempli par le dessin', numero: 'Le numéro s’ouvre en 3D', relief: 'La case se creuse en relief',
-  ombre: 'L’ombre d’abord', torche: 'La lampe torche', couleur: 'La couleur qui arrive', popup: 'Le livre pop-up', saga: 'La saga vue de loin', coeur: 'Le cœur qui bat', loupe: '« Tu l’as vu ? »', vit: 'La case prend vie', souvenir: '« Souviens-toi » : une case d’avant revient', maree: 'L’encre noire monte et avale la case',
+  ombre: 'L’ombre d’abord', torche: 'La lampe torche', couleur: 'La couleur qui arrive', popup: 'Le livre pop-up', saga: 'La saga vue de loin', coeur: 'Le cœur qui bat', loupe: '« Tu l’as vu ? »', vit: 'La case prend vie', souvenir: '« Souviens-toi » : une case d’avant revient', maree: 'L’encre noire monte et avale la case', grand: 'Grand moment en plein écran',
   eclats: 'La case vole en éclats', tourne: 'La page se tourne', tombe: 'La case tombe de tout son poids', oeil: 'À travers l’œil', dechire: 'La page déchirée', visage: 'Deux époques, un visage',
 };
 export const PLACE_FR: Record<Place, string> = { grotte: 'Ma voix dans une grotte', radio: 'Ma voix à la radio' };
@@ -96,6 +99,8 @@ const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u03
  */
 export function cameraTime(s: Shot, p: number): number {
   const m = s.stage?.moment;
+  // the length of the shot has changed since: the camera still leaves on the word
+  if (m?.kind === 'grand') { const a = s.stage!.mix?.opensAt, k = s.path?.[1]?.t, d = Math.max(0.05, s.duration); if (a === undefined || !k || k >= 1 || Math.abs(a / d - k) < 0.002) return p; const q = Math.min(0.98, a / d); return p < q ? (p / q) * k : k + ((p - q) / (1 - q)) * (1 - k); }
   if (m?.kind === 'loupe') return Math.min(p, (m.at ?? 0) / Math.max(0.05, s.duration));
   if (!m || (m.ramp === undefined && !m.still)) return p;
   const d = Math.max(0.05, s.duration), stop = m.still ? clamp(1 - m.still / d, 0.4, 1) : 1, q = clamp(p / stop, 0, 1);
@@ -310,6 +315,10 @@ export interface Said { w: string; s: number; e: number }
 export interface MomentBy { /** the words of the voice, in order (seconds of the video) */ words: Said[]; aspect: number; says: (text: string) => Set<string>; /** 0 none, 1 a few, 2 more */ level: 0 | 1 | 2; /** panels where a figure could not be cut out (shot ids) */ flat?: ReadonlySet<string> }
 
 const SMALL = new Set('bonjour salut bonsoir hello bienvenue merci video videos alors ainsi apres avant avec avoir bien cela celle celui cette comme dans depuis donc elle elles encore entre etait etre fait faire leur leurs mais meme moins nous parce pendant pour pourtant quand quelque sans sera sont sous tout toute toutes tous tres vers voila votre vous about after again also because been before being could does from have into just more only over some than that their them then there these they this those very what when where which while with would your'.split(' '));
+/** a word as the lists above know it: no accent, no « l’ » */
+export const wordKey = (w: string) => bare(w);
+/** what the great moments listen for (engine/grand) */
+export const WORDS = { BREAK, FALL, BLOW, GONE, COMES, LIFE, POWER };
 const bare = (w: string) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/^(l|d|j|m|t|s|n|c|qu)[’']/, '').replace(/[^a-z0-9-]/g, '');
 /** the word worth writing large in what is said, and when it is said */
 export function strongWord(words: Said[]): { text: string; s: number; score: number } | null {
@@ -346,6 +355,8 @@ export function calm(s: Shot): Shot {
   const m = s.stage?.moment;
   if (!m || !s.stage) return s;
   const { moment: _m, ...stage } = s.stage, w = m.was;
+  // a great moment had taken the camera and the whole screen: both are given back
+  if (w?.cam) { const { mix: _x, full: _f, ...rest } = stage, c = w.cam; return { ...s, path: c.path, shake: c.shake, why: c.why, transition: w.transition, transitionDur: w.transitionDur, sfx: w.sfx, relief: c.relief, stage: { ...rest, ...(w.full ? { full: true as const } : {}), ...(c.mix ? { mix: c.mix } : {}), ...(c.way ? { way: c.way } : {}) } }; }
   return { ...s, stage: { ...stage, ...(w?.full ? { full: true as const } : {}) }, ...(w ? { transition: w.transition, transitionDur: w.transitionDur, sfx: w.sfx, relief: w.relief ?? undefined } : {}) };
 }
 /** the shot with a moment; what it already had is kept beside it */

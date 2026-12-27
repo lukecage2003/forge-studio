@@ -174,7 +174,7 @@ describe('le son qui joue', () => {
   const id = base.shots.find((s, i) => i > 1 && s.stage?.plain && !s.stage.mix && s.duration > 2)!.id;
   it('le cœur seul : tout le reste se tait le temps de la case, et le dernier battement finit avant', () => {
     const x = withMoment(base, id, 'coeur')!, t = at(x, id), plan = stagePlan(x); expect(plan.mute).toEqual([[expect.closeTo(t.start, 2), expect.closeTo(t.end, 2)]]);
-    const beats = plan.events.filter((e) => e.kind === 'heart'); expect(beats.length).toBeGreaterThanOrEqual(2); expect(beats.at(-1)!.t + 0.4).toBeLessThan(t.end + 0.01); expect(stagePlan(base)).toEqual({ mute: [], places: [], events: [] });
+    const beats = plan.events.filter((e) => e.kind === 'heart'); expect(beats.length).toBeGreaterThanOrEqual(2); expect(beats.at(-1)!.t + 0.4).toBeLessThan(t.end + 0.01); expect(stagePlan(base)).toEqual({ mute: [], dips: [], places: [], events: [] });
   });
   it('la voix dans la grotte ou la radio, seulement pendant la case', () => { const x = withTouch(base, id, { place: 'radio' }), t = at(x, id); expect(stagePlan(x).places).toEqual([{ a: expect.closeTo(t.start, 2), b: expect.closeTo(t.end, 2), kind: 'radio' }]); });
   it('un héros, un thème : toujours le même, dans le ton de la musique', () => {

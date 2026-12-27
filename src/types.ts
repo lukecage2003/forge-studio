@@ -423,6 +423,8 @@ export interface Project {
   moments?: 0 | 1 | 2;
   /** « Case par case »: only panels in their frame and on the whole screen (engine/alternate), or every effect; absent: simple for a story */
   effects?: 'simple' | 'riches';
+  /** « Case par case »: true, Forge lays two or three great moments in a short video (engine/grand); false, the user does not want them; absent: an edit made before they existed */
+  grands?: boolean;
   /** episode number in a series (series mode): numbered titles and publication text */
   episode?: number;
   /** the comment this video answers, shown while the first sentence is said (engine/notices) */

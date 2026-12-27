@@ -1,6 +1,7 @@
 import { arrivesAt, dominoHits, landsAt } from './mix';
 import { MOSAIC } from './mosaic';
-import { crossing } from './soundStage';
+import { crossing, phraseStarts } from './soundStage';
+export { phraseStarts };
 import { faint } from './loudness';
 import { lowNote, tuneRate } from './tune';
 import { timeWall, WALL } from './viz/wall';
@@ -124,12 +125,6 @@ function synth(ctx: BaseAudioContext, kind: Kind): AudioBuffer {
 
 export interface SfxEvent { t: number; kind: Kind; gain: number; /** the recorded sound it plays */ sound?: Sound; /** written in the drawing: neither replaced nor counted in the budget of the transitions */ drawn?: boolean; /** paper laid down, barely heard: it takes the place of no other sound */ soft?: boolean; /** one of a series that is seen one by one: never thinned out */ each?: boolean; /** from one ear to the other: -1 left … 1 right, in so many seconds */ pan?: [number, number, number]; }
 
-/** when the voice starts again after a silence (seconds on the timeline) */
-export function phraseStarts(p: Project): number[] {
-  const ws = p.audio.filter((a) => a.kind === 'voice').flatMap((a) => (a.words ?? []).filter((w) => w.s >= a.offset - 0.01 && w.e <= a.offset + a.duration + 0.01).map((w) => ({ s: a.start + w.s - a.offset, e: a.start + w.e - a.offset }))).sort((a, b) => a.s - b.s);
-  return ws.filter((w, i) => !i || w.s - ws[i - 1].e >= 0.12).map((w) => w.s);
-}
-
 /** each blow told is heard on the side of the one who gets it, while his bar goes down (engine/fight) */
 function barHit(start: number, s: Shot): SfxEvent | null {
   const q = s.stage?.bars; if (q?.at === undefined) return null;
@@ -138,6 +133,8 @@ function barHit(start: number, s: Shot): SfxEvent | null {
 /** the sounds of a strong moment (engine/moments), or null: what breaks, what falls, the page that turns; before a blow, what rises stops with the picture, then falls very low */
 function momentSounds(start: number, s: Shot): SfxEvent[] | null {
   const m = s.stage?.moment, k = s.transition, hit = s.sfx === 'impact', td = Math.min(s.transitionDur, s.duration * 0.9), out: SfxEvent[] = [], add = (t: number, kind: Kind, gain: number, o: Partial<SfxEvent> = {}) => out.push({ t: start + t, kind, gain, soft: true, ...o }), across = crossing(s.id), mix = s.stage?.mix, n = mix?.with?.length ?? 0;
+  // the blow of a great moment is recorded, and Forge's own is under it (engine/grandSound)
+  if (m?.kind === 'grand') { const big = m.act === 'explose' || m.act === 'coup'; add(m.at ?? 0, big ? 'impact' : 'boom', big ? (m.act === 'explose' ? 1.15 : 1) : 0.6, { each: true, ...(big ? { sound: SLAM } : {}) }); return out; }
   // a blow passes from one ear to the other
   if (k === 'eclats') { add(0.02, 'glass', 0.8, { pan: across }); add(0, hit ? 'impact' : 'punch', 0.75, { pan: across }); }
   if (k === 'tombe') add(td * DROP_HIT, 'boom', 0.75);
@@ -173,6 +170,7 @@ function momentSounds(start: number, s: Shot): SfxEvent[] | null {
   return out;
 }
 
+const SLAM: Sound = { id: 'cinematic-slam-big', at: 0.011 };
 /** the blow of an opening, alone in a silence of the voice: about as loud as the voice itself */
 const OPENS_LOUD = 5.6;
 export function sfxEvents(p: Project): SfxEvent[] {
@@ -188,7 +186,7 @@ export function sfxEvents(p: Project): SfxEvent[] {
     if (s.sound && p.autoSfx.pack !== 'synth') { ev.push({ t: ts.start + (s.sound.t ?? 0), kind: 'impact', gain: s.sound.gain ?? 0.7, sound: { id: s.sound.id, at: s.sound.at }, drawn: true }); sided(first, ts); continue; }
     if (s.sfx === 'none') { const bar = barHit(ts.start, s); if (bar) ev.push(bar); continue; }
     // the great drawing a video opens on: heard for real where the voice is silent, felt under it otherwise
-    if (s.sfx === 'impact' && s.stage?.mix?.screen === 'first') { const m = s.stage.mix; ev.push({ t: ts.start + (m.hit ?? 0), kind: 'impact', gain: m.quiet ? OPENS_LOUD : 1.4, sound: { id: 'cinematic-slam-big', at: 0.011 } }); continue; }
+    if (s.sfx === 'impact' && s.stage?.mix?.screen === 'first') { const m = s.stage.mix; ev.push({ t: ts.start + (m.hit ?? 0), kind: 'impact', gain: m.quiet ? OPENS_LOUD : 1.4, sound: SLAM }); continue; }
     // a strong moment brings its own sounds, at the instant it is seen
     const own = momentSounds(ts.start, s);
     if (own) { ev.push(...own); sided(first, ts); continue; }

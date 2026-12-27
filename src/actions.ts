@@ -24,6 +24,7 @@ import { PAGE_KINDS, type PageKind } from './types';
 import { panelOf, withFix } from './engine/corrections';
 import { withPanel } from './engine/staging';
 import { alone } from './engine/mix';
+import { calm } from './engine/moments';
 import { uid } from './lib/util';
 import { informative } from './lib/mediaLibrary';
 import { layoutShots } from './engine/timeline';
@@ -771,15 +772,24 @@ export async function prepareMotion(opts: { quiet?: boolean; step?: (i: number, 
 export async function setEffects(effects: 'simple' | 'riches') {
   if (!getState().project.shots.some((s) => s.stage?.plain)) { toast('Choisis d’abord la mise en scène « Case par case ».'); return; }
   const { withMoments, withStyles } = await import('./engine/staging');
-  update((p) => withMoments(withStyles({ ...p, effects })));
-  toast(effects === 'simple' ? 'Montage simple : une case encadrée, une case en plein écran, et rien d’autre (Ctrl+Z pour revenir).' : 'Tous les effets : styles de cases et moments forts, choisis selon l’histoire (Ctrl+Z pour revenir).');
+  update((p) => withMoments(withStyles({ ...p, effects, grands: p.grands ?? true })));
+  toast(effects === 'simple' ? `Montage simple : une case encadrée, une case en plein écran${getState().project.grands === false ? ', et rien d’autre' : ', et quelques grands moments'} (Ctrl+Z pour revenir).` : 'Tous les effets : styles de cases et moments forts, choisis selon l’histoire (Ctrl+Z pour revenir).');
   await prepareMotion({ quiet: true });
 }
 
+/** the two or three great moments of the video (engine/grand), laid by Forge or taken away; those set by hand stay */
+export async function setGrands(on: boolean) {
+  if (!getState().project.shots.some((s) => s.stage?.plain)) { toast('Choisis d’abord la mise en scène « Case par case ».'); return; }
+  const { withGrands } = await import('./engine/staging'), { isGrand } = await import('./engine/grand');
+  update((p) => withGrands({ ...p, grands: on }));
+  const n = getState().project.shots.filter(isGrand).length;
+  toast(on ? (n ? `${n} grand${n > 1 ? 's' : ''} moment${n > 1 ? 's' : ''} : la case s’ouvre en plein écran sur le mot fort (Ctrl+Z pour revenir).` : 'Aucune case ne se prête à un grand moment ici. Clic droit sur une case > Moment fort pour en poser un.') : 'Grands moments retirés, sauf ceux que tu as posés toi-même.');
+  if (on && n) await prepareMotion({ quiet: true });
+}
 /** how many strong moments the edit holds (engine/moments); those set by hand stay, one undo step */
 export async function setMoments(level: 0 | 1 | 2) {
   const { withMoments } = await import('./engine/staging');
-  update((p) => withMoments({ ...p, moments: level, effects: 'riches' }));
+  update((p) => withMoments({ ...p, moments: level, effects: 'riches', grands: p.grands ?? true }));
   toast(level ? 'Moments forts choisis : Forge vérifie que chaque personnage peut bien sortir de sa case.' : 'Moments forts retirés, sauf ceux que tu as choisis toi-même.');
   if (level) await prepareMotion({ quiet: true });
 }
@@ -949,8 +959,10 @@ export function splitAtPlayhead(): boolean {
     const ts = layoutShots(project).find((x) => x.shot.id === sel.id);
     if (!ts || !inside(ts.start, ts.shot.duration)) { toast('Place le curseur dans le plan à couper.', 'error'); return false; }
     const a = t - ts.start;
-    const second: Shot = { ...alone(ts.shot), id: uid('s_'), duration: ts.shot.duration - a, transition: 'cut', ...(ts.shot.start != null ? { start: ts.shot.start + a } : {}) };
-    update((p) => { const i = p.shots.findIndex((x) => x.id === sel.id); const shots = [...p.shots]; shots.splice(i, 1, { ...p.shots[i], duration: a }, second); return { ...p, shots }; });
+    // a great moment stays whole on the first half, or goes
+    const m = ts.shot.stage?.moment, big = m?.kind === 'grand', head = big && (m.at ?? 0) > a - 0.5 ? calm(ts.shot) : null;
+    const second: Shot = { ...alone(big ? calm(ts.shot) : ts.shot), id: uid('s_'), duration: ts.shot.duration - a, transition: 'cut', ...(ts.shot.start != null ? { start: ts.shot.start + a } : {}) };
+    update((p) => { const i = p.shots.findIndex((x) => x.id === sel.id); const shots = [...p.shots]; shots.splice(i, 1, { ...(head ?? p.shots[i]), duration: a }, second); return { ...p, shots }; });
     return true;
   }
   if (sel.kind === 'overlay') {
