@@ -21,7 +21,7 @@ export interface UIState {
   settingsOpen: boolean;
   paletteOpen: boolean;
   /** drawing on the preview: what the next frame dragged there becomes */
-  pen?: import('./types').Pointed['form'] | 'loupe';
+  pen?: import('./types').Pointed['form'] | 'loupe' | 'flotte';
   /** the card of the keyboard shortcuts */
   keysOpen?: boolean;
   channelOpen: boolean;

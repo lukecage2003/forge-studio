@@ -59,7 +59,7 @@ function styles(s: Shot): MenuItem[] {
   return [{ label: 'Style de la case', items: [{ label: 'Case seule', checked: !s.stage.mix, run: () => put(null) }, ...(Object.keys(MIX_FR) as MixKind[]).map((k) => ({ label: MIX_FR[k], checked: s.stage?.mix?.kind === k, run: () => put(k) }))] }];
 }
 const WHY: Record<MixKind, string> = { duo: 'il faut une autre case juste après', pile: 'il faut trois cases différentes à la suite', regard: 'il faut un visage assez grand', detail: 'il faut une case large avec un visage, et deux secondes', plein: 'trop de dessin serait coupé', mur: 'il faut six cases déjà montrées, et deux secondes', rafale: 'il faut quatre cases déjà montrées, et presque deux secondes', suite: 'il faut au moins trois cases différentes à la suite', dominos: 'il faut quatre cases déjà montrées, et deux secondes et demie', couloir: 'il faut cinq cases déjà montrées, et deux secondes et demie', diagonale: 'il faut une autre case juste avant, et deux secondes', vote: 'il faut une autre case avant celle-ci', mosaique: 'il faut huit cases déjà montrées, deux secondes, et la couverture du comics' };
-const NOT: Partial<Record<MomentKind | Breaking, string>> = { bruit: 'aucun bruit dessiné n’y est écrit', torche: 'il faut un visage à éclairer', saga: 'il faut au moins trois numéros dans la vidéo, et trois secondes', popup: 'elle est trop large pour tenir debout', oeil: 'il faut un visage assez grand dans la case d’avant, montrée seule', visage: 'il faut un visage net dans les deux cases, montrées seules', loupe: 'la voix ne s’arrête pas dans ce plan' };
+const NOT: Partial<Record<MomentKind | Breaking, string>> = { vit: 'il y faut un personnage', bruit: 'aucun bruit dessiné n’y est écrit', torche: 'il faut un visage à éclairer', saga: 'il faut au moins trois numéros dans la vidéo, et trois secondes', popup: 'elle est trop large pour tenir debout', oeil: 'il faut un visage assez grand dans la case d’avant, montrée seule', visage: 'il faut un visage net dans les deux cases, montrées seules', loupe: 'la voix ne s’arrête pas dans ce plan' };
 
 /** « Case par case »: the one strong moment of the panel, and the light touches around it (engine/moments) */
 function moments(s: Shot): MenuItem[] {
@@ -70,7 +70,7 @@ function moments(s: Shot): MenuItem[] {
     if (kind === 'loupe' && !s.point?.length) { seekShot(s.id); setUI({ mode: 'preview', pen: 'loupe' }); return; }
     void import('../engine/staging').then((S) => {
       const x = S.withMomentAt(getState().project, s.id, kind);
-      if (x) { update(() => x); seekShot(s.id); quiet(); if (kind && FIGURE.has(kind)) void import('../engine/momentsSettle').then((m) => m.cutOut(getState().project, s.id)).then((ok) => { if (!ok) toast('Forge n’arrive pas à détacher un personnage dans cette case : elle reste comme elle est.'); }); } else toast(`« ${MOMENT_FR[kind!]} » ne convient pas à cette case : ${getState().project.shots[0]?.id === s.id && isBreaking(kind!) ? 'c’est la première' : NOT[kind!] ?? 'aucun mot fort n’est dit à cet endroit'}.`);
+      if (x) { update(() => x); seekShot(s.id); quiet(); if (kind === 'vit') void import('./handPen').then((h) => h.giveLife(s.id)); if (kind && FIGURE.has(kind)) void import('../engine/momentsSettle').then((m) => m.cutOut(getState().project, s.id)).then((ok) => { if (!ok) toast('Forge n’arrive pas à détacher un personnage dans cette case : elle reste comme elle est.'); }); } else toast(`« ${MOMENT_FR[kind!]} » ne convient pas à cette case : ${getState().project.shots[0]?.id === s.id && isBreaking(kind!) ? 'c’est la première' : NOT[kind!] ?? 'aucun mot fort n’est dit à cet endroit'}.`);
     });
   };
   const fight = (on: boolean) => void import('../engine/staging').then((S) => { const x = S.withFight(getState().project, s.id, on); if (x) update(() => x); else toast('Je n’entends pas ici un combat entre deux personnages nommés.'); });
@@ -79,6 +79,7 @@ function moments(s: Shot): MenuItem[] {
   const one = <T extends string>(names: Record<T, string>, on: T | undefined, key: 'edge' | 'air'): MenuItem[] => (Object.keys(names) as T[]).map((k) => ({ label: names[k], checked: on === k, run: touch({ [key]: on === k ? null : k }) }));
   return [
     { label: 'Moment fort', title: 'Un seul par case : garde-les pour les grands instants', items: [{ label: 'Aucun', checked: !now, run: () => put(null) }, '-', ...(Object.keys(MOMENT_FR) as (MomentKind | Breaking)[]).map((k) => ({ label: MOMENT_FR[k], checked: now === k, run: () => put(k) }))] },
+    ...(m?.kind === 'vit' ? [alive(s)] : [{ label: 'Donner vie à cette case', title: 'Cheveux, cape, lumière et profondeur : le dessin bouge, rien n’est redessiné', run: () => put('vit') }]),
     { label: 'Ambiance de la case', items: [...one<Edge>(EDGE_FR, m?.edge, 'edge'), '-', ...one<Air>(AIR_FR, m?.air, 'air'), '-',
       { label: 'Musique étouffée', checked: !!m?.hush, run: touch({ hush: !m?.hush }) }, { label: 'Le dernier mot résonne', checked: !!m?.echo, run: touch({ echo: !m?.echo }) }, { label: 'La batterie s’arrête juste avant', checked: !!m?.drums, run: touch({ drums: !m?.drums }) },
       '-', { label: 'Sol mouillé qui reflète la case', checked: !!m?.wet, run: touch({ wet: !m?.wet }) },
@@ -87,6 +88,21 @@ function moments(s: Shot): MenuItem[] {
       { label: 'Barres de vie du combat', checked: !!s.stage.bars, run: () => fight(!s.stage?.bars) },
       ...(inPcApp() ? ['-' as const, { label: 'Créer le bruitage de cette case…', title: 'Un son fait exprès, sur ta carte graphique', run: () => void import('./noises').then((n) => n.noiseOfShot(s.id)) }] : [])] },
   ];
+}
+/** the panel that comes alive: what happens in it, at the instant under the cursor */
+function alive(s: Shot): MenuItem {
+  const a = s.stage!.moment!.alive ?? {}, t = layoutShots(getState().project).find((x) => x.shot.id === s.id), here = t ? getState().ui.playhead - t.start : 0, at = (least: number, most: number, usual: number) => Math.round((here > 0.05 && here < s.duration - 0.05 ? Math.min(most, Math.max(least, here)) : usual) * 100) / 100;
+  const set = (x: Parameters<typeof import('../engine/moments').withAlive>[2]) => () => void import('../engine/moments').then((M) => { update((p) => M.withAlive(p, s.id, x)); void import('./handPen').then((h) => h.giveLife(s.id)); });
+  return { label: 'Case vivante', items: [
+    { label: 'Toucher ce qui flotte…', title: 'Une cape, une écharpe, une mèche : touche-la sur l’image', run: () => { if (here < 0 || here >= s.duration) seekShot(s.id); setUI({ mode: 'preview', pen: 'flotte' }); } },
+    ...(a.taps?.length ? [{ label: 'Ne plus faire flotter ce que j’ai touché', run: set({ taps: null }) }] : []), '-',
+    { label: 'Les yeux s’allument', title: 'À l’instant du curseur', checked: a.eyes !== undefined, run: set({ eyes: a.eyes === undefined ? at(0.1, Math.max(0.1, s.duration - 1), s.duration * 0.4) : null }) },
+    { label: 'Une lumière monte, avec l’ombre de quelqu’un', title: 'Celle du personnage de la case d’après, si elle est vivante aussi', checked: a.light !== undefined, run: set({ light: a.light === undefined ? at(0.1, Math.max(0.1, s.duration - 1.5), Math.max(0.2, s.duration - 3.2)) : null }) }, '-',
+    { label: 'Elle sort du noir', checked: a.from === 'dark', run: set({ from: a.from === 'dark' ? null : 'dark' }) },
+    { label: 'Elle sort de la lumière', checked: a.from === 'light', run: set({ from: a.from === 'light' ? null : 'light' }) },
+    { label: 'Elle finit dans la lumière', checked: !!a.out, run: set({ out: a.out ? null : true }) }, '-',
+    { label: 'La case redevient fixe', run: () => void import('../engine/staging').then((S) => { const x = S.withMomentAt(getState().project, s.id, null); if (x) update(() => x); }) },
+  ] };
 }
 /** a silence just opened goes exactly where the voice is silent, once it has been listened to */
 const quiet = () => void import('../engine/momentsSettle').then(async (m) => { const p = getState().project, x = await m.settlePauses(p); if (x !== p) amend((q) => (q.shots === p.shots ? x : q)); });

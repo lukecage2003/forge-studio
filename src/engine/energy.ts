@@ -9,7 +9,7 @@ import { layoutShots } from './timeline';
 import { isBreaking } from './moments';
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
-const HELD: ReadonlySet<string> = new Set(['coeur', 'torche', 'popup', 'loupe', 'ombre']);
+const HELD: ReadonlySet<string> = new Set(['coeur', 'torche', 'popup', 'loupe', 'ombre', 'vit']);
 /** what one shot weighs by itself, 0..1 */
 export function weightOf(s: Shot, said = ''): number {
   const pace = clamp((4.2 - s.duration) / 3.2), word = beatWeight(beatOf(said)) / 2, m = s.stage?.moment;
