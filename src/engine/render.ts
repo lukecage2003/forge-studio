@@ -46,6 +46,8 @@ import { arrowHead, balloon, benDay, boil, bowPath, brush, caption, feltCircle, 
 import { drawGlTransition, sharpenFrame } from './gl';
 import { draw3D, itemValues } from './scene3d';
 import { COMIC_TIME, drawComic } from './comic3d';
+import { nebula } from './planet';
+import { mix } from './viz/tokens';
 import { drawGrading } from './grading';
 import { drawCine } from './cine';
 import { drawsVisual, drawVisual, ensureViz, vizReady } from './viz';
@@ -1893,8 +1895,29 @@ function drawTitleStyle(ctx: Ctx, W: number, H: number, style: string, local: nu
   }
 }
 
+/** the ground of a title, lit like a film: slow gas in the colour of the video, a light behind the words, dust in it; false without WebGL 2 */
+function filmedTitle(ctx: Ctx, W: number, H: number, local: number, accent: string, words: string): boolean {
+  const seed = hashSeed(words || 'titre'), n = nebula(W, H, seed, ['#06070b', mix('#27476e', accent, 0.35), mix(accent, '#ffffff', 0.12)]);
+  if (!n) return false;
+  const z = 1.1 + 0.02 * local, U = Math.min(W, H) / 1080, r = rng(seed + 3);
+  ctx.save();
+  ctx.fillStyle = '#06070b'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 0.85; ctx.drawImage(n, -W * (z - 1) / 2, -H * (z - 1) / 2, W * z, H * z); ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'screen';
+  const g = ctx.createRadialGradient(W / 2, H * 0.47, 0, W / 2, H * 0.5, Math.max(W, H) * 0.42);
+  g.addColorStop(0, hexA(mix(accent, '#ffffff', 0.45), 0.42)); g.addColorStop(0.35, hexA(accent, 0.2)); g.addColorStop(1, hexA(accent, 0)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 70; i++) {
+    const d = r(), x = (((r() + local * (0.006 + 0.03 * d) * (r() < 0.5 ? 1 : -1)) % 1) + 1) % 1 * W, y = (((r() - local * (0.008 + 0.025 * d)) % 1) + 1) % 1 * H, s = (1.2 + 9 * d ** 4) * U, near = 1 - Math.min(1, Math.hypot((x - W / 2) / W, (y - H * 0.47) / H) * 1.6), a = (0.08 + 0.5 * near) * (0.55 + 0.45 * Math.sin(local * (0.8 + r()) + i)) * (1 - 0.6 * d ** 4);
+    const p = ctx.createRadialGradient(x, y, 0, x, y, s); p.addColorStop(0, hexA('#fff4e0', a)); p.addColorStop(0.5, hexA('#fff4e0', a * 0.5)); p.addColorStop(1, hexA('#fff4e0', 0)); ctx.fillStyle = p; ctx.fillRect(x - s, y - s, 2 * s, 2 * s);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.56); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.72)'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+  return true;
+}
 function drawTitleCard(ctx: Ctx, W: number, H: number, shot: Shot, local: number, accent: string, inkStyle = false, style?: string, bg?: string) {
   if (!shot.titleBg && style && style !== 'encre' && style !== 'neon' && drawTitleStyle(ctx, W, H, style, local, accent, bg ?? '')) return;
+  // filmed unless the printed page was asked for by name: gas lit from behind the words, dust crossing the light
+  if (!shot.titleBg && !style && filmedTitle(ctx, W, H, local, accent, shot.caption.text)) return;
   if (inkStyle && !shot.titleBg && style !== 'neon') {
     // printed look: newsprint, a band of spot-colour dots, a panel border
     const U = Math.min(W, H) * 0.035;

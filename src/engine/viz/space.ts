@@ -1,6 +1,7 @@
 import { hashSeed, rng } from '../rng';
 import { clamp, lerp } from '../../lib/util';
-import { drawWorld, nebula, setCoastline, type World, type WorldLook } from '../planet';
+import { drawBlast, drawPlate, drawWorld, nebula, setCoastline, type World, type WorldLook } from '../planet';
+import { shadesOf } from '../shades';
 import { alpha, mix } from './tokens';
 import { geoNow } from './geo';
 import { measure, text, type Box, type Scene } from './kit';
@@ -154,46 +155,106 @@ function rocks(S: Scene, x: number, y: number, r: number, dir: number, t: number
   }
 }
 
-/** two Earths fall on each other: the ground splits as they near, then the hit; with a « moment », one is burnt away */
+/** embers thrown out fast: a streak each, as a camera would catch them; pure function of `t` */
+function sparks(S: Scene, x: number, y: number, r: number, dir: number, spread: number, t: number, n: number, seed: number) {
+  if (t <= 0) return;
+  const { ctx, U } = S, q = rng(seed), go = (k: number, v: number) => r * v * (1 - Math.exp(-k * 1.9));
+  ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.lineCap = 'round';
+  for (let j = 0; j < n; j++) {
+    const a = dir + (q() + q() - 1) * spread + (q() > 0.5 ? Math.PI : 0), v = 0.35 + 1.5 * q() ** 2, life = 0.5 + 1.6 * q(), z = 0.5 + 2.2 * q() ** 4, k = t / life; if (k >= 1) continue;
+    const d1 = go(t, v), d0 = go(Math.max(0, t - 0.045), v), fall = 0.03 * r * t * t, c = Math.cos(a), si = Math.sin(a);
+    ctx.strokeStyle = alpha(mix('#ff5a1a', '#ffe9b8', clamp(1.1 - k * 1.5, 0, 1)), (1 - k) ** 1.4); ctx.lineWidth = z * 1.7 * U;
+    ctx.beginPath(); ctx.moveTo(x + c * d0, y + si * d0 + fall); ctx.lineTo(x + c * d1, y + si * d1 + fall); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** one world of its own, lit by the sun of the frame: never a flat disc in the « cinéma » look */
+export function filmPlanet(S: Scene, name: string, x: number, y: number, r: number, spin: number): boolean {
+  // an Earth is an Earth, whatever its number; the others take turns, so that two neighbours differ
+  const h = hashSeed(name || 'x'), home = /^(terre|earth)(?![\p{L}])/iu.test(name) && coast(), [kind, tint] = TINTS[((+name.slice(-1) || 0) * 7 + hashSeed(S.d.title || 'x')) % TINTS.length];
+  return drawWorld(S.ctx, home ? EARTH : { kind, seed: h % 1000, tint }, { x, y, r, lat: 10 + (h % 26), lon: (h % 360) + spin * 7, sun: [-0.62, 0.46, 0.56], air: home ? '#6fb2ff' : tint[2], drift: spin * 2 + (h % 90) });
+}
+/** the sky behind the worlds: gas and stars in depth */
+export const filmSky = (S: Scene) => deep(S, [S.local * 14 * S.U, S.local * 6 * S.U]);
+
+const mercator = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (clamp(lat, -82, 82) * Math.PI) / 360));
+/**
+ * the Earth laid flat, as a satellite sees it. The frame is always full of it: when the places are too far apart to be
+ * held together, the camera flies from one to the next. Gives the projection the pins and the routes are drawn with.
+ */
+export function filmMap(S: Scene, A: Box, pts: [number, number][], T: { i: number; since: number }) {
+  const G = geoNow();
+  if (!G || !coast()) return null;
+  const { ctx, W, H } = S, rad = Math.PI / 180, lons = pts.map((p) => p[0]), ys = pts.map((p) => mercator(p[1])), n = pts.length;
+  const x0 = Math.min(...lons, 180), x1 = Math.max(...lons, -180), y0 = Math.min(...ys, 9), y1 = Math.max(...ys, -9), wide = Math.max(0.75, (x1 - x0) * rad * 1.45), tall = Math.max(0.6, (y1 - y0) * 1.6);
+  const all = n > 1 ? Math.min((W * 0.94) / wide, (A.h * 0.94) / tall) : W / 1.25, k0 = Math.max(all, H / 4.6), k = k0 * lerp(0.86, 1, sm(S.local / 2.6)) * (1 + 0.012 * S.local), held = all < k0 * 0.98 && n > 1;
+  const u = sm(T.since / 1.5), from = pts[Math.max(0, T.i - 1)] ?? [2, 25], to = pts[T.i] ?? [2, 25];
+  const lon = !n ? 2 : held ? lerp(from[0], to[0], T.i ? u : 1) : (x0 + x1) / 2, my = !n ? 0.4 : held ? lerp(mercator(from[1]), mercator(to[1]), T.i ? u : 1) : (y0 + y1) / 2;
+  const cx = A.x + A.w / 2, cy = A.y + A.h / 2, midLon = lon + ((W / 2 - cx) / k) / rad, midY = clamp(my - (H / 2 - cy) / k, -2.95 + H / 2 / k, 2.95 - H / 2 / k);
+  // evening comes from the east: the towns there are already lit
+  if (!drawPlate(ctx, W, H, { lon: midLon, my: midY, k, drift: S.local * 0.5 + 30, sunLon: midLon - 42, sunLat: 24 })) return null;
+  return G.d3.geoMercator().rotate([-midLon, 0]).scale(k).translate([W / 2, H / 2 + midY * k]).precision(0.3);
+}
+
+/**
+ * two Earths fall on each other. The shock falls on the « moment » of the scene that lights nobody (the word that says it), else
+ * near the end: the ground melts from the point touched outwards and a curtain of fire is thrown out between them. With a moment
+ * that lights one of them, that one holds and the other is blown apart, crust first.
+ */
 export function filmCollision(S: Scene): boolean {
   if (!coast()) return false;
-  const { ctx, W, H, U, v, vertical } = S, hold = (S.d.states ?? []).some((s) => s.focus != null), two = S.d.items.length > 1;
-  const r0 = vertical ? W * 0.315 : H * 0.30, an = vertical ? 1.10 : 0.10, cx = W / 2, cy = vertical ? H * (S.d.title ? 0.40 : 0.345) : H * 0.46;
-  const hit = Math.max(0.7, S.dur - Math.min(1.3, S.dur * 0.34)), k = clamp(S.local / hit, 0, 1), after = hold ? 0 : Math.max(0, S.local - hit);
-  const push = 1 + 0.10 * sm(S.local / S.dur) + 0.05 * out4(after / 0.5), r = r0 * push, gap = hold ? lerp(1.20, 1.09, sm(S.local / S.dur)) : lerp(vertical ? 1.42 : 1.7, 0.94, k ** 2) - 0.05 * out4(after / 1.2);
-  const near = hold ? 0 : clamp((1.22 - gap) / 0.28, 0, 1), sh = after > 0 ? Math.exp(-after * 4.2) * 20 * U : near * near * 2.2 * U, jx = Math.sin(S.local * 71) * sh, jy = Math.cos(S.local * 63) * sh;
+  const { ctx, W, H, U, vertical } = S, states = S.d.states ?? [], lit = states.find((s) => s.focus != null), hold = !!lit, two = S.d.items.length > 1, seed = hashSeed((S.d.items[0]?.label ?? '') + 'hit');
+  const said = states.find((s) => s.focus == null)?.at, r0 = vertical ? W * 0.315 : H * 0.30, an = vertical ? 1.10 : 0.10, cx = W / 2, cy = vertical ? H * (S.d.title ? 0.40 : 0.305) : H * 0.46;
+  const hit = said != null ? clamp(said, 0.5, Math.max(0.5, S.dur - 0.4)) : Math.max(0.7, S.dur - Math.min(1.3, S.dur * 0.34)), k = clamp(S.local / hit, 0, 1), after = hold ? 0 : Math.max(0, S.local - hit);
+  const push = 1 + 0.10 * sm(S.local / S.dur) + 0.06 * out4(after / 0.6), r = r0 * push, gap = hold ? lerp(1.20, 1.10, sm(S.local / S.dur)) : after ? 0.985 - 0.10 * (1 - Math.exp(-after * 1.1)) : lerp(vertical ? 1.42 : 1.7, 0.985, k ** 2.2);
+  const near = hold ? 0 : clamp((1.24 - gap) / 0.25, 0, 1), blown = lit ? Math.max(0, S.local - lit.at) : 0, shock = hold ? blown : after;
+  const sh = shock > 0 ? Math.exp(-shock * 3.4) * (hold ? 12 : 22) * U : near * near * 2.2 * U, jx = Math.sin(S.local * 71) * sh, jy = Math.cos(S.local * 63) * sh;
+  // the gas takes the colour of the channel; without one it stays the red of an alarm
+  const tones = S.d.style?.tones ? shadesOf(S.d.style.tones) : null, ours = '#6fb2ff', theirs = tones ? tones.ice : '#ff8a63';
   ctx.save(); ctx.translate(jx, jy);
-  if (!deep(S, [S.local * 14 * U, S.local * 9 * U], '#c4452e')) { ctx.restore(); return false; }
+  if (!deep(S, [S.local * 14 * U, S.local * 9 * U], tones ? tones.base : '#c4452e')) { ctx.restore(); return false; }
   const ux = Math.cos(an), uy = Math.sin(an), at = [0, 1].map((i): V3 => { const s = i ? 1 : -1; return [cx + s * ux * r * gap, cy + s * uy * r * gap, i]; }), sun: V3 = [-0.62, 0.50, 0.50];
-  const gone = [0, 1].map((i) => (hold ? clamp((1 - (S.focus[i] ?? 1)) / 0.65, 0, 1) : 0));
+  const loser = lit ? (lit.focus === 0 ? 1 : 0) : -1, gone = [0, 1].map((i) => (i === loser ? sm(blown / 0.25) * clamp(0.10 + 0.92 * (1 - Math.exp(-blown * 0.95)), 0, 1) : 0));
   let ok = true;
   // the one behind first; their facing sides look at each other
   for (const i of [1, 0]) {
     if (i && !two) continue;
-    const [x, y] = at[i], s = i ? -1 : 1, burn = gone[i] ? sm(gone[i]) * (0.72 + 0.28 * sm((S.local - 0.3) / S.dur)) : 0;
-    ok = ok && drawWorld(ctx, EARTH, { x, y, r: r * (i ? 0.97 : 1), lat: i ? 8 : 16, lon: (i ? 100 : -8) + S.local * (i ? -5 : 5), sun, air: i ? '#ff8a63' : '#6fb2ff', drift: S.local * 1.4 + i * 130, crack: hold ? gone[i] * 0.9 : clamp(near * 0.82 + out4(after / 0.7) * 0.3, 0, 1), heat: hold ? 0 : clamp(near ** 3 * 0.75 + (after ? 0.35 : 0), 0, 1), hit: [s * ux, -s * uy], gone: burn, alpha: clamp(S.local / 0.3, 0, 1) });
-    if (gone[i] > 0.05) rocks(S, x, y, r * 1.05, an, gone[i] * 2.2, 90, hashSeed(S.d.items[i].label + 'r'));
+    const [x, y] = at[i], s = i ? -1 : 1, b = i === loser ? blown : 0;
+    // what is left of a world blown apart lights the sky behind it
+    // its dust hides the stars and the gas behind it, and its glow lights that dust
+    if (b > 0) { const D = r * (1.2 + 1.3 * out4(b / 1.6)), q = ctx.createRadialGradient(x, y, 0, x, y, D), o = 0.86 * sm(b / 0.5); q.addColorStop(0, alpha('#0a0605', o)); q.addColorStop(0.55, alpha('#0a0605', 0.7 * o)); q.addColorStop(1, alpha('#0a0605', 0)); ctx.fillStyle = q; ctx.fillRect(x - D, y - D, 2 * D, 2 * D); }
+    if (b > 0) { const R = r * (1.1 + 1.5 * out4(b / 1.2)), g = ctx.createRadialGradient(x, y, 0, x, y, R), a = Math.exp(-b * 1.5) * sm(b / 0.12); ctx.save(); ctx.globalCompositeOperation = 'screen'; g.addColorStop(0, alpha('#ffdca0', a)); g.addColorStop(0.35, alpha('#ff8a3a', 0.55 * a)); g.addColorStop(1, alpha('#c2320c', 0)); ctx.fillStyle = g; ctx.fillRect(x - R, y - R, 2 * R, 2 * R); ctx.restore(); }
+    ok = ok && drawWorld(ctx, EARTH, { x, y, r: r * (i ? 0.97 : 1) * (1 + 0.05 * sm(b / 1.5)), lat: i ? 8 : 16, lon: (i ? 100 : -8) + S.local * (i ? -5 : 5), sun, air: i ? theirs : ours, drift: S.local * 1.4 + i * 130, time: S.local,
+      crack: b > 0 ? clamp(0.25 + b * 0.5, 0, 0.8) : hold ? 0 : after ? clamp(0.10 + 0.80 * (1 - Math.exp(-after * 1.15)), 0, 1) : near * 0.10,
+      heat: b > 0 ? Math.exp(-b * 1.2) : i !== loser && blown > 0 ? 0.35 * Math.exp(-blown * 0.8) : hold ? 0 : after ? 0.55 + 0.45 * Math.exp(-after * 1.3) : near ** 3 * 0.6, hit: [s * ux, -s * uy], gone: gone[i], alpha: clamp(S.local / 0.3, 0, 1) });
+    if (b > 0) {
+      drawBlast(ctx, { x, y, r: r * 2.3, angle: an, t: b, aniso: 0, power: 1, seed: seed + 5 });
+      rocks(S, x, y, r * 1.25, an, b * 1.5, 150, hashSeed(S.d.items[i].label + 'r')); sparks(S, x, y, r * 1.3, an, Math.PI, b, 220, seed + 9);
+    }
   }
   if (!ok) { ctx.restore(); return false; }
   if (!hold && near > 0) {
-    ctx.save(); ctx.globalCompositeOperation = 'screen';
-    // the air between them catches fire along the line of contact
-    const R = r * (0.35 + 1.1 * near ** 2 + 0.9 * out4(after / 0.6)), g = ctx.createRadialGradient(0, 0, 0, 0, 0, R); g.addColorStop(0, alpha('#fff4dc', near)); g.addColorStop(0.18, alpha('#ffb45a', 0.75 * near)); g.addColorStop(0.5, alpha('#e2431a', 0.32 * near)); g.addColorStop(1, alpha('#e2431a', 0));
+    // the air between them glows before they touch
+    const R = r * (0.30 + 0.75 * near ** 2), g = ctx.createRadialGradient(0, 0, 0, 0, 0, R), a = near * (after ? Math.exp(-after * 2) : 1);
+    ctx.save(); ctx.globalCompositeOperation = 'screen'; g.addColorStop(0, alpha('#fff0d2', a)); g.addColorStop(0.2, alpha('#ffac52', 0.7 * a)); g.addColorStop(0.55, alpha('#d83c14', 0.28 * a)); g.addColorStop(1, alpha('#d83c14', 0));
     ctx.translate(cx, cy); ctx.rotate(an + Math.PI / 2); ctx.scale(1.25, 0.34); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-    rocks(S, cx, cy, r * 1.25, an + Math.PI / 2, Math.max(0, S.local - hit * 0.80) * 1.5, 130, hashSeed((S.d.items[0]?.label ?? '') + 'hit'));
   }
   if (after > 0) {
-    ctx.save(); ctx.globalCompositeOperation = 'screen';
-    const w = out4(after / 1.3); ctx.translate(cx, cy); ctx.rotate(an + Math.PI / 2);
-    for (const [q, c] of [[1, '#ffd9a0'], [0.9, '#ff7a3a']] as [number, string][]) { ctx.strokeStyle = alpha(c, 0.85 * (1 - w)); ctx.lineWidth = lerp(46, 4, w) * U; ctx.beginPath(); ctx.ellipse(0, 0, r * 3.3 * w * q, r * 1.05 * w * q, 0, 0, Math.PI * 2); ctx.stroke(); }
-    ctx.restore();
+    drawBlast(ctx, { x: cx, y: cy, r: r * 3.1, angle: an + Math.PI / 2, t: after, aniso: 1, power: 1, seed });
+    rocks(S, cx, cy, r * 1.5, an + Math.PI / 2, after * 1.7, 190, seed); sparks(S, cx, cy, r * 1.7, an + Math.PI / 2, 0.95, after, 320, seed + 3);
   }
   ctx.restore();
-  if (after > 0 && after < 0.3) { ctx.fillStyle = alpha('#fff3e0', 0.9 * (1 - after / 0.3) ** 1.6); ctx.fillRect(0, 0, W, H); }
-  S.d.items.slice(0, 2).forEach((it, i) => {
-    const [x, y] = at[i], left = (1 - sm(near * 1.6)) * lerp(1, 0.4, gone[i]) * clamp((S.local - 0.15 - i * 0.2) / 0.5, 0, 1), max = W * 0.46;
+  // the flash comes from the shock and dies away from it: the black of space stays black
+  if (shock > 0 && shock < 0.42) {
+    const [x, y] = hold ? at[Math.max(0, loser)] : [cx, cy], a = (hold ? 0.8 : 1) * (1 - shock / 0.42) ** 1.7, R = Math.hypot(W, H) * 0.62, g = ctx.createRadialGradient(x, y, 0, x, y, R);
+    g.addColorStop(0, alpha('#fff6e6', a)); g.addColorStop(0.22, alpha('#ffe0ae', 0.82 * a)); g.addColorStop(0.5, alpha('#ff9a4a', 0.30 * a)); g.addColorStop(1, alpha('#ff6a2a', 0));
+    ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
+  }
+  // two worlds that bear the same name need none: the voice has just said it
+  if (!two || S.d.items[0].label !== S.d.items[1].label) S.d.items.slice(0, 2).forEach((it, i) => {
+    const [x, y] = at[i], left = (1 - sm(near * 1.6)) * (i === loser ? 1 - sm(blown / 0.3) : 1) * clamp((S.local - 0.15 - i * 0.2) / 0.5, 0, 1), max = W * 0.46;
     card(S, it, clamp(x, max / 2 + 24 * U, W - max / 2 - 24 * U), vertical ? (i ? y + r * 0.10 : y - r * 0.28) : y + r + 20 * U, left, max, 1.02);
   });
-  void v;
   return true;
 }

@@ -172,6 +172,10 @@ Quatre styles (`src/engine/viz/tokens.ts`) et vingt-neuf compositions (`src/engi
 
 **Mondes filmés** (`src/engine/planet.ts`, `src/engine/viz/space.ts`) : dans le style cinéma, le globe, le système et la collision sont éclairés par un soleil unique (relief, nuages et leur ombre, villes la nuit, lave, désintégration). Les surfaces viennent d'un calcul de bruit et des vraies côtes de Natural Earth ; aucune image n'est téléchargée ni générée. Il faut WebGL 2 ; sans lui, l'ancien dessin à plat est gardé.
 
+**Impact et carte satellite** : le point de contact fond et la zone brûlée avance sur le sol, l'onde de choc traverse les nuages, la croûte part plaque par plaque quand un monde explose (`LIGHT`), la matière en feu est projetée (`drawBlast`) et le planisphère est une vue satellite avec le jour et la nuit (`drawPlate`). `states[].at` donne l'instant du choc (le mot dit) ; `focus` dit lequel des deux mondes tient.
+
+**Style par défaut : cinéma** (`viz/tokens`, `visualFor`) : un schéma, une scène 3D ou un titre sans style choisi est éclairé comme un film. Les styles Comics, Archives et Science restent disponibles à la main et avec leur direction artistique ; un projet existant garde le style déjà écrit dans ses schémas.
+
 **Sous-titres « Vivant »** (`src/engine/livingSubs.ts`) : le ton de chaque groupe vient des mots (choc, citation, murmure, chiffre, nom, question) et change la mise en page et l'arrivée. Trois familles de lettres : affiche, encre, roman.
 
 **Place des sous-titres** (`src/engine/capPlace.ts`) : une seule recherche sur toute la vidéo évite les bulles, les visages repérés et les mots des schémas, sans faire sauter le texte à l'intérieur d'un plan. Un montage réel de 125 s, mesuré à 182 instants : bulles touchées, de 10 à 1 ; visages touchés, de 19 à 0. Limite : un visage que le détecteur n'a pas trouvé (héros masqué) n'est pas évité.

@@ -23,6 +23,7 @@ const RANK: Record<string, number> = { un: 1, one: 1, deux: 2, two: 2, ...NUM };
 const WORLDS = /^(terres?|mondes?|planetes?|univers|earths?|worlds?|planets?|universes?)$/;
 const HIT = /^(percut\w*|heurt\w*|collision\w*|collid\w*|crash\w*|fracass\w*)$/;
 const GONE = /^(effac\w*|detrui\w*|detruit\w*|disparai\w*|sacrifi\w*|aneanti\w*|destroy\w*|erased?|vanish\w*|sacrificed?)$/;
+const BOOM = /^(explos\w*|explod\w*|pulveris\w*|aneanti\w*|detrui\w*|destroy\w*|shatter\w*)$/;
 const NOT = /^(pas|jamais|aucun\w*|sans|not|never|no|without)$/;
 
 const item = (label: string, more: Partial<Diagram['items'][number]> = {}) => ({ id: uid('di_'), label, sub: '', ...more });
@@ -53,7 +54,7 @@ function worlds(p: Project, s: Sentence, k: string[]): SpokenVisual | null {
   // « les deux planètes se heurtent », « nos mondes entrent en collision » : two of them, and the shock
   const hit = k.findIndex((w) => HIT.test(w)), two = at.some((i) => /^(deux|two|nos|les|both)$/.test(k[i - 1] ?? '') && /s$/.test(k[i])) || (at.length > 1 && k.some((w) => /^(contre|against)$/.test(w)));
   const start = hit >= 0 && two ? runUp(s, Math.max(0, Math.min(at[0], hit) - 1)) : 0;
-  if (hit >= 0 && two) return { at: start, end: Math.max(s.e, Math.min(s.words[hit].s + 1.6, start + 2.6)), why: `« ${clean(s.words[at[0]].w)} … ${clean(s.words[hit].w)} » : deux mondes qui se percutent`, weight: 3, diagram: scene(p, { kind: 'stars', comp: 'collision', items: [item(word), item(word)] }) };
+  if (hit >= 0 && two) return { at: start, end: Math.max(s.e, s.words[hit].s + 1.5), why: `« ${clean(s.words[at[0]].w)} … ${clean(s.words[hit].w)} » : deux mondes qui se percutent`, weight: 3, diagram: scene(p, { kind: 'stars', comp: 'collision', items: [item(word), item(word)], states: [{ at: +Math.max(0.5, s.words[hit].s - start).toFixed(2) }] }) };
   // « sept planètes »
   const n = at.find((i) => /^(planetes|mondes|planets|worlds)$/.test(k[i]) && ((NUM[k[i - 1]] ?? +k[i - 1]) >= 3) && ((NUM[k[i - 1]] ?? +k[i - 1]) <= 12));
   if (n !== undefined) {
@@ -62,6 +63,22 @@ function worlds(p: Project, s: Sentence, k: string[]): SpokenVisual | null {
       diagram: scene(p, { kind: 'stars', comp: 'systeme', reveal: 'cascade', title: title[0].toUpperCase() + title.slice(1), items: Array.from({ length: count }, () => item('')) }) };
   }
   return null;
+}
+
+/** a world has just been destroyed, and the voice says it came from another universe: ours holds, that one goes, on the word */
+function elsewhere(p: Project, all: Sentence[], K: string[][], n: number): SpokenVisual | null {
+  const k = K[n], s = all[n], w = k.findIndex((x, i) => WORLDS.test(x) && /^(autre|other|another)$/.test(k[i - 1] ?? ''));
+  if (w < 0 || k.some((x) => NOT.test(x) || HIT.test(x) || GONE.test(x))) return null;
+  let j = n - 1; while (j >= 0 && s.s - all[j].e < 7 && !K[j].some((x) => BOOM.test(x))) j--;
+  if (j < 0 || s.s - all[j].e >= 7 || K[j].some((x) => NOT.test(x)) || !K[j].some((x) => WORLDS.test(x))) return null;
+  // both are seen for a moment first: from the start of the phrase before when the word comes at once
+  const said = Math.min(w, k.findIndex((x) => WORLDS.test(x))), on = s.words[said].s;
+  let a = s.s; for (let q = n - 1; q > j && on - a < 1; q--) a = all[q].s;
+  if (on - a < 1) { const boom = all[j]; a = Math.max(boom.words[K[j].findIndex((x) => BOOM.test(x))].e, on - 1); }
+  if (on - a > 2.6) a = on - 2.6;
+  const en = langOf(p) === 'en', earth = K.slice(j, n + 1).flat().some((x) => /^(terres?|earths?)$/.test(x)), low = earth ? (en ? 'Earth' : 'Terre') : en ? 'world' : 'monde';
+  return { at: a, end: Math.max(s.e, on + 1.6), why: `« ${clean(s.words[w - 1].w)} ${clean(s.words[w].w)} », juste après sa destruction : la nôtre tient, l’autre explose`, weight: 3,
+    diagram: scene(p, { kind: 'stars', comp: 'collision', items: [item(`${en ? 'Our' : 'Notre'} ${low}`), item(`${en ? 'The other' : 'L’autre'} ${low}`)], states: [{ at: +Math.max(0.5, on - a).toFixed(2), focus: 0 }] }) };
 }
 
 /** « de Paris à Tokyo » : at least two real places in one sentence, written as names, with a word that goes there */
@@ -120,7 +137,7 @@ export function spokenVisuals(p: Project, only: (v: SpokenVisual) => boolean = (
   const { sentences, source } = narration(p), timed = layoutShots(p), total = timed[timed.length - 1]?.end ?? 0;
   if (source === 'none' || p.aroll || total < 12) return [];
   const K = sentences.map((s) => s.words.map((w: Word) => bare(w.w))), found: SpokenVisual[] = [];
-  sentences.forEach((s, i) => { if (!s.words.length) return; const v = worlds(p, s, K[i]) ?? duel(p, s, K[i]) ?? journey(p, s, K[i]); if (v) found.push(v); });
+  sentences.forEach((s, i) => { if (!s.words.length) return; const v = worlds(p, s, K[i]) ?? elsewhere(p, sentences, K, i) ?? duel(p, s, K[i]) ?? journey(p, s, K[i]); if (v) found.push(v); });
   const r = ranking(p, sentences, K); if (r) found.push(r);
   const out: SpokenVisual[] = [], most = Math.max(1, Math.round(total / 40));
   for (const v of found.filter(only).sort((a, b) => b.weight - a.weight || a.at - b.at)) {
@@ -141,7 +158,7 @@ export function withSpokenVisuals(p: Project, only?: (v: SpokenVisual) => boolea
     // a camera path is no obstacle: on an automatic shot the edit drew it, and the staging draws it again on what is left
     if (!under.length || under.some((t) => !t.shot.auto || !t.shot.pageId || t.shot.diagram || t.shot.cutout)) continue;
     const cut = (s: Shot, d: number, more: Partial<Shot> = {}): Shot => ({ ...s, ...more, duration: +d.toFixed(3), auto: s.auto && { ...s.auto, duration: +d.toFixed(3) } });
-    const a = under[0], z = under[under.length - 1], shot = newShot(cur, { pageId: null, duration: +(end - at).toFixed(3), layout: 'full', transition: 'fade', transitionDur: 0.3, caption: { ...cur.defaultCaption, text: '' }, diagram: v.diagram, why: `Schéma posé seul : ${v.why}` });
+    const a = under[0], z = under[under.length - 1], shot = newShot(cur, { pageId: null, duration: +(end - at).toFixed(3), layout: 'full', transition: 'fade', transitionDur: 0.3, caption: { ...cur.defaultCaption, text: '' }, diagram: at === v.at || !v.diagram.states ? v.diagram : { ...v.diagram, states: v.diagram.states.map((st) => ({ ...st, at: +(st.at + v.at - at).toFixed(2) })) }, why: `Schéma posé seul : ${v.why}` });
     shot.id = `sv_${Math.round(at * 100)}`;
     const mid = [...(at - a.start > 1e-3 ? [cut(a.shot, at - a.start)] : []), shot, ...(z.end - end > 1e-3 ? [cut(z.shot, z.end - end, { id: a === z ? `${z.shot.id}_v` : z.shot.id, transition: 'cut', transitionDur: 0 })] : [])];
     cur = { ...cur, shots: [...cur.shots.slice(0, a.index), ...mid, ...cur.shots.slice(z.index + 1)] };

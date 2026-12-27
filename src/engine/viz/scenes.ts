@@ -5,7 +5,7 @@ import { alpha, fmtFigure, mix, rankAt } from './tokens';
 import { geoNow } from './geo';
 import { board as wallBoard } from './board';
 import { WALL } from './wall';
-import { filmCollision, filmGlobe, filmSystem } from './space';
+import { filmCollision, filmGlobe, filmMap, filmPlanet, filmSky, filmSystem } from './space';
 import { card, CERTAINTY_FR, enter, fontOf, frame, gridBoxes, label, labelHeight, legend, link, linkColor, linkLabel, LINK_FR, measure, node, text, type Box, type Scene } from './kit';
 
 /**
@@ -270,6 +270,26 @@ const list: Draw = (S, A) => {
   });
 };
 
+/** a block of the scene: brushed metal under the light of a film set, a flat colour in the printed looks */
+function slab(S: Scene, x: number, y: number, w: number, h: number, color: string, lit = false) {
+  const { ctx, U, v } = S;
+  if (v.id !== 'cinema') { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); return; }
+  if (w < 0.5 || h < 0.5) return;
+  const across = w >= h, r = rng(hashSeed(`${Math.round(x)}|${color}`));
+  ctx.save();
+  ctx.save(); ctx.shadowColor = lit ? alpha(color, 0.55) : 'rgba(0,0,0,.75)'; ctx.shadowBlur = (lit ? 46 : 30) * U; ctx.shadowOffsetY = lit ? 0 : 14 * U; ctx.fillStyle = mix(color, '#000000', 0.5); ctx.fillRect(x, y, w, h); ctx.restore();
+  const g = across ? ctx.createLinearGradient(0, y, 0, y + h) : ctx.createLinearGradient(x, 0, x + w, 0);
+  g.addColorStop(0, mix(color, '#ffffff', 0.34)); g.addColorStop(0.14, mix(color, '#ffffff', 0.1)); g.addColorStop(0.5, mix(color, '#000000', 0.12)); g.addColorStop(0.86, mix(color, '#000000', 0.52)); g.addColorStop(1, mix(color, '#000000', 0.3));
+  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  // the marks of the brush, then the light that slides over the metal
+  const L = across ? h : w, N = Math.min(90, Math.round(L / (1.6 * U)));
+  for (let i = 0; i < N; i++) { const p = r() * L, a = 0.02 + 0.07 * r(); ctx.fillStyle = r() < 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a * 1.3})`; if (across) ctx.fillRect(x, y + p, w, Math.max(0.5, U)); else ctx.fillRect(x + p, y, Math.max(0.5, U), h); }
+  const D = Math.max(w, h), at = ((S.local * 0.16 + 0.15) % 1.5 - 0.25) * D, s = across ? ctx.createLinearGradient(x + at - D * 0.14, y, x + at + D * 0.14, y + h * 0.4) : ctx.createLinearGradient(x, y + h - at + D * 0.14, x + w * 0.4, y + h - at - D * 0.14);
+  s.addColorStop(0, 'rgba(255,255,255,0)'); s.addColorStop(0.5, `rgba(255,255,255,${lit ? 0.4 : 0.2})`); s.addColorStop(1, 'rgba(255,255,255,0)'); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = s; ctx.fillRect(x, y, w, h);
+  ctx.restore();
+}
+
 const podium: Draw = (S, A) => {
   const { ctx, U, v } = S, c = v.color, rk = rankAt(S.d, S.local), top = S.d.items.map((_, i) => i).filter((i) => rk[i] < 2.5).sort((a, b) => rk[a] - rk[b]), g = 16 * U, w = (A.w - 2 * g) / 3;
   const X = [1, 0, 2], hs = [0.42, 0.3, 0.22];
@@ -277,7 +297,7 @@ const podium: Draw = (S, A) => {
     const x = A.x + X[k] * (w + g), bh = A.h * hs[k], a = v.motion.ease(clamp((S.local - 0.3 - (2 - k) * 0.35) / 0.7, 0, 1)), y = A.y + A.h - bh * a, it = best(S, i);
     if (a <= 0) return;
     ctx.save(); ctx.globalAlpha *= lerp(0.3, 1, S.focus[i]);
-    ctx.fillStyle = k ? (v.id === 'editorial' ? c.surface : mix(c.bg, c.ink, 0.14)) : c.accent; ctx.fillRect(x, y, w, bh * a);
+    slab(S, x, y, w, bh * a, k ? (v.id === 'editorial' ? c.surface : mix(c.bg, c.ink, v.id === 'cinema' ? 0.3 : 0.14)) : c.accent, !k);
     if (v.id === 'editorial' || v.id === 'science') { ctx.strokeStyle = c.ink; ctx.lineWidth = v.stroke.line * U; ctx.strokeRect(x, y, w, bh * a); }
     text(S, String(k + 1), x + w / 2, y + 20 * U, v.type.figure * 0.8, { font: 'figure', align: 'center', lines: 1, color: k ? c.ink : c.onAccent, on: k ? (v.id === 'editorial' ? c.surface : mix(c.bg, c.ink, 0.14)) : c.accent });
     const lh = labelHeight(S, it, w, { size: v.type.name * 0.8 }), ph = Math.min(w * 1.25, A.h * (1 - hs[k]) - lh - 40 * U);
@@ -293,7 +313,7 @@ const countdown: Draw = (S, A) => {
   ctx.save(); ctx.globalAlpha = clamp(T.since * 5, 0, 1);
   frame(S, it, { x: A.x + k, y: A.y, w: A.w, h: A.h - lh - 24 * U }, i, 1 + 0.06 * T.u);
   const s = v.type.figure * 1.5, b = { w: 190 * U, h: 210 * U };
-  ctx.fillStyle = c.accent; ctx.fillRect(A.x - 16 * U, A.y - 16 * U, b.w, b.h);
+  slab(S, A.x - 16 * U, A.y - 16 * U, b.w, b.h, c.accent, true);
   if (v.id === 'editorial') { ctx.strokeStyle = c.ink; ctx.lineWidth = v.stroke.line * U; ctx.strokeRect(A.x - 16 * U, A.y - 16 * U, b.w, b.h); }
   text(S, String(i + 1), A.x - 16 * U + b.w / 2, A.y - 16 * U + b.h / 2, s, { font: 'figure', align: 'center', baseline: 'middle', lines: 1, max: b.w, color: c.onAccent, on: c.accent });
   label(S, it, A.x, A.y + A.h - lh, A.w, { size: v.type.name * 1.3 });
@@ -309,7 +329,7 @@ const bars: Draw = (S, A) => {
       text(S, it.label, A.x, by - 10 * U - v.type.name * 0.92 * U, v.type.name * 0.82, { font: v.id === 'science' ? 'body' : 'title', weight: v.id === 'science' ? 700 : undefined, max: A.w - vw - 24 * U, lines: 1 });
       text(S, vt, A.x + A.w, by - 10 * U - v.type.name * 0.94 * U, v.type.name * 0.9, { font: 'figure', align: 'right', lines: 1, max: A.w * 0.5, color: v.id === 'editorial' ? c.ink : top ? c.accent : c.ink });
       ctx.fillStyle = alpha(c.ink, 0.1); ctx.fillRect(A.x, by, A.w, bh);
-      ctx.fillStyle = top ? c.accent : v.id === 'editorial' ? c.accent2 : c.line; ctx.fillRect(A.x, by, w, bh);
+      slab(S, A.x, by, w, bh, top ? c.accent : v.id === 'editorial' ? c.accent2 : c.line, top);
       if (v.id === 'editorial') { ctx.strokeStyle = c.ink; ctx.lineWidth = v.stroke.hair * 1.6 * U; ctx.strokeRect(A.x, by, w, bh); }
     }, [0, 0]);
   });
@@ -321,8 +341,8 @@ const columns: Draw = (S, A) => {
   S.d.items.forEach((it, i) => {
     const x = x0 + i * (w + g), h = H0 * (Math.abs(vals[i]) / mx) * S.app(i), top = rk[i] < 0.5;
     ctx.save(); ctx.globalAlpha *= lerp(0.3, 1, S.focus[i]) * clamp(S.raw(i) * 3, 0, 1);
-    if (pic(S, i) && h > w * 0.5) S.picture(ctx, it, { x, y: base - h, w, h }); else { ctx.fillStyle = top ? c.accent : v.id === 'editorial' ? c.accent2 : c.line; ctx.fillRect(x, base - h, w, h); }
-    ctx.strokeStyle = top ? c.accent : c.ink; ctx.lineWidth = (v.id === 'editorial' ? v.stroke.line : v.stroke.line) * U; ctx.strokeRect(x, base - h, w, h);
+    if (pic(S, i) && h > w * 0.5) S.picture(ctx, it, { x, y: base - h, w, h }); else slab(S, x, base - h, w, h, top ? c.accent : v.id === 'editorial' ? c.accent2 : c.line, top);
+    if (v.id !== 'cinema' || pic(S, i)) { ctx.strokeStyle = top ? c.accent : c.ink; ctx.lineWidth = v.stroke.line * U; ctx.strokeRect(x, base - h, w, h); }
     text(S, S.values[i] == null ? '–' : fmtFigure(vals[i] * S.app(i), S.d.unit, vals[i]), x + w / 2, base - h - 14 * U - v.type.name * U, v.type.name * 0.85, { font: 'figure', align: 'center', max: w + g, lines: 1 });
     text(S, it.label, x + w / 2, base + 16 * U, v.type.body, { align: 'center', max: w + g * 0.8, lines: 3, weight: 700 });
     ctx.restore();
@@ -330,15 +350,22 @@ const columns: Draw = (S, A) => {
   ctx.fillStyle = c.ink; ctx.fillRect(A.x, base, A.w, v.stroke.line * U);
 };
 
+/** a disc is a lit ball in the filmed look */
+function ball(S: Scene, x: number, y: number, r: number, color: string) {
+  if (S.v.id !== 'cinema') return color;
+  const g = S.ctx.createRadialGradient(x - r * 0.38, y - r * 0.44, r * 0.04, x, y, Math.max(0.2, r));
+  g.addColorStop(0, mix(color, '#ffffff', 0.75)); g.addColorStop(0.16, mix(color, '#ffffff', 0.28)); g.addColorStop(0.5, color); g.addColorStop(0.86, mix(color, '#000000', 0.62)); g.addColorStop(1, mix(color, '#000000', 0.4));
+  return g;
+}
 /** discs whose AREA follows the figure (a diameter would exaggerate it) */
 const discs: Draw = (S, A) => {
   const { ctx, U, v } = S, c = v.color, vals = S.values.map((x) => Math.max(0, x ?? 0)), mx = Math.max(...vals, 1e-9), n = vals.length, bs = gridBoxes(n, A, 0.8, 24 * U), foot = 130 * U;
   S.d.items.forEach((it, i) => {
     const b = bs[i], R = Math.min(b.w / 2, (b.h - foot) / 2), r = R * Math.sqrt(vals[i] / mx) * S.app(i), cx = b.x + b.w / 2, cy = b.y + (b.h - foot) - r;
     enter(S, i, cx, b.y + b.h / 2, () => {
-      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, Math.max(0.1, r), 0, Math.PI * 2); ctx.fillStyle = vals[i] === mx ? c.accent : v.id === 'editorial' ? c.accent2 : c.line; ctx.fill(); ctx.clip();
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, Math.max(0.1, r), 0, Math.PI * 2); ctx.fillStyle = ball(S, cx, cy, r, vals[i] === mx ? c.accent : v.id === 'editorial' ? c.accent2 : c.line); ctx.fill(); ctx.clip();
       if (pic(S, i)) S.picture(ctx, it, { x: cx - r, y: cy - r, w: 2 * r, h: 2 * r }); ctx.restore();
-      ctx.beginPath(); ctx.arc(cx, cy, Math.max(0.1, r), 0, Math.PI * 2); ctx.strokeStyle = v.id === 'cinema' ? c.accent : c.ink; ctx.lineWidth = v.stroke.line * U; ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, Math.max(0.1, r), 0, Math.PI * 2); ctx.strokeStyle = v.id === 'cinema' ? c.accent : c.ink; ctx.lineWidth = v.stroke.line * U; if (v.id !== 'cinema' || pic(S, i)) ctx.stroke();
       const f = text(S, S.values[i] == null ? '–' : fmtFigure(vals[i] * S.app(i), S.d.unit, vals[i]), cx, b.y + b.h - foot + 12 * U, v.type.name, { font: 'figure', align: 'center', lines: 1, max: b.w });
       text(S, it.label, cx, b.y + b.h - foot + 16 * U + f.h, v.type.body, { align: 'center', max: b.w, lines: 2, weight: 700 });
     });
@@ -450,8 +477,10 @@ const world = (globe: boolean): Draw => (S, A0) => {
   const { ctx, W, H, U, v } = S, c = v.color, its = S.d.items.map((it, i) => ({ it, i })).filter(({ it }) => it.lat != null && it.lon != null), pts = its.map(({ it }) => [it.lon!, it.lat!] as [number, number]), n = pts.length;
   const T = n ? turn({ ...S, d: { ...S.d, items: its.map((x) => x.it) } } as Scene, 0.7) : { i: 0, since: 0, starts: [0] }, A = globe ? A0 : A0;
   if (globe && v.id === 'cinema' && filmGlobe(S, A, T, its)) return;
+  const film = !globe && v.id === 'cinema' ? filmMap(S, A, pts, T) : null;
   let proj;
-  if (globe) {
+  if (film) proj = film;
+  else if (globe) {
     // the Earth turns to each place along the great circle, then stays on it
     const a = pts[Math.max(0, T.i - 1)] ?? [2, 25], b = pts[T.i] ?? [2, 25], at = G.d3.geoInterpolate(T.i ? a : [b[0] - 55, b[1] * 0.4], b)(sm(T.since / 1.5)), drift = n > 1 ? 0 : S.local * 1.5;
     const R = Math.min(A.w * 0.56, A.h * 0.5);
@@ -467,12 +496,14 @@ const world = (globe: boolean): Draw => (S, A0) => {
   } else proj = G.d3.geoNaturalEarth1().center(pts[0] ? [0, pts[0][1] * 0.6] : [0, 10]).rotate([-(pts[0]?.[0] ?? 0), 0]).scale(W * 0.3 * lerp(0.9, 1.05, sm(S.local / S.dur))).translate([A.x + A.w / 2, A.y + A.h / 2]).precision(0.3);
   const path = G.d3.geoPath(proj, ctx), sea = v.id === 'cinema' ? '#0d1a26' : v.id === 'documentaire' ? mix(c.bg, c.accent2, 0.22) : v.id === 'science' ? '#dfe9f1' : c.accent2, land = v.id === 'cinema' ? '#5a6672' : v.id === 'documentaire' ? c.surface : v.id === 'science' ? '#ffffff' : c.bg;
   ctx.save(); if (!globe) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); }
-  ctx.beginPath(); path({ type: 'Sphere' }); ctx.fillStyle = sea; ctx.fill();
-  ctx.beginPath(); path(G.d3.geoGraticule10()); ctx.strokeStyle = alpha(v.id === 'editorial' ? '#ffffff' : c.line, 0.28); ctx.lineWidth = v.stroke.hair * U; ctx.stroke();
-  ctx.beginPath(); path(G.land); ctx.fillStyle = land; ctx.fill(); ctx.strokeStyle = v.id === 'cinema' ? alpha(c.ink, 0.35) : c.ink; ctx.lineWidth = v.stroke.hair * (v.id === 'editorial' ? 1.4 : 1) * U; ctx.stroke();
-  ctx.beginPath(); path(G.borders); ctx.strokeStyle = alpha(v.id === 'cinema' ? c.ink : c.line, 0.3); ctx.lineWidth = v.stroke.hair * 0.8 * U; ctx.stroke();
+  if (!film) {
+    ctx.beginPath(); path({ type: 'Sphere' }); ctx.fillStyle = sea; ctx.fill();
+    ctx.beginPath(); path(G.d3.geoGraticule10()); ctx.strokeStyle = alpha(v.id === 'editorial' ? '#ffffff' : c.line, 0.28); ctx.lineWidth = v.stroke.hair * U; ctx.stroke();
+    ctx.beginPath(); path(G.land); ctx.fillStyle = land; ctx.fill(); ctx.strokeStyle = v.id === 'cinema' ? alpha(c.ink, 0.35) : c.ink; ctx.lineWidth = v.stroke.hair * (v.id === 'editorial' ? 1.4 : 1) * U; ctx.stroke();
+    ctx.beginPath(); path(G.borders); ctx.strokeStyle = alpha(v.id === 'cinema' ? c.ink : c.line, 0.3); ctx.lineWidth = v.stroke.hair * 0.8 * U; ctx.stroke();
+  }
   // the country named by a place lights up when its turn comes
-  its.forEach(({ it }, k) => { if (S.local < T.starts[k]) return; const co = G.countries.find((x) => G.d3.geoContains(x.shape as Parameters<typeof G.d3.geoContains>[0], [it.lon!, it.lat!])); if (co) { ctx.beginPath(); path(co.shape); ctx.fillStyle = alpha(c.accent, 0.55 * clamp((S.local - T.starts[k]) / 0.6, 0, 1)); ctx.fill(); } });
+  its.forEach(({ it }, k) => { if (S.local < T.starts[k]) return; const co = G.countries.find((x) => G.d3.geoContains(x.shape as Parameters<typeof G.d3.geoContains>[0], [it.lon!, it.lat!])); if (co) { ctx.beginPath(); path(co.shape); ctx.fillStyle = alpha(c.accent, (film ? 0.24 : 0.55) * clamp((S.local - T.starts[k]) / 0.6, 0, 1)); ctx.fill(); if (film) { ctx.save(); ctx.globalAlpha *= clamp((S.local - T.starts[k]) / 0.6, 0, 1); ctx.shadowColor = c.accent; ctx.shadowBlur = 24 * U; ctx.strokeStyle = mix(c.accent, '#ffffff', 0.35); ctx.lineWidth = 2.6 * U; ctx.lineJoin = 'round'; ctx.stroke(); ctx.restore(); } } });
   if (globe) { ctx.beginPath(); path({ type: 'Sphere' }); if (v.id === 'cinema') { const t = proj.translate(), R = proj.scale(), g = ctx.createRadialGradient(t[0] - R * 0.4, t[1] - R * 0.45, R * 0.2, t[0], t[1], R); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.7, 'rgba(0,0,0,0.25)'); g.addColorStop(1, 'rgba(0,0,0,0.8)'); ctx.fillStyle = g; ctx.fill(); } ctx.strokeStyle = v.id === 'cinema' ? alpha(c.accent2, 0.8) : c.ink; ctx.lineWidth = v.stroke.line * U; ctx.stroke(); }
   ctx.restore();
   // routes follow the great circle, as a plane does
@@ -585,6 +616,7 @@ const curve = (area: boolean): Draw => (S, A) => {
 /** a planet drawn by code from its name: bands, craters or continents, one light, sometimes a ring */
 export function planet(S: Scene, name: string, x: number, y: number, r: number, spin = 0) {
   if (r < 0.5) return;
+  if (S.v.id === 'cinema' && filmPlanet(S, name, x, y, r, spin)) return;
   const { ctx, U, v } = S, rnd = rng(hashSeed(name || 'x')), c = v.color, hue = Math.floor(rnd() * 360), type = Math.floor(rnd() * 3), ringed = rnd() > 0.72, flat = v.id === 'editorial' || v.id === 'science';
   const base = v.id === 'editorial' ? [c.accent, c.accent2, c.bg2, c.good][Math.floor(rnd() * 4)] : v.id === 'science' ? c.surface : v.id === 'documentaire' ? mix(c.surface, `#${['8d6b45', '56707a', '7d4a3a'][type]}`, 0.6) : `hsl(${hue} 34% 46%)`, dark = v.id === 'science' ? c.line : flat ? c.ink : v.id === 'documentaire' ? '#5a4630' : `hsl(${hue} 40% 24%)`;
   const ringPath = (from: number, to: number) => { ctx.beginPath(); ctx.ellipse(x, y, r * 1.75, r * 0.45, -0.35, from, to); };
@@ -606,6 +638,7 @@ export function planet(S: Scene, name: string, x: number, y: number, r: number, 
   ctx.restore();
 }
 function sky(S: Scene) {
+  if (S.v.id === 'cinema' && filmSky(S)) return;
   const { ctx, W, H, U, v, local } = S, r = rng(hashSeed(S.d.title + 'sky')), c = v.color;
   if (v.id === 'cinema' || v.id === 'editorial') for (let i = 0; i < 220; i++) { const z = r(), x = r() * W, y = r() * H; ctx.fillStyle = v.id === 'cinema' ? alpha(c.ink, (0.15 + 0.75 * z * z) * (0.75 + 0.25 * Math.sin(local * (1 + r() * 2) + i))) : alpha(c.ink, 0.35); ctx.beginPath(); ctx.arc(x, y, (0.7 + 2.2 * z * z) * U, 0, Math.PI * 2); ctx.fill(); }
 }
@@ -626,7 +659,7 @@ const constellation: Draw = (S, A) => {
   const { U, v } = S, n = S.d.items.length, bs = gridBoxes(n, A, 1, 10 * U), pos = S.d.items.map((it, i): [number, number] => { const r = rng(hashSeed(it.label + i + 'c')), b = bs[i]; return [b.x + b.w * (0.35 + 0.3 * r()), b.y + b.h * (0.25 + 0.3 * r())]; });
   const ls = S.d.links.length ? linksOf(S.d) : S.d.items.slice(1).map((_, i) => ({ a: i, b: i + 1 }) as Diagram['links'][number]);
   ls.forEach((l) => link(S, pos[l.a], pos[l.b], v.motion.ease(S.raw(Math.max(l.a, l.b))), { kind: l.kind, status: l.status, width: v.stroke.line }));
-  S.d.items.forEach((it, i) => { const [x, y] = pos[i], r = Math.min(bs[i].w, bs[i].h) * 0.17; enter(S, i, x, y, () => { planet(S, it.label + i, x, y, r * clamp(S.app(i), 0, 1.2), S.local); label(S, it, x, y + r + 14 * U, bs[i].w, { align: 'center', size: v.type.name * 0.75, lines: 2, plate: false }); }, [0, 0]); });
+  S.d.items.forEach((it, i) => { const [x, y] = pos[i], r = Math.min(bs[i].w, bs[i].h) * (v.id === 'cinema' ? 0.23 : 0.17); enter(S, i, x, y, () => { planet(S, it.label + i, x, y, r * clamp(S.app(i), 0, 1.2), S.local); label(S, it, x, y + r + 14 * U, bs[i].w, { align: 'center', size: v.type.name * 0.75, lines: 2, plate: false }); }, [0, 0]); });
 };
 
 /** the Earth with its real coastlines (Natural Earth); without them, a planet drawn from its name */
@@ -644,6 +677,8 @@ function earth(S: Scene, name: string, x: number, y: number, r: number, turn: nu
 const collision: Draw = (S) => {
   if (S.v.id === 'cinema' && filmCollision(S)) return;
   sky(S);
+  // the coastlines are still being read: the sky alone, never two flat discs for an instant
+  if (S.v.id === 'cinema' && !geoNow()) return;
   const { ctx, W, H, U, v, vertical } = S, c = v.color, hold = (S.d.states ?? []).some((s) => s.focus != null), r = vertical ? W * (S.d.title ? 0.255 : 0.285) : H * 0.27, an = vertical ? 1.12 : 0.12, cx = W / 2, cy = vertical ? H * (S.d.title ? 0.5 : 0.445) : H * 0.55;
   // slow, then faster and faster; they touch just before the end
   const hit = Math.max(0.6, S.dur - 0.75), k = clamp(S.local / hit, 0, 1), far = vertical ? 1.75 : 1.9, gap = hold ? lerp(1.35, 1.12, sm(S.local / S.dur)) : lerp(far, 0.97, k ** 2.2), shake = !hold && S.local > hit ? Math.exp(-(S.local - hit) * 5) * 16 * U : 0;

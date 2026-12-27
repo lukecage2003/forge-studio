@@ -113,17 +113,17 @@ describe('Coupes sur ta voix : la case change juste avant le mot appuyé', () =>
 
 describe('Répétitions : la première prise part, la seconde reste entière', () => {
   const clipOf = (words: Word[], dur: number) => ({ id: 'v', kind: 'voice', name: 'v', mediaId: 'm', start: 0, offset: 0, duration: dur, volume: 1, words } as AudioClip);
-  it('« les hommes les hommes les plus puissants » → « les hommes les plus puissants »', () => {
+  it('« les gardiens les gardiens les plus patients » → « les gardiens les plus patients »', () => {
     const p = newProject();
-    const words = W('Il y a des années, les hommes les hommes les plus puissants de la Terre.', 0, 0.4);
+    const words = W('Il y a des années, les gardiens les gardiens les plus patients de la Terre.', 0, 0.4);
     const subtitles = [{ id: 's', text: words.map((w) => w.w).join(' '), s: 0, e: words[words.length - 1].e, words }];
     const x0 = { ...p, audio: [clipOf(words, 6.5)], subtitles, shots: [{ ...p.shots[0], id: 'a', duration: 6.5, start: undefined }] } as typeof p;
     const pts = tightPoints(x0);
     expect(pts.map((q) => q.kind)).toEqual(['répétition']);
-    expect(pts[0].why).toMatch(/« les hommes » dit deux fois/);
+    expect(pts[0].why).toMatch(/« les gardiens » dit deux fois/);
     const x = withTightening(x0, pts);
-    expect(narrationWords(x).map((w) => w.w).join(' ')).toBe('Il y a des années, les hommes les plus puissants de la Terre.');
-    expect(x.subtitles[0].text).toBe('Il y a des années, les hommes les plus puissants de la Terre.');
+    expect(narrationWords(x).map((w) => w.w).join(' ')).toBe('Il y a des années, les gardiens les plus patients de la Terre.');
+    expect(x.subtitles[0].text).toBe('Il y a des années, les gardiens les plus patients de la Terre.');
     // the kept take starts whole: its first word is still inside the voice clip
     const second = x.audio.find((a) => a.start > 0)!;
     expect(second.offset).toBeLessThan(words[7].s);

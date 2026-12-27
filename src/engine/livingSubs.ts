@@ -120,8 +120,10 @@ export function layGroup(g: Group, measure: (font: string, text: string) => numb
   }
   let y = 0;
   lines.forEach((l, i) => {
-    // an accent on a tall capital (« SYSTÈME ») needs its own room under the line above
-    const up = l.hero && i > 0 && l.words.some((w) => /[ÀÂÄÉÈÊËÎÏÔÖÙÛÜ]/.test(w.text)) ? l.fs * 0.16 : 0, h = l.fs * (l.hero ? hv.lh : 1.16);
+    // an accent on a tall capital (« SYSTÈME ») needs its own room under the line above, and so does the tail of
+    // a letter over a big word: its black outline would cut it off (« qui » read « aui »)
+    const over = l.hero && i > 0 ? lines[i - 1] : null, tails = !!over && over.words.some((w) => /[gjpqyçQJ,;]/.test(w.text));
+    const up = over ? Math.max(l.words.some((w) => /[ÀÂÄÉÈÊËÎÏÔÖÙÛÜ]/.test(w.text)) ? l.fs * 0.16 : 0, tails ? over.fs * 0.14 + l.fs * 0.05 : over.fs * 0.06) : 0, h = l.fs * (l.hero ? hv.lh : 1.16);
     l.y = y + up + h / 2; y += h + up;
   });
   return { lines, w: Math.max(1, ...lines.map((l) => l.w)), h: Math.max(1, y), fs };

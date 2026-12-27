@@ -124,7 +124,7 @@ const tokN = (w: string) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u
 const STUTTER = new Set(['le', 'la', 'les', 'l', 'de', 'du', 'des', 'd', 'un', 'une', 'et', 'il', 'elle', 'ils', 'on', 'je', 'j', 'tu', 'que', 'qu', 'qui', 'en', 'a', 'au', 'aux', 'ce', 'c', 'se', 's', 'ne', 'n', 'y', 'mais', 'alors', 'donc', 'puis', 'pour', 'dans', 'sur', 'par', 'the', 'an', 'and', 'to', 'of', 'i', 'he', 'she', 'it', 'they', 'we', 'you', 'in', 'on', 'is', 'was', 'that', 'but']);
 
 /**
- * A group of words said again right away (« les hommes les hommes les plus puissants »): the speaker
+ * A group of words said again right away (« les gardiens les gardiens les plus patients »): the speaker
  * restarted. The first take is removed, from just before its first word to just before the second take,
  * so the kept take is whole. A group that ends a sentence is never a restart (« Tout meurt. Tout meurt. »).
  */
