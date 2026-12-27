@@ -12,14 +12,14 @@ const calm = { 'fire and flames': -0.05, 'an explosion': -0.05, smoke: -0.05, 't
 describe('ce qui bouge dans le dessin', () => {
   it('le feu, l’eau et la fumée : il faut que l’image et ses couleurs soient d’accord', () => {
     const seen = { hot: 0.2, pale: 0.2, blue: 0.3, bright: 0.05, light: 0.02 };
-    expect(settle({ ...calm }, seen)).toEqual({ flow: null, spark: false });
+    expect(settle({ ...calm }, seen)).toMatchObject({ flow: null, spark: false });
     expect(settle({ ...calm, 'fire and flames': 0 }, seen).flow).toBe('feu'); expect(settle({ ...calm, 'fire and flames': 0 }, { ...seen, hot: 0.01 }).flow).toBeNull();
     expect(settle({ ...calm, 'the sea or a river': 0 }, seen).flow).toBe('eau'); expect(settle({ ...calm, smoke: 0 }, seen).flow).toBe('fumee'); expect(settle({ ...calm, smoke: 0 }, { ...seen, pale: 0 }).flow).toBeNull();
   });
   it('l’éclair : jamais un visage calme, ni un soleil, ni une page toute blanche', () => {
     const seen = { hot: 0, pale: 0, blue: 0, bright: 0.05, light: 0.02 }, bolt = { ...calm, lightning: 0 };
     expect(settle(bolt, seen).spark).toBe(true); expect(settle({ ...bolt, 'a calm face': 0.004 }, seen).spark).toBe(false); expect(settle({ ...bolt, 'the sun shining': 0.004 }, seen).spark).toBe(false);
-    expect(settle(bolt, { ...seen, light: 0.3 }).spark).toBe(false); expect(settle(bolt, { ...seen, bright: 0.001 }).spark).toBe(false);
+    expect(settle(bolt, { ...seen, light: 0.3 }).sure).toBeGreaterThan(settle(bolt, seen).sure * 2); expect(settle(bolt, { ...seen, bright: 0.001 }).spark).toBe(false);
   });
   it('les flammes sont trouvées, pas la nuit autour, ni ce qui est caché par un personnage', () => {
     const px = paint((x, y) => (inside(x, y, { x: 10, y: 30, w: 24, h: 30 }) ? [250, 170, 30] : [16, 18, 40])), l = matterOf(px, N, none), at = (x: number, y: number) => l.hot[y * N + x];

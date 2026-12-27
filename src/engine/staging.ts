@@ -25,7 +25,7 @@ import { caseCamera, caseMove, caseMusic, caseWidth, coverCamera, CASE_FR, HITS,
 import { faceAfter, REACT, turnAt } from './reaction';
 import { CLAUDE, styledShots } from './directed';
 import { decidesEdit } from './sourceHints';
-import { SUB_ANIMS, withBreaths, withOpening, withoutOpening, type OpeningId } from './identity';
+import { openingsFor, saidFirst, SUB_ANIMS, withBreaths, withOpening, withoutOpening, type OpeningId } from './identity';
 import { leaning, type Theme } from './angle';
 import { glideTime, keepInside, withArcs, type CamKey } from './camerapath';
 import { narration } from './narration';
@@ -747,6 +747,20 @@ export function withLargerPages(p: Project): { project: Project; more: number } 
 export function openedOn(p: Project, id: OpeningId): Project {
   const x = withOpening(p, id), turn = p.staging === 'cases' && simplyTold(p) && [x.opening, p.opening].some((o) => o === 'splash' || o === 'page' || o === 'couverture');
   return turn ? alternating(x, p.shots.some((s) => s.relief)) : x;
+}
+/** a Short cut out of a long video is seen by people who know nothing of it: its first picture fills the screen, and it is
+ * the one its first words speak of (the page of the character who says them, else the panel shown, alone, else its page) */
+export function startsLarge(p: Project): Project {
+  const x = withoutOpening(p), first = layoutShots(x)[0]?.shot;
+  if (p.staging !== 'cases' || !first?.pageId || first.stage?.full) return x;
+  if (saidFirst(x) && openingsFor(x).includes('page')) return openedOn(x, 'page');
+  const pg = x.pages.find((g) => g.id === first.pageId), { w: W, h: H } = FORMATS[x.format], A = W / H, l = layoutShots(x)[1]?.shot;
+  const r = pg && clearPart(first.rect, A, first.shape, pg.panels), path = r && first.stage?.plain && screenCamera(r, heroFocus(r, pg) ?? { x: 0.5, y: 0.45 }, { aspect: A, tight: tightOf(W)(pg), d: first.duration, letters: pg.letters, faces: pg.faces, bodies: pg.bodies, hit: true, anyway: true });
+  // too small in the scan to fill the screen: its page does, then the camera is thrown at it
+  if (!path) return openingsFor(x).includes('page') ? openedOn(x, 'page') : x;
+  const was = { path: first.path, transition: first.transition, transitionDur: first.transitionDur, sfx: first.sfx }, { way: _w, ...stage } = first.stage!;
+  const large: Project = { ...x, shots: x.shots.map((s) => (s.id === first.id ? { ...s, path, relief: undefined, stage: { ...stage, full: true, mix: { kind: 'plein', screen: 'first', own: true, was } }, why: `${s.why ? s.why + ' · ' : ''}le Short s’ouvre sur cette case, en plein écran` } : l && s.id === l.id && s.transition === 'glide' ? { ...s, transition: 'cut', transitionDur: 0 } : s)) };
+  return simplyTold(p) ? alternating(large, p.shots.some((s) => s.relief)) : large;
 }
 /** after a line that strikes, the face of the one who hears it takes the end of the sentence */
 function withFaces(beats: (Beat | TimedShot)[], rtl: boolean): void {

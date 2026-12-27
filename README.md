@@ -224,7 +224,7 @@ Tout est dans *Publier* ou dans Ctrl+K :
 - **Avertissement spoiler** : il dit à quelle heure reprendre. Il se pose où est la tête de lecture ; clic droit dessus pour changer la fin.
 - **Commentaire à épingler** : écrit d'après l'histoire, à copier.
 - **Carrousel de photos** pour TikTok et Instagram, avec tes meilleures cases et tes phrases (un dossier de photos 1080×1920).
-- **Trois Shorts** exportés avec une longue vidéo.
+- **Trois Shorts** exportés avec une longue vidéo. Chacun s’ouvre en plein écran sur la case dont parlent ses premiers mots ; trop petite dans le scan, elle n’est pas étirée : sa page découpée s’affiche, puis la caméra fonce dessus. Si la page ne s’y prête pas, la case reste encadrée.
 - **Sous-titres en deux langues** : traduits par ton IA si elle est branchée, sinon sur ton ordinateur (110 Mo, une seule fois). Relis avant de publier : la traduction locale se trompe parfois.
 - **Calendrier** de tes prochaines vidéos, gardé sur ton ordinateur.
 

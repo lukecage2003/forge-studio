@@ -131,7 +131,7 @@ void main() {
     vec2 q = far; float s = texture(stuff, q).g * (1.0 - fig), f = crack(), along = dot((uv - spark.xy) * size, spark.zw);
     // a shot, a beam: the light runs along it; a bolt, a glow: it crackles everywhere
     float run = line > 0.5 ? pow(0.5 + 0.5 * sin(along * 9.0 - t * 21.0), 6.0) : 0.35 + 0.95 * noise(uv * size * 13.0 - vec2(0.0, t * 7.0));
-    float on = s * sparkK * (0.18 + 0.72 * f) * run; c = 1.0 - (1.0 - min(c, 1.0)) * (1.0 - clamp(mix(sparkTint, vec3(1.0), 0.45) * on, 0.0, 1.0)); c *= 1.0 - s * sparkK * 0.16 * (1.0 - f);
+    float on = s * sparkK * (0.18 + 0.72 * f) * run; c = 1.0 - (1.0 - min(c, 1.0)) * (1.0 - clamp(mix(sparkTint, vec3(1.0), 0.45) * on, 0.0, 1.0)); c *= mix(vec3(1.0), sparkTint, s * sparkK * 0.42 * (1.0 - f)); // between two bursts it takes its own colour: darker, a white would be grey paper
     float d = length((uv - spark.xy) * size), hit = sparkK * f * exp(-d * 1.5) * (fig > 0.5 ? 0.85 : 0.4) * smoothstep(0.04, 0.4, inkless);
     c = c * (1.0 + 0.38 * hit) + sparkTint * hit * 0.12;
   }

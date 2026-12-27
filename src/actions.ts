@@ -1175,9 +1175,9 @@ export async function makeShortVersion(target = 45, o: { p?: Project; ranges?: {
   if (music) audio.push({ ...music, id: uid('a_'), start: 0, offset, duration: Math.min(at, music.sourceDuration - offset), fadeOut: o.musicAt === undefined ? 1.5 : 0.25 });
   const { openAsNewProject } = await import('./lib/studio');
   // a Short loops on itself (engine/pro)
-  const { withFormat } = await import('./engine/staging');
+  const { startsLarge, withFormat } = await import('./engine/staging');
   const { withLoopBack } = await import('./engine/loop'), short = withFormat({ ...p, name: o.name ?? `${p.name} (version courte)`, shots: shots.map((s) => ({ ...s, back: undefined })), audio, subtitles, overlays, fx: [], storyboard: undefined, musicCurve: undefined, emphasis: undefined, loopEnd: true }, '9:16');
-  await openAsNewProject(withLoopBack(short));
+  await openAsNewProject(withLoopBack(startsLarge(short)));
   if (!o.quiet) toast(`Version courte : ${at.toFixed(0)} s, ${ranges.length} passages (${[...new Set(ranges.map((r) => r.why))].join(', ')}). La version longue n’est pas modifiée.`);
   return true;
 }

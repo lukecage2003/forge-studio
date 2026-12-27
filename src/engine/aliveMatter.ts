@@ -26,12 +26,12 @@ async function judge(art: HTMLCanvasElement, labels: readonly string[]): Promise
 /** the same, minus the best of them (0: this one; −0.01: nearly as much) */
 export async function judged(art: HTMLCanvasElement): Promise<Record<Label, number>> { const s = await judge(art, LABELS), top = Math.max(...s); return Object.fromEntries(LABELS.map((l, i) => [l, s[i] - top])) as Record<Label, number>; }
 /** pure: what the judge and the colours agree on. Shares of the scenery that look like each */
-export function settle(j: Record<Label, number>, seen: { hot: number; pale: number; blue: number; bright: number; light: number }): { flow: Flow | null; spark: boolean } {
+export function settle(j: Record<Label, number>, seen: { hot: number; pale: number; blue: number; bright: number; light: number }): { flow: Flow | null; spark: boolean; /** how sure the close look must be */ sure: number } {
   const near = (gap: number, ...l: Label[]) => Math.max(...l.map((q) => j[q])) >= -gap;
   const flow: Flow | null = near(0.0062, 'fire and flames', 'an explosion') && seen.hot > 0.03 ? 'feu' : near(0.002, 'the sea or a river') && seen.blue > 0.12 ? 'eau' : near(0.0012, 'smoke', 'clouds in the sky') && seen.pale > 0.08 ? 'fumee' : null;
-  return { flow, spark: near(0.009, 'lightning', 'a glowing beam of energy') && Math.max(j.lightning, j['a glowing beam of energy']) >= Math.max(j['a calm face'], j['people talking'], j['the sun shining'], j['a portrait with bright light behind']) && seen.bright > 0.006 && seen.bright < 0.4
-    // a whole sky of light behind someone is a sun: it has its rays already (engine/alivePrep), it does not crackle
-    && seen.light < 0.14 };
+  return { flow, spark: near(0.009, 'lightning', 'a glowing beam of energy') && Math.max(j.lightning, j['a glowing beam of energy']) >= Math.max(j['a calm face'], j['people talking'], j['the sun shining'], j['a portrait with bright light behind']) && seen.bright > 0.006 && seen.bright < 0.4,
+    // a whole sky of light behind someone is most often a sun: it has its rays already (engine/alivePrep). Only what is plainly a power up close crackles there
+    sure: seen.light < 0.14 ? 0.003 : 0.012 };
 }
 
 export interface Look { hot: Float32Array; pale: Float32Array; blue: Float32Array; bright: Float32Array; /** share of the scenery in full light */ light: number }
@@ -95,13 +95,13 @@ export function spotsOf(m: ArrayLike<number>, n: number): (Rect & { cells: numbe
 const POWERS = ['lightning', 'a glowing beam of energy', 'an energy blast exploding', 'a glowing ball of energy', 'glowing magic light'];
 const STILL = ['the sun in the sky', 'a lamp', 'a shiny metal object', 'white letters', 'a speech balloon', 'white clothes', 'a face', 'blond hair', 'the sky'], SPOTS = [...POWERS, ...STILL];
 /** each large bright spot seen up close: a sun, a shield, a balloon the finder missed do not crackle; it takes more than a hair's breadth. Null: none of them is a power */
-async function coldSpots(art: HTMLCanvasElement, bright: Float32Array, n: number): Promise<Uint8Array | null> {
+async function coldSpots(art: HTMLCanvasElement, bright: Float32Array, n: number, sure: number): Promise<Uint8Array | null> {
   const all = spotsOf(bright, n), sum = all.reduce((a, s) => a + s.cells.length, 0), cold = new Uint8Array(n * n); let warm = 0;
   for (const s of all.slice(0, 4)) {
     if (s.cells.length < sum * 0.1) break;
     const side = Math.max(s.w * art.width * 1.5, s.h * art.height * 1.5, Math.min(art.width, art.height) * 0.3), c = document.createElement('canvas'), x = c.getContext('2d')!;
     c.width = c.height = 224; x.fillStyle = '#777'; x.fillRect(0, 0, 224, 224); x.imageSmoothingQuality = 'high'; x.drawImage(art, (s.x + s.w / 2) * art.width - side / 2, (s.y + s.h / 2) * art.height - side / 2, side, side, 0, 0, 224, 224);
-    const v = await judge(c, SPOTS); if (Math.max(...v.slice(0, POWERS.length)) > Math.max(...v.slice(POWERS.length)) + 0.003) warm++; else for (const i of s.cells) cold[i] = 1;
+    const v = await judge(c, SPOTS); if (Math.max(...v.slice(0, POWERS.length)) > Math.max(...v.slice(POWERS.length)) + sure) warm++; else for (const i of s.cells) cold[i] = 1;
   }
   return warm ? cold : null;
 }
@@ -197,9 +197,10 @@ export async function findMatter(q: MatterAsk): Promise<Matter> {
     if (m && k > 0.012 && k < 0.5 && (!q.figure || over(m, q.figure) < 0.3) && !others.some((o) => over(m, o) > 0.5)) others.push(m);
   }
   const j = await judged(q.art).catch(() => null), off = boxed(q.letters, n, 0.008); for (const m of [q.figure, ...others]) if (m) for (let i = 0; i < off.length; i++) off[i] = Math.max(off[i], m[i]);
-  // a face nobody could cut out: its light hair would pass for lightning, its skin for fire
-  const seen = j && !(q.face && !q.figure) ? matterOf(pixels(q.art, n), n, off) : null, it = seen ? settle(j!, shares(seen)) : { flow: null, spark: false };
-  const cold = it.spark ? await coldSpots(q.art, seen!.bright, n).catch(() => new Uint8Array(n * n)) : new Uint8Array(0); if (!cold) it.spark = false;
+  // a face nobody could cut out: its skin would pass for fire, its light hair for lightning. No fire then, and only a plain power, away from it
+  const f = q.figure ? null : q.face, bare = f && boxed([{ x: f.x - f.w * 0.5, y: f.y - f.h * 0.5, w: f.w * 2, h: f.h * 1.8 }], n, 0); if (bare) for (let i = 0; i < off.length; i++) off[i] = Math.max(off[i], bare[i]);
+  const seen = j && matterOf(pixels(q.art, n), n, off), it = seen ? settle(j!, shares(seen)) : { flow: null, spark: false, sure: 0 }, flow = bare ? null : it.flow;
+  const cold = it.spark ? await coldSpots(q.art, seen!.bright, n, bare ? 0.012 : it.sure).catch(() => null) : null; if (cold && bare) for (let i = 0; i < cold.length; i++) if (bare[i]) cold[i] = 1;
   let mouth: Rect | null = null; if (q.want.mouth && q.face && q.seen) mouth = mouthOf(await q.seen('mouth'), q.face);
   // a fist, a weapon: where it was touched, else what the finder is sure of
   const round = (m: Float32Array | null, at?: { x: number; y: number }) => { const k = m ? part(m) : 0; if (!m || k < 0.002 || k > 0.4) return null; const a = axisOf(m, n, q.art.width / Math.min(q.art.width, q.art.height), q.art.height / Math.min(q.art.width, q.art.height)), U = Math.min(q.art.width, q.art.height); return { x: at?.x ?? a.x, y: at?.y ?? a.y, r: Math.min(0.34, Math.max(0.09, Math.sqrt((k * q.art.width * q.art.height) / U / U / Math.PI) * (at ? 0.8 : 1.05))) }; };
@@ -212,7 +213,7 @@ export async function findMatter(q: MatterAsk): Promise<Matter> {
   let fly: Float32Array | null = null; const ok = (m: Float32Array | null) => (m && part(m) > 0.0015 && part(m) < 0.3 ? m : null);
   if (q.flyAt) fly = ok(await samMask(key, q.art, { box: null, points: [{ ...q.flyAt, keep: true }] }));
   else if (q.seen && j && Math.max(j['a spaceship'], j['an airplane']) > -0.001) { const b = (await q.seen(j['a spaceship'] >= j['an airplane'] ? 'spaceship' : 'airplane')).find((s) => s.s >= 0.45 && s.w * s.h < 0.3); if (b) fly = ok(await samMask(key, q.art, { box: b, points: [] })); }
-  return { ...it, ...(cold?.some(Boolean) ? { cold } : {}), others: others.map(bytes), mouth, fist, fly: fly && bytes(fly) };
+  return { flow, spark: !!cold, ...(cold?.some(Boolean) ? { cold } : {}), others: others.map(bytes), mouth, fist, fly: fly && bytes(fly) };
 }
 
 const DARK = 0.42; // the plane that does not move (engine/alivePrep)
