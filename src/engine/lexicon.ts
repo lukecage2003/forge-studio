@@ -12,6 +12,11 @@ const norm = (w: string) => w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,
 
 export interface Name { name: string; aliases: string[]; strong: boolean }
 
+/** « C'est », « L'homme », « J'arrive »: a small word joined to another, not a name (« T'Orek » is one) */
+const JOINED = /^(l|d|j|m|t|s|n|c|qu)['’](\p{Ll}|[aeiouyhàâéèêëîïôû])/iu;
+/** « Suis-moi », « Vient-il »: a verb and its pronoun */
+const ORDER = /-(moi|toi|lui|le|la|les|leur|nous|vous|je|tu|il|ils|elle|elles|on|ce|t|y|en)$/i;
+const OPENERS = new Set('bonjour bonsoir salut merci voila voici pendant pourtant ensuite soudain enfin aujourd aujourdhui hello thanks'.split(' '));
 export function comicNames(p: Project): Name[] {
   const map = new Map<string, Name>();
   const add = (name: string, strong: boolean, aliases: string[] = []) => {
@@ -23,7 +28,12 @@ export function comicNames(p: Project): Name[] {
   for (const c of p.research?.characters ?? []) add(c.name, true, c.aliases ?? []);
   for (const s of p.shots) for (const c of s.chars ?? []) add(c, true);
   // capitalised words of the script (not after a full stop)
-  for (const m of (p.script ?? '').matchAll(/(?<![.!?]\s)(?<!^)\b(\p{Lu}[\p{L}'’-]{3,})/gu)) add(m[1], true);
+  const small = new Set([...(p.script ?? '').matchAll(/(?<![\p{L}'’-])\p{Ll}[\p{L}'’-]{3,}/gu)].map((m) => m[0]));
+  for (const m of (p.script ?? '').matchAll(/(?<![.!?]\s)(?<!^)\b(\p{Lu}[\p{L}'’-]{3,})/gu)) {
+    // the first word of a line or of a quote has a capital too: a word also written small is not a name
+    if ((JOINED.test(m[1]) && !/^[tn]['’]\p{Lu}/iu.test(m[1])) || ORDER.test(m[1]) || OPENERS.has(norm(m[1])) || small.has(m[1].toLowerCase())) continue;
+    add(m[1], true);
+  }
   // words recurring on several pages of the comic
   const pagesOf = new Map<string, Set<string>>();
   for (const s of p.shots) {

@@ -98,10 +98,18 @@ export function balloonTimes(p: Project, shotId: string, start: number, dur: num
 }
 
 /* ---------------------------------------------------------------- several shorts */
+/** a sentence that leans on the one before it: nobody who arrives there knows who or what it speaks of */
+const LEANS = /^(et|mais|sauf|alors|donc|puis|ensuite|parce|pourtant|du coup|voila|evidemment|lui|elle|il|elles|ils|leur|leurs|son|sa|ses|ce|cet|cette|ces|c'est|ca|cela|celui|celle|and|but|so|then|he|she|they|it|his|her|their|this|that|these|because)\b/;
+/** it speaks of someone or something said before, further on in the sentence */
+const POINTS_BACK = /\b(sur|avec|devant|contre|pour|chez|derriere) (elle|lui|eux|elles)\b|\bd'en\b|\bl'autre\b|\b(with|against|behind|on|for) (him|her|them)\b/;
+/** a sentence that only announces the next one */
+const ANNOUNCES = /(:|,|^(regarde|attends|ecoute|look|wait|listen)\b.{0,60}|^(et )?c'est (la|ici) qu.*)$/;
+const STRONG = /\b(never|nobody|secrets?|truth|kill\w*|die[sd]?|dead|death|destroy\w*|strongest|betray\w*|billions?|millions?|jamais|personne|verites?|tuer?|tues?|tuee?s?|mort\w*|meur\w*|mourir|detrui\w*|dispar\w*|trahi\w*|explose\w*|milliards?|plus puissants?)\b/;
+
 /**
- * a long video cut into n Shorts that stand alone: n windows of consecutive sentences
- * (never overlapping), each centred on a strong sentence (a revelation, a question, a
- * name) and opening on a sentence that starts a thought; best windows first
+ * a long video cut into n Shorts that stand alone: n runs of whole sentences, never overlapping. A Short has to be
+ * understood by someone who has seen nothing else: it opens on a sentence that leans on no other (« Elle marche… »,
+ * « Sauf que… » do), where the voice took its breath, and ends on a finished thought, with strong sentences between.
  */
 export function shortClips(p: Project, n = 3, target = 45): { s: number; e: number; why: string }[] {
   const words = narrationWords(p);
@@ -110,13 +118,24 @@ export function shortClips(p: Project, n = 3, target = 45): { s: number; e: numb
   let cur: { s: number; e: number; text: string } | null = null;
   for (const w of words) { if (!cur) cur = { s: w.s, e: w.e, text: '' }; cur.text += (cur.text ? ' ' : '') + w.w; cur.e = w.e; if (/[.!?…]$/.test(w.w)) { sents.push(cur); cur = null; } }
   if (cur) sents.push(cur);
-  const names = comicNames(p).filter((x) => x.strong).map((x) => fold(x.name));
-  const score = (s: { text: string }) => (/[?!]$/.test(s.text) ? 2 : 0) + (names.some((x) => fold(s.text).includes(x)) ? 2 : 0) + (/\b(never|nobody|secret|truth|killed|died|strongest|jamais|personne|secret|vérité|tué|mort|plus puissant)\b/i.test(s.text) ? 3 : 0);
+  const names = comicNames(p).filter((x) => x.strong).map((x) => fold(x.name)), plain = sents.map((s) => fold(s.text).replace(/’/g, "'"));
+  const named = plain.map((t) => names.some((x) => t.includes(x))), strong = plain.map((t) => STRONG.test(t));
+  const score = sents.map((s, i) => (/[?!]$/.test(s.text) ? 2 : 0) + (named[i] ? 2 : 0) + (strong[i] ? 2 : 0));
+  // the voice breathes longer between two thoughts than between two sentences
+  const gap = sents.map((s, i) => (i ? s.s - sents[i - 1].e : 9)), usual = [...gap].sort((x, y) => x - y)[Math.floor(gap.length / 2)], breath = (i: number) => (i >= sents.length ? 1 : Math.max(-1, Math.min(1, (gap[i] - usual) / 0.4)));
+  // « le roi crie : Halte ! | Reculez ! » : the second one is still the character's line
+  const quoted = sents.map((s, i) => i > 0 && s.text.split(' ').length <= 6 && /:\s\S+(\s\S+){0,5}$/.test(sents[i - 1].text));
+  const alone = plain.map((t, i) => !i || (!LEANS.test(t) && !quoted[i] && !POINTS_BACK.test(t)));
+  const first = plain.map((t, i) => (alone[i] ? 2 : LEANS.test(t) || quoted[i] ? -5 : -1) + (named[i] ? 2 : 0) + (strong[i] ? 1.5 : 0) + (/[?!]$/.test(sents[i].text) ? 1.5 : 0) + breath(i));
+  const last = plain.map((t, i) => (ANNOUNCES.test(t) ? -5 : 0) + (strong[i] ? 1.5 : 0) + (/[?!]$/.test(sents[i].text) ? 1 : 0) + (sents[i].text.split(' ').length <= 10 ? 1 : 0) + 1.5 * breath(i + 1) + (i + 1 >= sents.length || (!LEANS.test(plain[i + 1]) && !quoted[i + 1]) ? 1.5 : 0) - (quoted[i + 1] ? 4 : 0));
   const windows: { a: number; b: number; s: number; e: number; v: number }[] = [];
   for (let a = 0; a < sents.length; a++) {
-    let b = a, v = 0;
-    while (b < sents.length && sents[b].e - sents[a].s <= target) { v += score(sents[b]); b++; }
-    if (b - a >= 2 && sents[b - 1].e - sents[a].s >= Math.min(20, target * 0.5)) windows.push({ a, b: b - 1, s: sents[a].s, e: sents[b - 1].e, v: v / Math.sqrt(b - a) });
+    let v = 0;
+    for (let b = a; b < sents.length && sents[b].e - sents[a].s <= target; b++) {
+      v += score[b];
+      const d = sents[b].e - sents[a].s;
+      if (b > a && d >= Math.min(20, target * 0.5)) windows.push({ a, b, s: sents[a].s, e: sents[b].e, v: v / Math.sqrt(b - a + 1) + first[a] + last[b] + (2.5 * d) / target });
+    }
   }
   const out: typeof windows = [];
   for (const w of windows.sort((x, y) => y.v - x.v || x.a - y.a)) {
@@ -124,7 +143,8 @@ export function shortClips(p: Project, n = 3, target = 45): { s: number; e: numb
     out.push(w);
     if (out.length >= n) break;
   }
-  return out.map((w, k) => ({ s: Math.max(0, w.s - 0.1), e: w.e + 0.2, why: `Short ${k + 1} : phrases ${w.a + 1} à ${w.b + 1}` }));
+  const say = (i: number) => sents[i].text.split(' ').slice(0, 6).join(' ').replace(/[.,:;]$/, '');
+  return out.map((w, k) => ({ s: Math.max(0, w.s - 0.1), e: w.e + 0.2, why: `Short ${k + 1} : commence sur « ${say(w.a)}… »${alone[w.a] ? ', une phrase qui se comprend seule' : ''}` }));
 }
 
 /* ---------------------------------------------------------------- short version */

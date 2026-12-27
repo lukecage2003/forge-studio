@@ -47,7 +47,7 @@ class NoRoom extends Error {}
 async function fetchInto(url: string, signal: AbortSignal, onMb: (mb: number) => void): Promise<void> {
   if (await has(url)) return;
   const r = await fetch(url, { signal });
-  if (!r.ok || !r.body) throw new Error(`téléchargement refusé (${r.status})`);
+  if (!r.ok || !r.body) throw new Refused(r.status, Number(r.headers.get('retry-after')) || 0);
   if (await has(url)) { await r.body.cancel(); return; } // the model cache worker has just kept it
   const total = Number(r.headers.get('content-length')) || 0, zipped = !!r.headers.get('content-encoding');
   let done = 0, told = 0;
@@ -62,6 +62,37 @@ async function fetchInto(url: string, signal: AbortSignal, onMb: (mb: number) =>
     if (signal.aborted || !navigator.onLine) throw e;
     if (/quota/i.test(`${(e as Error).name} ${(e as Error).message}`)) throw new NoRoom();
     throw e;
+  }
+}
+
+/** the site of the models said no: for a while (too many requests, a breakdown) or for good */
+export class Refused extends Error {
+  readonly status: number; readonly after: number;
+  constructor(status: number, after = 0) { super(`téléchargement refusé (${status})`); this.name = 'Refused'; this.status = status; this.after = after; }
+}
+const PAUSES = [3, 15, 40, 90];
+/** pure: seconds before trying again, null when it is no use. `n`: how many times it failed already */
+export function tryAgainIn(e: unknown, n: number): number | null {
+  const x = e as Error;
+  if (n > PAUSES.length || x instanceof NoRoom || x?.name === 'UnknownError' || x?.name === 'AbortError') return null;
+  if (x instanceof Refused) return x.status === 429 || x.status >= 500 ? Math.min(300, Math.max(x.after, PAUSES[n - 1])) : null;
+  return PAUSES[n - 1];
+}
+/** pure: two downloads stopped at the same megabyte */
+export const sameCut = (a: number, b: number) => a > 5 && b > 5 && Math.abs(a - b) < 1.5;
+/** a file, whatever it takes: a cut line or a site that asks to wait does not lose the tool */
+async function fetchKept(url: string, signal: AbortSignal, onMb: (mb: number) => void): Promise<void> {
+  for (let n = 1, before = 0; ; n++) {
+    let here = 0;
+    try { return await fetchInto(url, signal, (m) => { here += m; onMb(m); }); } catch (e) {
+      const s = signal.aborted || !navigator.onLine ? null : tryAgainIn(e, n);
+      // cut twice at the very same place: not the line, the disk has no room left (the browser does not say so)
+      if (s !== null && sameCut(before, here)) throw new NoRoom();
+      if (s === null) throw e;
+      before = here;
+      onMb(-here);
+      await new Promise((r) => setTimeout(r, s * 1000)); signal.throwIfAborted();
+    }
   }
 }
 
@@ -113,7 +144,7 @@ export async function install(busy: () => boolean, asked = false, only?: string)
         for (const f of p.files) {
           while (busy()) { if (now.state !== 'waiting') set({ state: 'waiting' }); await new Promise((r) => setTimeout(r, 2000)); mine.signal.throwIfAborted(); }
           if (now.state !== 'installing') set({ state: 'installing' });
-          await fetchInto(f, mine.signal, (m) => { got = Math.min(p.mb, got + m); set({ mb: mb + got }); });
+          await fetchKept(f, mine.signal, (m) => { got = Math.min(p.mb, got + m); set({ mb: mb + got }); });
         }
         // nothing kept although nothing failed: a private window
         if (!(await Promise.all(p.files.map(has))).every(Boolean)) throw new Error('non gardé');
@@ -124,6 +155,7 @@ export async function install(busy: () => boolean, asked = false, only?: string)
         if (!navigator.onLine) return set({ state: 'offline', mb });
         if (e instanceof NoRoom) return set({ state: 'full', mb });
         if ((e as Error).name === 'UnknownError') return set({ state: 'private', mb });
+        console.warn(`Outil non installé : ${p.label}`, (e as Error).name, (e as Error).message);
         failed.push(p.label);
       }
     }

@@ -9,7 +9,9 @@ export function voiceOf(p: Project): VoiceProcessing {
 import { segmentsOf } from './timeline';
 import { loadSfxPack, panned, scheduleSfx } from './sfx';
 import { scheduleBeds } from './ambience';
+import { scheduleAir } from './roomTone';
 import { soundPlan, withoutDrums } from './soundMoments';
+import { roomNodes } from './voiceRoom';
 import { caveOf, hissOf, soundOf, speaker, stagePlan } from './soundStage';
 
 type KF = [number, number];
@@ -195,6 +197,7 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
       tail = dg;
     }
     if (c.kind === 'music') {
+      tail = roomNodes(ctx, tail, p, (g, kfs) => applyKfs(g, kfs, t0, T0));
       if (plan.hush.length) { const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5; hushKfs(lp.frequency, plan.hush, t0, T0); tail.connect(lp); tail = lp; }
       // a few seconds without the drums: the same music, passed from one to the other in a thirtieth of a second
       const dry = breaksOf(p, c).filter((b) => b.at + b.len > t0 && b.at < until);
@@ -269,6 +272,8 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
   }
   // the sound of the places, on the same lowered bus
   nodes.push(...scheduleBeds(ctx, sfxBus, p, t0, T0, until));
+  // the air of the room, when no music fills the holes between the phrases (never on the raw voice, which has its own)
+  if (!o.raw) nodes.push(...scheduleAir(ctx, dest, p, t0, T0, until));
   return nodes;
 }
 

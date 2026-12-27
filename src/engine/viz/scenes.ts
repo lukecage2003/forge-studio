@@ -5,7 +5,7 @@ import { alpha, fmtFigure, mix, rankAt } from './tokens';
 import { geoNow } from './geo';
 import { board as wallBoard } from './board';
 import { WALL } from './wall';
-import { filmCollision, filmGlobe, filmMap, filmPlanet, filmSky, filmSystem } from './space';
+import { filmCollision, filmGlobe, filmMap, filmPlanet, filmSky, filmSystem, filmGate, filmHole, filmMoon, filmSun, filmTown } from './space';
 import { card, CERTAINTY_FR, enter, fontOf, frame, gridBoxes, label, labelHeight, legend, link, linkColor, linkLabel, LINK_FR, measure, node, text, type Box, type Scene } from './kit';
 
 /**
@@ -702,6 +702,9 @@ const collision: Draw = (S) => {
   S.d.items.slice(0, 2).forEach((it, i) => { const [x, y] = at[i], left = 1 - near * (hold ? 0 : 1), gone = hold ? clamp((1 - S.focus[i]) / 0.65, 0, 1) : 0; if (!it.label || left < 0.05) return; ctx.save(); ctx.globalAlpha *= left * lerp(1, 0.55, gone) * clamp((S.local - 0.2) / 0.3, 0, 1); nameplate(S, it.label, clamp(x, W * 0.24, W * 0.76), y + (vertical ? (i ? -0.35 : -0.1) * r : 0.75 * r), r * 1.7, v.type.name); ctx.restore(); });
 };
 
+/** a scene that only a shader can draw; without WebGL 2, the sky alone and the name */
+const cosmic = (film: (S: Scene) => boolean): Draw => (S) => { if (film(S)) return; sky(S); const it = S.d.items[0]; if (it?.label) text(S, it.label, S.W / 2, S.H * 0.45, S.v.type.name * 1.6, { font: 'title', align: 'center', max: S.W * 0.8, lines: 2 }); };
+
 /* ------------------------------------------------------------ catalogue */
 
 const C = (id: string, label2: string, desc: string, draw: Draw, full = false): Composition => ({ id, label: label2, desc, draw, full });
@@ -717,7 +720,7 @@ export const COMPOSITIONS: Partial<Record<DiagramKind, Composition[]>> = {
   tree: [C('generations', 'Générations', 'Un rang par génération.', generations), C('branches', 'Branches', 'Une ligne par personne, décalée sous son parent.', branches)],
   process: [C('etapes', 'Étapes', 'L’une après l’autre.', steps), C('cycle', 'Cycle', 'La dernière ramène à la première.', cycle)],
   chart: [C('courbe', 'Courbe', 'La ligne se trace point par point.', curve(false)), C('aire', 'Aire', 'Surface remplie, l’axe part de zéro.', curve(true))],
-  stars: [C('systeme', 'Système', 'Des planètes en orbite.', system), C('constellation', 'Constellation', 'Des mondes reliés entre eux.', constellation), C('collision', 'Collision', 'Deux Terres qui se percutent ; avec un « moment », l’une tient et l’autre disparaît.', collision, true)],
+  stars: [C('systeme', 'Système', 'Des planètes en orbite.', system), C('constellation', 'Constellation', 'Des mondes reliés entre eux.', constellation), C('collision', 'Collision', 'Deux Terres qui se percutent ; avec un « moment », l’une tient et l’autre disparaît.', collision, true), C('trounoir', 'Trou noir', 'La lumière des étoiles se courbe autour de lui.', cosmic(filmHole), true), C('soleil', 'Soleil qui meurt', 'Il gonfle, rougit, puis explose au « moment ».', cosmic(filmSun), true), C('lune', 'Lune qui se brise', 'Elle éclate au-dessus de la Terre, au « moment ».', cosmic(filmMoon), true), C('portail', 'Portail', 'Un passage s’ouvre sur un autre univers.', cosmic(filmGate), true), C('ville', 'Ville qui s’éteint', 'Une grande ville la nuit, quartier par quartier.', cosmic(filmTown), true)],
 };
 
 /** the composition that suits the content, and why (rules only, the same content always gives the same choice) */

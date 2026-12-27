@@ -1,5 +1,7 @@
+import { darkFor, instantOf } from './instant';
 import { hashSeed, rng } from '../rng';
 import { clamp, lerp } from '../../lib/util';
+import { drawGate, drawHole, drawMoon, drawSun, drawTown, type Sky } from '../cosmos';
 import { drawBlast, drawPlate, drawWorld, nebula, setCoastline, type World, type WorldLook } from '../planet';
 import { shadesOf } from '../shades';
 import { alpha, mix } from './tokens';
@@ -15,7 +17,7 @@ const sm = (t: number) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x)
 const out4 = (t: number) => 1 - (1 - clamp(t, 0, 1)) ** 4;
 type V3 = [number, number, number];
 
-function coast() {
+export function coast() {
   const G = geoNow();
   if (!G) return false;
   setCoastline((c, w, h) => { const pr = G.d3.geoEquirectangular().scale(w / (2 * Math.PI)).translate([w / 2, h / 2]).precision(0.1); c.beginPath(); G.d3.geoPath(pr, c)(G.land); c.fill(); });
@@ -205,8 +207,8 @@ export function filmMap(S: Scene, A: Box, pts: [number, number][], T: { i: numbe
 export function filmCollision(S: Scene): boolean {
   if (!coast()) return false;
   const { ctx, W, H, U, vertical } = S, states = S.d.states ?? [], lit = states.find((s) => s.focus != null), hold = !!lit, two = S.d.items.length > 1, seed = hashSeed((S.d.items[0]?.label ?? '') + 'hit');
-  const said = states.find((s) => s.focus == null)?.at, r0 = vertical ? W * 0.315 : H * 0.30, an = vertical ? 1.10 : 0.10, cx = W / 2, cy = vertical ? H * (S.d.title ? 0.40 : 0.305) : H * 0.46;
-  const hit = said != null ? clamp(said, 0.5, Math.max(0.5, S.dur - 0.4)) : Math.max(0.7, S.dur - Math.min(1.3, S.dur * 0.34)), k = clamp(S.local / hit, 0, 1), after = hold ? 0 : Math.max(0, S.local - hit);
+  const r0 = vertical ? W * 0.315 : H * 0.30, an = vertical ? 1.10 : 0.10, cx = W / 2, cy = vertical ? H * (S.d.title ? 0.40 : 0.305) : H * 0.46;
+  const hit = instantOf(S.d, S.dur), k = clamp(S.local / hit, 0, 1), after = hold ? 0 : Math.max(0, S.local - hit);
   const push = 1 + 0.10 * sm(S.local / S.dur) + 0.06 * out4(after / 0.6), r = r0 * push, gap = hold ? lerp(1.20, 1.10, sm(S.local / S.dur)) : after ? 0.985 - 0.10 * (1 - Math.exp(-after * 1.1)) : lerp(vertical ? 1.42 : 1.7, 0.985, k ** 2.2);
   const near = hold ? 0 : clamp((1.24 - gap) / 0.25, 0, 1), blown = lit ? Math.max(0, S.local - lit.at) : 0, shock = hold ? blown : after;
   const sh = shock > 0 ? Math.exp(-shock * 3.4) * (hold ? 12 : 22) * U : near * near * 2.2 * U, jx = Math.sin(S.local * 71) * sh, jy = Math.cos(S.local * 63) * sh;
@@ -257,4 +259,71 @@ export function filmCollision(S: Scene): boolean {
     card(S, it, clamp(x, max / 2 + 24 * U, W - max / 2 - 24 * U), vertical ? (i ? y + r * 0.10 : y - r * 0.28) : y + r + 20 * U, left, max, 1.02);
   });
   return true;
+}
+
+/* ------------------------------------------------------------ what the sky can do (engine/cosmos) */
+
+/** light spills over what is very bright, as in a real lens: the frame, small and blurred, added to itself */
+export function bloom(S: Scene, k: number) {
+  const { ctx, W, H } = S, w = Math.max(8, Math.round(W / 6)), h = Math.max(8, Math.round(H / 6)), src = ctx.canvas;
+  if (src.width !== W || src.height !== H) return;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d')!; x.filter = `brightness(0.72) contrast(2.1) blur(${Math.max(2, Math.round(w / 60))}px)`; x.drawImage(src, 0, 0, w, h);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = k; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(c, 0, 0, W, H); ctx.restore();
+}
+/** the gas of the sky: the colours of the channel when it has some */
+function gasOf(S: Scene, cold = '#27476e', warm = '#8a4a6a'): Sky {
+  const tones = S.d.style?.tones ? shadesOf(S.d.style.tones) : null;
+  return { t: S.local, seed: hashSeed((S.d.title || S.d.items[0]?.label || '') + S.d.comp) % 97, gas: tones ? [tones.deep, tones.base] : [cold, warm] };
+}
+/** the instant the voice says it, else late enough for what comes before to be seen */
+const saidAt = (S: Scene) => instantOf(S.d, S.dur);
+/** the name of the thing, low in the frame, when one was given */
+function named(S: Scene, from = 0.5) { const it = S.d.items[0], { W, H, vertical } = S; if (it?.label) card(S, it, W / 2, H * (vertical ? 0.70 : 0.78), clamp((S.local - from) / 0.6, 0, 1), W * 0.8, 1.15); }
+const fade = (S: Scene) => { const a = 1 - clamp(S.local / 0.25, 0, 1); if (a > 0) { S.ctx.save(); S.ctx.globalAlpha *= a; S.ctx.fillStyle = '#000'; S.ctx.fillRect(0, 0, S.W, S.H); S.ctx.restore(); } };
+
+/** a black hole: we fall slowly towards it */
+export function filmHole(S: Scene): boolean {
+  const u = S.local / Math.max(1, S.dur);
+  if (!drawHole(S.ctx, S.W, S.H, { ...gasOf(S), dist: lerp(23, 15.5, sm(u) * 0.6 + u * 0.4), tilt: lerp(0.24, 0.11, u), roll: lerp(0.10, 0.24, u), feed: 1 })) return false;
+  bloom(S, 0.55); fade(S); named(S); return true;
+}
+/** a sun grows old in a few seconds: it swells, reddens, then throws its envelope away on the word */
+export function filmSun(S: Scene): boolean {
+  const at = saidAt(S), k = clamp(S.local / at, 0, 1), after = Math.max(0, S.local - at), sh = after > 0 ? Math.exp(-after * 3) * 0.012 : 0;
+  if (!drawSun(S.ctx, S.W, S.H, { ...gasOf(S), r: lerp(0.46, 0.74, sm(k) ** 1.4) * (after > 0 ? 1 : 1 - 0.05 * sm((k - 0.92) / 0.08)), old: sm((k - 0.12) / 0.7), blow: after * 0.62, at: [Math.sin(S.local * 71) * sh, (S.vertical ? 0.22 : 0.04) + Math.cos(S.local * 63) * sh] })) return false;
+  bloom(S, after > 0 ? 0.45 : 0.6);
+  if (after > 0 && after < 0.45) { const { ctx, W, H } = S, a = (1 - after / 0.45) ** 1.6; ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = alpha('#fff3dc', a); ctx.fillRect(0, 0, W, H); ctx.restore(); }
+  fade(S); named(S); return true;
+}
+/** the moon breaks over the Earth, on the word */
+export function filmMoon(S: Scene): boolean {
+  if (!coast()) return false;
+  const { ctx, W, H, vertical } = S, m = Math.min(W, H), at = saidAt(S), b = Math.max(0, S.local - at), push = 1 + 0.05 * sm(S.local / S.dur), sh = b > 0 ? Math.exp(-b * 3.2) * 16 * S.U : 0, jx = Math.sin(S.local * 71) * sh, jy = Math.cos(S.local * 63) * sh;
+  const sun: V3 = [-0.62, 0.42, 0.55], y = vertical ? 0.42 : 0.10, r = (vertical ? 0.66 : 0.60) * push, cx = W / 2 + jx, cy = H / 2 - (y * m) / 2 + jy;
+  ctx.save(); ctx.translate(jx, jy); const ok = deep(S, [S.local * 10 * S.U, S.local * 5 * S.U], S.d.style?.tones ? shadesOf(S.d.style.tones).base : '#6a7ea0'); ctx.restore();
+  if (!ok) return false;
+  // our world at the bottom of the frame: it will receive the pieces
+  const R = vertical ? W * 1.05 : H * 1.15; if (!drawWorld(ctx, EARTH, { x: W / 2 - jx * 0.4, y: H + R * (vertical ? 0.62 : 0.74) - S.local * 5 * S.U, r: R, lat: 24, lon: -4 + S.local * 1.2, sun, air: '#6fb2ff', drift: S.local * 0.6 + 60 })) return false;
+  const open = b > 0 ? 0.03 + 0.62 * (1 - Math.exp(-b * 0.42)) : 0;
+  if (b > 0) { const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * m * 0.9), a = 0.55 * Math.exp(-b * 0.9) * sm(b / 0.1); g.addColorStop(0, alpha('#ffc27a', a)); g.addColorStop(1, alpha('#c2501a', 0)); ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+  if (!drawMoon(ctx, W, H, { ...gasOf(S), r, at: [(2 * jx) / m, y - (2 * jy) / m], open, hot: b > 0 ? 0.25 + 0.95 * Math.exp(-b * 0.8) : 0, sun })) return false;
+  if (b > 0) { rocks(S, cx, cy, r * m * 0.62, 0.4, b * 1.1, 170, 41); rocks(S, cx, cy, r * m * 0.62, 1.9, b * 0.8, 90, 47); sparks(S, cx, cy, r * m * 0.8, 0.6, Math.PI, b, 160, 43); }
+  bloom(S, 0.35); fade(S); named(S); return true;
+}
+/** a passage opens on another universe, on the word: its Earth is seen through it */
+export function filmGate(S: Scene): boolean {
+  if (!coast()) return false;
+  const at = saidAt(S), k = S.local - at, wake = k <= 0 ? 0.004 : out4(k / 1.3) * (1 + 0.05 * Math.sin(Math.min(k, 3) * 5) * Math.exp(-k * 1.6)), tones = S.d.style?.tones ? shadesOf(S.d.style.tones) : null;
+  if (!drawGate(S.ctx, S.W, S.H, { ...gasOf(S), wake: Math.max(0.004, wake), dist: lerp(4.6, 2.7, sm(S.local / S.dur)), there: tones ? [tones.ice, tones.base] : ['#7a1f1a', '#d0603a'] })) return false;
+  // ours, whole and close, in front of the passage
+  const { ctx, W, H, vertical } = S, R = vertical ? W * 1.05 : H * 1.15;
+  if (!drawWorld(ctx, EARTH, { x: W * 0.46, y: H + R * (vertical ? 0.66 : 0.78) - S.local * 4 * S.U, r: R, lat: 30, lon: 6 + S.local * 1.1, sun: [-0.62, 0.42, 0.55], air: '#6fb2ff', drift: S.local * 0.6 + 200 })) return false;
+  bloom(S, 0.45); fade(S); named(S); return true;
+}
+/** a great town at night, from the air: quarter after quarter the current goes, from the word on */
+export function filmTown(S: Scene): boolean {
+  const at = saidAt(S), off = clamp((S.local - at) / darkFor(S.dur, at), 0, 1);
+  if (!drawTown(S.ctx, S.W, S.H, { ...gasOf(S, '#1a2740', '#2a3550'), cam: [0.4, 15.5 + S.local * 0.12, S.local * 1.7], pitch: S.vertical ? -0.27 : -0.17, head: 0.06 + S.local * 0.008, off: S.local < at ? 0 : Math.max(0.001, off) })) return false;
+  bloom(S, 0.6); fade(S); named(S); return true;
 }

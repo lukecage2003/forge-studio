@@ -17,6 +17,8 @@ export interface Page {
   height: number;
   /** copy enlarged twice, drawn instead of `mediaId` (engine/upscale); every coordinate stays in the page's own pixels */
   fine?: string;
+  /** the photo this page was before it was made flat (engine/unwarp): `mediaId` is then the flat copy */
+  photo?: string;
   /** excluded from the auto edit (ads, credits…) */
   skip?: boolean;
   /** left out once by the auto edit because it is too small to be sharp (engine/alone): never left out again if the user puts it back */
@@ -34,7 +36,7 @@ export interface Page {
   /** every panel of the page in reading order (kept by the auto edit: the finish cuts between neighbours) */
   panels?: Rect[];
   /** drawn faces found on the page (engine/pageFaces, local): where the camera aims */
-  faces?: (Rect & { s: number; n: number })[];
+  faces?: (Rect & { s: number; n: number; /** where this one looks, page px (engine/gaze) */ look?: { x: number; y: number } })[];
   /** whole characters found on the page, head to feet, also where no face shows (engine/bodies, local) */
   bodies?: (Rect & { s: number })[];
   /** where the page has lettering (balloons, captions, sound effects), found on this computer: the subtitles stay off it */
@@ -189,7 +191,7 @@ export interface Shot {
   /** point of interest inside the panel (0..1 of rect): zooms aim here instead of the centre */
   focus?: { x: number; y: number };
   /** put on stage by engine/staging: the treatment, and the panel the shot is about (kept when the frame shows the whole page) */
-  stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect; /** the panel asked for, when this idea goes on to the next one of the page */ asked?: Rect; /** after a panel on the whole screen it cannot glide out of it: how it came in otherwise (engine/alternate) */ came?: { transition: Transition; transitionDur: number }; /** the panel cut out on a plain dark ground: nothing of its page around it, the subtitles under it */ plain?: true; /** the side the panel comes from when it pushes the one before (engine/cases `wayTo`) */ way?: [number, number]; /** a strong moment: on the channel's ground the panel grows to the whole width */ full?: true; /** another style than the panel alone: face to face, stack, band on a look… (engine/mix) */ mix?: import('./engine/mix').Mix; /** what the picture does when the story asks for more (engine/moments) */ moment?: import('./engine/moments').Moment; /** the life bars of a fight on this shot (engine/fight) */ bars?: import('./engine/fight').Bars; /** its framing in the other shapes of video, kept when the format changes */ paths?: Partial<Record<Format, { r: Rect; path: import('./engine/camerapath').CamKey[]; mix?: import('./engine/mix').Mix }>> };
+  stage?: { treat: 'travel' | 'push' | 'open' | 'page' | 'tilt' | 'card' | 'split' | 'stack'; aim: Rect; /** the panel asked for, when this idea goes on to the next one of the page */ asked?: Rect; /** after a panel on the whole screen it cannot glide out of it: how it came in otherwise (engine/alternate) */ came?: { transition: Transition; transitionDur: number }; /** the panel cut out on a plain dark ground: nothing of its page around it, the subtitles under it */ plain?: true; /** the side the panel comes from when it pushes the one before (engine/cases `wayTo`) */ way?: [number, number]; /** a strong moment: on the channel's ground the panel grows to the whole width */ full?: true; /** the face of the one who hears it, for the end of the sentence before (engine/reaction) */ react?: true; /** another style than the panel alone: face to face, stack, band on a look… (engine/mix) */ mix?: import('./engine/mix').Mix; /** what the picture does when the story asks for more (engine/moments) */ moment?: import('./engine/moments').Moment; /** the life bars of a fight on this shot (engine/fight) */ bars?: import('./engine/fight').Bars; /** its framing in the other shapes of video, kept when the format changes */ paths?: Partial<Record<Format, { r: Rect; path: import('./engine/camerapath').CamKey[]; mix?: import('./engine/mix').Mix }>> };
   /** the figure of a panel stands out while the camera travels in the page (engine/relief); null: flat, chosen by hand */
   relief?: import('./engine/relief').Relief | null;
   /** why the auto editor made this shot like this (shown in the live view) */
@@ -393,6 +395,8 @@ export interface Project {
   defaultCaption: Omit<Caption, 'text'>;
   watermark: string;
   progressBar: boolean;
+  /** moments noted while watching, to come back to (engine/marks) */
+  marks?: { id: string; shot: string; at: number; from: 'tel' | 'forge' }[];
   accent: string;
   /** art direction (engine/styles): base direction, components borrowed from others, overrides */
   art?: { base: string; from?: Record<string, string>; accent?: string };
@@ -463,7 +467,7 @@ export interface Project {
   /** automatic sound design: whooshes on transitions, impacts on splashes */
   autoSfx?: { on: boolean; volume: number; /** whooshes allowed per minute (creative profile) */ perMin?: number; /** 'real' recorded CC0 sounds (default) or the synthesised ones */ pack?: 'real' | 'synth'; /** tonic of the music (0 = C): the heavy hits are played in tune with it */ key?: number };
   /** sound engine: voice clean-up and loudness target of the export (LUFS, null = untouched) */
-  mix?: { voiceClean: boolean; target: number | null; /** adaptive noise reduction of the voice (engine/denoise) */ denoise?: 'off' | 'auto' | 'light' | 'strong'; /** radio = broadcast chain computed on the take; natural = light live chain */ voice?: 'radio' | 'natural' | 'off'; /** lav = lavalier on the chest (DJI Mic…): the radio chain's EQ puts back presence and body (engine/voicepro toneEq) */ mic?: 'studio' | 'lav'; /** the radio voice taken further (engine/radio): tone tuned on this voice, silence between phrases, warmth and density */ rich?: boolean; /** another voice, to stay anonymous (engine/disguise); the take itself is never changed */ disguise?: 'naturelle' | 'masquee' | 'grave'; /** the speaker's own correction (engine/voiceMatch), measured on a take: gain per band, dB */ voiceEq?: { f: number; g: number }[] };
+  mix?: { voiceClean: boolean; target: number | null; /** adaptive noise reduction of the voice (engine/denoise) */ denoise?: 'off' | 'auto' | 'light' | 'strong'; /** radio = broadcast chain computed on the take; natural = light live chain */ voice?: 'radio' | 'natural' | 'off'; /** lav = lavalier on the chest (DJI Mic…): the radio chain's EQ puts back presence and body (engine/voicepro toneEq) */ mic?: 'studio' | 'lav'; /** the radio voice taken further (engine/radio): tone tuned on this voice, silence between phrases, warmth and density */ rich?: boolean; /** with it, a very quiet and constant air where no music fills the silence between the phrases (engine/roomTone) */ air?: boolean; /** another voice, to stay anonymous (engine/disguise); the take itself is never changed */ disguise?: 'naturelle' | 'masquee' | 'grave'; /** the speaker's own correction (engine/voiceMatch), measured on a take: gain per band, dB */ voiceEq?: { f: number; g: number }[]; /** the bands the music lowers while the voice speaks (engine/voiceRoom), measured on this voice and this music */ room?: import('./engine/voiceRoom').Room[] };
   /** creative direction profile used by the last auto edit */
   /** display time ranges by kind of image (seconds), used by the review: simple, panel, page, reveal */
   holds?: { simple: readonly [number, number]; panel: readonly [number, number]; page: readonly [number, number]; reveal: readonly [number, number] };

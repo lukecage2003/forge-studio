@@ -1,3 +1,4 @@
+import { tooEarly } from './tooEarly';
 import { groundOf } from './brand';
 import type { Diagram, Project, Shot } from '../types';
 import { checkScene, drawsVisual, drawVisual, vizReady, type SceneIssue } from './viz';
@@ -239,6 +240,9 @@ export function checkProject(p: Project): Issue[] {
   if (offStory.length) out.push({ level: 'warn', at: offStory[0].start,
     text: `${offStory.length} plan(s) montrent une page hors récit (${[...new Set(offStory.map((t) => p.pages.find((x) => x.id === t.shot.pageId)?.kind))].join(', ')}) : elle n’illustre pas l’histoire.`,
     fix: { label: 'Retirer ces plans', apply: (x) => ({ ...x, shots: x.shots.filter((s) => !offStory.some((t) => t.shot.id === s.id)) }) } });
+  // in a story, a page from further on, chosen without being sure: it tells what comes next
+  const early = tooEarly(p);
+  if (early.length) out.push({ level: 'warn', at: early[0].start, text: `${early.length} case(s) montre(nt) peut-être la suite trop tôt (page ${early[0].page + 1} alors que l’histoire en est à la page ${early[0].now + 1}) : change-la si elle dévoile quelque chose.` });
   // a panel placed for a sentence, but shown at another moment
   if (voiced) {
     const sents = narration(p).sentences;

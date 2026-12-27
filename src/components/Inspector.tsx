@@ -1,7 +1,8 @@
 import { GroundPicker } from './GroundPicker';
 import { leaveMyGround, setMyGround } from '../lib/myGround';
 import { ShortcutList } from './Shortcuts';
-import { TYPE_VOICES } from '../engine/livingSubs';
+import { HAND_VOICE, hasHand, TYPE_VOICES } from '../engine/livingSubs';
+import { MyHand } from './MyHand';
 import { framingMode, withFramingMode, type FramingMode } from '../engine/pageMoves';
 import type { ReactNode } from 'react';
 import {
@@ -401,8 +402,9 @@ function ProjectPanel() {
             </label>
           )}
           {p.subtitleStyle.mode === 'vivant' && (
-            <Seg value={p.subtitleStyle.type ?? 'affiche'} options={TYPE_VOICES.map((v) => [v.id, v.label])} onChange={(v) => set({ subtitleStyle: { ...p.subtitleStyle, type: v } })} />
+            <Seg value={p.subtitleStyle.type ?? 'affiche'} options={[...TYPE_VOICES, ...(hasHand() ? [HAND_VOICE] : [])].map((v) => [v.id, v.label])} onChange={(v) => set({ subtitleStyle: { ...p.subtitleStyle, type: v } })} />
           )}
+          {p.subtitleStyle.mode === 'vivant' && <MyHand onKept={() => set({ subtitleStyle: { ...p.subtitleStyle, type: 'main' } })} onGone={() => set({ subtitleStyle: { ...p.subtitleStyle, type: undefined } })} />}
           {p.subtitleStyle.mode === 'simple' || p.subtitleStyle.mode === 'vivant' ? (
             <>
               <Slider label="Position verticale" value={p.subtitleStyle.y} min={0.12} max={0.78} step={0.01}

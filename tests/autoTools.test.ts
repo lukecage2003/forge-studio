@@ -34,6 +34,20 @@ describe('schémas posés par la voix', () => {
     expect(spokenVisuals(edit('Ici, cette autre Terre va disparaître demain matin.'))[0].diagram.items[1].label).toBe('L’autre Terre');
     expect(kinds('Two worlds collide in the dark sky tonight.', { lang: 'en' })).toEqual(['stars:collision:2']);
   });
+  it('trou noir, soleil qui meurt, lune qui se brise, passage, ville qui s’éteint : la chose et ce qui lui arrive', () => {
+    expect(kinds('Le vaisseau tombe vers un trou noir immense et tout se tait.')).toEqual(['stars:trounoir:1']);
+    expect(kinds('Ce matin-là le soleil vieillit puis explose devant eux.')).toEqual(['stars:soleil:1']);
+    expect(kinds('Un seul coup et la lune éclate au-dessus de la mer.')).toEqual(['stars:lune:1']);
+    expect(kinds('Un portail s’ouvre alors sur un autre univers et le vent tourne.')).toEqual(['stars:portail:1']);
+    expect(kinds('Minuit sonne et la ville entière s’éteint quartier par quartier.')).toEqual(['stars:ville:1']);
+    expect(kinds('The city goes dark tonight and nobody knows why.', { lang: 'en' })).toEqual(['stars:ville:1']);
+    // the word alone, or what does not happen: nothing
+    for (const t of ['Ils marchent au clair de lune jusqu’au matin.', 'Le soleil se lève sur la ville et tout recommence.', 'Il ouvre la porte de sa maison et il entre.', 'La lune n’a jamais explosé, tout le monde le sait.', 'Il éteint la lampe et il sort de la ville.'.replace('de la ville', 'de la chambre')]) expect(kinds(t)).toEqual([]);
+    const p = edit('Le vent se lève. Un seul coup et la lune éclate au-dessus de la mer.'), v = spokenVisuals(p)[0], on = p.audio[0].words!.find((x) => x.w === 'éclate')!.s;
+    expect(v.at + v.diagram.states![0].at).toBeCloseTo(on, 1); expect(v.why).toContain('lune');
+    // a story stays on its drawings
+    expect(ownVisuals({ ...p, subject: 'recit' }).placed).toEqual([]);
+  });
   it('le choc arrive sur le mot, même quand la scène commence plus tôt', () => {
     const p = edit('Le vent se lève sur la plaine. Ce soir les deux planètes se heurtent dans le noir. Puis plus rien.'), hit = p.audio[0].words!.find((x) => x.w === 'heurtent')!.s;
     for (const v of ownVisuals({ ...p, subject: 'recit' }).placed) expect(v.at + v.diagram.states![0].at).toBeCloseTo(hit, 1);

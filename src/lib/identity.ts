@@ -55,7 +55,7 @@ export function huesOf(p: Project): number[] {
 /** the colour is Forge's to choose: not the channel's, not an art direction's, not one set by hand */
 const freeAccent = (p: Project) => !p.art && !p.brand && (p.autoAccent ? p.accent === p.autoAccent : p.accent === newProject().accent);
 
-const nextVoice = (v: TypeVoice = 'affiche') => TYPE_VOICES[(TYPE_VOICES.findIndex((x) => x.id === v) + 1) % TYPE_VOICES.length].id;
+const nextVoice = (v: TypeVoice = 'affiche') => v === 'main' ? v : TYPE_VOICES[(TYPE_VOICES.findIndex((x) => x.id === v) + 1) % TYPE_VOICES.length].id;
 /** the identity of a fresh staged edit; what the user already chose stays */
 export function withIdentity(p: Project): Project {
   if (!p.staging) return p;

@@ -4,6 +4,7 @@
  */
 import { musicGainAt, prepareVoices, voiceOf } from '../engine/audio';
 import { chroma, bestReturn, keyOf } from '../engine/tune';
+import { roomFor, withRoom } from '../engine/voiceRoom';
 import { clearVoice, heard, type Heard, type Reader } from '../engine/mixCheck';
 import { getAudio, voiceBuffer } from '../engine/media';
 import { listTracks } from '../engine/library';
@@ -72,7 +73,10 @@ export async function soundFinish(p: Project): Promise<{ project: Project; notes
   if (x.audio.some((c) => c.kind === 'voice')) {
     // the voice as it will be heard: measured raw, it is far lower, and the music would be put down everywhere
     await prepareVoices(x);
-    gaps = heard(phrasesOf(x), readerOf(x), SR);
+    const ph = phrasesOf(x), read = readerOf(x), room = x.ducking ? roomFor(ph, read, SR) : [];
+    x = { ...x, mix: { voiceClean: true, target: null, ...x.mix, room: room.length ? room : undefined } };
+    if (room.length) notes.push('la musique laisse à ta voix les notes où elle parle');
+    gaps = heard(ph, room.length ? (kind, s, e) => (kind === 'music' ? withRoom(read(kind, s, e), SR, room) : read(kind, s, e)) : read, SR);
     const c = clearVoice(x, gaps); x = c.project;
     if (c.helped.length) notes.push(`musique baissée sous ${c.helped.length} phrase${c.helped.length > 1 ? 's' : ''} qu’elle couvrait`);
   }

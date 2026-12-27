@@ -3,6 +3,7 @@ import { FolderKanban, X, Plus, Copy, Trash2, FolderOpen, History, HardDrive, Li
 import { getState, setUI, update, useStore } from '../store';
 import type { Project } from '../types';
 import { toast } from './Toast';
+import { SideBySide } from './SideBySide';
 import type { ProjectMeta, Template, VersionInfo } from '../lib/workspace';
 import * as S from '../lib/studio';
 import { uid } from '../lib/util';
@@ -199,12 +200,13 @@ function VersionsTab() {
   const [list] = useStudio(load, [] as VersionInfo[]);
   const [label, setLabel] = useState('');
   const [confirm, setConfirm] = useState<string | null>(null);
-  const [cmp, setCmp] = useState<{ file: string; lines: { kind: string; text: string }[] } | null>(null);
+  const [cmp, setCmp] = useState<{ file: string; before: Project; lines: { kind: string; text: string }[] } | null>(null);
+  const [both, setBoth] = useState(false);
   const compare = async (file: string) => {
     const v = await S.workspace()?.readVersion(id, file);
     if (!v) return;
     const { compareProjects } = await import('../engine/versionDiff');
-    setCmp({ file, lines: compareProjects(v, getState().project) });
+    setBoth(false); setCmp({ file, before: v, lines: compareProjects(v, getState().project) });
   };
   if (!S.workspace()) return <NoSpace where={where} />;
   return (
@@ -228,6 +230,8 @@ function VersionsTab() {
               <button className="btn sm ghost" onClick={() => (cmp?.file === v.file ? setCmp(null) : void compare(v.file))}>{cmp?.file === v.file ? 'Masquer' : 'Comparer avec maintenant'}</button>
               {!v.auto && <button className="icon-btn ghost" aria-label={`Supprimer la version ${v.label}`} title="Supprimer" onClick={() => void S.deleteVersion(v.file)}><Trash2 size={15} /></button>}
             </div>
+            {cmp?.file === v.file && !both && <button className="btn sm" onClick={() => setBoth(true)}><Film size={13} /> Voir côte à côte</button>}
+            {cmp?.file === v.file && both && <SideBySide before={cmp.before} label={v.label} />}
             {cmp?.file === v.file && <ul className="pj-diff" aria-label="Différences avec l’état actuel">{cmp.lines.map((l, k) => <li key={k} className={`d-${l.kind}`}>{l.kind === 'add' ? '+ ' : l.kind === 'del' ? '− ' : l.kind === 'mod' ? '~ ' : ''}{l.text}</li>)}</ul>}
           </li>
         ))}

@@ -84,6 +84,14 @@ l'idee ou la methode, ecrite a neuf pour Forge :
 28. MOSS-SoundEffect v2 (https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0), equipe OpenMOSS, licence
    Apache 2.0 : les bruitages sur mesure de l'application PC. Le modele est telecharge quand l'utilisateur le demande
    (version GGUF de audio.cpp) et tourne avec le meme programme que la musique.
+29. Direction des regards : Gaze-LLE (https://github.com/fkryan/gazelle), Copyright (c) 2024 Fiona Ryan, licence MIT,
+   converti en ONNX par Forge ; il lit les images avec DINOv2 (https://github.com/facebookresearch/dinov2, Meta,
+   licence Apache 2.0 ; version ONNX de onnx-community), telecharge a la premiere utilisation.
+30. Pages photographiees remises a plat : UVDoc (https://github.com/tanguymagne/UVDoc), Copyright (c) 2023 Tanguy MAGNE,
+   licence MIT ; version ONNX https://huggingface.co/fredcallagan/uvdoc-grid-onnx, licence Apache 2.0, telechargee a la
+   premiere utilisation.
+31. La Terre : photographies de la NASA (Visible Earth, Blue Marble et Earth at Night), libres de droits, fichiers repris de
+   three-globe (https://github.com/vasturiano/three-globe), Copyright (c) 2019 Vasco Asturiano, licence MIT.
 
 Forge sait aussi parler a OmniRoute (https://github.com/cheaper-inference/OmniRoute, licence MIT),
 programme a installer a part : aucun de ses fichiers n'est copie ici.

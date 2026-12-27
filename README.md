@@ -644,7 +644,31 @@ Une légende apparaît dès que les degrés sont mélangés. Un nouveau schéma 
 
 **Transcription vérifiée** (`src/engine/transcriptCheck.ts`) : une transcription qui tourne en boucle (hallucination de Whisper) ou au débit impossible n'est jamais utilisée pour couper. Les sous-titres prennent alors ton script, calé sur les passages de voix.
 
+**La caméra regarde ce que le personnage regarde** (`src/engine/gaze.ts`) : sur une case assez large, elle part du visage et va vers ce qu'il fixe (Gaze-LLE et DINOv2, 68 Mo, sur ton ordinateur). Mesuré sur 16 visages dessinés dont le regard est évident : le bon côté 15 fois. Elle ralentit quand ta voix ralentit, se pose après un choc et s’approche des petits visages (`src/engine/cases.ts`).
+
+**Rien de montré trop tôt** (`src/engine/tooEarly.ts`) : si la case choisie vient d'une page que l'histoire n'a pas atteinte, la meilleure déjà vue prend sa place, sauf si tu l'as choisie ou si la voix annonce la suite. Sur un vrai montage de 11 minutes, 4 cases étaient montrées en avance.
+
+**Celui qui entend** (`src/engine/reaction.ts`) : après une phrase forte, une seconde sur le visage de quelqu'un d'autre, pris sur la même page. Rare exprès, et jamais une case pas encore lue.
+
+**Le ciel filmé** (`src/engine/planet.ts`, `src/engine/cosmos.ts`, `src/engine/skySounds.ts`) : la Terre vient de vraies photos de la NASA. Un trou noir, un soleil qui meurt, une lune qui se brise, un passage, une ville qui s'éteint et deux mondes qui se touchent, chacun avec son bruit calé sur l'instant. Tout est calculé : aucune image n'est créée par une IA.
+
+**La vidéo se réécoute seule** (`src/engine/relisten.ts`) : après l'export, chaque mot est recherché dans le fichier fini. Un mot coupé ou couvert est nommé avec son heure. Mesuré sur une vraie vidéo : 476 mots, aucune fausse alerte, et les 4 mots abîmés exprès retrouvés.
+
+**La voix a sa place** (`src/engine/voiceRoom.ts`, `src/engine/roomTone.ts`) : la musique baisse seulement dans les notes où elle gêne la voix, pas partout. Sans musique, un air très discret évite les trous de silence complet entre les phrases.
+
+**Une page prise en photo redevient plate** (`src/engine/unwarp.ts`, clic droit sur une page, « Redresser la photo ») : UVDoc (32 Mo, sur ton ordinateur) trouve où est la page, Forge la remet à plat avec ses vraies proportions. La photo est gardée, « Revenir à la photo d'origine » la remet. Mesuré sur 12 pages courbées exprès : proportions justes à 0,9 % près, un reste de courbe d'environ 2 %.
+
+**À revoir** (`src/engine/marks.ts`) : un bouton sur le téléphone ou dans la timeline note l'instant qui te gêne. La note suit son plan quand le montage bouge.
+
+**Deux versions côte à côte** (`src/components/SideBySide.tsx`) : elles jouent ensemble, à la même seconde. Forge dit combien de temps l'image est la même et t'emmène là où elle change.
+
+**L'examen** (`src/engine/exam.ts`, Réglages) : à chaque export, combien de temps la case choisie par Forge est restée la bonne. C'est ce chiffre qui dit s'il progresse.
+
+**Des Shorts qui se tiennent seuls** (`shortClips` dans `src/engine/polish.ts`) : chacun commence sur une phrase qu'on comprend sans le reste (pas « Elle », pas « Sauf que ») et finit sur une phrase forte.
+
 **Sous-titres** :
+- le nom de chaque personnage important garde la même nuance de ta couleur toute la vidéo (`src/engine/heroShade.ts`) ;
+- « Mon écriture » (`src/engine/myHand.ts`) : imprime la feuille, écris au feutre, prends une photo, et les mots forts s'écrivent avec tes lettres ;
 - mots importants dans la couleur d'accent ;
 - jamais sous les boutons TikTok / Shorts en 9:16 ;
 - correction ligne par ligne dans l'inspecteur ;

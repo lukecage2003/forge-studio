@@ -54,4 +54,11 @@ describe('outils de chaîne', () => {
     for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) expect(c[i].e <= c[j].s || c[j].e <= c[i].s).toBe(true);
     for (const x of c) expect(x.e - x.s).toBeLessThanOrEqual(46);
   });
+  it('un Short se comprend seul : il ne commence pas sur « Elle… » ou « Sauf que… », ni ne finit sur une annonce', () => {
+    const say = ['Le roi garde une cité cachée depuis toujours.', 'Elle est protégée par un mur.', 'Il ne le dit à personne.', 'Sauf que ce soir le mur tombe.', 'Une armée entre dans la cité et détruit tout.', 'Elle ne laisse rien debout.', 'Le roi regarde sa ville disparaître.', 'Regarde bien sa main.', 'Et puis il leur dit: Venez!', 'Encore plus près!', 'Elle avance vers lui.', 'Personne ne sait ce qui arrive ensuite.'];
+    let t = 0; const words = say.flatMap((s) => { const o = s.split(' ').map((w, k) => ({ w, s: t + k * 0.5, e: t + k * 0.5 + 0.45 })); t = o.at(-1)!.e + 0.4; return o; });
+    const p = { ...proj(), aroll: null, audio: [{ id: 'v', kind: 'voice' as const, name: 'v', mediaId: 'm', start: 0, offset: 0, duration: 60, sourceDuration: 60, volume: 1, fadeIn: 0, fadeOut: 0, words }] };
+    const c = shortClips(p, 1, 24), said = words.filter((w) => w.s >= c[0].s && w.e <= c[0].e).map((w) => w.w).join(' ');
+    expect(say.some((s) => said.startsWith(s))).toBe(true); expect(said).toMatch(/^(Le roi|Une armée|Personne)/); expect(said).not.toMatch(/(main\.|Venez!)$/); expect(c[0].why).toContain('se comprend seule');
+  });
 });

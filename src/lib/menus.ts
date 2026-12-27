@@ -5,7 +5,7 @@ import { amend, getState, setUI, update } from '../store';
 import {
   addCine, addDiagram, addFx, addSound, addTitleCard, analyzeComics, aiRecut, classifyWithGoogle, clearPage, confirmMatch, deleteSelection, describePanels, duplicateShot, importAudioFiles,
   mergeWithNext, movePanel, moveShot, overlaySelectedPanel, patchFx, patchOverlay, redetect, redetectClassic, removePage, researchComics, setCameraMode, setOverlaySound,
-  setPageKind, splitAtPlayhead, splitPanel, swapAlternative, togglePageLock, enlargePages, originalPage, togglePageSkip, trimToPlayhead, wholePage,
+  setPageKind, splitAtPlayhead, splitPanel, swapAlternative, togglePageLock, enlargePages, flattenPage, originalPage, photoPage, togglePageSkip, trimToPlayhead, wholePage,
 } from '../actions';
 import { TRANSITION } from '../engine/effects';
 import { MIX_FR, type MixKind } from '../engine/mix';
@@ -21,6 +21,8 @@ import { setVoiceSpeed } from './voiceSpeed';
 import { DISGUISES } from '../engine/disguise';
 import { setDisguise } from './disguise';
 import { withoutMarks } from './handPen';
+import { withMark } from '../engine/marks';
+import { uid } from './util';
 import { toast } from '../components/Toast';
 import { inPcApp } from './pcApp';
 import { tidy, type MenuEntry, type MenuItem } from './menu';
@@ -182,6 +184,8 @@ export function pageMenu(id: string): MenuItem[] {
     { label: 'Cases', disabled: pg.locked, items: pageCutMenu(id) },
     pg.fine ? { label: 'Revenir au scan d’origine', title: 'La copie agrandie n’est plus utilisée', run: () => originalPage(id) }
       : { label: 'Agrandir ×2, traits nets', title: 'Pour un scan trop petit (waifu2x, sur ton ordinateur). L’original est gardé.', run: () => void enlargePages([id]) },
+    pg.photo ? { label: 'Revenir à la photo d’origine', title: 'La page redressée n’est plus utilisée', run: () => void photoPage(id) }
+      : { label: 'Redresser la photo', disabled: pg.locked, title: 'Pour une page prise en photo, courbée ou de travers. La photo est gardée.', run: () => void flattenPage(id) },
     { label: pg.locked ? 'Déverrouiller les cases' : 'Verrouiller les cases', title: 'Verrouillée : ni la détection ni le montage automatique ne changent ses cases', run: () => togglePageLock(id) },
     '-',
     { label: 'Retirer la planche', danger: true, run: () => { if (!n || confirm('Retirer cette planche et ses cases ?')) removePage(id); } },
@@ -246,6 +250,7 @@ export function timelineMenu(t: number, fit: () => void): MenuItem[] {
   return [
     { label: 'Lire à partir d’ici', run: () => playFrom(t) },
     { label: 'Placer le curseur ici', run: () => seek(t) },
+    { label: 'À revoir ici', title: 'Un repère bleu reste à cet endroit. Clic droit dessus pour l’enlever.', run: () => update((p) => withMark(p, t, 'forge', uid('r_'))) },
     '-',
     { label: 'Ajouter', items: addMenu() },
     { label: 'Importer un son', items: [{ label: 'Voix off', run: () => importAudio('voice') }, { label: 'Musique', run: () => importAudio('music') }, { label: 'Bruitage', items: sfxMenu() }] },
