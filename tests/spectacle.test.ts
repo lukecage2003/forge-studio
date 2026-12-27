@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { hitIn } from '../src/engine/fight';
 import { heroesSaid } from '../src/engine/heroes';
 import { arrivesAt, COUNT, countAt, dominoHits, DOMINO_TIME, splitTime, type MixKind } from '../src/engine/mix';
-import { calm, stopOf, spotsIn, withMoment, withTouch } from '../src/engine/moments';
+import { calm, stopOf, spotsIn, TIDE, tideAt, tideStart, withMoment, withTouch } from '../src/engine/moments';
 import { quietAt, wordShown } from '../src/engine/momentsSettle';
 import { placeTiles } from '../src/engine/mosaic';
 import { narration } from '../src/engine/narration';
 import { closePauses, openPause, pauseOf, removeSilence } from '../src/engine/pauses';
 import { sfxEvents } from '../src/engine/sfx';
-import { crossing, stagePlan, themeOf } from '../src/engine/soundStage';
+import { crossing, INK_TIME, stagePlan, themeOf } from '../src/engine/soundStage';
 import { darkLeft, glassOver, pulseAt, torchAt } from '../src/engine/spectacle';
 import { withFight, withMomentAt, withMoments, withPauses, withStagedFinish, withStyle } from '../src/engine/staging';
 import { layoutShots } from '../src/engine/timeline';
@@ -33,7 +33,7 @@ const heardWhole = (p: Project) => { const w = narration(p).sentences.flatMap((s
 
 describe('l’histoire choisit l’effet', () => {
   it.each([
-    ['cette nuit il avance dans le noir complet', 'torche'], ['son cœur bat de plus en plus vite', 'coeur'], ['la réalité se déchire devant eux', 'dechire'], ['tout se voit dans son œil noir', 'oeil'], ['l’espoir est en vie et la lumière revient', 'couleur'], ['et là devant nous arrive enfin Atlas en personne', 'ombre'],
+    ['cette nuit il avance dans le noir complet', 'torche'], ['son cœur bat de plus en plus vite', 'coeur'], ['la réalité se déchire devant eux', 'dechire'], ['tout se voit dans son œil noir', 'oeil'], ['l’espoir est en vie et la lumière revient', 'couleur'], ['le monde entier disparaît sous leurs yeux', 'maree'], ['et là devant nous arrive enfin Atlas en personne', 'ombre'],
   ])('« %s » : %s', (text, want) => {
     let found = false;
     for (let i = 2; i < bare.shots.length && !found; i++) {
@@ -186,5 +186,25 @@ describe('le son qui joue', () => {
     const p0 = faces(edit()), p = { ...p0, shots: p0.shots.map((s) => ({ ...s, stage: { plain: true, treat: 'case' } })) } as unknown as Project;
     for (const s of [...p.shots].reverse()) { const d = withStyle(p, s.id, 'dominos'); if (!d) continue; const t = at(d, s.id), n = t.shot.stage!.mix!.with!.length, hits = dominoHits(n).map((h) => t.start + h), heard = sfxEvents(d).filter((e) => e.each && e.t > t.start && e.t < t.start + DOMINO_TIME); expect(heard.map((e) => +e.t.toFixed(2))).toEqual(hits.map((h) => +h.toFixed(2))); return; }
     throw new Error('aucune case pour les dominos');
+  });
+});
+
+describe('l’encre noire qui monte', () => {
+  const id = bare.shots.find((s, i) => i > 2 && i < bare.shots.length - 1 && s.duration >= 2)!.id, x = withMoment(bare, id, 'maree')!, timed = layoutShots(x), i = timed.findIndex((t) => t.shot.id === id), t = timed[i], from = t.start + t.shot.stage!.moment!.at!;
+  it('rien avant, tout à la fin, jamais en arrière ; puis elle redescend sur la case d’après', () => {
+    expect(tideAt(timed, i, from - 0.01)).toBeNull(); expect(tideAt(timed, i, t.end - 0.01)!.k).toBeGreaterThanOrEqual(0.999);
+    let last = 0; for (let at = from; at < t.end; at += 0.05) { const k = tideAt(timed, i, at)?.k ?? 0; expect(k).toBeGreaterThanOrEqual(last - 1e-9); expect(k).toBeLessThanOrEqual(1 + 1e-9); last = k; }
+    const a = tideAt(timed, i + 1, t.end + 0.01)!; expect(a.down).toBe(true); expect(a.k).toBeGreaterThan(0.95); expect(tideAt(timed, i + 1, t.end + TIDE.out + 0.02)).toBeNull(); expect(tideAt(timed, i + 2, timed[i + 2]?.start ?? 0)).toBeNull();
+  });
+  it('elle part sur le mot, mais garde toujours le temps de tout couvrir', () => {
+    expect(tideStart(5, 12.9, 10)).toBeCloseTo(2.9, 3); expect(tideStart(5, 14.8, 10)).toBeCloseTo(5 - TIDE.least, 3); expect(tideStart(5, 10.1, 10)).toBeCloseTo(5 - TIDE.most, 3); expect(tideStart(1.2)).toBeGreaterThan(0);
+  });
+  it('à la main : refusée dans une case trop courte, tout revient quand on l’enlève', () => {
+    expect(withMoment({ ...bare, shots: bare.shots.map((s) => (s.id === id ? { ...s, duration: 0.9 } : s)) }, id, 'maree')).toBeNull();
+    const off = withMoment(x, id, null)!.shots[i]; expect(off.stage!.moment?.kind).toBeUndefined(); expect(off.sfx).toBe(bare.shots[i].sfx); expect(off.transition).toBe(bare.shots[i].transition);
+  });
+  it('elle s’entend monter, et le coup sourd tombe quand elle a tout pris', () => {
+    const e = stagePlan(x).events.find((q) => q.kind === 'ink')!; expect(e.t + INK_TIME).toBeCloseTo(t.end, 1);
+    expect(sfxEvents(x).some((q) => q.kind === 'boom' && Math.abs(q.t - t.end) < 0.12)).toBe(true);
   });
 });
