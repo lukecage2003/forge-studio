@@ -33,7 +33,7 @@ vec2 floats(vec2 uv) {
   for (int i = 0; i < 3; i++) {
     vec4 m = texture(map, q);
     // the whole lock swings: next to nothing at the root, all of it at the tip
-    float s = m.g, f = s * sqrt(s) , ph = 6.2832 * (t * 0.37 - s * 0.42) + 1.9 * noise(q * size * 1.5 + seed);
+    float s = m.g, f = s * sqrt(s), ph = 6.2832 * (t * 0.37 - s * 0.34) + 1.3 * noise(q * size * 1.2 + seed);
     vec2 n = m.ba * 2.0 - 1.0;
     q = uv - (n * (sin(ph) + 0.22 * f * sin(ph * 2.13 + 1.3)) + vec2(n.y, -n.x) * 0.25 * cos(ph * 0.6)) * wind * reach * f * gust * rim(uv) / size;
   }

@@ -88,8 +88,8 @@ export function assembleAlive(q: Pick<AliveAsk, 'art' | 'face' | 'eyes' | 'lette
     if (cloth) hold(small(cloth), figure ? small(minus(figure, loose)) : new Float32Array(F * F), F).forEach((v, i) => { if (v) root[i] = 1; });
     field = fieldOf(part, root, F, ax, ay);
   }
-  // the tips: what only one part in ten goes past
-  const far = loose ? [...small(loose)].flatMap((v, i) => (v > 0.5 && field.s[i] > 0 ? [field.s[i]] : [])).sort((a, b) => a - b) : [], tip = Math.max(0.12, far[Math.floor(far.length * 0.9)] ?? 1);
+  // the tips: how far the longest locks go (a cape held near the body would shorten them)
+  const far = loose ? [...small(hair ?? loose)].flatMap((v, i) => (v > 0.5 && field.s[i] > 0 ? [field.s[i]] : [])).sort((a, b) => a - b) : [], tip = Math.max(0.12, far[Math.floor(far.length * 0.97)] ?? 1);
   const dm = sheet(F, F); dm.x.fillStyle = '#6b6b6b'; dm.x.fillRect(0, 0, F, F); if (q.depth) { dm.x.imageSmoothingQuality = 'high'; dm.x.drawImage(q.depth, 0, 0, F, F); }
   const near = new Float32Array(F * F), dd = dm.x.getImageData(0, 0, F, F).data; for (let i = 0; i < near.length; i++) near[i] = dd[i * 4] / 255;
   // lettering lies on the plane that never moves, with a soft slope around it
@@ -121,11 +121,17 @@ export function assembleAlive(q: Pick<AliveAsk, 'art' | 'face' | 'eyes' | 'lette
   for (let i = 0; i < glow.data.length; i += 4) glow.data[i + 3] = 0.299 * li.data[i] + 0.587 * li.data[i + 1] + 0.114 * li.data[i + 2];
 
   const eyes: AliveEye[] = q.eyes.slice(0, 4).map((e) => ({ x: e.x + e.w / 2, y: e.y + e.h / 2, rx: ((e.w * w) / U) * 0.6, ry: ((e.h * h) / U) * 0.75 }));
-  return { w, h, back, under, loose: looseId, map, glow, face: f ? { x: f.x + f.w / 2, y: f.y + f.h * 0.5 } : { x: 0.5, y: 0.42 }, eyes, sun, warm, light, floats: !!loose, reach: Math.min(0.045, tip * 0.24), shape: figure ? outline(figure, w / h) : null };
+  return { w, h, back, under, loose: looseId, map, glow, face: f ? { x: lightSide(ad, w, h, f), y: f.y + f.h * 0.5 } : { x: 0.5, y: 0.42 }, eyes, sun, warm, light, floats: !!loose, reach: Math.min(0.045, tip * 0.12), shape: figure ? outline(figure, w / h) : null };
 }
 /** how far the plane that does not move is (gl/alive.glsl: 0.42) */
 const PLANE = 0.42;
 
+/** pure: the middle of the part of the face that is lit: a shadow thrown on the half already black would not be seen */
+export function lightSide(px: ArrayLike<number>, w: number, h: number, f: Rect): number {
+  let sum = 0, all = 1e-6; const x0 = Math.max(0, Math.floor(f.x * w)), x1 = Math.min(w, Math.ceil((f.x + f.w) * w)), y0 = Math.max(0, Math.floor(f.y * h)), y1 = Math.min(h, Math.ceil((f.y + f.h) * h)), step = Math.max(1, Math.round((x1 - x0) / 60));
+  for (let y = y0; y < y1; y += step) for (let x = x0; x < x1; x += step) { const i = (y * w + x) * 4, l = ((0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) / 255) ** 2; sum += l * (x + 0.5); all += l; }
+  return all > 1e-3 ? sum / all / w : f.x + f.w / 2;
+}
 /** pure: a mask one can cut with: what is hesitant is settled, what is enclosed is filled, crumbs go (dark locks come back in tatters) */
 export function solid(m: Float32Array, n = N): Float32Array {
   const o = m.map((v) => { const k = Math.min(1, Math.max(0, (v - 0.28) / 0.34)); return k * k * (3 - 2 * k); }), seen = new Uint8Array(n * n);

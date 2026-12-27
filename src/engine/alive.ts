@@ -113,7 +113,7 @@ export function aliveAt(A: Pick<AliveParts, 'light' | 'floats' | 'eyes' | 'w' | 
     eye, eyeTint: c.tint ?? [1, 0.91, 0.42],
     lit: l > 0 ? ease(l * 3.2) * (0.9 + 0.1 * Math.sin(t * 9.1) * Math.sin(t * 3.7)) : 0, front: 1.1 - 1.45 * ease(l * 1.25),
     // the shadow climbs from under the frame and grows: someone is coming
-    shade: [W * A.face.x - 0.02, H * (1.3 - (1.3 - A.face.y - 0.3) * ease(l * 1.3)), H * (0.6 + 0.18 * l)],
+    shade: [W * A.face.x + 0.04, H * (1.3 - (1.3 - A.face.y - 0.17) * ease(l * 1.3)), H * (0.6 + 0.18 * l)],
     burst, rise: c.from === 'dark' ? ease(t / DARK_TIME) : 1, gobo,
   };
 }

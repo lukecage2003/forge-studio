@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { aliveAt, blur, DARK_TIME, EYES_TIME, fieldOf, hold, OUT_TIME, skull, widen } from '../src/engine/alive';
-import { carried, eyesOf, hairOf, hairPoints, longHair, solid } from '../src/engine/alivePrep';
+import { carried, eyesOf, hairOf, hairPoints, lightSide, longHair, solid } from '../src/engine/alivePrep';
 import { sfxEvents } from '../src/engine/sfx';
 import { calm, withAlive, withMoment } from '../src/engine/moments';
 import { withMoments, withStagedFinish } from '../src/engine/staging';
@@ -53,6 +53,10 @@ describe('case vivante : ce que le détecteur montre', () => {
     // both framed at once: one on each side
     const two = eyesOf([{ x: 0.42, y: 0.32, w: 0.2, h: 0.05, s: 0.6 }], face); expect(two).toHaveLength(2); expect(two[1].x).toBeGreaterThan(two[0].x + 0.05);
     expect(eyesOf([{ x: 0.44, y: 0.33, w: 0.06, h: 0.04, s: 0.1 }], face)).toEqual([]);
+  });
+  it('l’ombre se pose sur le côté éclairé du visage, au milieu quand il l’est partout', () => {
+    const W = 100, H = 80, px = (lit: (x: number) => boolean) => { const o = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < W * H; i++) if (lit(i % W)) o[i * 4] = o[i * 4 + 1] = o[i * 4 + 2] = 230; return o; };
+    expect(lightSide(px(() => true), W, H, face)).toBeCloseTo(0.525, 1); expect(lightSide(px((x) => x > 53), W, H, face)).toBeGreaterThan(0.57); expect(lightSide(px(() => false), W, H, face)).toBeCloseTo(0.525, 5);
   });
   it('les cheveux de ce visage, pas ceux d’une autre au bord de la case', () => {
     expect(hairOf([{ x: 0.82, y: 0.25, w: 0.18, h: 0.56, s: 0.6 }, { x: 0.1, y: 0, w: 0.6, h: 0.6, s: 0.5 }], face)).toEqual({ x: 0.1, y: 0, w: 0.6, h: 0.6 });
