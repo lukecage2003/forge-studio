@@ -3,7 +3,7 @@ import { clearPart, OPENING, screenCamera, simplyTold, SOFT } from '../src/engin
 import { evalPath } from '../src/engine/camerapath';
 import { cardAt } from '../src/engine/render';
 import { openingsFor, withOpening, withoutOpening } from '../src/engine/identity';
-import { clearOfWords, openedOn, withFormat, withMoments, withStyle, withStyles } from '../src/engine/staging';
+import { clearOfWords, openedOn, withFormat, withLargerPages, withMoments, withStyle, withStyles } from '../src/engine/staging';
 import { trimmed } from '../src/engine/alone';
 import { withIdentity } from '../src/lib/identity';
 import { sfxEvents } from '../src/engine/sfx';
@@ -53,6 +53,12 @@ describe('un récit raconté simplement : encadré, plein écran, encadré', () 
     const again = withMoments(withStyles(p)); expect(again.shots).toEqual(p.shots);
   });
   it('à l’image, la case remplit vraiment l’écran, sans jamais montrer autre chose qu’elle', () => fills(p, 1080, 1920));
+  it('pages agrandies : des cases trop petites remplissent maintenant l’écran ; rien à gagner, rien ne bouge', () => {
+    const v = clearOfWords(p), w = withFormat(v, '16:9'), k = w.shots.filter(large).length; expect(withLargerPages(w)).toBeNull();
+    const x = withLargerPages({ ...w, pages: w.pages.map((g) => ({ ...g, fine: g.mediaId + '2' })) })!; expect(x.more).toBeGreaterThan(0); expect(x.project.shots.filter(large).length).toBe(k + x.more);
+    expect(x.project.shots.map((s) => [s.id, s.duration, s.rect])).toEqual(w.shots.map((s) => [s.id, s.duration, s.rect])); expect(withLargerPages(x.project)).toBeNull();
+    expect(withLargerPages({ ...w, effects: 'riches', pages: w.pages.map((g) => ({ ...g, fine: 'f' })) })).toBeNull();
+  });
   it('en 16:9 aussi : les cases qui remplissent un écran large ne sont pas les mêmes, et revenir au vertical rend le même montage', () => {
     const v = clearOfWords(p), w = withFormat(v, '16:9'), k = w.shots.map(large); expect(k).not.toEqual(l); expect(k.filter(Boolean).length).toBeGreaterThanOrEqual(3); fills(w, 1920, 1080);
     const back = withFormat(w, '9:16'); expect(back.shots.map((s) => [s.path, s.stage!.mix, s.transition])).toEqual(v.shots.map((s) => [s.path, s.stage!.mix, s.transition]));

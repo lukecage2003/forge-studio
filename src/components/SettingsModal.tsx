@@ -12,6 +12,7 @@ import { download } from '../lib/util';
 import { APP_VERSION as APP_BUILD } from '../lib/schema';
 import { Download, Gauge } from 'lucide-react';
 import { lastBench, type BenchResult } from '../engine/bench';
+import { lastExports, timesText } from '../engine/exportTimes';
 import { autoInstallOn, install, installed, installText, setAutoInstall, useInstall } from '../lib/autoInstall';
 import { forgeBusy } from '../production/orchestrator';
 import { drawingCard, modelCores, smallCard } from '../engine/hardware';
@@ -223,6 +224,7 @@ async function pcReport(r: BenchResult): Promise<string> {
     `Stockage du navigateur : ${go(est?.usage)} utilisés sur ${go(est?.quota)} disponibles`, '',
     `Image 1080p : ${ms(r.frame1080)} · image 4K : ${ms(r.frame4k)} · transition GPU : ${ms(r.frameGl)} · 3D : ${ms(r.frame3d)}`,
     `Export : ${r.exportFactor == null ? 'impossible' : `${r.exportFactor.toFixed(2)} × la durée de la vidéo`}`,
+    ...lastExports().map((t) => `Export réel du ${new Date(t.at).toLocaleDateString('fr-FR')} (${t.W}×${t.H}) : ${timesText(t)}`),
     `Encodeurs : H.264 ${r.h264 ? 'oui' : 'non'} · H.264 4K ${r.h264_4k ? 'oui' : 'non'} · AAC ${r.aac ? 'oui' : 'non'}`,
     `IA locale : ${r.ai ? `${ms(r.ai.ms)} sur ${r.ai.device}` : 'non mesurée'}`,
     `Aperçu : ${r.previewFps} images/s`,

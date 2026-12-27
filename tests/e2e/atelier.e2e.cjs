@@ -57,10 +57,24 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   await p.getByText('Tu continues dans l’autre onglet').waitFor({ timeout: 20000 });
   await p2.waitForFunction(() => window.__forge?.getState().project.name === 'Travail du premier onglet', null, { timeout: 60000 }).catch(() => {});
   check(await p2.evaluate(() => window.__forge.getState().project.name) === 'Travail du premier onglet', 'le dernier travail est relu dans l’onglet choisi');
+  await p2.waitForTimeout(800);
+  check(!(await ask(p2).isVisible()), 'et il n’est pas redemandé lequel continue');
   await p2.close();
   await p.getByRole('button', { name: 'Reprendre ici' }).click();
   await p.waitForFunction(() => !!globalThis.__forgeQueue && !document.querySelector('.stale-back'), null, { timeout: 60000 });
   check(await pages() === 3, 'le premier onglet reprend la main avec tout son travail');
+
+  // the tab that has the last work is busy for six seconds: the other one waits for it, never goes on with an older copy
+  const p3 = await open();
+  await ask(p3).waitFor({ timeout: 20000 });
+  await p.evaluate(() => import('/src/store.ts').then((s) => { s.update((x) => ({ ...x, name: 'Dernier mot du premier onglet' })); setTimeout(() => { const t = Date.now(); while (Date.now() - t < 6000); }, 30); }));
+  await p3.waitForTimeout(150);
+  await ask(p3).click();
+  await p3.waitForFunction(() => window.__forge?.getState().project.name === 'Dernier mot du premier onglet', null, { timeout: 60000 }).catch(() => {});
+  check(await p3.evaluate(() => window.__forge.getState().project.name) === 'Dernier mot du premier onglet', 'un onglet occupé : son dernier travail est attendu, puis relu');
+  await p3.close();
+  await p.getByRole('button', { name: 'Reprendre ici' }).click();
+  await p.waitForFunction(() => !!globalThis.__forgeQueue && !document.querySelector('.stale-back'), null, { timeout: 60000 });
 
   // a short export: the file is read back
   await p.evaluate(() => import('/src/store.ts').then((s) => { s.update((x) => ({ ...x, shots: x.shots.slice(0, 3).map((k) => ({ ...k, duration: 2.5 })) })); s.setUI({ exportOpen: true }); }));
@@ -83,6 +97,11 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   const said = await p.locator('.export-modal .result').innerText();
   check(/Fichier relu|\./.test(said) && (/Fichier relu/.test(said) || !!rep?.black.length || !!rep?.lufs || !rep?.audioCodec), 'le verdict du fichier est affiché');
   check(!/^\d+ % · /.test(await p.title()), 'le titre de l’onglet revient');
+  // where the time went: every second of the export in one step, told in the window and kept for « Copier la mesure de mon PC »
+  const spent = await p.evaluate(async () => { const t = globalThis.__forgeQueue.tasks.filter((x) => x.kind === 'render').at(-1), M = await import('/src/engine/exportTimes.ts'), x = t?.result?.times; return { all: x ? M.totalOf(x) : 0, ms: t?.ms ?? 0, frames: x?.frames, s: x?.s, kept: M.lastExports().length }; });
+  check(spent.all > 0 && spent.all <= spent.ms / 1000 + 0.5 && spent.all > (spent.ms / 1000) * 0.6 && spent.frames > 100 && spent.kept === 1, `le temps de l’export est mesuré (${spent.all.toFixed(1)} s comptées sur ${(spent.ms / 1000).toFixed(1)}, ${spent.frames} images, ${JSON.stringify(spent.s)})`);
+  const line = said.split('\n').find((l) => /^Temps : /.test(l)) ?? '';
+  check(/(dessin des images|encodage) \d+ %/.test(line) && spent.s.draw > spent.all * 0.02 && /encodeur (de la carte graphique|du processeur)/.test(line), `et raconté dans la fenêtre (${line})`);
   check(errs.length === 0, `aucune erreur de page (${errs.slice(0, 2).join(' | ')})`);
   await b.close();
   console.log(fails.length ? `\n${fails.length} échec(s)` : '\nTout est bon'); process.exit(fails.length ? 1 : 0);

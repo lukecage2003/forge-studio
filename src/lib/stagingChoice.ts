@@ -1,6 +1,6 @@
 import { withProFinish } from '../engine/pro';
 import { isAngleId, rankAngles, type AngleId } from '../engine/angle';
-import { isStagingId, themesOf, withoutStaging, withStagedFinish, type StagingId } from '../engine/staging';
+import { canStage, isStagingId, themesOf, withoutStaging, withStagedFinish, type StagingId } from '../engine/staging';
 import { SUBJECTS, subjectOf, type SubjectId } from '../engine/subject';
 import type { Project } from '../types';
 
@@ -12,6 +12,8 @@ export function stagingChoice(): StagingChoice {
   // « Case par case »: the one the user liked on a real issue
   return 'cases';
 }
+/** the one this video gets: a wide one knows « Case par case » only, whatever vertical staging was chosen last */
+export const stagingFor = (p: Project, v = stagingChoice()): StagingChoice => (v === 'classique' || canStage(p, v) || !canStage(p, 'cases') ? v : 'cases');
 export function rememberStaging(v: StagingChoice) { try { localStorage.setItem(KEY, v); } catch { /* storage off */ } }
 
 /** the same edit put on screen another way: same voice, same panels, one undo step */

@@ -2,7 +2,7 @@ import type { TaskQueue, TaskCtx } from '../engine/queue';
 import type { ARoll, FaceKey, Project, Word } from '../types';
 import type { PageCut } from '../engine/detect';
 import type { PageText } from '../engine/classify';
-import { getState, update, updateSilently } from '../store';
+import { amend, getState, update, updateSilently } from '../store';
 import { ensureMedia, getImage, getVideo, ensureVideo } from '../engine/media';
 import { cutPageSmart } from '../engine/panelAI';
 import { classifyError } from '../engine/queue';
@@ -541,13 +541,20 @@ export function registerKinds(q: TaskQueue) {
     },
     commit: (res, t) => {
       if (!res.length) return;
-      (t.quiet ? updateSilently : update)((pr) => ({ ...pr, pages: pr.pages.map((pg) => { const r = res.find((x) => x.pageId === pg.id); return r ? { ...pg, fine: r.fine } : pg; }) }));
-      toast(`${res.length} page${res.length > 1 ? 's' : ''} agrandie${res.length > 1 ? 's' : ''} : même cadrage, traits plus nets${t.quiet ? '' : ' (Ctrl+Z pour annuler)'}.`);
+      const drawn = (pr: Project): Project => ({ ...pr, pages: pr.pages.map((pg) => { const r = res.find((x) => x.pageId === pg.id); return r ? { ...pg, fine: r.fine } : pg; }) });
+      const here = getState().project.id;
+      (t.quiet ? updateSilently : update)(drawn);
+      // sharp enough now to fill the screen: the panels alternate again (part of the same step)
+      void import('../engine/staging').then(({ withLargerPages }) => {
+        const p = getState().project, x = p.id === here ? withLargerPages(p) : null, s = res.length > 1 ? 's' : '';
+        if (x) amend(() => x.project);
+        toast(`${res.length} page${s} agrandie${s} : traits plus nets, ${x ? `${x.more} case${x.more > 1 ? 's' : ''} de plus en plein écran` : 'même cadrage'}${t.quiet ? '' : ' (Ctrl+Z pour annuler)'}.`);
+      });
     },
   });
 
   /* ---------------------------------------------------- render */
-  q.register<{ name: string; quality: 'publish' | 'high' | 'max'; fps: number; scale: 1 | 2; burn: boolean; format: Project['format']; codec?: import('../engine/export').CodecPref }, { file: string; size: number; sec: number; saved: boolean; report: import('../engine/delivery').FileReport | null }>({
+  q.register<{ name: string; quality: 'publish' | 'high' | 'max'; fps: number; scale: 1 | 2; burn: boolean; format: Project['format']; codec?: import('../engine/export').CodecPref }, { file: string; size: number; sec: number; saved: boolean; report: import('../engine/delivery').FileReport | null; times?: import('../engine/exportTimes').ExportTimes }>({
     kind: 'render', lane: 'render', keepResult: true, priority: 45, maxAttempts: 1,
     label: (p) => `Rendu ${p.format} · ${p.name}`,
     key: (p) => `${pid()}|${p.name}|${Date.now()}`,
@@ -559,10 +566,10 @@ export function registerKinds(q: TaskQueue) {
       // relaunched after a closed tab while another project is open: never that one under this name
       if (snapshot.id !== ctx.task.projectId) throw Object.assign(new Error('Cet export est celui d’un autre projet : ouvre ce projet, puis relance l’export.'), { kind: 'input' });
       if (ctx.task.interrupted) toast(`Export « ${p.name} » relancé : il reprend là où il s’était arrêté.`);
-      let picture: import('../engine/export').PictureCheck | undefined;
+      let picture: import('../engine/export').PictureCheck | undefined, times: import('../engine/exportTimes').ExportTimes | undefined;
       const { withFormat } = await import('../engine/staging');
       const blob = await exportMp4(withFormat(snapshot, p.format), {
-        quality: p.quality, fps: p.fps, scale: p.scale, burnSubtitles: p.burn, codec: p.codec, resume: true, signal: ctx.signal, ...renderHooks.get(ctx.task.id), onPicture: (c) => { picture = c; },
+        quality: p.quality, fps: p.fps, scale: p.scale, burnSubtitles: p.burn, codec: p.codec, resume: true, signal: ctx.signal, ...renderHooks.get(ctx.task.id), onPicture: (c) => { picture = c; }, onTimes: (t) => { times = t; },
         onProgress: (x, label) => ctx.progress(x, label),
         // between frames: pause point, then a turn for the interface
         step: async () => { await ctx.checkpoint(); await yieldToUI(); },
@@ -578,7 +585,8 @@ export function registerKinds(q: TaskQueue) {
       let saved = false;
       try { const { workspace } = await import('../lib/studio'); const ws = workspace(); if (ws) { await ws.putExport(p.name, blob); saved = true; } } catch { /* download stays possible */ }
       if (report) ctx.progress(1, `${report.width}×${report.height} · ${report.fps.toFixed(0)} i/s · ${report.lufs != null ? report.lufs.toFixed(1) + ' LUFS' : 'pas de son'}${report.black.length ? ` · ${report.black.length} passage(s) noir(s)` : ''}`);
-      return { file: p.name, size: blob.size, sec, saved, report };
+      if (times) (await import('../engine/exportTimes')).keepTimes(times);
+      return { file: p.name, size: blob.size, sec, saved, report, times };
     },
   });
 

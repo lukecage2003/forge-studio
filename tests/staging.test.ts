@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { canStage, ideas, rowsOf, speakerIn, stagedSubtitles, stagingSummary, STAGING_IDS, themesOf, STAGINGS, withoutStaging, withStagedFinish, withStaging } from '../src/engine/staging';
 import { ANGLE_IDS, ANGLES, leaning, rankAngles } from '../src/engine/angle';
-import { angleFor, noteAngle, withAngle } from '../src/lib/stagingChoice';
+import { angleFor, noteAngle, stagingFor, withAngle } from '../src/lib/stagingChoice';
 import { SOFT } from '../src/engine/alternate';
 import { captionPlaces, fullView, STAGE_UPSCALE } from '../src/engine/render';
 import { layoutShots } from '../src/engine/timeline';
@@ -75,9 +75,19 @@ describe('mise en scène', () => {
     expect(back.shots.every((s) => !s.stage && !s.path && !s.cutout)).toBe(true);
     expect(end(back)).toBeCloseTo(end(p), 1);
   });
-  it('vidéo large ou face caméra : la mise en scène ne s’applique pas', () => {
+  it('vidéo large : « Case par case » seulement, chaque case cadrée pour elle ; les autres restent verticales', () => {
     const p = { ...edit(), format: '16:9' as const };
     expect(canStage(p)).toBe(false); expect(withStagedFinish(p, 'cinema')).toBe(p);
+    const x = withStagedFinish(p, 'cases'), v = withStagedFinish(edit(), 'cases'); expect(x.staging).toBe('cases'); expect(x.subtitleStyle.y).toBe(0.86); expect(end(x)).toBeCloseTo(end(p), 1);
+    expect([stagingFor(p, 'cinema'), stagingFor(p, 'classique'), stagingFor(edit(), 'cinema'), stagingFor(p)]).toEqual(['cases', 'classique', 'cinema', 'cases']);
+    // the same panels on the same words as the vertical one: only their framing is another
+    expect(x.shots.map((s) => [s.pageId, s.rect, s.duration])).toEqual(v.shots.map((s) => [s.pageId, s.rect, s.duration])); expect(x.shots.map((s) => s.path)).not.toEqual(v.shots.map((s) => s.path));
+    for (const s of x.shots) for (const u of [0, 0.5, 1]) expect(1920 / fullView(x, s, u, 16 / 9).vw).toBeLessThanOrEqual(STAGE_UPSCALE / SOFT + 0.01);
+  });
+  it('un script de l’Encyclopédie qui ne donne que ses pages est mis en scène ; un montage décidé là-bas reste le sien', () => {
+    const cue = { text: 'Il y a dix ans', page: 'p1.jpg' };
+    expect(canStage({ ...edit(), scriptCues: [cue] })).toBe(true); expect(canStage({ ...edit(), scriptCues: [cue, { ...cue, camera: 'zoom-in' as const }] })).toBe(false);
+    expect(canStage({ ...edit(), scriptCues: [{ ...cue, screen: 'Dix ans plus tôt', why: 'date' }] })).toBe(true);
   });
   it('cases en rangées ; sous-titres : tous les mots, dans l’ordre', () => {
     expect(rowsOf(mixed).map((r) => r.length)).toEqual([1, 2, 1]);

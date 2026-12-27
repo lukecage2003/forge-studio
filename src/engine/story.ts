@@ -5,7 +5,7 @@ import { embed, meaningFor } from './embed';
 import { dot, embedImages } from './clip';
 import { ensureMedia, getImage } from './media';
 import { CLAUDE, directedPlan, panelsOf } from './directed';
-import { fitOf, inContext, linesOf, matchMeaning, phrasesOf, repeatsBalloon, type Clue, type Fit } from './storyMatch';
+import { fitOf, inContext, linesOf, matchMeaning, namesSaid, onlyNames, phrasesOf, repeatsBalloon, type Clue, type Fit } from './storyMatch';
 import { geminiMatchStory, hasGoogle, type SchemaIdea } from './google';
 import { applySourceHints } from './sourceHints';
 import { look as lookAtPages, type Choice, type EyePanel, type Move } from './eye';
@@ -71,7 +71,7 @@ async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs
   let quoted = new Map<number, number>();
   const says = new Map<number, { said: string; line: string }>();
 
-  const panelText = docs.map((d) => (d.text.trim().length > 2 ? d.text.slice(0, 1000) : ''));
+  const names = namesSaid(said), panelText = docs.map((d) => (d.text.trim().length > 2 && !onlyNames(d.text, names) ? d.text.slice(0, 1000) : ''));
   const pageText = pageIds.map((id) => [p.pages.find((g) => g.id === id)?.summary, ...panels.filter((s) => (s.pageId ?? '') === id).map((s) => [s.text, s.desc ?? s.seen].filter(Boolean).join(' '))].filter(Boolean).join(' ').slice(0, 2000));
   if (pageText.some(Boolean)) {
     const had = clues.length;
@@ -106,8 +106,10 @@ async function byMeaning(p: Project, panels: Shot[], sentences: Sentence[], docs
     else missing.push('regarder les dessins');
   } catch { missing.push('regarder les dessins'); /* offline: the balloons alone */ }
   const list = panels.map((s) => ({ id: s.id, page: s.pageId ?? '' }));
+  // a picture lasts until the next sentence begins
+  const secs = sentences.map((s, i) => Math.max(0, (sentences[i + 1]?.s ?? s.e) - s.s));
   // what the user or an AI chose wins over a repeated balloon
-  const place = (known?: Map<number, number>) => matchMeaning(clues, list, new Map([...quoted, ...(known ?? [])])).map((a) => (quoted.has(a.sentence) && panels[quoted.get(a.sentence)!].id === a.shotId ? { ...a, conf: 0.95, quote: true as const, says: says.get(a.sentence) } : a));
+  const place = (known?: Map<number, number>) => matchMeaning(clues, list, new Map([...quoted, ...(known ?? [])]), secs).map((a) => (quoted.has(a.sentence) && panels[quoted.get(a.sentence)!].id === a.shotId ? { ...a, conf: 0.95, quote: true as const, says: says.get(a.sentence) } : a));
   return clues.length ? { place, fit: fitOf(clues, list) } : null;
 }
 
@@ -132,12 +134,12 @@ let saidNo = false;
 export const refusedToSend = () => saidNo;
 
 /**
- * Is this AI only asked where Forge's own match hesitates? Yes for a small model of this computer nobody measured
- * (Qwen3-VL-4B: 14 pages right of 15 where the match had 15, « sure at 0.9 » of everything), until the finished videos
- * say it does better. The PC app's own model is known, and did better on a whole narration (Qwen3.5-4B: 26 of 29 where
- * the match had 22, some of its mistakes being sure ones): it looks at every sentence, until the videos say otherwise.
+ * Is this AI only asked where Forge's own match hesitates? Yes for a small model of this computer, « sure at 0.9 » of
+ * everything it says, until the finished videos say it does better. Measured again on two narrations since the match has
+ * improved: the PC app's own model (Qwen3.5-4B) 26 of 29 where the match has 28, then 10 of 15 where it has 11. Asked
+ * in doubt only, as many panels are right as with the best of the two, with half the questions, so half the wait.
  */
-export const onlyInDoubt = (x: ProviderId, list = rates()): boolean => weakerThanLocal(INFO[x].label, list) || (STAYS.has(x) && x !== 'pc' && !betterThanLocal(INFO[x].label, list));
+export const onlyInDoubt = (x: ProviderId, list = rates()): boolean => weakerThanLocal(INFO[x].label, list) || (STAYS.has(x) && !betterThanLocal(INFO[x].label, list));
 
 /** an AI looks at the pages and chooses; whatever it leaves, or a service that stops, goes to the next one, then to the local match */
 async function byEye(services: ProviderId[], p: Project, panels: Shot[], sentences: Sentence[], guess: Assignment[], fixed: Map<number, number>, onProgress?: (l: string, p: number) => void) {

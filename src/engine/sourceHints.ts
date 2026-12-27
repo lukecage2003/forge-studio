@@ -42,6 +42,9 @@ export interface ScriptCue {
   plans?: CutoutPlan[];
 }
 
+/** this passage comes with its edit decided, not only with the page that proves it */
+export const decidesEdit = (c: ScriptCue) => !!(c.cut || c.camera || c.sound || c.shake || c.inner || c.flow?.length || c.layout || typeof c.intensity === 'number' || c.linear || c.framing || c.plans?.length);
+
 /** the look of a whole series sent by the Encyclopédie (grade, grain, speed lines…): only known keys are kept */
 const LOOK_KEYS = ['grade', 'vignette', 'grain', 'handheld', 'speedLines', 'motionBlur', 'chroma', 'paper', 'parallax', 'balloonPop', 'balloonMode', 'sharpen'] as const;
 export function cueLook(look: unknown): Partial<Look> {
@@ -61,7 +64,7 @@ const MOTIONS: Motion[] = ['static', 'zoom-in', 'zoom-out', 'pan-left', 'pan-rig
  */
 export function applyCueMontage(shots: Shot[], cues: ScriptCue[], pages: { id: string; name: string }[] = []): Shot[] {
   const pageByName = new Map(pages.map((pg) => [pg.name.replace(/\.jpe?g$/i, ''), pg.id]));
-  if (!cues.some((c) => c.cut || c.camera || c.sound || c.shake || c.inner || c.flow?.length || c.layout || typeof c.intensity === 'number' || c.linear || c.framing || c.plans?.length)) return shots;
+  if (!cues.some(decidesEdit)) return shots;
   const seen = new Map<ScriptCue, number>();          // shots of each passage already met
   const out = shots.map((s) => {
     if (!s.match?.sentence) return s;

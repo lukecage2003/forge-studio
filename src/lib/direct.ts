@@ -226,7 +226,7 @@ export async function directEdit({ prepareOnly = false }: { prepareOnly?: boolea
     const U = await import('../engine/upscale'), enlargeable = await U.canEnlarge().catch(() => false);
     const { project: ready, out: blurry, kept: allBlurry } = withoutBlurryPages({ ...getState().project, audio: spoken, alone: getState().project.alone ?? true }, enlargeable);
     // how the ideas are put on screen: the variant the user chose last (« Case par case » at first), else the classic finish
-    const { angleFor, noteAngle, stagingChoice } = await import('./stagingChoice'), choice = stagingChoice();
+    const { angleFor, noteAngle, stagingFor } = await import('./stagingChoice'), choice = stagingFor(ready);
     const { project, report } = await autoMontage(ready, { style: 'dynamic', cutOut: choice === 'cases', profile, length: 'voice', hook: '', redetect: false, beatSync: true, captionStyle: true, subtitles: true, story: 'auto', visuals: SUBJECTS[subjectOf(ready)].visuals, onProgress: (l, x) => set({ detail: `${l} ${Math.round(x * 100)} %` }) });
     try { const { takeVersion } = await import('./studio'); await takeVersion('Avant le montage direct', true); } catch { /* no workspace: undo still works */ }
     // what the voice describes and no panel shows (two worlds, a journey, a duel): the scene laid on the very words
@@ -277,7 +277,7 @@ export async function directEdit({ prepareOnly = false }: { prepareOnly?: boolea
     amend((x) => (x.id === heard.project.id ? { ...x, audio: heard.project.audio, musicCurve: heard.project.musicCurve, autoSfx: heard.project.autoSfx } : x));
     const fin = getState().project, n = fin.shots.length, many = (k: number, one: string, more: string) => (k ? [`${k} ${k > 1 ? more : one}`] : []);
     // small pages the camera comes close to, drawn twice as large: a task in the background, the edit can be watched meanwhile
-    const small = enlargeable ? U.pagesToEnlarge(fin, (navigator as Navigator & { deviceMemory?: number }).deviceMemory).slice(0, 12) : [];
+    const small = enlargeable ? U.pagesToEnlarge(fin, (navigator as Navigator & { deviceMemory?: number }).deviceMemory).slice(0, (await (await import('../engine/hardware')).detectHardware().catch(() => null))?.webgpu ? 40 : 12) : [];
     const helped = [...many(seen.placed.length, 'schéma posé sur ta voix', 'schémas posés sur ta voix'), ...many(pointed.drawn, 'détail montré à la main', 'détails montrés à la main'), ...many(read.longer, 'case tenue plus longtemps pour être lue', 'cases tenues plus longtemps pour être lues'), ...better.done, ...heard.notes, ...many(small.length, 'petite page en cours d’agrandissement', 'petites pages en cours d’agrandissement')];
     if (helped.length) toast(`Forge a aussi fait : ${helped.join(', ')}.`);
     if (small.length) void import('../production/kinds').then((K) => K.runTask('pages.enlarge', { pageIds: small.map((x) => x.id), quiet: true }, true)).then((t) => { if (t.state === 'failed') toast('Les petites pages n’ont pas pu être agrandies : elles restent un peu floues. Clic droit sur une page → Agrandir pour réessayer.', 'error'); }).catch(() => undefined);

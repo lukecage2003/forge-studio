@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitOf, inContext, linesOf, matchMeaning, phrasesOf, repeatsBalloon, standOut, type Clue } from '../src/engine/storyMatch';
+import { fitOf, inContext, linesOf, matchMeaning, namesSaid, onlyNames, phrasesOf, repeatsBalloon, standOut, type Clue } from '../src/engine/storyMatch';
 import { balloonNames, hearNames } from '../src/engine/lexicon';
 import { project, meaningFor } from '../src/engine/embed';
 import { ideasOf } from '../src/engine/narration';
@@ -28,6 +28,23 @@ describe('images d’après le sens', () => {
   const panels = Array.from({ length: 12 }, (_, j) => ({ id: `c${j}`, page: `p${j >> 1}` }));
   const clue = (best: number[], strong = 0.9): Clue => ({ sim: best.map((b) => panels.map((_, j) => (j === b ? strong : 0.3 + 0.01 * ((j * 7) % 3)))), of: panels.map((_, j) => j), weight: 1 });
 
+  it('une image ne traîne pas : la fin d’une histoire n’est pas une seule image', () => {
+    // eight sentences of 3 s, the last panel a little ahead of the others for each of them
+    const near = { sim: Array.from({ length: 8 }, () => panels.map((_, j) => (j === panels.length - 1 ? 0.5 : j >= panels.length - 4 ? 0.45 : 0.1))), of: panels.map((_, j) => j), weight: 1 };
+    const stay = (a: { shotId: string | null }[]) => { let run = 1, max = 1; a.forEach((x, i) => { run = i && a[i - 1].shotId === x.shotId ? run + 1 : 1; max = Math.max(max, run); }); return max; };
+    expect(stay(matchMeaning([near], panels))).toBeGreaterThan(4);
+    expect(stay(matchMeaning([near], panels, undefined, Array(8).fill(3)))).toBeLessThanOrEqual(3);
+    // a panel the user picked holds as long as they want
+    const known = new Map([0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i, 2]));
+    expect(new Set(matchMeaning([near], panels, known, Array(8).fill(3)).map((a) => a.shotId)).size).toBe(1);
+  });
+  it('une bulle qui ne dit qu’un nom ne dit pas ce qui se passe', () => {
+    const names = namesSaid(['Trois jeunes, Nino et Lila, arrivent.', 'Alors Lila part.']);
+    expect([...names].sort()).toEqual(['lila', 'nino']);
+    expect(onlyNames('LILA.. NINO!', names)).toBe(true);
+    expect(onlyNames('LILA, RUN!', names)).toBe(false);
+    expect(onlyNames('', names)).toBe(false);
+  });
   it('suit l’histoire et revient en arrière quand les bulles et le dessin sont d’accord', () => {
     const want = [0, 2, 4, 6, 1, 8, 11];
     expect(matchMeaning([clue(want), clue(want), clue(want)], panels).map((a) => a.shotId)).toEqual(want.map((j) => `c${j}`));
