@@ -21,7 +21,7 @@ const near = (a: Rect, b: Rect) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + M
 export const simplyTold = (p: Project): boolean => (p.effects ? p.effects === 'simple' : !p.moments && subjectOf(p) === 'recit');
 
 /** what the edit shows now: one made with every effect says so until it is made again */
-export const looksSimple = (p: Project): boolean => simplyTold(p) && (!!p.effects || !p.shots.some((s) => { const x = s.stage?.mix, m = s.stage?.moment; return (!!x && !x.own && !x.screen) || (!!m?.kind && !m.own); }));
+export const looksSimple = (p: Project): boolean => simplyTold(p) && (!!p.effects || !p.shots.some((s) => { const x = s.stage?.mix, m = s.stage?.moment; return (!!x && !x.own && !x.screen) || (!!m?.kind && m.kind !== 'grand' && !m.own); }));
 
 /** seconds a framed panel takes to open to the whole screen */
 export const OPENING = 0.5;
@@ -126,7 +126,8 @@ export function pageCamera(r: Rect, to: Rect, o: ScreenLook & { at: number }): C
 const WHY = { opens: 'la case s’ouvre en plein écran', stays: 'toujours en plein écran', large: 'en plein écran, pour alterner avec les cases encadrées' };
 const FORCED = -1e6;
 
-const signed = (k: CamKey[]) => k.map((q) => [q.t, q.cx, q.cy, q.vw].join(' ')).join('|');
+/** the camera an automatic choice gave, to know it again */
+export const signed = (k: CamKey[]) => k.map((q) => [q.t, q.cx, q.cy, q.vw].join(' ')).join('|');
 /** a panel put on the whole screen by the alternation; not one the user chose, nor one whose camera the user moved since */
 export const ruled = (s: Shot): boolean => { const m = s.stage?.mix; return !!m?.screen && !m.own && !!s.path && m.cam === signed(s.path); };
 /** a large panel whose camera the user moved: it stays so, in the shape of video it was made for */

@@ -81,7 +81,7 @@ export async function depthMap(p: Project, s: Shot, onLoad?: (pr: number) => voi
 const jobs = new Map<string, Promise<void>>();
 export async function ensureLayers(p: Project, s: Shot, onLoad?: (pr: number) => void): Promise<void> {
   if (s.stage?.cover) return (await import('./coverShot')).ensureCover(p, s);
-  if (s.stage?.moment?.kind === 'vit') return (await import('./aliveShot')).ensureAlive(p, s, onLoad);
+  if (s.stage?.moment?.kind === 'vit' || s.stage?.moment?.kind === 'grand') return (await import('./aliveShot')).ensureAlive(p, s, onLoad);
   if (s.stage?.moment?.kind === 'relief') return (await import('./deep')).ensureDeep(p, s, onLoad);
   const pg = oneImage(p, s);
   const a = pg && getImage(pg.mediaId);

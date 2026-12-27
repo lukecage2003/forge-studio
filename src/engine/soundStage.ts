@@ -11,21 +11,27 @@ import { countAt, COUNT } from './mix';
 import { hashSeed, rng } from './rng';
 import { layoutShots } from './timeline';
 import { skyOf, skySounds, type SkySound } from './skySounds';
+import { fillGrand, GRAND_SOUND, soundOfAct, type GrandSound } from './grandSound';
 
 type Span = [number, number];
-export type StageSound = 'heart' | 'tick' | 'last' | 'tear' | 'click' | 'ink' | 'theme' | SkySound;
+export type StageSound = 'heart' | 'tick' | 'last' | 'tear' | 'click' | 'ink' | 'theme' | SkySound | GrandSound;
 export interface StageEvent { t: number; kind: StageSound; gain: number; /** the hero whose notes they are */ who?: string; pan?: [number, number, number] }
-export interface StagePlan { /** nothing else is heard but the heart */ mute: Span[]; places: { a: number; b: number; kind: 'grotte' | 'radio' }[]; events: StageEvent[] }
+export interface StagePlan { /** nothing else is heard but the heart */ mute: Span[]; /** the music holds its breath before a great moment */ dips: Span[]; places: { a: number; b: number; kind: 'grotte' | 'radio' }[]; events: StageEvent[] }
 
-const memo = new WeakMap<Project['shots'], StagePlan>();
+const memo = new WeakMap<Project['shots'], { audio: Project['audio']; plan: StagePlan }>();
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
+/** when the voice starts again after a silence (seconds on the timeline) */
+export function phraseStarts(p: Project): number[] {
+  const ws = p.audio.filter((a) => a.kind === 'voice').flatMap((a) => (a.words ?? []).filter((w) => w.s >= a.offset - 0.01 && w.e <= a.offset + a.duration + 0.01).map((w) => ({ s: a.start + w.s - a.offset, e: a.start + w.e - a.offset }))).sort((a, b) => a.s - b.s);
+  return ws.filter((w, i) => !i || w.s - ws[i - 1].e >= 0.12).map((w) => w.s);
+}
 /** on a hit: from one ear to the other in so many seconds, the side it starts from being the shot's own */
 export const crossing = (id: string, d = 0.5): [number, number, number] => (hashSeed(id + 'oreille') % 2 ? [-0.9, 0.9, d] : [0.9, -0.9, d]);
 
 export function stagePlan(p: Project): StagePlan {
   const had = memo.get(p.shots);
-  if (had) return had;
-  const plan: StagePlan = { mute: [], places: [], events: [] };
+  if (had?.audio === p.audio) return had.plan;
+  const plan: StagePlan = { mute: [], dips: [], places: [], events: [] };
   const add = (t: number, kind: StageSound, gain: number, o: Partial<StageEvent> = {}) => plan.events.push({ t: r3(t), kind, gain, ...o });
   if (p.shots.some((s) => s.stage?.moment || s.stage?.mix || s.transition === 'dechire' || s.diagram)) for (const { shot: s, start, end } of layoutShots(p)) {
     const m = s.stage?.moment, d = end - start;
@@ -36,6 +42,13 @@ export function stagePlan(p: Project): StagePlan {
     }
     if (m?.place) { const last = plan.places[plan.places.length - 1]; if (last && last.kind === m.place && start - last.b < 0.3) last.b = r3(end); else plan.places.push({ a: r3(start), b: r3(end), kind: m.place }); }
     if (m?.theme) add(start + 0.06, 'theme', 0.5, { who: m.theme });
+    if (m?.kind === 'grand' && s.sfx !== 'none') {
+      const at = start + (m.at ?? 0), kind = soundOfAct(m.act ?? 'arrive'), last = plan.dips[plan.dips.length - 1], a = r3(Math.max(0, at - 0.42));
+      if (last && a - last[1] < 0.75) last[1] = r3(at); else plan.dips.push([a, r3(at)]);
+      // the light is heard rising under the voice only: before a phrase there is nothing but silence
+      if (at >= GRAND_SOUND.charge && !phraseStarts(p).some((q) => q > at - 0.95 && q < at + 0.04)) add(at - GRAND_SOUND.charge, 'charge', 1.1);
+      add(at, kind, kind === 'eclat' ? 1.9 : kind === 'choc' ? 1.7 : 1.5);
+    }
     if (m?.kind === 'maree') add(Math.max(0, end - INK_TIME), 'ink', 0.85);
     if (m?.kind === 'torche') add(start + 0.03, 'click', 0.5);
     if (m?.kind === 'loupe') { const q = stopOf(m, d); if (m.pause) { add(start + q.from + 0.05, 'last', 0.45); for (let k = 1; k * 0.5 < q.found - q.from - 0.1; k++) add(start + q.from + k * 0.5, 'tick', 0.22); } }
@@ -44,7 +57,7 @@ export function stagePlan(p: Project): StagePlan {
     if (s.transition === 'dechire') add(start + 0.05, 'tear', 0.85, { pan: crossing(s.id, 0.45) });
   }
   plan.events.sort((a, b) => a.t - b.t);
-  memo.set(p.shots, plan);
+  memo.set(p.shots, { audio: p.audio, plan });
   return plan;
 }
 
@@ -143,6 +156,7 @@ function theme(l: Float32Array, r: Float32Array, sr: number, who: string, tonic:
 }
 export function soundOf(ctx: BaseAudioContext, e: Pick<StageEvent, 'kind' | 'who'>, tonic?: number): AudioBuffer {
   if (e.kind === 'theme') return stereo(ctx, `theme:${e.who}:${tonic ?? ''}`, 2.1, (l, r, sr) => theme(l, r, sr, e.who!, tonic));
+  if (e.kind in GRAND_SOUND) { const k = e.kind as GrandSound; return stereo(ctx, k === 'lueur' ? `${k}:${tonic ?? ''}` : k, GRAND_SOUND[k], (l, r, sr) => fillGrand(k, l, r, sr, tonic)); }
   const sky = skyOf(e.kind); if (sky) return stereo(ctx, e.kind, sky.sec, sky.fill);
   return e.kind === 'heart' ? stereo(ctx, 'heart', 0.8, heart) : e.kind === 'tick' ? stereo(ctx, 'tick', 0.2, (l, r, sr) => tick(l, r, sr, 1320, 0.028)) : e.kind === 'last' ? stereo(ctx, 'last', 0.7, (l, r, sr) => tick(l, r, sr, 880, 0.16)) : e.kind === 'tear' ? stereo(ctx, 'tear', 0.62, tear) : e.kind === 'ink' ? stereo(ctx, 'ink', INK_TIME, ink) : stereo(ctx, 'click', 0.14, click);
 }

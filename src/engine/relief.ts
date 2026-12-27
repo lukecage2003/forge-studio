@@ -78,7 +78,7 @@ export function withRelief(p: Project, k = 1): Project {
   const aspect = aspectOf(p), pages = new Map(p.pages.map((x) => [x.id, x]));
   let n = 0;
   const shots = p.shots.map((s) => {
-    if (s.relief !== undefined || !s.path?.length || s.diagram || s.cutout || s.layout !== 'full' || s.duration < 1.1) return s;
+    if (s.relief !== undefined || !s.path?.length || s.diagram || s.cutout || s.layout !== 'full' || s.duration < 1.1 || s.stage?.moment?.kind === 'grand') return s;
     const pg = s.pageId ? pages.get(s.pageId) : undefined, r = pg && panelOf(s, pg, aspect);
     if (!r) return s;
     n++;

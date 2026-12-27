@@ -19,11 +19,15 @@ export const voiceSources = (p: Project) => [...new Set(p.audio.filter((a) => a.
 
 /** what a shot does at a given instant of itself, at the new speed */
 function stageAt(s: Shot, t: (v: number) => number): Partial<Shot> {
-  const st = s.stage; if (!st || (!st.moment && !st.mix?.pause && !st.bars)) return {};
+  const st = s.stage; if (!st || (!st.moment && !st.mix && !st.bars)) return {};
   const pause = (q?: { at: number; d: number }) => (q ? { pause: { at: t(q.at), d: t(q.d) } } : {}), m = st.moment;
+  // the blow of the first picture, and the word on which a great moment opens; also in what is kept to give the shot back
+  const mix = (x: NonNullable<typeof st.mix>) => ({ ...x, ...(x.hit !== undefined ? { hit: t(x.hit) } : {}), ...(x.opensAt !== undefined ? { opensAt: t(x.opensAt) } : {}), ...pause(x.pause) }), cue = m?.alive;
   return { stage: { ...st,
-    ...(m ? { moment: { ...m, ...(m.at !== undefined ? { at: t(m.at) } : {}), ...(m.ink !== undefined ? { ink: t(m.ink) } : {}), ...(m.ramp !== undefined ? { ramp: t(m.ramp) } : {}), ...(m.spots ? { spots: m.spots.map((q) => ({ ...q, at: t(q.at) })) } : {}), ...pause(m.pause) } } : {}),
-    ...(st.mix?.pause ? { mix: { ...st.mix, ...pause(st.mix.pause) } } : {}),
+    ...(m ? { moment: { ...m, ...(m.at !== undefined ? { at: t(m.at) } : {}), ...(m.ink !== undefined ? { ink: t(m.ink) } : {}), ...(m.ramp !== undefined ? { ramp: t(m.ramp) } : {}), ...(m.spots ? { spots: m.spots.map((q) => ({ ...q, at: t(q.at) })) } : {}), ...pause(m.pause),
+      ...(m.was?.cam?.mix ? { was: { ...m.was, cam: { ...m.was.cam, mix: mix(m.was.cam.mix) } } } : {}),
+      ...(cue ? { alive: { ...cue, ...(cue.eyes !== undefined ? { eyes: t(cue.eyes) } : {}), ...(cue.punch !== undefined ? { punch: t(cue.punch) } : {}), ...(cue.light !== undefined ? { light: t(cue.light) } : {}) } } : {}) } } : {}),
+    ...(st.mix ? { mix: mix(st.mix) } : {}),
     ...(st.bars ? { bars: { ...st.bars, ...(st.bars.at !== undefined ? { at: t(st.bars.at) } : {}) } } : {}) } };
 }
 /**

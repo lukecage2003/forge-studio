@@ -59,10 +59,12 @@ function duckKfs(p: Project, level = p.duckLevel): KF[] {
 /** only the heart is heard: the rest goes in a fifth of a second and comes back in a third */
 const muteKfs = (spans: [number, number][]): KF[] => (spans.length ? [[0, spans[0][0] <= 0.2 ? 0 : 1] as KF, ...spans.flatMap(([a, b]): KF[] => [[Math.max(0, a - 0.2), a <= 0.2 ? 0 : 1], [a, 0], [b, 0], [b + 0.35, 1]])] : []);
 
+/** the music holds its breath before a great moment, and comes back behind it */
+const dipKfs = (spans: [number, number][]): KF[] => (spans.length ? [[0, spans[0][0] <= 0.16 ? 0.05 : 1] as KF, ...spans.flatMap(([a, b]): KF[] => [...(a <= 0.16 ? [] : [[a - 0.16, 1] as KF, [a, 0.05] as KF]), [b, 0.05], [b + 0.55, 1]])] : []);
 /** the level a clip is really played at: its volume, its fades and, for the music, its curve and the lowering under the voice */
 export function musicGainAt(p: Project, c: AudioClip, t: number): number {
   const g = valueAt(fadeKfs(c), t);
-  return c.kind === 'music' ? g * valueAt(muteKfs(stagePlan(p).mute), t) * (p.musicCurve?.length ? valueAt(p.musicCurve, t) : 1) * (p.ducking ? valueAt(duckKfs(p), t) : 1) : g;
+  return c.kind === 'music' ? g * valueAt(muteKfs(stagePlan(p).mute), t) * valueAt(dipKfs(stagePlan(p).dips), t) * (p.musicCurve?.length ? valueAt(p.musicCurve, t) : 1) * (p.ducking ? valueAt(duckKfs(p), t) : 1) : g;
 }
 
 /** sound effects stay under the voice too (less than the music: they are short accents) */
@@ -178,7 +180,8 @@ export async function prepareBreaks(p: Project) {
 export function takenUp(begin: number, t0: number, file: number, mix: number): number {
   if (t0 <= begin) return begin;
   let a = Math.round(file), b = Math.round(mix); while (b) [a, b] = [b, a % b];
-  return begin + Math.ceil((t0 - begin) * a - 1e-6) / a;
+  // never a hair before `t0`: a sound asked for before zero is refused by the browser
+  return Math.max(t0, begin + Math.ceil((t0 - begin) * a - 1e-6) / a);
 }
 
 /**
@@ -192,7 +195,7 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
   const radioReady = (id?: string) => !!id && voiceReady(id, voiceOf(p));
   const vpre = voiceOf(p).preset;
   const voiceOut = o.raw ? dest : vpre === 'natural' || (vpre === 'radio' && !radioReady(p.aroll?.mediaId ?? p.audio.find((c) => c.kind === 'voice')?.mediaId)) ? voiceChain(ctx, dest) : dest;
-  const stage = stagePlan(p), voiceIn = o.raw || !stage.places.length ? voiceOut : placed(ctx, voiceOut, stage.places, t0, T0, until, nodes), mute = muteKfs(stage.mute);
+  const stage = stagePlan(p), voiceIn = o.raw || !stage.places.length ? voiceOut : placed(ctx, voiceOut, stage.places, t0, T0, until, nodes), mute = muteKfs(stage.mute), dips = dipKfs(stage.dips);
   const vp = voiceOf(p), plan = soundPlan(p), grid = (t: number) => Math.round(t * ctx.sampleRate) / ctx.sampleRate;
   for (const c of p.audio) {
     const buf = c.kind === 'voice' ? (o.raw ? getAudio(c.repairedFrom ?? c.mediaId) ?? getAudio(c.mediaId) : voiceBuffer(c.mediaId, vp)) : getAudio(c.mediaId);
@@ -213,6 +216,7 @@ export function schedule(ctx: BaseAudioContext, dest: AudioNode, p: Project, t0:
       tail = mg;
     }
     if (mute.length && c.kind === 'music') { const qg = ctx.createGain(); applyKfs(qg.gain, mute, t0, T0); tail.connect(qg); tail = qg; }
+    if (dips.length && c.kind === 'music') { const qg = ctx.createGain(); applyKfs(qg.gain, dips, t0, T0); tail.connect(qg); tail = qg; }
     if (duck && c.kind === 'music') {
       const dg = ctx.createGain();
       applyKfs(dg.gain, duck, t0, T0);
