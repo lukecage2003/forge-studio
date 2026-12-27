@@ -362,5 +362,19 @@ export async function renderAlive(): Promise<Record<string, string>> {
     const c = paintAlive(A, aliveAt(A, t, 4, cue, 'light' in cue ? who : null), W, H); if (!c) throw new Error('WebGL 2 absent : la case vivante ne se dessine pas');
     const copy = sheet(); copy.getContext('2d')!.drawImage(c, 0, 0); out['vivante-' + name] = copy.toDataURL('image/png');
   }
+  /* what else moves in the drawing: a fire, a bolt, the lids, the mouth, a fist, a lamp */
+  const more = sheet(), q = more.getContext('2d', { willReadFrequently: true })!; q.drawImage(art, 0, 0); q.fillStyle = '#5d1f16'; q.fillRect(222, 192, 38, 5);
+  const fire: Pen = (x) => { x.beginPath(); x.moveTo(300, 350); x.quadraticCurveTo(290, 270, 330, 220); x.quadraticCurveTo(345, 260, 360, 200); x.quadraticCurveTo(400, 270, 390, 350); x.fill(); }, bolt: Pen = (x) => { x.beginPath(); x.moveTo(330, 10); x.lineTo(300, 70); x.lineTo(330, 74); x.lineTo(306, 130); x.lineTo(352, 60); x.lineTo(324, 56); x.lineTo(350, 10); x.fill(); };
+  for (const [x, keep] of [[q, true], [back.getContext('2d')!, false]] as const) { x.fillStyle = '#ffae22'; fire(x); x.fillStyle = '#eaf6ff'; bolt(x); if (keep) { x.fillStyle = '#c4835f'; x.beginPath(); x.arc(110, 300, 34, 0, 7); x.fill(); x.strokeStyle = '#2a120a'; x.lineWidth = 3; x.stroke(); } }
+  const M = assembleAlive({ art: more, face, eyes: [eye(212), eye(268)], letters: [], depth: null }, { figure: mask(hair, skin, coat), hair: mask(hair), cloth: null, back, bare: null }, { flow: 'feu', spark: true, others: [], mouth: { x: 220 / W, y: 186 / H, w: 42 / W, h: 18 / H }, fist: { x: 110 / W, y: 300 / H, r: 0.12 }, fly: null });
+  for (const [name, t, cue, lids] of [['feu', 1.4, {}, 0], ['paupieres', 1, {}, 1], ['bouche', 1, { talk: 1 }, 0], ['coup', 1.3, { punch: 1.1 }, 0], ['alarme', 0.7, { lamp: 'alerte' }, 0], ['neon', 1.6, { lamp: 'neon' }, 0]] as const) {
+    // the brow of this drawing would keep its eyes open: here they are asked to close
+    M.more!.lids = [!!lids, !!lids];
+    const c = paintAlive(M, { ...aliveAt(M, t, 4, cue, null), blink: lids }, W, H)!, copy = sheet(); copy.getContext('2d')!.drawImage(c, 0, 0); out['vivante-' + name] = copy.toDataURL('image/png');
+  }
+  /* a page whose panels wake one after the other */
+  const { drawWake, wakings } = await import('../../src/engine/wake'), sheetOf = sheet(360, 480), z = sheetOf.getContext('2d')!, rows = [0, 1, 2].map((i) => ({ x: 12, y: 12 + i * 156, w: 336, h: 144 }));
+  z.fillStyle = '#fff'; z.fillRect(0, 0, 360, 480); rows.forEach((r) => z.drawImage(more, 0, 60, W, W * (144 / 336), r.x, r.y, r.w, r.h));
+  drawWake(z, wakings(rows, (t) => ({ cx: 180, cy: 84 + 156 * t, vw: 360, vh: 200 }), 2), 0.95); out['page-reveil'] = sheetOf.toDataURL('image/png');
   return out;
 }
