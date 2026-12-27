@@ -97,8 +97,10 @@ export function layGroup(g: Group, measure: (font: string, text: string) => numb
   const words = g.words.map((w, i) => ({ i, text: bare(w.w) })).filter((w) => /[\p{L}\p{N}]/u.test(w.text));
   const isHero = (i: number) => g.hero.includes(i);
   const lines: Line[] = [];
-  const small = (ws: typeof words) => {
-    if (!ws.length) return;
+  const small = (list: typeof words) => {
+    if (!list.length) return;
+    // a comma inside the line stays: without it two people read as one
+    const ws = list.map((w, j) => (j < list.length - 1 && /,$/.test(g.words[w.i].w) ? { ...w, text: `${w.text},` } : w));
     const wd = ws.map((w) => measure(font, w.text)), total = (a: number, b: number) => wd.slice(a, b).reduce((n, x) => n + x, 0) + space * (b - a - 1);
     let cuts = [0, ws.length];
     if (total(0, ws.length) > maxW && ws.length > 1) {
@@ -151,7 +153,7 @@ const out3 = (x: number) => 1 - (1 - clamp(x, 0, 1)) ** 3;
 const back = (x: number) => { const k = clamp(x, 0, 1) - 1; return 1 + 2.4 * k * k * k + 1.4 * k * k; };
 const PAPER = '#FFFAF0', INK = '#0A0A0C';
 
-export function drawLiving(ctx: Ctx, W: number, H: number, g: Group, b: Block, at: { x: number; y: number; side: Side; scale: number }, t: number, t1: number, voice: TypeVoice, accent: string | null) {
+export function drawLiving(ctx: Ctx, W: number, H: number, g: Group, b: Block, at: { x: number; y: number; side: Side; scale: number }, t: number, t1: number, voice: TypeVoice, accent: string | null, named?: (w: { s: number; e: number }) => string | null) {
   const U = Math.min(W, H), hue = accent ?? PAPER, shock = g.tone === 'choc';
   ctx.save();
   ctx.translate(at.x * W, at.y * H);
@@ -182,7 +184,7 @@ export function drawLiving(ctx: Ctx, W: number, H: number, g: Group, b: Block, a
       if (p > 0) {
         const y = l.y + l.fs * 0.5, th = l.fs * 0.09, xe = x0 + l.w * p;
         const bar = (g2: number) => { ctx.beginPath(); ctx.moveTo(x0 - g2, y - th * 0.25 - g2); ctx.quadraticCurveTo(x0 + l.w * 0.5 * p, y - th * 0.9 - g2, xe + g2, y - th * 0.35 - g2); ctx.lineTo(xe + g2, y + th * 0.2 + g2); ctx.quadraticCurveTo(x0 + l.w * 0.5 * p, y + th * 0.35 + g2, x0 - g2, y + th * 0.75 + g2); ctx.closePath(); };
-        bar(l.fs * 0.035); ctx.fillStyle = INK; ctx.fill(); bar(0); ctx.fillStyle = hue; ctx.fill();
+        bar(l.fs * 0.035); ctx.fillStyle = INK; ctx.fill(); bar(0); ctx.fillStyle = named?.(g.words[l.words[0].i]) ?? hue; ctx.fill();
       }
     }
     for (const w of l.words) {
@@ -207,7 +209,8 @@ export function drawLiving(ctx: Ctx, W: number, H: number, g: Group, b: Block, a
       ctx.strokeText(w.text, 0, 0);
       ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
       if (big && voice === 'encre') { ctx.fillStyle = INK; ctx.fillText(w.text, l.fs * 0.045, l.fs * 0.05); ctx.strokeText(w.text, l.fs * 0.03, l.fs * 0.035); }
-      const colour = big && g.tone !== 'recit' && g.tone !== 'question' ? hue : PAPER;
+      // a character's name keeps its shade wherever it stands, in the small words too
+      const colour = named?.(g.words[w.i]) ?? (big && g.tone !== 'recit' && g.tone !== 'question' ? hue : PAPER);
       ctx.fillStyle = colour; ctx.fillText(w.text, 0, 0);
       // the flash of the hit: white first, then the colour
       if (big && shock && u < 0.16) { ctx.globalAlpha *= 1 - u / 0.16; ctx.fillStyle = '#fff'; ctx.fillText(w.text, 0, 0); }

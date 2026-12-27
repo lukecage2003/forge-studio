@@ -143,6 +143,9 @@ Aucun trouvé. La recherche de « TODO », « bientôt », « simulé » et « m
 | imgutils, visages dessinés | MIT déclarée | Ultralytics est sous AGPL : à revérifier avant un usage commercial |
 | Re:Cognize, GEPA, ctc-forced-aligner | MIT, MIT, BSD-2 | règles et idées reprises, code réécrit |
 | CCIP (imgutils) | OpenRAIL | **écarté** : 150 Mo, pas mieux que CLIP ici (56 % contre 54 %) |
+| Gaze-LLE, DINOv2 base | MIT, Apache-2.0 | direction des regards ; la tête est livrée avec Forge, DINOv2 est figé dans le code |
+| UVDoc (grille, ONNX) | MIT, export Apache-2.0 | pages photographiées remises à plat ; version figée |
+| Photos de la Terre (NASA), three-globe | domaine public, MIT | `public/terre/CREDITS.txt` |
 | YOLOv13n cases et bulles | Apache-2.0 déclarée | Ultralytics est sous AGPL : à revérifier avant un usage commercial |
 | IA locale WebLLM : Qwen2.5 0,5 / 1,5 / 7 B, SmolLM2 | Apache-2.0 | |
 | IA locale WebLLM : Qwen2.5-3B | Qwen Research License | **non commercial** |
@@ -217,3 +220,34 @@ Arrière-plan « Ma chaîne » (`src/engine/ground.ts`) : le nom du compte, une 
 - **Les mots** se tiennent sous les cases posées ; un bloc trop haut est un peu réduit. Un petit bruit de papier accompagne une case posée, sans prendre la place d'un son fort.
 - **Vertical et 16:9** : les places se calculent dans le format demandé.
 - **Limite** : « regard » et « case et détail » ont besoin des visages repérés sur la page. Sans eux, ces deux styles ne sont pas choisis.
+
+## Quarante-cinq idées — 27 décembre 2026
+Chaque idée a été essayée sur de vraies pages et de vraies voix quand c'était possible. Ce qui n'apportait rien n'est pas dans Forge.
+
+### Ajouté
+- **Image et voix** : examen des bonnes cases (`exam.ts`), case trop en avance (`tooEarly.ts`), visage de celui qui entend (`reaction.ts`).
+- **Caméra** : regard suivi (`gaze.ts`), vitesse selon la voix, pause après un choc, petits visages approchés (`cases.ts`, `alternate.ts`). Mesuré sur un montage réel court : 5 regards suivis, 4 pauses.
+- **Scènes** : trou noir, soleil mourant, lune brisée, passage, ville qui s'éteint (`cosmos.ts`), avec leur son (`skySounds.ts`) et un instant commun à l'image et au son (`viz/instant.ts`).
+- **Netteté** : fond bleu sans bandes après compression. Part de l'image en bandes : de 25 % à 0 % à 12 Mb/s, de 29 % à 3,5 % à 2,5 Mb/s ; le fichier grossit d'environ 40 % à ce débit.
+- **Son** : place pour la voix dans la musique (`voiceRoom.ts`, la voix ressort de 1,6 à 5,9 dB de plus selon la musique), air entre les phrases (`roomTone.ts`, 4 trous de silence complet en 60 s, puis 0, volume final inchangé), réécoute (`relisten.ts`).
+- **Pages** : photo remise à plat (`unwarp.ts`).
+- **Mots** : nuance par personnage (`heroShade.ts`), police de ton écriture (`myHand.ts`, essayée sur deux photos simulées de travers, avec ombre et lumière jaune : 82 lettres écrites, 82 lues ; **pas encore essayée avec une vraie écriture**).
+- **Confort** : « À revoir » (`marks.ts`), deux versions côte à côte, choix des Shorts (`polish.ts`).
+
+### Essayé et écarté
+| Outil ou idée | Pourquoi |
+|---|---|
+| RTMO (gestes des personnages) | repère bien les corps dessinés (39 têtes sur 47), mais sur 12 phrases qui nomment un geste, il n'en aide qu'une ou deux et en abîme deux |
+| DINOv2 pour reconnaître les héros | 51 à 67 % de bonnes réponses, contre 55 à 73 % pour CLIP déjà présent |
+| « il / elle » rattaché au dernier personnage | 217 phrases sur la bonne page sur 313, contre 220 sans |
+| DINOv3 | licence non libre |
+| FBCNN (traces de JPEG) | 0,06 à 0,36 dB de mieux après l'agrandissement de Forge, pour 144 Mo |
+| UVQ (qualité vidéo de Google) | aucun modèle prêt pour le navigateur |
+| WebSR, lancer de rayons | demandent une vraie carte graphique : impossible à vérifier ici |
+| three-geospatial, three.quarks, postprocessing | les scènes de Forge font déjà ce travail sans dépendance de plus |
+| Meta Open Sound | 289 bruitages en CC BY 4.0 : ton crédit serait obligatoire dans chaque vidéo |
+| SFXMint | bruitages entièrement créés par une IA |
+| Conversion de voix | aucun modèle prêt pour le navigateur ; la voix « Grave » reste |
+| Règle de coupe d'auto-editor | garde 178 s d'une vraie voix là où Forge en garde 163 : elle laisse les phrases redites |
+| Export CapCut | impossible à vérifier sans CapCut ; l'outil libre vise la version chinoise |
+| Velocut, bang-motion, OpenCut | lus : rien à reprendre que Forge ne fasse déjà |

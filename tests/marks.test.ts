@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Project, Shot } from '../src/types';
 import { marksOf, withMark, withoutMark } from '../src/engine/marks';
-import { heroShades, shadeAtName, shadeOfRank } from '../src/engine/heroShade';
+import { comicNames } from '../src/engine/lexicon';
+import { heroShades, peopleOnly, shadeAtName, shadeOfRank } from '../src/engine/heroShade';
 import { hsl } from '../src/engine/shades';
 
 const shot = (id: string, duration: number): Shot => ({ id, pageId: null, rect: { x: 0, y: 0, w: 1, h: 1 }, duration, transition: 'cut', transitionDur: 0, layout: 'full' } as unknown as Shot);
@@ -31,8 +32,14 @@ describe('Une teinte par personnage', () => {
     expect(a).toBe('#2FA8FF'); expect(b).not.toBe(a); expect(shadeAtName(q, 12, 12.5)).toBe(b); expect(shadeAtName(q, 21.4, 22)).toBeNull(); expect(shadeAtName(q, 0, 0.4)).toBeNull();
   });
   it('un seul personnage : la couleur de la chaîne suffit', () => { expect(heroShades([{ name: 'A', s: 0, e: 1, i: 0 }, { name: 'A', s: 2, e: 3, i: 4 }], '#2FA8FF').size).toBe(0); });
+  it('un lieu n’est pas un personnage, « C’est » non plus ; le mot de tous les jours n’est pas un nom', () => {
+    const w = (t: string) => t.split(' ').map((x) => ({ w: x })), said = w('Orage part au Grandlac puis Falaise revient du Grandlac avec Orage'), h = (name: string, i: number) => ({ name, s: i, e: i + 0.5, i });
+    expect(peopleOnly([h('Orage', 0), h('Grandlac', 3), h('Falaise', 5), h('Grandlac', 8), h('Orage', 10)], said).map((x) => x.name)).toEqual(['Orage', 'Falaise', 'Orage']);
+    const q = { ...film(), script: 'Elle court.\n\nC’est fini. Le roi dit : « Suis-moi ! » « Bonjour N’Baru ! » Puis Malaka tombe.\n\nDemain tout change, et demain T’Orek revient.' } as unknown as Project;
+    const names = comicNames(q).filter((n) => n.strong).map((n) => n.name); expect(names).toEqual(expect.arrayContaining(['N’Baru', 'Malaka', 'T’Orek'])); for (const no of ['C’est', 'Suis-moi', 'Bonjour', 'Demain']) expect(names).not.toContain(no);
+  });
   it('toujours assez clair pour être lu, et différent des autres', () => {
     const l = [0, 1, 2, 3].map((k) => shadeOfRank('#2FA8FF', k)); expect(new Set(l).size).toBe(4);
-    for (const c of l) expect(hsl(c)[2]).toBeGreaterThan(0.55);
+    for (const c of l) { expect(hsl(c)[2]).toBeGreaterThan(0.55); expect(hsl(c)[0]).toBeGreaterThan(170); expect(hsl(c)[0]).toBeLessThan(235); }
   });
 });

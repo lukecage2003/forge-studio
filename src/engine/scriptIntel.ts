@@ -45,6 +45,10 @@ const LEX: Record<Exclude<EntityKind, 'date' | 'chiffre' | 'nom'>, string[]> = {
   concept: ['Odinforce', 'Thorforce', 'Force Phénix', 'Phoenix Force', 'Speed Force', 'Force Véloce', 'Pouvoir Cosmique', 'Power Cosmic', 'Source Wall', 'Mur de la Source', 'Anti-Life Equation', 'Équation Anti-Vie',
     'multivers', 'omnivers', 'Lumière Émeraude', 'Emotional Spectrum', 'Spectre émotionnel', 'magie', 'mutation', 'gène X', 'Hiérarchie cosmique', 'Panthéon', 'Dieu Panthère', 'Bast', 'Herbe-cœur', 'Herbe cœur', 'Empire Intergalactique'],
 };
+
+/** a place known from the comics, not somebody */
+const PLACES = new Set(LEX.lieu.map((x) => x.toLowerCase()));
+export const isPlace = (name: string) => PLACES.has(name.toLowerCase().replace(/^(le|la|les) /, '')) || PLACES.has(name.toLowerCase()) || PLACES.has(name.toLowerCase().replace(/s$/, ''));
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, "'");
 /** proper nouns that are not characters (publishers, franchises, platforms) */
 const NOT_PEOPLE = new Set(['marvel', 'dc', 'dc comics', 'comics', 'disney', 'star wars', 'netflix', 'youtube', 'tiktok', 'mcu', 'image comics', 'vertigo']);

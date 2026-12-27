@@ -41,3 +41,9 @@
 - Licence: Apache-2.0
 - Content: detector of panels (1), texts (2) and characters (3) on a page; input `input` `[1, 3, 576, 576]` RGB with ImageNet mean/std (page resized without keeping its shape), outputs `dets` `[1, 300, 4]` (cx, cy, w, h, shares of the page) and `labels` `[1, 300, 5]` (scores before the sigmoid).
 - Changed: weights of the matrix products stored in 8 bits (dynamic quantisation of onnxruntime). Forge reads the characters only.
+
+## gaze-head.onnx
+- Source: Gaze-LLE (https://github.com/fkryan/gazelle), ViT-B/14 checkpoint, Copyright (c) 2024 Fiona Ryan
+- Licence: MIT
+- Content: where someone looks. Inputs `features` `[1, 1024, 768]` (the patches of DINOv2 base, 448×448 picture) and `heads` `[faces, 1024, 1]` (the cells each face covers), output `heatmap` `[faces, 64, 64]`.
+- Changed: converted to ONNX, the picture encoder taken out. Forge downloads that part at first use: DINOv2 base (Meta, Apache-2.0), 4 bits copy of https://huggingface.co/onnx-community/dinov2-base-ONNX, unchanged.
