@@ -65,6 +65,31 @@ function worlds(p: Project, s: Sentence, k: string[]): SpokenVisual | null {
   return null;
 }
 
+const DIES = /^(meurt|meurent|mourir|mort|mourant|eteint|eteindre|eteindra|explos\w*|dies|die|dying|died|explod\w*)$/;
+const BREAKS = /^(explos\w*|explod\w*|bris\w*|eclat\w*|pulveris\w*|detrui\w*|fend|fendue?|fissur\w*|shatter\w*|destroy\w*|cracks?|cracked|breaks?|broken)$/;
+const DARK = /^(eteint|eteignent|eteindre|blackout|panne|electricite|dark|darkness)$/;
+/** the great events of the sky and the town whose light fails: the thing AND what happens to it, close together, never denied */
+function events(p: Project, s: Sentence, k: string[]): SpokenVisual | null {
+  if (k.some((w) => NOT.test(w))) return null;
+  const find = (re: RegExp, from = 0, to = k.length) => k.findIndex((w, i) => i >= from && i < to && re.test(w));
+  const make = (comp: string, first: number, hit: number, why: string, tail = 2.4): SpokenVisual => {
+    const at = hit > first ? runUp(s, Math.max(0, first - 1)) : s.words[Math.max(0, first - 1)].s, on = s.words[hit].s;
+    return { at, end: Math.max(at + 3, on + tail), why, weight: 2, diagram: scene(p, { kind: 'stars', comp, items: [item('')], ...(hit > first ? { states: [{ at: +Math.max(0.5, on - at).toFixed(2) }] } : {}) }) };
+  };
+  const said = (a: number, b = a) => `« ${clean(s.words[a].w)}${b > a + 1 ? ' … ' : ' '}${b > a ? clean(s.words[b].w) : ''} »`.replace(/ {2,}/g, ' ');
+  const hole = k.findIndex((w, i) => (/^trous?$/.test(w) && /^noirs?$/.test(k[i + 1] ?? '')) || (w === 'black' && /^holes?$/.test(k[i + 1] ?? '')));
+  if (hole >= 0) return make('trounoir', hole, hole, `${said(hole, hole + 1)} : on le voit courber la lumière`);
+  const sun = find(/^(soleils?|suns?|etoiles?|stars?)$/), ends = sun < 0 ? -1 : find(DIES, sun + 1, sun + 6);
+  if (ends >= 0) return make('soleil', sun, ends, `${said(sun, ends)} : il gonfle, rougit et explose sur le mot`);
+  const moon = find(/^(lunes?|moons?)$/), cracks = moon < 0 ? -1 : find(BREAKS, moon + 1, moon + 6);
+  if (cracks >= 0) return make('lune', moon, cracks, `${said(moon, cracks)} : elle se brise sur le mot`);
+  const worm = k.findIndex((w, i) => (/^trous?$/.test(w) && k[i + 1] === 'de' && k[i + 2] === 'ver') || /^wormholes?$/.test(w)), gate = worm >= 0 ? worm : find(/^(portails?|passages?|breches?|failles?|portes?|portals?|rifts?|gateways?)$/), beyond = find(/^(univers|dimensions?|mondes?|realites?|universes?|worlds?|realit(y|ies))$/), open = find(/^(ouvr\w*|open\w*|ouverte?)$/);
+  if (gate >= 0 && (worm >= 0 || (beyond > gate && open >= 0))) return make('portail', Math.min(gate, open < 0 ? gate : open), Math.max(gate, open), `${said(gate)} vers un autre univers : il s’ouvre`);
+  const town = find(/^(villes?|cites?|metropoles?|city|cities|town)$/), dark = town < 0 ? -1 : k.findIndex((w, i) => Math.abs(i - town) < 8 && (DARK.test(w) || (w === 'noir' && /^plong/.test(k.slice(Math.max(0, i - 3), i).find((x) => /^plong/.test(x)) ?? ''))));
+  if (dark >= 0) return make('ville', Math.min(town, dark), Math.max(town, dark), `${said(Math.min(town, dark), Math.max(town, dark))} : les quartiers s’éteignent l’un après l’autre`, 3);
+  return null;
+}
+
 /** a world has just been destroyed, and the voice says it came from another universe: ours holds, that one goes, on the word */
 function elsewhere(p: Project, all: Sentence[], K: string[][], n: number): SpokenVisual | null {
   const k = K[n], s = all[n], w = k.findIndex((x, i) => WORLDS.test(x) && /^(autre|other|another)$/.test(k[i - 1] ?? ''));
@@ -137,7 +162,7 @@ export function spokenVisuals(p: Project, only: (v: SpokenVisual) => boolean = (
   const { sentences, source } = narration(p), timed = layoutShots(p), total = timed[timed.length - 1]?.end ?? 0;
   if (source === 'none' || p.aroll || total < 12) return [];
   const K = sentences.map((s) => s.words.map((w: Word) => bare(w.w))), found: SpokenVisual[] = [];
-  sentences.forEach((s, i) => { if (!s.words.length) return; const v = worlds(p, s, K[i]) ?? elsewhere(p, sentences, K, i) ?? duel(p, s, K[i]) ?? journey(p, s, K[i]); if (v) found.push(v); });
+  sentences.forEach((s, i) => { if (!s.words.length) return; const v = worlds(p, s, K[i]) ?? elsewhere(p, sentences, K, i) ?? events(p, s, K[i]) ?? duel(p, s, K[i]) ?? journey(p, s, K[i]); if (v) found.push(v); });
   const r = ranking(p, sentences, K); if (r) found.push(r);
   const out: SpokenVisual[] = [], most = Math.max(1, Math.round(total / 40));
   for (const v of found.filter(only).sort((a, b) => b.weight - a.weight || a.at - b.at)) {

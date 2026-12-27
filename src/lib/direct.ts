@@ -243,7 +243,7 @@ export async function directEdit({ prepareOnly = false }: { prepareOnly?: boolea
     const staged = choice === 'classique' || dressed.alone === 'always' ? pointed.project : withStagedFinish({ ...pointed.project, angle: angleFor(dressed) }, choice);
     const dressedUp = staged.staging ? staged : withProFinish(pointed.project), cut = { ...dressedUp, ambience: dressedUp.ambience ?? { on: true } };
     // the radio voice goes further on a take given as it is (engine/radio); a choice already made stays
-    const finished = (cut.mix?.voice ?? 'radio') === 'radio' ? { ...cut, mix: { voiceClean: true, target: -14, ...(cut.mix ?? {}), rich: cut.mix?.rich ?? true } } : cut;
+    const finished = (cut.mix?.voice ?? 'radio') === 'radio' ? { ...cut, mix: { voiceClean: true, target: -14, ...(cut.mix ?? {}), rich: cut.mix?.rich ?? true, air: cut.mix?.air ?? true } } : cut;
     // what makes this video its own: opening, colour and movement of the words, silences of the music
     const { withIdentity, noteVideo } = await import('./identity');
     // the music laid on the story (engine/musicMap); a track too even for that is moved so that a bar falls on the revelation
@@ -274,7 +274,7 @@ export async function directEdit({ prepareOnly = false }: { prepareOnly?: boolea
     const { prepareVoices } = await import('../engine/audio');
     await prepareVoices(getState().project);
     const { soundFinish } = await import('./soundFinish'), heard = await soundFinish(getState().project);
-    amend((x) => (x.id === heard.project.id ? { ...x, audio: heard.project.audio, musicCurve: heard.project.musicCurve, autoSfx: heard.project.autoSfx } : x));
+    amend((x) => (x.id === heard.project.id ? { ...x, audio: heard.project.audio, musicCurve: heard.project.musicCurve, autoSfx: heard.project.autoSfx, mix: x.mix && { ...x.mix, room: heard.project.mix?.room } } : x));
     const fin = getState().project, n = fin.shots.length, many = (k: number, one: string, more: string) => (k ? [`${k} ${k > 1 ? more : one}`] : []);
     // small pages the camera comes close to, drawn twice as large: a task in the background, the edit can be watched meanwhile
     const small = enlargeable ? U.pagesToEnlarge(fin, (navigator as Navigator & { deviceMemory?: number }).deviceMemory).slice(0, (await (await import('../engine/hardware')).detectHardware().catch(() => null))?.webgpu ? 40 : 12) : [];

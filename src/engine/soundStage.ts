@@ -10,9 +10,10 @@ import { BEAT, stopOf } from './moments';
 import { countAt, COUNT } from './mix';
 import { hashSeed, rng } from './rng';
 import { layoutShots } from './timeline';
+import { skyOf, skySounds, type SkySound } from './skySounds';
 
 type Span = [number, number];
-export type StageSound = 'heart' | 'tick' | 'last' | 'tear' | 'click' | 'theme';
+export type StageSound = 'heart' | 'tick' | 'last' | 'tear' | 'click' | 'theme' | SkySound;
 export interface StageEvent { t: number; kind: StageSound; gain: number; /** the hero whose notes they are */ who?: string; pan?: [number, number, number] }
 export interface StagePlan { /** nothing else is heard but the heart */ mute: Span[]; places: { a: number; b: number; kind: 'grotte' | 'radio' }[]; events: StageEvent[] }
 
@@ -26,7 +27,7 @@ export function stagePlan(p: Project): StagePlan {
   if (had) return had;
   const plan: StagePlan = { mute: [], places: [], events: [] };
   const add = (t: number, kind: StageSound, gain: number, o: Partial<StageEvent> = {}) => plan.events.push({ t: r3(t), kind, gain, ...o });
-  if (p.shots.some((s) => s.stage?.moment || s.stage?.mix || s.transition === 'dechire')) for (const { shot: s, start, end } of layoutShots(p)) {
+  if (p.shots.some((s) => s.stage?.moment || s.stage?.mix || s.transition === 'dechire' || s.diagram)) for (const { shot: s, start, end } of layoutShots(p)) {
     const m = s.stage?.moment, d = end - start;
     if (m?.kind === 'coeur') {
       const last = plan.mute[plan.mute.length - 1]; if (last && start - last[1] < 0.3) last[1] = r3(end); else plan.mute.push([r3(start), r3(end)]);
@@ -38,6 +39,7 @@ export function stagePlan(p: Project): StagePlan {
     if (m?.kind === 'torche') add(start + 0.03, 'click', 0.5);
     if (m?.kind === 'loupe') { const q = stopOf(m, d); if (m.pause) { add(start + q.from + 0.05, 'last', 0.45); for (let k = 1; k * 0.5 < q.found - q.from - 0.1; k++) add(start + q.from + k * 0.5, 'tick', 0.22); } }
     if (s.stage?.mix?.kind === 'vote') for (let k = 0; k < COUNT; k++) { const at = k - countAt(s, 0); if (at > 0.1) add(start + at, k === COUNT - 1 ? 'last' : 'tick', 0.5); }
+    if (s.diagram && s.sfx !== 'none' && !s.sound) for (const e of skySounds(s.diagram, d)) add(start + e.t, e.kind, e.gain, e.pan ? { pan: e.pan } : {});
     if (s.transition === 'dechire') add(start + 0.05, 'tear', 0.85, { pan: crossing(s.id, 0.45) });
   }
   plan.events.sort((a, b) => a.t - b.t);
@@ -119,6 +121,7 @@ function theme(l: Float32Array, r: Float32Array, sr: number, who: string, tonic:
 }
 export function soundOf(ctx: BaseAudioContext, e: Pick<StageEvent, 'kind' | 'who'>, tonic?: number): AudioBuffer {
   if (e.kind === 'theme') return stereo(ctx, `theme:${e.who}:${tonic ?? ''}`, 2.1, (l, r, sr) => theme(l, r, sr, e.who!, tonic));
+  const sky = skyOf(e.kind); if (sky) return stereo(ctx, e.kind, sky.sec, sky.fill);
   return e.kind === 'heart' ? stereo(ctx, 'heart', 0.8, heart) : e.kind === 'tick' ? stereo(ctx, 'tick', 0.2, (l, r, sr) => tick(l, r, sr, 1320, 0.028)) : e.kind === 'last' ? stereo(ctx, 'last', 0.7, (l, r, sr) => tick(l, r, sr, 880, 0.16)) : e.kind === 'tear' ? stereo(ctx, 'tear', 0.62, tear) : stereo(ctx, 'click', 0.14, click);
 }
 /** what a cave gives back of a sound: a few clear returns, then a tail that gets darker (2.2 s) */

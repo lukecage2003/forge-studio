@@ -1,0 +1,11 @@
+La Terre dans Forge — photographies de la NASA, libres de droits
+(NASA Earth Observatory / Visible Earth)
+
+jour.webp     Blue Marble : la Terre de jour, d'après les satellites Terra et Aqua
+villes.webp   Earth at Night : les lumières des villes (la lumière de la lune a été retirée)
+relief.webp   les hauteurs du sol
+
+Les nuages sont calculés par Forge.
+
+Fichiers repris de three-globe (Vasco Asturiano, licence MIT), convertis pour Forge.
+Aucune de ces images n'est créée par une IA.

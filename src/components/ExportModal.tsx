@@ -43,6 +43,23 @@ function FileVerdict({ r, format }: { r: FileReport; format: string }) {
     : <p className="muted">Fichier relu : ni noir, ni image figée, ni saturation{r.picture ? `, image fidèle au montage (${Math.round(r.picture.like * 100)} %)` : ''}.</p>;
 }
 
+/** the finished video listened to again: a word swallowed by a cut, the music or a sound effect is named, with where it is */
+function WordsVerdict({ file }: { file: Blob }) {
+  const [r, setR] = useState<{ lost: { t: number; word: string; why: string }[]; words: number } | null>(null);
+  useEffect(() => {
+    let on = true;
+    void import('../lib/relisten').then((L) => L.relisten(getState().project, file)).then((x) => { if (on) setR(x); }).catch(() => undefined);
+    return () => { on = false; };
+  }, [file]);
+  if (!r) return null;
+  return r.lost.length ? (
+    <div className="error-box">
+      <p>{r.lost.length > 1 ? `${r.lost.length} mots ne s’entendent plus bien` : 'Un mot ne s’entend plus bien'} dans la vidéo finie :</p>
+      {r.lost.slice(0, 8).map((x) => <p key={x.t}><button className="link-btn" onClick={() => setUI({ playhead: Math.max(0, x.t - 1), exportOpen: false })}>{fmtShort(x.t)}</button> « {x.word} » : {x.why === 'coupé' ? 'la prise s’arrête avant la fin du mot' : 'couvert par un autre son, ou coupé'}</p>)}
+    </div>
+  ) : <p className="muted">Vidéo réécoutée : les {r.words} mots s’entendent.</p>;
+}
+
 export function ExportModal() {
   const project = useStore((s) => s.project);
   const [quality, setQuality] = useState<'publish' | 'high' | 'max'>('high');
@@ -308,6 +325,7 @@ export function ExportModal() {
             )}
             {result.times && <p className="muted">Temps : {timesText(result.times)}</p>}
             {result.report && <FileVerdict r={result.report} format={project.format} />}
+            <WordsVerdict file={result.blob} />
             {mixInfo && Number.isFinite(mixInfo.after) && (
               <p className="muted">Volume : {mixInfo.after.toFixed(1)} LUFS{mixInfo.target != null && Number.isFinite(mixInfo.before) ? ` (était ${mixInfo.before.toFixed(1)})` : ''} · crête {mixInfo.peakDb.toFixed(1)} dBFS</p>
             )}
