@@ -331,6 +331,7 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .twin-play { width: 100%; display: grid; gap: 8px; } .twin-pics { display: flex; justify-content: center; gap: 10px; }
 .twin-pics figure { margin: 0; min-width: 0; display: grid; gap: 4px; justify-items: center; font-size: 12px; color: var(--text-2); } .twin-pics canvas { max-width: 100%; max-height: 46vh; border-radius: 6px; background: #000; }
 .twin-bar { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; } .twin-bar input { flex: 1; min-width: 0; }
+.twin-diff { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; color: var(--muted); }
 .tick.major { height: 9px; background: #4a4a55; }
 .tick span { position: absolute; bottom: 10px; left: 3px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tl-lane { height: 40px; position: relative; border-bottom: 1px solid #18181c; }
@@ -1395,3 +1396,4 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .phone-code { display: grid; place-items: center; min-height: 260px; }
 .phone-code svg { width: min(260px, 70vw); height: auto; border-radius: 10px; }
 .phone-say { text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.my-hand { margin-top: 8px; font-size: 12px; } .my-hand summary { cursor: pointer; color: var(--muted); } .my-hand[open] summary { margin-bottom: 6px; } .my-hand-try { font-size: 26px; line-height: 1.15; margin: 4px 0 8px; }

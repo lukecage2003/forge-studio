@@ -54,7 +54,7 @@ export function toolPacks(m: Machine, base: string): ToolPack[] {
     { id: 'media', label: 'Analyse de vidéos et de musiques', mb: 81, files: [...CPU,
       hfUrl('elya5/transnetv2', 'e1cfcb717af91e41ffb84b5fd851505682c576ee', 'transnetv2.onnx'), hfUrl('tuneperfect/beat-this-onnx', '93b53ffd41d7c69044b658a298b12278318c614d', 'logmel.onnx'),
       hfUrl('jenila-ai/beat-this-small0-onnx', 'a1e1e4a99a55e167f4a7dc2df254ae404c2729ec', 'beat_this_small0.onnx'), hfUrl('Xenova/clap-htsat-unfused', 'c28f2883575e590e04d3146ff0713c2448d691ba', 'onnx/audio_model_quantized.onnx')] },
-    { id: 'unwarp', label: 'Pages prises en photo, redressées', mb: UNWARP.mb, files: [...CPU, ...from(UNWARP.repo, UNWARP.rev, [UNWARP.file, UNWARP.data])] },
+    ...(small ? [{ id: 'unwarp', label: 'Pages prises en photo, redressées', mb: UNWARP.mb, files: [...CPU, ...from(UNWARP.repo, UNWARP.rev, [UNWARP.file, UNWARP.data])] }] : []),
     { id: 'sam', label: 'Détourage à la main', mb: 62, files: [...CPU, ...from('onnx-community/sam2.1-hiera-tiny-ONNX', 'b9034919d2d898944252ac8984061e0efa48ed21', ['vision_encoder_uint8.onnx', 'vision_encoder_uint8.onnx_data', 'prompt_encoder_mask_decoder_uint8.onnx', 'prompt_encoder_mask_decoder_uint8.onnx_data'].map((x) => `onnx/${x}`))] },
   ];
   return packs;

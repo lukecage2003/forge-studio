@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { getState, useStore } from '../store';
 import { FORMATS, type Project } from '../types';
 import { createRenderer, loadFonts } from '../engine/render';
 import { videoDuration } from '../engine/timeline';
+import { compareEdits } from '../engine/exam';
 import { ensureMedia } from '../engine/media';
 import { pause, seek, toggle } from '../engine/transport';
 import { fmtShort } from '../lib/util';
@@ -21,6 +22,7 @@ export function SideBySide({ before, label }: { before: Project; label: string }
   const now = useStore((s) => s.project), playing = useStore((s) => s.ui.playing), t = useStore((s) => s.ui.playhead);
   const a = useRef<HTMLCanvasElement>(null), b = useRef<HTMLCanvasElement>(null), [ready, setReady] = useState(false);
   const long = Math.max(videoDuration(before), videoDuration(now)), { w, h } = FORMATS[now.format], k = 640 / Math.max(w, h), old = FORMATS[before.format], ko = 640 / Math.max(old.w, old.h);
+  const cmp = useMemo(() => compareEdits(before, now), [before, now]), most = [...cmp.differs].sort((x, y) => y.d - x.d).slice(0, 6).sort((x, y) => x.t - y.t);
   useEffect(() => { let live = true; void Promise.all([awake(before), awake(getState().project)]).then(() => { if (live) setReady(true); }); return () => { live = false; pause(); }; }, [before]);
   useEffect(() => {
     if (!ready) return;
@@ -45,6 +47,8 @@ export function SideBySide({ before, label }: { before: Project; label: string }
         <input type="range" min={0} max={long} step={0.05} value={Math.min(t, long)} aria-label="Moment de la vidéo" onChange={(e) => seek(+e.target.value)} />
         <span>{fmtShort(t)}</span>
       </div>
+      <div className="twin-diff"><span>{cmp.differs.length ? `Même image ${Math.round(cmp.share * 100)} % du temps. Différences :` : 'Les mêmes images du début à la fin.'}</span>
+        {most.map((d) => <button key={d.t} className="btn sm ghost" title={`Pendant ${d.d.toFixed(1).replace('.', ',')} s`} onClick={() => seek(d.t + 0.05)}>{fmtShort(d.t)}</button>)}</div>
     </div>
   );
 }

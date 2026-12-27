@@ -185,9 +185,10 @@ export function SettingsModal() {
 function TasteReport() {
   const [text, setText] = useState('Calcul…');
   const [n, setN] = useState(0);
-  const [who, setWho] = useState('');
+  const [who, setWho] = useState(''), [mark, setMark] = useState('');
   useEffect(() => {
     void import('../engine/trust').then((t) => setWho(t.trustText()));
+    void import('../engine/exam').then((t) => setMark(t.examText()));
     void import('../engine/taste').then(async (t) => setText(t.tasteText(await t.tasteReady()))).catch(() => setText('Indisponible'));
     void import('../lib/verdicts').then((v) => setN(v.verdicts().length));
   }, []);
@@ -196,6 +197,9 @@ function TasteReport() {
       <div className="brain-scope-head"><b>Appris de tes vidéos finies</b>
         <button className="btn sm ghost" onClick={() => void import('../engine/taste').then((t) => { t.forgetChoices(); setText(t.tasteText({ n: 0, changed: 0, layout: null, motion: null })); })}>Effacer</button></div>
       <p className="muted">{text}</p>
+      <div className="brain-scope-head"><b>La bonne case, vidéo après vidéo</b>
+        <button className="btn sm ghost" onClick={() => void import('../engine/exam').then((t) => { t.forgetPapers(); setMark(t.examText()); })}>Effacer</button></div>
+      <p className="muted">{mark}</p>
       <div className="brain-scope-head"><b>Quelle IA choisit le mieux tes cases</b>
         <button className="btn sm ghost" onClick={() => void import('../engine/trust').then((t) => { t.forgetTrust(); setWho(t.trustText()); })}>Effacer</button></div>
       <p className="muted">{who}</p>

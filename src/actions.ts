@@ -1361,6 +1361,8 @@ export function saveStats(p: Project) {
   // and what this video looks like, so that the next one is different
   void import('./lib/identity').then((t) => t.noteVideo(p));
   void import('./engine/trust').then((t) => t.noteTrust(p));
+  // for how long its own choice of picture was the right one, video after video (engine/exam)
+  void import('./engine/exam').then((t) => t.notePaper(p));
   try { const all = JSON.parse(localStorage.getItem('forge.stats') ?? '[]'); all.push(editStats(p)); localStorage.setItem('forge.stats', JSON.stringify(all.slice(-50))); } catch { /* storage blocked */ }
 }
 export function showStats() {

@@ -10,7 +10,7 @@ import { OPENING } from './alternate';
 import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
 import { holdTable, lookOf } from './attention';
 import { loadLetters } from './glyphs';
-import { drawLiving, heroFont, groupAt, groupsOf, layGroup, type Block, type Group } from './livingSubs';
+import { drawLiving, HAND_TURN, heroFont, groupAt, groupsOf, layGroup, type Block, type Group } from './livingSubs';
 import { badgeSpot, busyIn, detailOf, passagesOf, placeCaptions, type CapItem, type Detail, type Hazard, type Spot as CapSpot } from './capPlace';
 import { DIAGRAM_3D, FORMATS, type Caption, type Diagram, type FxItem, type Grade, type Layout, type Marked, type Page, type Project, type Rect, type Shot, type Subtitle, type CutoutPlan } from '../types';
 import { toneFilter } from './color';
@@ -88,6 +88,8 @@ export async function loadFonts() {
   await Promise.all([
     // the serif of the « Roman » subtitles
     import('./viz/fonts').then(() => document.fonts.load('italic 600 80px "Newsreader Variable"')),
+    // the user's own handwriting, when there is one in this browser
+    import('./myHand').then((m) => m.loadHand()),
     document.fonts.load(`80px ${FONT_STACK.anton}`),
     document.fonts.load(`80px ${FONT_STACK.bangers}`),
     document.fonts.load(`700 80px ${FONT_STACK.inter}`),
@@ -3104,7 +3106,7 @@ export function createRenderer(W: number, H: number): Renderer {
           }
           const cap: Caption = { ...project.subtitleStyle, size: project.subtitleStyle.size * spot.scale, text: sub.text, y };
           if (living) {
-            const type = project.subtitleStyle.type ?? 'affiche', key = `${type}|${project.subtitleStyle.size}|${W}`;
+            const type = project.subtitleStyle.type ?? 'affiche', key = `${type}${type === 'main' ? HAND_TURN.n : ''}|${project.subtitleStyle.size}|${W}`;
             let mine = blockMemo.get(living.g);
             if (!mine || mine.key !== key || !mine.ready) { mine = { key, ready: typeReady(), b: layGroup(living.g, (font, text) => { ctx.font = font; return ctx.measureText(text).width; }, W, H, project.subtitleStyle.size ?? 1, type) }; blockMemo.set(living.g, mine); }
             drawLiving(ctx, W, H, living.g, mine.b, { ...spot, y }, t, living.t1, type, project.subtitleStyle.keywords === false ? null : shadeAtName(project, living.g.s, living.g.e) ?? project.accent);

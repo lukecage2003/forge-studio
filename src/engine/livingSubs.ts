@@ -13,12 +13,18 @@ import { keyToken } from './scriptIntel';
 import type { Side } from './capPlace';
 
 export type Tone = 'choc' | 'citation' | 'murmure' | 'chiffre' | 'nom' | 'question' | 'recit';
-export type TypeVoice = 'affiche' | 'encre' | 'roman';
+export type TypeVoice = 'affiche' | 'encre' | 'roman' | 'main';
 export const TYPE_VOICES: { id: TypeVoice; label: string; desc: string }[] = [
   { id: 'affiche', label: 'Affiche', desc: 'Capitales étroites et massives : bande-annonce' },
   { id: 'encre', label: 'Encre', desc: 'Lettrage de comics : action, combats' },
   { id: 'roman', label: 'Roman', desc: 'Italique à empattements : drame, mystère, tragédie' },
 ];
+/** the user's own (engine/myHand): offered once it exists, never chosen by Forge */
+export const HAND_FONT = 'Forge Main', HAND_KEY = 'forge.main';
+/** how many times the font was loaded in this window: the words are measured again when it changes */
+export const HAND_TURN = { n: 0 };
+export const hasHand = () => { try { return !!localStorage.getItem(HAND_KEY); } catch { return false; } };
+export const HAND_VOICE: { id: TypeVoice; label: string } = { id: 'main', label: 'Mon écriture' };
 
 const plain = (t: string) => ` ${t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’']/g, ' ').replace(/[^a-z0-9? ]+/g, ' ').replace(/\s+/g, ' ')} `;
 const SHOCK = / (meur[ts]?|meurent|mourir|mort[es]?|tu(e|er|ee?s?)|detrui\w*|destruction|explos\w*|abat\w*|assassin\w*|massacr\w*|ecras\w*|percut\w*|collision|disparait\w*|disparaissent|sacrifi\w*|guerre|fin|jamais|impossible|die[sd]?|dead|death|kill\w*|destroy\w*|explode\w*|crash\w*|murder\w*|war|never|end) /;
@@ -75,6 +81,8 @@ const HERO: Record<TypeVoice, { font: string; weight: string; k: number; upper: 
   affiche: { font: '"Anton", Impact, sans-serif', weight: '400', k: 1, upper: true, lh: 1.06 },
   encre: { font: '"Bangers", "Comic Sans MS", cursive', weight: '400', k: 1.08, upper: true, lh: 0.98 },
   roman: { font: '"Newsreader Variable", Newsreader, Georgia, serif', weight: 'italic 600', k: 1.02, upper: false, lh: 0.98 },
+  // (a letter the user left empty is drawn with the comics lettering)
+  main: { font: '"Forge Main", "Comic Neue", cursive', weight: '400', k: 1.14, upper: false, lh: 1.04 },
 };
 export const heroFont = (v: TypeVoice, fs: number) => `${HERO[v].weight} ${fs}px ${HERO[v].font}`;
 export const baseFont = (tone: Tone, fs: number) => (tone === 'citation' ? `italic 700 ${fs}px "Comic Neue", ${BASE}` : tone === 'murmure' ? `600 ${fs}px ${BASE}` : `800 ${fs}px ${BASE}`);
