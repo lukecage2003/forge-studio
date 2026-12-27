@@ -19,7 +19,7 @@ const noted = (s: Shot, pause: Pause | undefined): Shot => {
 };
 
 /** the music goes on under a silence: one that ran to the end of the video still does, and its curve follows the story */
-function carry(p: Project, t: number, d: number, end: number): Pick<Project, 'audio' | 'musicCurve'> {
+export function carry(p: Project, t: number, d: number, end: number): Pick<Project, 'audio' | 'musicCurve'> {
   const audio = p.audio.map((a) => (a.kind === 'music' && Math.abs(a.start + a.duration - end) < 0.08 && a.offset + a.duration + d <= a.sourceDuration + 0.01 && a.duration + d > 0.5 ? { ...a, duration: r3(a.duration + d) } : a));
   return { audio, ...(p.musicCurve?.length ? { musicCurve: p.musicCurve.map(([x, v]): [number, number] => [d > 0 ? (x >= t ? r3(x + d) : x) : x >= t - d - 0.02 ? r3(x + d) : Math.min(x, t), v]) } : {}) };
 }

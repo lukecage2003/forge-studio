@@ -36,6 +36,8 @@ export interface UIState {
   watchOpen?: boolean;
   sceneOpen?: boolean;
   takesOpen?: boolean;
+  /** « Deux montages de ce passage »: the instant of the video it is about */
+  twoCuts?: number;
   liveOpen?: boolean;
   /** express review of doubtful sentence → panel placements */
   reviewOpen?: boolean;

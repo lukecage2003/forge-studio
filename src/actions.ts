@@ -1092,13 +1092,55 @@ export async function applySeriesTheme(): Promise<boolean> {
   return true;
 }
 
+/** the last second goes back to the first picture (engine/loop), or not */
+export async function toggleLoopBack() {
+  const L = await import('./engine/loop'), p = getState().project;
+  if (L.loopsBack(p)) { update(L.withoutLoopBack); toast('Boucle enlevée : la vidéo finit sur sa dernière image.'); return; }
+  if (!L.canLoopBack(p)) { toast('Boucle : il faut une vidéo d’au moins 8 secondes, avec trois plans.', 'error'); return; }
+  update(L.withLoopBack);
+  toast('La dernière seconde revient à l’image du début : sur TikTok, on ne voit pas où la vidéo recommence.');
+}
+
+/** the names of the heroes at their first appearance (engine/heroNames), or not */
+export async function toggleHeroNames() {
+  const N = await import('./engine/heroNames'), p = getState().project;
+  if (N.hasNames(p)) { update(N.withoutNames); toast('Noms des héros enlevés.'); return; }
+  const { project, names } = N.withNames(p);
+  if (!names.length) { toast('Aucun nom à afficher : Forge ne connaît pas encore les personnages. Choisis une case, puis Ctrl+K, « Nommer le personnage ».', 'error'); return; }
+  update(() => project);
+  toast(`${names.length} nom${names.length > 1 ? 's' : ''} affiché${names.length > 1 ? 's' : ''} à la première apparition : ${names.slice(0, 5).join(', ')}${names.length > 5 ? '…' : ''}. La même commande les enlève.`);
+}
+/** the episode before this one: the project it was made from, else the one just before it in the series */
+async function episodeBefore(p: Project): Promise<Project | null> {
+  const St = await import('./lib/studio'), read = async (id: string) => (await St.workspace()?.readProject(id).catch(() => null))?.project ?? null;
+  if (p.previous) { const q = await read(p.previous); if (q) return q; }
+  const { seriesOf } = await import('./engine/publish'), name = async (q: Project) => (await seriesName(q)).toLowerCase(), mine = await name(p);
+  if (!seriesOf(p)[0] && !p.episode) return null;
+  let best: Project | null = null;
+  for (const m of (await St.listProjects()).filter((x) => x.id !== p.id && x.shots > 0).slice(0, 40)) { const q = await read(m.id); if (q && (await name(q)) === mine && (q.episode ?? 1) === (p.episode ?? 2) - 1) { best = q; break; } }
+  return best;
+}
+/** ten seconds of the last episode in front of this one (engine/recap), or not */
+export async function toggleRecap() {
+  const R = await import('./engine/recap'), p = getState().project;
+  if (R.hasRecap(p)) { update(R.withoutRecap); toast('Résumé enlevé : la vidéo commence comme avant.'); return; }
+  const prev = await episodeBefore(p);
+  if (!prev) { toast('Résumé : je ne trouve pas l’épisode précédent. Crée celui-ci avec « Créer l’épisode suivant » depuis l’ancien.', 'error'); return; }
+  const x = R.withRecapOf(p, prev, p.lang === 'en' ? 'Previously' : 'Précédemment');
+  if (!x) { toast(`Résumé : « ${prev.name} » n’a pas de voix off transcrite, ou celui-ci n’est pas encore monté.`, 'error'); return; }
+  const { ensureMedia } = await import('./engine/media');
+  await Promise.all([...x.pages.filter((g) => x.recap!.pages.includes(g.id)).map((g) => ensureMedia(g.mediaId, 'image')), ...x.audio.map((a) => ensureMedia(a.mediaId, 'audio'))].map((q) => q.catch(() => null)));
+  update(() => x);
+  toast(`Résumé de « ${prev.name} » ajouté au début (${x.recap!.d.toFixed(0)} s), avec sa vraie voix et ses vraies cases. La même commande l’enlève.`);
+}
+
 /** series mode: a new project for the next episode, with this one's settings and look, numbered */
 export async function nextEpisode(): Promise<void> {
   const p = getState().project; const name = await seriesName(p);
   const n = (p.episode ?? 1) + 1;
   const { freshProject, openAsNewProject } = await import('./lib/studio');
   const { templateFrom } = await import('./lib/workspace');
-  const next: Project = { ...freshProject(`${name} — ${tr(p, 'episode')} ${n}`, { id: 'ep', name, createdAt: new Date().toISOString(), settings: templateFrom(p) }), episode: n };
+  const next: Project = { ...freshProject(`${name} — ${tr(p, 'episode')} ${n}`, { id: 'ep', name, createdAt: new Date().toISOString(), settings: templateFrom(p) }), episode: n, previous: p.id };
   if (!p.episode) update((x) => ({ ...x, episode: 1 }));
   await openAsNewProject(next);
   toast(`Épisode ${n} de « ${name} » créé, avec le style de l’épisode précédent.`);
@@ -1115,28 +1157,7 @@ export async function makeShortVersion(target = 45, o: { p?: Project; ranges?: {
   const { shortRanges } = await import('./engine/polish');
   const ranges = o.ranges ?? shortRanges(p, target);
   if (!ranges.length) { toast('Version courte : il faut une voix off transcrite ou un script calé sur la voix.', 'error'); return false; }
-  const timed = layoutShots(p);
-  const shots: Shot[] = [], audio: AudioClip[] = [], subtitles: typeof p.subtitles = [], overlays: Overlay[] = [];
-  let at = 0;
-  for (const r of ranges) {
-    const map = (t: number) => at + (t - r.s);
-    for (const ts of timed) {
-      const s0 = Math.max(ts.start, r.s), e0 = Math.min(ts.end, r.e);
-      if (e0 - s0 > 0.25) shots.push({ ...ts.shot, id: uid('s_'), start: undefined, duration: e0 - s0, transition: shots.length ? ts.shot.transition : 'cut' });
-    }
-    for (const c of p.audio.filter((x) => x.kind === 'voice' || x.kind === 'sfx')) {
-      const s0 = Math.max(c.start, r.s), e0 = Math.min(c.start + c.duration, r.e);
-      if (e0 - s0 > 0.05) audio.push({ ...c, id: uid('a_'), start: map(s0), offset: c.offset + (s0 - c.start), duration: e0 - s0, fadeIn: 0.03, fadeOut: 0.05 });
-    }
-    // a line across the cut keeps the words that are still said
-    for (const sb of p.subtitles) {
-      const words = sb.words.filter((w) => w.s >= r.s - 0.08 && w.e <= r.e + 0.08), whole = sb.words.length ? words.length === sb.words.length : sb.s >= r.s - 0.05 && sb.e <= r.e + 0.05;
-      if (whole) subtitles.push({ ...sb, s: Math.max(at, map(sb.s)), e: Math.min(at + r.e - r.s, map(sb.e)), words: sb.words.map((w) => ({ ...w, s: map(w.s), e: map(w.e) })) });
-      else if (words.length) subtitles.push({ ...sb, text: words.map((w) => w.w).join(' '), s: Math.max(at, map(words[0].s)), e: Math.min(at + r.e - r.s, map(words[words.length - 1].e)), words: words.map((w) => ({ ...w, s: map(w.s), e: map(w.e) })) });
-    }
-    for (const o of p.overlays ?? []) { const s0 = Math.max(o.start, r.s), e0 = Math.min(o.start + o.duration, r.e); if (e0 - s0 > 0.3) overlays.push({ ...o, id: uid('ov_'), start: map(s0), duration: e0 - s0, soundClip: undefined }); }
-    at += r.e - r.s;
-  }
+  const { excerptOf } = await import('./engine/excerpt'), { shots, audio, subtitles, overlays, length: at } = excerptOf(p, ranges);
   const music = p.audio.find((c) => c.kind === 'music');
   // a trailer opens on the music of its strongest passage, not on the first quiet bars
   const offset = music ? Math.min(Math.max(0, music.offset + (o.musicAt ?? 0)), Math.max(0, music.sourceDuration - at)) : 0;
@@ -1144,7 +1165,8 @@ export async function makeShortVersion(target = 45, o: { p?: Project; ranges?: {
   const { openAsNewProject } = await import('./lib/studio');
   // a Short loops on itself (engine/pro)
   const { withFormat } = await import('./engine/staging');
-  await openAsNewProject(withFormat({ ...p, name: o.name ?? `${p.name} (version courte)`, shots, audio, subtitles, overlays, fx: [], storyboard: undefined, musicCurve: undefined, emphasis: undefined, loopEnd: true }, '9:16'));
+  const { withLoopBack } = await import('./engine/loop'), short = withFormat({ ...p, name: o.name ?? `${p.name} (version courte)`, shots: shots.map((s) => ({ ...s, back: undefined })), audio, subtitles, overlays, fx: [], storyboard: undefined, musicCurve: undefined, emphasis: undefined, loopEnd: true }, '9:16');
+  await openAsNewProject(withLoopBack(short));
   if (!o.quiet) toast(`Version courte : ${at.toFixed(0)} s, ${ranges.length} passages (${[...new Set(ranges.map((r) => r.why))].join(', ')}). La version longue n’est pas modifiée.`);
   return true;
 }
@@ -1360,6 +1382,8 @@ export function saveStats(p: Project) {
   void import('./engine/taste').then((t) => t.noteChoices(p));
   // and what this video looks like, so that the next one is different
   void import('./lib/identity').then((t) => t.noteVideo(p));
+  // the panels it has shown, so that another video shows others (engine/seenPanels)
+  void import('./lib/seenPanels').then((t) => t.notePanels(p));
   void import('./engine/trust').then((t) => t.noteTrust(p));
   // for how long its own choice of picture was the right one, video after video (engine/exam)
   void import('./engine/exam').then((t) => t.notePaper(p));

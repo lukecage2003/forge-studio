@@ -6,6 +6,7 @@ import { lowNote, tuneRate } from './tune';
 import { timeWall, WALL } from './viz/wall';
 import { isAlone } from './alone';
 import type { Project, Shot } from '../types';
+import { BACK_TIME, loopsBack } from './loop';
 import { DROP_HIT, SAGA_TIME, stopOf, TITLE_TIME } from './moments';
 import { layoutShots } from './timeline';
 import { hashSeed, rng } from './rng';
@@ -146,6 +147,7 @@ function momentSounds(start: number, s: Shot): SfxEvent[] | null {
   if (m?.kind === 'couleur') add((m.at ?? 0) + 0.1, 'whoosh', 0.4);
   if (m?.kind === 'popup') { add(0.12, 'page', 0.9); add(0.85, 'card', 0.5); }
   if (m?.kind === 'saga') { add(0.1, 'whoosh', 0.4); add(SAGA_TIME - 0.75, 'whoosh', 0.55, { each: true }); }
+  if (m?.kind === 'souvenir') add(m.at ?? 0, 'whoosh', 0.32);
   if (m?.kind === 'loupe') add(stopOf(m, s.duration).found + 0.1, 'swish', 0.5);
   // the light that rises, then the one it hands over to
   if (m?.kind === 'vit' && m.alive?.light !== undefined && m.alive.out && s.duration - m.alive.light > 2) add(s.duration - 2, 'riser', 0.4);
@@ -212,6 +214,8 @@ export function sfxEvents(p: Project): SfxEvent[] {
   for (const f of p.fx ?? []) if (f.kind === 'callout') ev.push({ t: f.start, kind: 'impact', gain: 0.6 });
   // the punches on shock words hit; a dark moment is announced by a rising whoosh just before
   for (const f of p.fx ?? []) if (f.kind === 'punch') ev.push({ t: f.start, kind: 'punch', gain: 0.55 }); else if (f.kind === 'duo') { ev.push({ t: Math.max(0, f.start - 0.5), kind: 'whoosh', gain: 0.5 }); ev.push({ t: f.start, kind: 'boom', gain: 0.45 }); }
+  // the end goes back to the opening picture: what is drawn in, before the video starts again
+  if (loopsBack(p) && timed.length) ev.push({ t: timed[timed.length - 1].end - BACK_TIME + 0.05, kind: 'whoosh', gain: 0.4 });
   // nothing may be heard just before a phrase but silence: a sound that rises into its first word is taken for noise
   const starts = phraseStarts(p);
   // …a drawn sound that would rise into it begins just after the word instead

@@ -15,9 +15,10 @@ import { CARD } from './ground';
 import { heroesSaid, shows } from './heroes';
 import { STRESS } from './lettering';
 import { hashSeed } from './rng';
-import type { TimedShot } from './timeline';
+import { memoryOf, RECALL_TIME, REMINDS, talkOf } from './recall';
+import { layoutShots, type TimedShot } from './timeline';
 
-export type MomentKind = 'sort' | 'trainee' | 'bruit' | 'mot' | 'mot3d' | 'titre' | 'numero' | 'relief' | 'ombre' | 'torche' | 'couleur' | 'popup' | 'saga' | 'coeur' | 'loupe' | 'vit';
+export type MomentKind = 'sort' | 'trainee' | 'bruit' | 'mot' | 'mot3d' | 'titre' | 'numero' | 'relief' | 'ombre' | 'torche' | 'couleur' | 'popup' | 'saga' | 'coeur' | 'loupe' | 'vit' | 'souvenir';
 export type Edge = 'casse' | 'tremble' | 'doux';
 export type Air = 'pluie' | 'neige' | 'braises';
 /** where the voice is heard (engine/soundStage) */
@@ -41,6 +42,7 @@ export interface Moment {
   /** `vit` (engine/alive): when the eyes light up, when a light comes up with someone's shadow (s in the shot), how it begins and ends, what was touched to make it float (page px) */
   alive?: { eyes?: number; light?: number; from?: 'light' | 'dark'; out?: true; taps?: { x: number; y: number }[];
     /** when a fist or a weapon jumps at the screen (s in the shot), and where it was touched; what crosses the panel, touched; a light of the place */ punch?: number; punchAt?: { x: number; y: number }; flyAt?: { x: number; y: number }; lamp?: 'alerte' | 'neon' };
+  /** `souvenir` (engine/recall): the shot whose panel comes back for a second */ memory?: string;
   /** the word shown (`mot`, `mot3d`, `titre`) */
   text?: string;
   /** ink thrown behind the panel, seconds in the shot */
@@ -61,7 +63,7 @@ export interface Moment {
 
 export const MOMENT_FR: Record<MomentKind | Breaking, string> = {
   sort: 'Le héros sort de sa case', trainee: 'Traînée de vitesse', bruit: 'Le bruit dessiné jaillit', mot: 'Mot géant derrière le héros', mot3d: 'Mot en relief dans la scène', titre: 'Titre rempli par le dessin', numero: 'Le numéro s’ouvre en 3D', relief: 'La case se creuse en relief',
-  ombre: 'L’ombre d’abord', torche: 'La lampe torche', couleur: 'La couleur qui arrive', popup: 'Le livre pop-up', saga: 'La saga vue de loin', coeur: 'Le cœur qui bat', loupe: '« Tu l’as vu ? »', vit: 'La case prend vie',
+  ombre: 'L’ombre d’abord', torche: 'La lampe torche', couleur: 'La couleur qui arrive', popup: 'Le livre pop-up', saga: 'La saga vue de loin', coeur: 'Le cœur qui bat', loupe: '« Tu l’as vu ? »', vit: 'La case prend vie', souvenir: '« Souviens-toi » : une case d’avant revient',
   eclats: 'La case vole en éclats', tourne: 'La page se tourne', tombe: 'La case tombe de tout son poids', oeil: 'À travers l’œil', dechire: 'La page déchirée', visage: 'Deux époques, un visage',
 };
 export const PLACE_FR: Record<Place, string> = { grotte: 'Ma voix dans une grotte', radio: 'Ma voix à la radio' };
@@ -328,7 +330,7 @@ export function calm(s: Shot): Shot {
 /** the shot with a moment; what it already had is kept beside it */
 const WHOLE: ReadonlySet<MomentKind> = new Set(['ombre', 'torche', 'couleur', 'popup', 'saga', 'numero', 'coeur', 'vit']);
 /** the moments that make a sound of their own (engine/sfx): « Case par case » keeps its panels silent, not these */
-const HEARD: ReadonlySet<MomentKind> = new Set(['sort', 'trainee', 'bruit', 'titre', 'numero', 'ombre', 'couleur', 'popup', 'saga', 'loupe', 'vit']);
+const HEARD: ReadonlySet<MomentKind> = new Set(['sort', 'trainee', 'bruit', 'titre', 'numero', 'ombre', 'couleur', 'popup', 'saga', 'loupe', 'vit', 'souvenir']);
 export function moved(s: Shot, m: Omit<Moment, 'was'>, o: { transition?: Breaking; relief?: Shot['relief'] } = {}): Shot {
   const was: Moment['was'] = s.stage?.moment?.was ?? { transition: s.transition, transitionDur: s.transitionDur, sfx: s.sfx, relief: s.relief ?? null, ...(s.stage?.full ? { full: true as const } : {}) };
   const next: Moment = { ...s.stage?.moment, ...m, was };
@@ -360,7 +362,7 @@ export function spotsIn(pg: Page | undefined, s: Shot, d: number): Spot[] {
 }
 /** a figure needs room and a picture large enough: the panel of the shot, whole */
 const cutOf = (s: Shot): NonNullable<Shot['relief']> => ({ rect: { ...s.rect }, k: 1 });
-interface Idea { i: number; what: MomentKind | Breaking | 'clash' | 'encre'; score: number; at?: number; text?: string; spots?: Spot[]; why: string }
+interface Idea { i: number; what: MomentKind | Breaking | 'clash' | 'encre'; score: number; at?: number; text?: string; spots?: Spot[]; memory?: string; why: string }
 /** seconds between two strong moments, and how many a video holds */
 export const MOMENT_GAP = { 1: 8, 2: 5 } as const;
 export const momentsFor = (seconds: number, level: 0 | 1 | 2) => (!level ? 0 : seconds < 20 ? level : Math.round(seconds <= 75 ? 3 * (level === 2 ? 1.7 : 1) : (3 + (seconds - 75) / 32) * (level === 2 ? 1.6 : 1)));
@@ -390,7 +392,8 @@ export function planMoments(p: Project, timed: TimedShot[], by: MomentBy): Shot[
   const face = (s: Shot) => (page(s)?.faces ?? []).filter((f) => within(f, s.rect)).sort((a, b) => b.w * b.h - a.w * a.h)[0], big = (s: Shot) => { const f = face(s); return !!f && f.h > s.rect.h * 0.13; };
   const someone = (s: Shot) => !by.flat?.has(s.id) && (big(s) || (page(s)?.bodies ?? []).some((b) => within(b, s.rect) && b.h > s.rect.h * 0.45)), lively = (s: Shot) => { const f = face(s); return !by.flat?.has(s.id) && !!f && f.h > s.rect.h * 0.17 && f.h < s.rect.h * 0.85; }, inside = (i: number, t: number) => r3(clamp(t - timed[i].start, 0.12, Math.max(0.12, len[i] - 0.6)));
 
-  const ideas: Idea[] = [], add = (i: number, what: Idea['what'], score: number, why: string, o: { at?: number; text?: string; spots?: Spot[] } = {}) => ideas.push({ i, what, score: score + 0.7 * taste(what + i), why, ...o });
+  const who = named.map((l) => [...new Set(l.map((h) => h.name))]), talk = talkOf(text);
+  const ideas: Idea[] = [], add = (i: number, what: Idea['what'], score: number, why: string, o: { at?: number; text?: string; spots?: Spot[]; memory?: string } = {}) => ideas.push({ i, what, score: score + 0.7 * taste(what + i), why, ...o });
   for (let i = 1; i < T; i++) {
     const s = shots[i], prev = shots[i - 1], d = len[i], x = text[i], k = says[i], hit = s.sfx === 'impact', strong = strongWord(words[i]), at = strong ? inside(i, strong.s) : 0.25;
     // the voice asks to look, and Forge knows where: everything stops, then a glass on it
@@ -436,6 +439,11 @@ export function planMoments(p: Project, timed: TimedShot[], by: MomentBy): Shot[
     if (d >= 2 && (ALARM.test(x) || NEON.test(x)) && !by.flat?.has(s.id)) add(i, 'vit', 2.6, ALARM.test(x) ? 'l’alerte : une lumière rouge tourne dans la case' : 'un néon vacille dans la case', { at: 0 });
     // the flames, the storm, the power that the voice names and that the artist drew
     if (still0 && d >= 1.9 && (FIRE.test(x) || POWER.test(x)) && !by.flat?.has(s.id)) add(i, 'vit', 2.3, 'ce qui brûle ou crépite dans le dessin bouge', { at: 0 });
+    // the voice speaks again of something already shown: its panel comes back a second
+    if (d >= RECALL_TIME + 0.6 && timed[i].start > 14) {
+      const asked = REMINDS.test(x), old = memoryOf(timed, i, talk, who, asked ? 0.75 : 2.6);
+      if (old) add(i, 'souvenir', asked ? 3.2 : 2.35, `« souviens-toi »${old.by ? ` (${old.by})` : ''} : la case d’avant revient une seconde`, { at: r3(clamp(strong ? strong.s - timed[i].start - 0.1 : 0.3, 0.25, d - RECALL_TIME - 0.25)), memory: old.id });
+    }
     if (hit && d >= 0.9) add(i, 'encre', 1.4, 'le choc fait gicler l’encre', { at: 0 });
   }
   // each one is prepared once, some seconds of work: a long video does not have hundreds
@@ -457,7 +465,7 @@ export function planMoments(p: Project, timed: TimedShot[], by: MomentBy): Shot[
     if (c.what === 'clash') shots[c.i] = why({ ...s, stage: { ...s.stage!, mix: { ...s.stage!.mix!, clash: true } } }, c.why);
     else if (c.what === 'encre') shots[c.i] = why(moved(s, { ink: 0 }), c.why);
     else if (isBreaking(c.what)) shots[c.i] = why(moved(s, c.what === 'tombe' ? { ink: r3(BREAK_TIME.tombe * DROP_HIT) } : {}, { transition: c.what }), c.why);
-    else shots[c.i] = why(moved(s, { kind: c.what, at: c.at ?? 0.2, ...(c.text ? { text: c.text } : {}), ...(c.spots ? { spots: c.spots } : {}) }, c.what === 'bruit' ? { relief: noiseCut(noiseIn(page(s), s.rect)!) } : FIGURE.has(c.what) ? { relief: cutOf(s) } : {}), c.why);
+    else shots[c.i] = why(moved(s, { kind: c.what, at: c.at ?? 0.2, ...(c.text ? { text: c.text } : {}), ...(c.spots ? { spots: c.spots } : {}), ...(c.memory ? { memory: c.memory } : {}) }, c.what === 'bruit' ? { relief: noiseCut(noiseIn(page(s), s.rect)!) } : FIGURE.has(c.what) ? { relief: cutOf(s) } : {}), c.why);
   }
   // the eyes light up on the word that calls for it; and when someone comes next, his light and his shadow come first
   for (const c of kept) if (c.what === 'vit') {
@@ -534,6 +542,12 @@ export function withMoment(p: Project, id: string, what: MomentKind | Breaking |
   if (what === 'relief') return put(moved(base, { kind: what, own: true, at: 0 }));
   if (what === 'numero' || what === 'coeur') return put(moved(base, { kind: what, own: true, at: 0 }));
   const pg = p.pages.find((g) => g.id === s.pageId), start0 = layoutStart(p, n);
+  if (what === 'souvenir') {
+    // the best of the earlier panels, however little they share: it was asked for; never one that has nothing to do with it
+    const timed = layoutShots(p), said = timed.map((t) => words.filter((w) => w.s >= t.start - 0.06 && w.s < t.end - 0.06)), heard = heroesSaid(p, words), at = timed.findIndex((t) => t.shot.id === id);
+    const old = s.duration < RECALL_TIME + 0.5 ? null : memoryOf(timed, at, talkOf(said.map((l) => plain(l.map((w) => w.w).join(' ')))), timed.map((t) => heard.filter((h) => h.s >= t.start - 0.06 && h.s < t.end - 0.06).map((h) => h.name)), 0.3);
+    return old ? put(moved(base, { kind: what, own: true, at: r3(clamp(s.duration * 0.3, 0.25, s.duration - RECALL_TIME - 0.2)), memory: old.id })) : null;
+  }
   if (what === 'saga') return new Set(p.pages.map((g) => g.source).filter(Boolean)).size >= 3 && pg?.source && s.duration >= SAGA_TIME + 0.3 ? put(moved(base, { kind: what, own: true, at: 0 })) : null;
   if (what === 'loupe') { const q = s.point?.find((x) => x.pageId === s.pageId); return q && !p.aroll ? put(moved(base, { kind: what, own: true, at: 0, spots: [spotOn(q.rect, s.rect)] })) : null; }
   if (what === 'torche') { const spots = spotsIn(pg, s, s.duration); return spots.length ? put(moved(base, { kind: what, own: true, at: 0, spots })) : null; }

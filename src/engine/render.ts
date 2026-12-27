@@ -4,9 +4,12 @@ import { arrivesAt, boardAt, boardFloor, CLASH, COUNT, countAt, HEAVY, isBoard, 
 import { drawMosaic, MOSAIC } from './mosaic';
 import { drawColourless, drawGlass, drawHeart, drawLife, drawQuestion, drawSameFace, drawShadow, drawSlant, drawTear, drawThroughEye, drawTorch, drawVote, drawWet, eyeOf, glassOver, pulseAt } from './spectacle';
 import { drawCorridor, drawDominos, drawPopup, drawSaga } from './stage3d';
+import { backAt, loopsBack } from './loop';
+import { memoryAt } from './recall';
 import { cameraTime, COLOUR_TIME, DROP_HIT, FIGURE, isBreaking, keptBy, leapOf, REVEAL_TIME, SAGA_TIME, stillness, stopOf, TITLE_TIME, wordPlace, type Edge, type Figure, type Leap } from './moments';
 import { drawAir, drawClash, drawCracks, drawDrop, drawFigure, drawInk, drawShards, drawSolidWord, drawTitle, drawTrail, drawWord, edgeOf, featherEdge, figureIn, jolt, leapTime, noiseTime, ONE, wordBox } from './momentsDraw';
 import { OPENING } from './alternate';
+import { coverFor, drawCover } from './coverShot';
 import { chunkAt, chunksOf, drawSimple } from './simpleSubs';
 import { holdTable, lookOf } from './attention';
 import { loadLetters } from './glyphs';
@@ -722,6 +725,12 @@ function drawReading(ctx: Ctx, r: Reading) {
 
 const boundsOf = (l: { x: number; y: number }[]): Rect => { const x = Math.min(...l.map((q) => q.x)), y = Math.min(...l.map((q) => q.y)); return { x, y, w: Math.max(...l.map((q) => q.x)) - x, h: Math.max(...l.map((q) => q.y)) - y }; };
 
+/** the title of the real cover comes off it (engine/coverShot); nothing until its letters are cut out */
+function coverOver(p: Project, s: Shot, view: View, W: number, H: number, local: number): ((c: Ctx) => void) | undefined {
+  const A = coverFor(p, s), g = p.pages.find((q) => q.id === s.pageId); if (!A || !g) return undefined;
+  const w = view.vw, h = (view.vw * H) / W, k = W / w;
+  return (c) => drawCover(c as CanvasRenderingContext2D, A, { x: view.cx - w / 2, y: view.cy - h / 2, w, h }, (g.fine ? 3.2 : 2) / k, local - (s.stage?.mix?.hit ?? 0), s.duration - local);
+}
 interface PanelOpts { /** laid over the art, inside the panel, in page px: a shadow, a torch, what is still without colour */ over?: (c: Ctx) => void; /** the cited balloon lights up with the voice */ read?: Reading; hide?: Rect[]; /** nothing of the page around the panel: plain paper */ alone?: boolean; bg?: boolean; /** laid as a card on the channel's ground: the colour of its edge, the share of the frame it takes */ card?: { /** the part of the panel that is shown: just inside its own line (engine/alone) */ pane?: Rect; tint: string; share: number; edge?: number; /** closed in further than the frame of the camera (page px) */ cut?: Rect }; /** in the shade, 0..1: another panel has the light */ dim?: number; /** a line around a part of the drawing (page px) */ mark?: Rect; dimPage?: number; border?: number; layers?: { L: Layers; dx: number; dy: number; s: number }; /** the figure of a panel moving in front of its page */ lifted?: { L: Layers; rect: Rect; dx: number; dy: number; s: number; blur: number }; /** a moment of the panel (engine/moments): the figure taken off its scenery, something between the two */ inside?: { L?: Layers; rect: Rect; figure?: boolean; between?: (c: Ctx) => void }; /** the outline of the card made alive by what is said */ edge?: { kind: Edge; t: number; since: number; seed: string }; balloons?: BalloonAnim; shape?: { x: number; y: number }[] }
 
 /** Draw a panel of a page inside `box`, seen through `view`, clipped to `clip`. */
@@ -2368,6 +2377,9 @@ function effectiveLayout(shot: Shot, hasFace: boolean): Layout {
 
 /** looping ending: over the last LOOP_S seconds the first frame fades in, so the video's end meets its start */
 let loopDepth = 0;
+const mute = new WeakMap<Project, Project>();
+/** the same project without its subtitles, one object per project (what is laid out is kept by object) */
+const wordless = (p: Project): Project => { let q = mute.get(p); if (!q) mute.set(p, (q = { ...p, subtitles: [], progressBar: false, shots: p.shots.map((x) => (x.match?.heard || x.nameTag ? { ...x, nameTag: undefined, match: x.match && { ...x.match, heard: undefined } } : x)) })); return q; };
 const LOOP_S = 0.45;
 function withLoop(r: Renderer, W: number, H: number): Renderer {
   let sub: { r: Renderer; c: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
@@ -2375,13 +2387,14 @@ function withLoop(r: Renderer, W: number, H: number): Renderer {
     if (!loopDepth) SMOOTH = self.live ? 'medium' : 'high';
     try { r.draw(ctx, project, t, face, overlayVideo); } finally { if (!loopDepth) SMOOTH = 'high'; }
     if (!project.loopEnd || project.aroll || loopDepth || splitDepth) return;
-    const total = laidOut(project).reduce((m, x) => Math.max(m, x.end), 0);
-    const k = (t - (total - LOOP_S)) / LOOP_S;
+    const total = laidOut(project).reduce((m, x) => Math.max(m, x.end), 0), back = loopsBack(project) ? backAt(total, t) : null;
+    const k = back ? 1 : loopsBack(project) ? 0 : (t - (total - LOOP_S)) / LOOP_S;
     if (k <= 0 || total < 3) return;
     if (!sub) { const c = makeBuf(W, H); sub = { r: createRenderer(W, H), c, ctx: c.getContext('2d')! }; }
     loopDepth++;
-    try { sub.r.draw(sub.ctx, project, 0, face); } finally { loopDepth--; }
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = easeInOutCubic(clamp(k, 0, 1)); ctx.drawImage(sub.c, 0, 0); ctx.restore();
+    // the opening played the other way, without its words: its last frame is the very first one of the video
+    try { sub.r.draw(sub.ctx, back ? wordless(project) : project, back?.at ?? 0, face); } finally { loopDepth--; }
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = back ? back.a : easeInOutCubic(clamp(k, 0, 1)); ctx.drawImage(sub.c, 0, 0); ctx.restore();
   } };
   return self;
 }
@@ -2671,6 +2684,34 @@ export function createRenderer(W: number, H: number): Renderer {
   }
 
   /** one comic shot, composed according to its layout */
+  /** « souviens-toi » (engine/recall): an earlier panel, as it was seen, pale and cold, for a second */
+  let old: { c: HTMLCanvasElement; x: CanvasRenderingContext2D; s: HTMLCanvasElement; y: CanvasRenderingContext2D } | null = null;
+  const memories = new WeakMap<Shot, Shot>();
+  function remember(ctx: Ctx, project: Project, ts: TimedShot, t: number, face: FaceSource, segs: Seg[]) {
+    const m = ts.shot.stage?.moment, since = t - ts.start - (m?.at ?? 0), a = m?.kind === 'souvenir' && m.memory ? memoryAt(since) : 0;
+    const from = a > 0 ? laidOut(project).find((q) => q.shot.id === m!.memory) : undefined;
+    if (!from?.shot.pageId) return;
+    let shot = memories.get(from.shot);
+    if (!shot) { const { moment: _m, ...stage } = from.shot.stage ?? {}; memories.set(from.shot, (shot = { ...from.shot, stage: from.shot.stage && (stage as Shot['stage']), caption: { ...from.shot.caption, text: '' }, nameTag: undefined, shake: 0, wake: undefined })); }
+    if (!old) { const c = makeBuf(W, H), s = makeBuf(Math.max(8, Math.round(W / 12)), Math.max(8, Math.round(H / 12))); old = { c, x: c.getContext('2d')!, s, y: s.getContext('2d')! }; }
+    const { c, x, s, y } = old, d = from.shot.duration, at = Math.min(d * 0.95, d * 0.4 + since * 0.7);
+    x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.fillStyle = '#05070b'; x.fillRect(0, 0, W, H);
+    renderShot(x, project, { ...from, shot }, from.start + at, face, segs);
+    x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 0.78; x.globalCompositeOperation = 'saturation'; x.fillStyle = '#808080'; x.fillRect(0, 0, W, H);
+    x.globalAlpha = 0.34; x.globalCompositeOperation = 'soft-light'; x.fillStyle = mix('#7fa8d8', project.accent, 0.35); x.fillRect(0, 0, W, H);
+    // the light spills over, as on an old film
+    x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+    y.globalAlpha = 1; y.drawImage(c, 0, 0, s.width, s.height);
+    x.globalCompositeOperation = 'screen'; x.globalAlpha = 0.34; x.imageSmoothingQuality = 'high'; x.drawImage(s, 0, 0, W, H);
+    x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+    const g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.hypot(W, H) * 0.56);
+    g.addColorStop(0, 'rgba(4,7,14,0)'); g.addColorStop(1, 'rgba(4,7,14,.86)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    const k = 1.035 - 0.035 * Math.min(1, since / 1.2);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = a; ctx.drawImage(c, (W - W * k) / 2, (H - H * k) / 2, W * k, H * k);
+    // it comes in a breath of light, and goes the same way
+    const flash = 0.42 * Math.max(0, 1 - Math.abs(since - 0.1) / 0.16); if (flash > 0) { ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = flash; ctx.fillStyle = '#cfe0f4'; ctx.fillRect(0, 0, W, H); }
+    ctx.restore();
+  }
   function renderShot(ctx: Ctx, project: Project, ts: TimedShot, t: number, face: FaceSource, segs: Seg[], motionStart = 0, override?: { view: View; clip?: Rect }) {
     const shot = ts.shot;
     const local = t - ts.start;
@@ -2835,6 +2876,7 @@ export function createRenderer(W: number, H: number): Renderer {
           : mo?.kind === 'torche' && mo.spots?.length ? veil((x) => drawTorch(x, card1, u1, mo.spots!, now, shot.duration - now))
           : mo?.kind === 'couleur' && since < COLOUR_TIME ? veil((x) => drawColourless(x, card1, hero(), clamp(since / COLOUR_TIME, 0, 1), shot.id), 'saturation')
           : shot.wake && !override ? wakeOver(project, shot, W / H, local)
+          : shot.stage?.cover && !override ? coverOver(project, shot, view, W, H, local)
           : shot.stage?.mix?.to && !override ? (c: Ctx) => drawCutOut(c, shot.rect, pg0?.panels ?? [], shot.stage!.mix!.to!, sinceHit(shot, local)) : undefined;
         // everything is silent: the panel beats like a heart
         const beat = mo?.kind === 'coeur' ? pulseAt(now).s : 1, midY = box1.y + box1.h / 2;
@@ -3211,6 +3253,7 @@ export function createRenderer(W: number, H: number): Renderer {
 
       if (!inTrans) {
         renderShot(ctx, project, cur.ts, t, face, segs, glideOk ? td : 0);
+        remember(ctx, project, cur.ts, t, face, segs);
         overlays(ctx, project, t, total, cur);
         return;
       }

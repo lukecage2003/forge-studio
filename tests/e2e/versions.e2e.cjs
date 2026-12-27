@@ -55,6 +55,16 @@ const VOICE = 'Tout s’arrête, et la foule retient son souffle. Il y a dix ans
   await p.keyboard.press('Control+z');
   check((await state()).sig === before.sig, 'un seul Ctrl+Z remet le montage d’avant');
 
+  // one passage beside another way to show it, from the right click on a shot
+  await p.evaluate(async () => { const M = await import('/src/lib/menus.ts'), x = window.__forge.getState().project, l = M.shotMenu(x.shots[2].id); l.find((i) => /^Deux montages/.test(i.label ?? '')).run(); });
+  const two = p.getByRole('dialog', { name: 'Deux montages de ce passage' }); await two.waitFor({ timeout: 15000 }); await p.waitForTimeout(600);
+  const pair = await two.locator('.take canvas').evaluateAll((l) => l.map((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 0; i < d.length; i += 40) s += d[i] * ((i % 977) + 1); return s; }));
+  check(pair.length === 2 && pair[0] !== pair[1] && pair.every((s) => s > 0), 'deux montages du même passage, côte à côte et différents');
+  if (shot) await p.screenshot({ path: shot.replace('.png', '-deux.png') });
+  await two.getByRole('radio').nth(1).click(); await two.getByRole('button', { name: 'Garder celui-ci' }).click();
+  const swapped = await state(); check(swapped.sig !== before.sig && Math.abs(swapped.end - before.end) < 0.05, 'le passage choisi remplace l’ancien, la durée ne bouge pas');
+  await p.keyboard.press('Control+z'); check((await state()).sig === before.sig, 'Ctrl+Z le remet');
+
   // the cloud: drawn with the graphics card's language, or flat without it; the same picture twice
   const cloud = (pg) => pg.evaluate(async () => {
     const { drawCine } = await import('/src/engine/cine.ts'), V = await import('/src/engine/volume.ts');

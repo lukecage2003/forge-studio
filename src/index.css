@@ -392,6 +392,9 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 5px; margin-right: 3p
 .take:hover { border-color: var(--border-2); }
 .take.on { border-color: var(--ember); }
 .take:focus-visible, .takes-parts button:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+.takes-modal.two { width: min(600px, 100%); }
+.takes-modal.two .takes-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.takes-none { margin: 18px 0; }
 .takes-say { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
 .takes-say p { margin: 0; max-height: 4.2em; overflow: auto; }
 .takes-parts { display: flex; gap: 4px; margin-bottom: 12px; }

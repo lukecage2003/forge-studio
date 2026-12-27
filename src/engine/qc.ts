@@ -6,6 +6,10 @@ import { FORMATS } from '../types';
 import { getAudio, getImage, getVideo } from './media';
 import { harmonize, measurePage } from './color';
 import { sourceAudio } from './audioCheck';
+import { canLoopBack, loopsBack, withLoopBack } from './loop';
+import { seenBefore } from '../lib/seenPanels';
+import { renewed } from './seenPanels';
+import { withStagedFinish } from './staging';
 import { layoutShots, videoDuration } from './timeline';
 import { captionPlaces, pictureFor, resolveMotion, subtitleFont } from './render';
 import { lostLetters, plainLetter, relettered } from './glyphs';
@@ -302,10 +306,14 @@ export function checkProject(p: Project): Issue[] {
   {
     const sh = p.shots.filter((s) => !s.diagram);
     const a = sh[0], z = sh[sh.length - 1];
-    if (p.loopEnd && !p.aroll && a?.pageId && z?.pageId && z !== a && z.pageId !== a.pageId && dur > 8)
-      out.push({ level: 'warn', at: Math.max(0, dur - z.duration), text: 'Boucle : la dernière image n’est pas celle du début ; le fondu de fin mélange deux images différentes.', fix: { label: 'Finir sur l’image du début', apply: (x) => ({ ...x, shots: x.shots.map((s) => (s.id === z.id ? { ...s, pageId: a.pageId, rect: a.rect, shape: a.shape, focus: a.focus, balloons: undefined, path: undefined, why: 'fin en boucle : retour à l’image du début' } : s)) }) } });
+    if (p.loopEnd && !loopsBack(p) && !p.aroll && a?.pageId && z?.pageId && z !== a && z.pageId !== a.pageId && dur > 8)
+      out.push({ level: 'warn', at: Math.max(0, dur - z.duration), text: 'Boucle : la dernière image n’est pas celle du début ; le fondu de fin mélange deux images différentes.', fix: { label: 'Revenir à l’image du début', apply: withLoopBack } });
   }
-  if (p.format === '9:16' && !p.loopEnd && !p.aroll && dur > 8) out.push({ level: 'warn', text: 'Fin : la vidéo ne boucle pas ; sur TikTok, une fin qui retombe sur la première image se revoit en boucle.', fix: { label: 'Fin en boucle', apply: (x) => ({ ...x, loopEnd: true }) } });
+  {
+    const old = seenBefore(p), more = old.filter((r) => r.instead).length, n = old.length;
+    if (n) { const at = layoutShots(p).find((t) => t.shot.id === old[0].shot)?.start; out.push({ level: 'warn', at, text: `${n} case${n > 1 ? 's' : ''} déjà montrée${n > 1 ? 's' : ''} dans « ${old[0].name} ».`, ...(more ? { fix: { label: more > 1 ? `En montrer ${more} autres` : 'En montrer une autre', apply: (x: Project) => { const y = renewed(x, old); return x.staging ? withStagedFinish(y, x.staging) : y; } } } : {}) }); }
+  }
+  if (p.format === '9:16' && !p.loopEnd && !p.aroll && dur > 8) out.push({ level: 'warn', text: 'Fin : la vidéo ne boucle pas ; sur TikTok, une fin qui retombe sur la première image se revoit en boucle.', fix: { label: 'La fin rejoint le début', apply: (x) => (canLoopBack(x) ? withLoopBack(x) : { ...x, loopEnd: true }) } });
   return out;
 }
 

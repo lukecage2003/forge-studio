@@ -130,6 +130,7 @@ export function shotMenu(id: string): MenuItem[] {
     !!s.pageId && ui.mode !== 'cut' && { label: 'Voir la case dans sa planche', run: () => setUI({ mode: 'cut', activePageId: s.pageId }) },
     '-',
     !!s.match?.altPanels?.length && { label: 'Essayer une autre case', title: 'La prochaine case proposée pour cette phrase', run: swapAlternative },
+    !!p.staging && !p.aroll && { label: 'Deux montages de ce passage…', title: 'Le tien et un autre, côte à côte, sur la même voix : tu gardes le meilleur', run: () => setUI({ twoCuts: at.start + 0.05 }) },
     !!s.match && s.match.conf < 0.5 && { label: 'C’est la bonne case', run: () => confirmMatch(id) },
     ...(s.pageId ? [
       { label: 'Caméra', items: [...CAMERA.map(([v, label]) => ({ label, checked: s.motion === v, run: () => void setCameraMode(id, v) })), ...(s.shared && s.path?.length ? ['-' as const, { label: 'Chaque case s’éveille quand elle arrive', checked: !!s.wake, run: () => update((p) => ({ ...p, shots: p.shots.map((q) => (q.id === id ? { ...q, wake: q.wake ? undefined : true as const } : q)) })) }] : [])] },

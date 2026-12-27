@@ -116,3 +116,28 @@ export function mixTakes(takes: Record<TakeId, Project>, parts: Part[], pick: Ta
   const head = takes[pick[0]];
   return { ...base, shots, overlays, fx: fx.sort((a, b) => a.start - b.start), opening: head.opening, openingUnder: head.openingUnder, takes: { pick: [...pick] } };
 }
+
+/* ------------------------------------------------------------ two edits of one passage */
+
+/** the part of the story that holds this instant */
+export function partAt(p: Project, t: number): { parts: Part[]; i: number } { const parts = partsOf(p); return { parts, i: Math.max(0, parts.findIndex((q) => t < q.e)) }; }
+/** `p` with one of its parts taken from `other`; everything else stays */
+export function withPart(p: Project, other: Project, parts: Part[], i: number): Project {
+  const x = mixTakes({ calme: p, nerveuse: other, spectaculaire: p }, parts, parts.map((_, k) => (k === i ? 'nerveuse' : 'calme')));
+  return { ...x, takes: p.takes, staging: p.staging, angle: p.angle, effects: p.effects, subtitleStyle: p.subtitleStyle, musicCurve: p.musicCurve, audio: p.audio };
+}
+export interface OtherCut { id: 'cases' | TakeId; label: string; hint: string; make: () => Project }
+/** the other ways to show this passage: first the same style on other panels, then the three takes; nothing for a passage set by hand */
+export function otherCuts(p: Project, q: Part): OtherCut[] {
+  if (!canStage(p) || handSet(p, q)) return [];
+  const here = layoutShots(p).filter((t) => t.end > q.s + 0.05 && t.start < q.e - 0.05).map((t) => t.shot), shown = new Set(p.shots.filter((s) => s.pageId).map((s) => placeOf(s.pageId!, s.rect)));
+  // a panel already in the video is no news; what a character says in his balloon keeps its own
+  const swap = new Map<string, { pageId: string; rect: Shot['rect'] }>();
+  for (const s of here) { if (!s.pageId || s.match?.quote || !s.auto) continue; const a = (s.match?.altPanels ?? []).find((x) => !shown.has(placeOf(x.pageId, x.rect))); if (a) { swap.set(s.id, a); shown.add(placeOf(a.pageId, a.rect)); } }
+  const cases: OtherCut[] = swap.size ? [{ id: 'cases', label: 'Autres cases', hint: 'Le même style, avec les autres cases qui vont sur ces phrases', make: () => {
+    const x = { ...p, shots: p.shots.map((s): Shot => { const a = swap.get(s.id); return a ? { ...s, pageId: a.pageId, rect: { ...a.rect }, path: undefined, focus: undefined, zone: undefined, shape: undefined, balloons: undefined, stage: undefined, relief: undefined, group: undefined, why: 'autre case proposée pour cette phrase' } : s; }) };
+    return p.staging ? withStagedFinish(x, p.staging) : x;
+  } }] : [];
+  return [...cases, ...[...TAKE_IDS].reverse().filter((id) => TAKES[id].staging !== p.staging).map((id): OtherCut => ({ id, label: TAKES[id].label, hint: TAKES[id].hint, make: () => makeTake(p, id) }))];
+}
+const placeOf = (page: string, r: Shot['rect']) => `${page}:${Math.round(r.x / 12)}:${Math.round(r.y / 12)}:${Math.round(r.w / 12)}`;

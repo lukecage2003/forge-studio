@@ -341,6 +341,23 @@ export async function renderSpectacle(): Promise<Record<string, string>> {
   return out;
 }
 
+/** what binds the videos together: the title that comes off the cover, an earlier panel that comes back, the end that joins the beginning (engine/coverShot, recall, loop) */
+export async function renderEpisodes(): Promise<Record<string, string>> {
+  const [{ drawCover }, { RECALL_TIME }] = await Promise.all([import('../../src/engine/coverShot'), import('../../src/engine/recall')]);
+  const out: Record<string, string> = {}, sheet = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const W = 270, H = 480, box = { x: 24, y: 40, w: 222, h: 64 }, word = (x: CanvasRenderingContext2D, ink: string) => { x.fillStyle = ink; for (let i = 0; i < 6; i++) { x.fillRect(i * 38, 0, 10, 64); x.fillRect(i * 38 + 20, 0, 10, 64); if (i % 2) x.fillRect(i * 38, 26, 30, 10); else { x.fillRect(i * 38, 0, 30, 10); x.fillRect(i * 38, 54, 30, 10); } } };
+  const sky = (x: CanvasRenderingContext2D, dy = 0) => { const g = x.createLinearGradient(0, -dy, 0, H - dy); g.addColorStop(0, '#22345f'); g.addColorStop(1, '#7c3b2b'); x.fillStyle = g; x.fillRect(0, -dy, W, H); x.fillStyle = '#d9a06f'; x.beginPath(); x.ellipse(135, 250 - dy, 52, 68, 0, 0, 7); x.fill(); };
+  const title = sheet(222, 64), side = sheet(222, 64), bare = sheet(222, 64), b = bare.getContext('2d')!; word(title.getContext('2d')!, '#f2c62e'); word(side.getContext('2d')!, '#4a3a10'); b.translate(-box.x, 0); sky(b, box.y);
+  const parts = { title, side, bare, box, ink: Array.from({ length: 6 }, (_, i) => ({ x: (i + 0.4) / 6, y: 0.5 })), faces: [{ x: 90, y: 185, w: 90, h: 130 }] };
+  for (const [name, t, left] of [['debut', 0.12, 2], ['devant', 1.1, 1], ['passe', 1.9, 0.1]] as const) { const c = sheet(W, H), x = c.getContext('2d')!; sky(x); x.save(); x.translate(box.x, box.y); word(x, '#f2c62e'); x.restore(); drawCover(x, parts, { x: 0, y: 0, w: W, h: H }, 3, t, left); out['couverture-' + name] = c.toDataURL('image/png'); }
+  const s0 = await buildScene({ handheld: 0 }, ['cut']), R: Rect[] = [{ x: 30, y: 30, w: 740, h: 360 }, { x: 30, y: 420, w: 360, h: 360 }, { x: 410, y: 420, w: 360, h: 360 }, { x: 30, y: 810, w: 740, h: 360 }], story = s0.pages.slice(0, 3);
+  const p = { ...s0, format: '9:16', fx: [], subtitles: [], audio: [], staging: 'cases', effects: 'simple', loopEnd: true, shots: R.map((rect, i) => ({ ...s0.shots[0], id: 'e' + i, pageId: story[i % 3].id, rect, duration: 3, layout: 'full', framing: 'fit', motion: 'static', shake: 0, transition: 'cut', transitionDur: 0, sfx: 'none',
+    stage: { treat: 'case', plain: true, aim: rect, ...(i === 2 ? { moment: { kind: 'souvenir', at: 0.4, memory: 'e0', own: true } } : {}) }, ...(i === 3 ? { back: 0 } : {}) })) } as unknown as Project;
+  const c = sheet(W, H), x = c.getContext('2d')!, r = createRenderer(W, H), shoot = (name: string, t: number) => { r.draw(x, p, t); out[name] = c.toDataURL('image/png'); };
+  shoot('souvenir-vient', 6.4 + 0.12); shoot('souvenir-la', 6.4 + RECALL_TIME / 2); shoot('boucle-part', 12 - 0.75); shoot('boucle-fin', 12 - 0.001); shoot('boucle-debut', 0);
+  return out;
+}
+
 /** a panel that comes alive, on a drawing made here and outlines given (no model): hair, golden eyes, light with a shadow, out of the dark, into the light (engine/alive) */
 export async function renderAlive(): Promise<Record<string, string>> {
   const [{ aliveAt }, { assembleAlive, N }, { paintAlive }] = await Promise.all([import('../../src/engine/alive'), import('../../src/engine/alivePrep'), import('../../src/engine/gl/alive')]);

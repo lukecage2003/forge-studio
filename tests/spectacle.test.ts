@@ -76,8 +76,8 @@ describe('les pauses de la voix', () => {
     const hole = at(x, id).start + q.at, full = { ...x, audio: [...x.audio, { ...x.audio[0], id: 'autre', start: hole + 0.5, offset: 0, duration: 0.6 }] }; expect(removeSilence(full, hole, q.d)).toBe(full);
   });
   it('la musique qui allait jusqu’au bout y va encore, si son fichier est assez long', () => {
-    const end = layoutShots(pointed).at(-1)!.end, music = { ...pointed.audio[0], id: 'm', kind: 'music' as const, words: undefined, duration: end, offset: 0 };
-    const p = { ...pointed, audio: [pointed.audio[0], { ...music, sourceDuration: end + 60 }], musicCurve: [[0, 0.5], [end - 1, 1]] as [number, number][] }, o = openPause(withMoment(p, id, 'loupe') ?? p, id, 1, 2);
+    const end = +layoutShots(pointed).at(-1)!.end.toFixed(3), music = { ...pointed.audio[0], id: 'm', kind: 'music' as const, words: undefined, duration: end, offset: 0 };
+    const p = { ...pointed, audio: [pointed.audio[0], { ...music, sourceDuration: end + 60 }], musicCurve: [[0, 0.5], [+(end - 1).toFixed(3), 1]] as [number, number][] }, o = openPause(withMoment(p, id, 'loupe') ?? p, id, 1, 2);
     expect(o.audio.find((a) => a.id === 'm')!.duration).toBeCloseTo(end + 2, 2); expect(o.musicCurve!.at(-1)![0]).toBeCloseTo(end + 1, 2);
     const c = closePauses(o, () => true); expect(c.audio.find((a) => a.id === 'm')!.duration).toBeCloseTo(end, 2); expect(c.musicCurve).toEqual(p.musicCurve);
     expect(openPause({ ...p, audio: [p.audio[0], { ...music, sourceDuration: end }] }, id, 1, 2).audio.find((a) => a.id === 'm')!.duration).toBeCloseTo(end, 2);

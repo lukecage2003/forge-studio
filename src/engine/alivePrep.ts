@@ -216,7 +216,7 @@ function outline(m: Float32Array, ratio: number): ImageData | null {
   const d = o.x.getImageData(0, 0, 192, 192); for (let i = 0; i < d.data.length; i += 4) { d.data[i] = d.data[i + 3]; d.data[i + 3] = 255; } return d;
 }
 /** without the model: the colours around the hole carried into it, wider and wider */
-function spread(art: HTMLCanvasElement, hole: HTMLCanvasElement, box: Rect): HTMLCanvasElement {
+export function spread(art: HTMLCanvasElement, hole: HTMLCanvasElement, box: Rect): HTMLCanvasElement {
   const k = Math.min(1, 512 / Math.max(box.w, box.h)), a = sheet(box.w * k, box.h * k); a.x.drawImage(art, box.x, box.y, box.w, box.h, 0, 0, a.c.width, a.c.height);
   a.x.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 3; i++) a.x.drawImage(hole, box.x, box.y, box.w, box.h, 0, 0, a.c.width, a.c.height);
   const out = sheet(a.c.width, a.c.height);
