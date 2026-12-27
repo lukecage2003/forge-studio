@@ -5,7 +5,10 @@
  * processor, once for a panel; what is found is only masks and the hidden scenery, the drawing stays as it is.
  */
 import { blur, fieldOf, hold, skull, widen, type AliveEye, type AliveParts, type Field } from './alive';
+import { promptsFor } from './figure';
 import { fillHole, holeBox } from './lama';
+import type { PageFace } from './pageFaces';
+import type { Gestures } from './samCut';
 import type { Rect } from '../types';
 
 export interface AliveAsk {
@@ -49,14 +52,17 @@ export interface AliveFound { figure: Float32Array | null; hair: Float32Array | 
 export async function findAlive(q: AliveAsk, step: (k: number) => void = () => {}): Promise<AliveFound> {
   const { samMask } = await import('./samCut'), w = q.art.width, h = q.art.height, U = Math.min(w, h), words = boxes(q.letters, N, 0.006), key = 'alive:' + q.key;
   const f = q.face, cx = f ? f.x + f.w / 2 : 0.5, b = q.body;
-  let figure = f ? await samMask(key, q.art, { box: { x: 0.002, y: 0.002, w: 0.996, h: 0.996 }, points: [{ x: cx, y: f.y + f.h * 0.6, keep: true }, ...(f.y + f.h * 1.5 < 0.97 ? [{ x: cx, y: f.y + f.h * 1.5, keep: true }] : [])] })
-    : b ? await samMask(key, q.art, { box: b, points: [{ x: b.x + b.w / 2, y: b.y + b.h * 0.4, keep: true }] }) : null;
-  if (figure && (share(figure) < 0.04 || share(figure) > 0.94)) figure = null;
+  // framed around the face, then by the whole body, then by the panel: the first outline that is really someone's
+  const on = f ? [{ x: cx, y: f.y + f.h * 0.6, keep: true }, ...(f.y + f.h * 1.5 < 0.97 ? [{ x: cx, y: f.y + f.h * 1.5, keep: true }] : [])] : [], whole = { x: 0.002, y: 0.002, w: 0.996, h: 0.996 };
+  const near = f ? promptsFor([{ ...f, s: 1 } as PageFace], { x: 0, y: 0, w: 1, h: 1 }) : [], its = b && (!f || (cx > b.x && cx < b.x + b.w && f.y + f.h / 2 > b.y && f.y + f.h / 2 < b.y + b.h));
+  const tries: Gestures[] = [...near, ...(its ? [{ box: b, points: f ? on : [{ x: b.x + b.w / 2, y: b.y + b.h * 0.4, keep: true }] }] : []), ...(f ? [{ box: whole, points: on }] : [])];
+  let figure: Float32Array | null = null;
+  for (const t of tries) { const m = await samMask(key, q.art, t); if (m && someone(m, f)) { figure = m; break; } }
   step(0.35);
   let hair: Float32Array | null = null, cloth: Float32Array | null = null;
   if (f && q.hair) {
     const points = hairPoints(f, q.hair, figure);
-    if (points.some((p) => p.keep)) { const m = await samMask(key, q.art, { box: q.hair, points }); if (m && share(m) < 0.5 && longHair(m, f)) hair = solid(m); }
+    if (points.some((p) => p.keep)) { const m = await samMask(key, q.art, { box: q.hair, points }); if (m && share(m) < 0.5 && sure(m) && longHair(m, f)) hair = solid(m); }
   }
   for (const p of q.taps) { const m = await samMask(key, q.art, { box: null, points: [{ ...p, keep: true }, ...(f ? [{ x: cx, y: f.y + f.h * 0.6, keep: false }] : [])] }); if (m && share(m) < 0.45) cloth = union(cloth, solid(m)); }
   step(0.5);
@@ -143,6 +149,16 @@ export function solid(m: Float32Array, n = N): Float32Array {
   }
   return o;
 }
+/** pure: the outline of someone: neither a crumb nor the whole panel, and on the face */
+export function someone(m: Float32Array, face: Rect | null, n = N): boolean {
+  const s = share(m); if (s < 0.04 || s > 0.9) return false;
+  if (!face) return true;
+  let all = 0, on = 0; const x0 = Math.max(0, Math.floor((face.x + face.w * 0.25) * n)), x1 = Math.min(n, (face.x + face.w * 0.75) * n), y0 = Math.max(0, Math.floor((face.y + face.h * 0.25) * n)), y1 = Math.min(n, (face.y + face.h * 0.85) * n);
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { all++; if (m[y * n + x] > 0.5) on++; }
+  return on >= all * 0.6;
+}
+/** pure: a mask that knows what it follows: most of it is certain (a face taken for hair comes back grey) */
+export function sure(m: Float32Array): boolean { let any = 0, full = 0; for (const v of m) { if (v > 0.25) any++; if (v > 0.8) full++; } return full > any * 0.45; }
 /** pure: hair that hangs or flies, not a cropped head nor an eyebrow: a good part of it goes past the skull */
 export function longHair(m: Float32Array, face: Rect, n = N): boolean {
   // the head and what is combed on it: wider than the face, and well above it

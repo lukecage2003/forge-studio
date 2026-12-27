@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { aliveAt, blur, DARK_TIME, EYES_TIME, fieldOf, hold, OUT_TIME, skull, widen } from '../src/engine/alive';
-import { carried, eyesOf, hairOf, hairPoints, lightSide, longHair, solid } from '../src/engine/alivePrep';
+import { carried, eyesOf, hairOf, hairPoints, lightSide, longHair, solid, someone, sure } from '../src/engine/alivePrep';
 import { sfxEvents } from '../src/engine/sfx';
 import { calm, withAlive, withMoment } from '../src/engine/moments';
 import { withMoments, withStagedFinish } from '../src/engine/staging';
@@ -53,6 +53,14 @@ describe('case vivante : ce que le détecteur montre', () => {
     // both framed at once: one on each side
     const two = eyesOf([{ x: 0.42, y: 0.32, w: 0.2, h: 0.05, s: 0.6 }], face); expect(two).toHaveLength(2); expect(two[1].x).toBeGreaterThan(two[0].x + 0.05);
     expect(eyesOf([{ x: 0.44, y: 0.33, w: 0.06, h: 0.04, s: 0.1 }], face)).toEqual([]);
+  });
+  it('un contour n’est gardé que s’il est celui de quelqu’un : ni toute la case, ni une miette, ni à côté du visage', () => {
+    const M = 256, mask = (on: (x: number, y: number) => boolean) => Float32Array.from({ length: M * M }, (_, i) => (on((i % M) / M, Math.floor(i / M) / M) ? 1 : 0)), f = { x: 0.7, y: 0.2, w: 0.2, h: 0.4 };
+    expect(someone(mask((x) => x > 0.65), f)).toBe(true); expect(someone(mask(() => true), f)).toBe(false); expect(someone(mask((x, y) => x > 0.75 && x < 0.85 && y < 0.3), f)).toBe(false); expect(someone(mask((x) => x < 0.5), f)).toBe(false); expect(someone(mask((x) => x < 0.5), null)).toBe(true);
+  });
+  it('des cheveux hésitants ne flottent pas : un visage pris pour des cheveux ondulerait', () => {
+    const at = (v: number, w: number) => Float32Array.from({ length: 1000 }, (_, i) => (i < w ? v : 0));
+    expect(sure(at(0.95, 300))).toBe(true); expect(sure(at(0.55, 300))).toBe(false); expect(sure(new Float32Array(1000))).toBe(false);
   });
   it('l’ombre se pose sur le côté éclairé du visage, au milieu quand il l’est partout', () => {
     const W = 100, H = 80, px = (lit: (x: number) => boolean) => { const o = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < W * H; i++) if (lit(i % W)) o[i * 4] = o[i * 4 + 1] = o[i * 4 + 2] = 230; return o; };
