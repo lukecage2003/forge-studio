@@ -57,6 +57,7 @@ Comic video editor (TikTok, Shorts, YouTube) in the browser: React 19 + TypeScri
 
 ## Habits that pay
 - **Read before editing.** Files are long (render.ts is about 1,600 lines): `grep -n` the function, then edit with exact strings.
+- **What Forge draws itself must look filmed**, never like a cartoon: `visualFor` answers `cinema` unless an art direction was chosen by hand, a world is always lit (`engine/planet`: `drawWorld`, `drawBlast`, `drawPlate`), a bar or a pillar has a material (`viz/scenes` `slab`, `scene3d` stone), a title stands in lit gas (`render` `filmedTitle`). Flat drawings are the fallback without WebGL 2. The comic panels are the opposite: the author's drawing, never altered, never relit.
 - **Test DSP and logic on synthetic signals** with known answers (sine at 997 Hz = −3.01 LUFS, and so on) before claiming a gain.
 - **Test UI end to end** with a Playwright script against the dev server. Use a Watchmen PDF or a synthetic project from `tests/visual/scene.ts`.
 - **Never claim untested results.** Say "non testé" when a check could not be run, for example with no API key or no real GPU.

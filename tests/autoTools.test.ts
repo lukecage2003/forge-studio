@@ -34,6 +34,21 @@ describe('schémas posés par la voix', () => {
     expect(spokenVisuals(edit('Ici, cette autre Terre va disparaître demain matin.'))[0].diagram.items[1].label).toBe('L’autre Terre');
     expect(kinds('Two worlds collide in the dark sky tonight.', { lang: 'en' })).toEqual(['stars:collision:2']);
   });
+  it('le choc arrive sur le mot, même quand la scène commence plus tôt', () => {
+    const p = edit('Le vent se lève sur la plaine. Ce soir les deux planètes se heurtent dans le noir. Puis plus rien.'), hit = p.audio[0].words!.find((x) => x.w === 'heurtent')!.s;
+    for (const v of ownVisuals({ ...p, subject: 'recit' }).placed) expect(v.at + v.diagram.states![0].at).toBeCloseTo(hit, 1);
+    const out = layoutShots(ownVisuals({ ...p, subject: 'recit' }).project).find((t) => t.shot.diagram)!;
+    expect(out.start + out.shot.diagram!.states![0].at).toBeCloseTo(hit, 1); expect(out.shot.diagram!.states![0].focus).toBeUndefined();
+  });
+  it('un monde vient d’exploser et la voix dit que c’en était un autre : le nôtre tient, l’autre explose sur le mot', () => {
+    const say = 'Le vent se lève. Un rayon tombe et le monde entier est pulvérisé. Personne ne le savait, mais cette Terre venait d’un autre univers. Le vent retombe.';
+    const v = spokenVisuals(edit(say)); expect(v).toHaveLength(1);
+    expect(v[0].diagram.items.map((i) => i.label)).toEqual(['Notre Terre', 'L’autre Terre']); expect(v[0].diagram.states![0].focus).toBe(0);
+    const w = edit(say).audio[0].words!, on = w.find((x) => /^Terre/.test(x.w))!.s;
+    expect(v[0].at + v[0].diagram.states![0].at).toBeCloseTo(on, 1); expect(v[0].at).toBeLessThanOrEqual(on - 0.9);
+    // another universe alone, a planet that does not explode, or an explosion that is no world's: nothing
+    for (const t of ['Le vent se lève. Il vient d’un autre univers et il le sait.', 'La planète tourne. Elle vient d’un autre univers et elle le sait.', 'La voiture explose. Il vient d’un autre univers et il le sait.', 'La planète n’est pas pulvérisée. Elle vient d’un autre univers et elle le sait.']) expect(spokenVisuals(edit(t)), t).toEqual([]);
+  });
   it('une phrase qui pourrait seulement le vouloir dire ne reçoit rien', () => {
     for (const t of ['Tout le monde le percute dans la rue.', 'Le plus vieux jardin de la Terre a rouvert.', 'Un monde nouveau commence ce matin.', 'Les deux mondes ne se percutent pas.', 'Il adore Paris et Tokyo depuis toujours, comme son père.', 'Il se bat contre un homme seul.', 'Trois hommes changent le monde.', 'Il a été détruit par un autre homme.'])
       expect([t, kinds(t).filter((k) => k !== 'world:globe:2')]).toEqual([t, []]);
@@ -64,7 +79,7 @@ describe('schémas posés par la voix', () => {
     const byHand = { ...p, shots: p.shots.map((x) => ({ ...x, auto: undefined })) }; expect(withSpokenVisuals(byHand).project).toBe(byHand);
   });
   it('dits très vite, les deux mondes arrivent avec les mots qui les annoncent, depuis le début de leur phrase', () => {
-    const p = edit('Le vent se lève sur la plaine. Et dans le ciel, ils appellent ça une très rare rencontre, deux univers qui se percutent. Puis plus rien.');
+    const p = edit('Le vent se lève sur la plaine. Et dans le ciel, ils appellent ça une très rare rencontre, deux mondes qui se percutent. Puis plus rien.');
     p.audio[0].words = p.audio[0].words!.map((w) => ({ ...w, s: +(5 + (w.s - 5) * 0.6).toFixed(3), e: +(5 + (w.e - 5) * 0.6).toFixed(3) }));
     const w = p.audio[0].words!, v = ownVisuals({ ...p, subject: 'recit' }).placed;
     expect(v).toHaveLength(1); expect(v[0].at).toBe(w.find((x) => x.w === 'ils')!.s); expect(v[0].end - v[0].at).toBeGreaterThan(2);
@@ -73,7 +88,7 @@ describe('schémas posés par la voix', () => {
     const p = edit('Le vent se lève. Ce soir les deux planètes se heurtent dans le noir.'), seven = edit('Elle ouvre le livre. Sept planètes tournent autour du soleil.');
     expect(ownVisuals({ ...p, subject: 'recit' }).placed.map((v) => v.diagram.comp)).toEqual(['collision']); expect(ownVisuals({ ...p, subject: 'explication' }).placed).toHaveLength(1);
     expect(ownVisuals({ ...seven, subject: 'recit' }).project.shots.some((x) => x.diagram)).toBe(false); expect(ownVisuals({ ...seven, subject: 'explication' }).placed).toHaveLength(1);
-    expect(ownVisuals({ ...edit('Le vent se lève. Imagine deux univers qui se percutent, terre contre terre.'), subject: 'recit' }).placed[0].diagram.items.map((i) => i.label)).toEqual(['Terre', 'Terre']);
+    expect(ownVisuals({ ...edit('Le vent se lève. Imagine deux mondes qui se percutent, terre contre terre.'), subject: 'recit' }).placed[0].diagram.items.map((i) => i.label)).toEqual(['Terre', 'Terre']);
   });
 });
 

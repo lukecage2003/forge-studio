@@ -15,7 +15,7 @@ export const drawsVisual = (d: Diagram) => !!d.visual && !DIAGRAM_3D.includes(d.
 let fonts: Promise<void> | null = null;
 let ready = false;
 /** scenes that draw the real coastlines */
-const needsGeo = (d: Diagram) => d.kind === 'world' || (d.kind === 'stars' && d.comp === 'collision');
+const needsGeo = (d: Diagram) => d.kind === 'world' || (d.kind === 'stars' && (d.comp === 'collision' || d.items.some((x) => /^(terre|earth)/i.test(x.label))));
 export const vizReady = (d: Diagram) => ready && (!needsGeo(d) || !!geoNow());
 /** fonts of the visual systems, and the geography when a scene needs it */
 export async function ensureViz(shots: Shot[]): Promise<boolean> {

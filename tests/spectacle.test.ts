@@ -102,7 +102,7 @@ describe('rien de trop long, rien de coupé', () => {
   });
   it('« la cité des morts », un tombeau : la voix y résonne', () => {
     const heard = (text: string) => bare.shots.some((_, i) => i > 2 && withMoments(say({ ...bare, moments: 1 }, i, text)).shots[i].stage?.moment?.place === 'grotte');
-    expect(heard('deux gardiens marchent dans la cité des morts')).toBe(true); expect(heard('il entre seul dans le tombeau des rois')).toBe(true); expect(heard('il rentre chez lui par la grande route')).toBe(false);
+    expect(heard('deux gardiens marchent au fond de la cité des morts')).toBe(true); expect(heard('il entre seul dans le tombeau des rois')).toBe(true); expect(heard('il rentre chez lui par la grande route')).toBe(false);
   });
 });
 

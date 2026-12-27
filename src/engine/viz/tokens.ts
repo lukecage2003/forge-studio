@@ -74,8 +74,8 @@ export function visualFor(p: Pick<Project, 'art' | 'diagramStyle' | 'shots'>): V
   // one system for the whole video: the one already on screen, else the one of the art direction
   const used = p.shots.find((s) => s.diagram?.visual)?.diagram?.visual;
   if (used) return used;
-  if (p.art) return VISUAL_OF[p.art.base as StyleId] ?? 'editorial';
-  return p.diagramStyle === 'neon' ? 'cinema' : 'editorial';
+  // lit like a film unless the art direction chosen by hand asks for something else: what Forge draws must look real beside the art
+  return (p.art && VISUAL_OF[p.art.base as StyleId]) || 'cinema';
 }
 
 /* -------------------------------------------------------------- colour */

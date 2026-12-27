@@ -12,6 +12,8 @@ import { DIAGRAM_3D, type Diagram, type Project, type Rect } from '../types';
 import { getImage } from './media';
 import { EASE } from './motion';
 import { hashSeed, rng } from './rng';
+import { nebula } from './planet';
+import { mix } from './viz/tokens';
 
 type THREE = typeof THREE_NS;
 let T: THREE | null = null;
@@ -79,16 +81,45 @@ export function itemValues(d: Diagram): number[] {
   return d.items.map((_, i) => i + 1);
 }
 
-function build(project: Project, d: Diagram, aspect: number): Built {
+let glow: THREE_NS.Texture | null = null;
+/** a star is a point of light, round and soft, never a square */
+function glowTexture() {
+  if (glow) return glow;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d')!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, '#fff'); g.addColorStop(0.18, 'rgba(255,255,255,.85)'); g.addColorStop(0.45, 'rgba(255,255,255,.16)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return (glow = new T!.CanvasTexture(c));
+}
+let stone: THREE_NS.Texture | null = null;
+/** the relief of cut stone: grain, pits and the joints of the courses (seeded) */
+function stoneTexture() {
+  if (stone) return stone;
+  const n = 512, c = document.createElement('canvas'); c.width = c.height = n;
+  const x = c.getContext('2d')!, r = rng(4177); x.fillStyle = '#8c8c8c'; x.fillRect(0, 0, n, n);
+  for (let i = 0; i < 9000; i++) { const v = Math.round(90 + r() * 130), s = 0.6 + r() ** 6 * 16; x.fillStyle = `rgba(${v},${v},${v},${0.05 + 0.18 * r()})`; x.beginPath(); x.ellipse(r() * n, r() * n, s, s * (0.35 + 0.65 * r()), r() * 3.2, 0, Math.PI * 2); x.fill(); }
+  x.strokeStyle = 'rgba(16,16,16,.9)'; x.lineWidth = 5;
+  for (let k = 0; k < 4; k++) { const y = (k + 0.5) * n / 4; x.beginPath(); x.moveTo(0, y); for (let i = 1; i <= 16; i++) x.lineTo(i * n / 16, y + (r() - 0.5) * 3); x.stroke(); }
+  stone = new T!.CanvasTexture(c); stone.wrapS = stone.wrapT = T!.RepeatWrapping; stone.anisotropy = 8;
+  return stone;
+}
+
+function build(project: Project, d: Diagram, W: number, H: number): Built {
+  const aspect = W / H;
   const t = T!;
   const scene = new t.Scene();
   scene.background = new t.Color('#05060b');
+  // the same deep sky as the filmed planets (engine/planet)
+  const sky = d.kind === 'tiers' ? null : nebula(W, H, hashSeed(d.title + d.kind), ['#07080d', mix('#27476e', project.accent, 0.22), mix(project.accent, '#8a4a6a', 0.2)]);
+  if (sky) { const b = new t.CanvasTexture(sky); b.colorSpace = t.SRGBColorSpace; scene.background = b; }
   scene.fog = new t.FogExp2('#05060b', d.kind === 'cosmos' ? 0.035 : 0.02);
   const cam = new t.PerspectiveCamera(40, aspect, 0.1, 400);
-  scene.add(new t.AmbientLight('#ffffff', 1.6));
-  const key = new t.DirectionalLight(project.accent, 1.2);
-  key.position.set(4, 6, 8);
-  scene.add(key);
+  scene.add(new t.HemisphereLight('#aebfd6', '#0a0a0e', 0.35));
+  const key = new t.DirectionalLight('#fff1dc', 3.2);
+  key.position.set(-7, 9, 8);
+  const rim = new t.DirectionalLight(project.accent, 4.5);
+  rim.position.set(8, 5, -7);
+  scene.add(key, rim);
 
   // seeded starfield: same stars on every render
   const r = rng(hashSeed('stars' + d.kind));
@@ -97,15 +128,16 @@ function build(project: Project, d: Diagram, aspect: number): Built {
   for (let i = 0; i < N; i++) {
     const rad = 30 + r() * 120, th = r() * Math.PI * 2, ph = Math.acos(2 * r() - 1);
     pos[i * 3] = rad * Math.sin(ph) * Math.cos(th); pos[i * 3 + 1] = rad * Math.cos(ph); pos[i * 3 + 2] = rad * Math.sin(ph) * Math.sin(th);
-    const c = r() < 0.12 ? tint : new t.Color(0.75 + r() * 0.25, 0.8 + r() * 0.2, 1);
+    const c = (r() < 0.12 ? tint.clone().lerp(new t.Color('#fff'), 0.5) : new t.Color(0.75 + r() * 0.25, 0.8 + r() * 0.2, 1)).multiplyScalar(0.12 + 0.88 * r() ** 3);
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
   }
   const g = new t.BufferGeometry();
   g.setAttribute('position', new t.BufferAttribute(pos, 3));
   g.setAttribute('color', new t.BufferAttribute(col, 3));
-  const stars = new t.Points(g, new t.PointsMaterial({ size: 0.35, vertexColors: true, sizeAttenuation: true, fog: false }));
+  const stars = new t.Points(g, new t.PointsMaterial({ size: 0.75, map: glowTexture(), vertexColors: true, sizeAttenuation: true, fog: false, transparent: true, depthWrite: false, blending: t.AdditiveBlending }));
   scene.add(stars);
 
+  const relief = d.kind === 'tiers' ? stoneTexture() : null;
   const cards: THREE_NS.Object3D[] = [];
   const pillars: THREE_NS.Mesh[] = [];
   const n = Math.max(1, d.items.length);
@@ -141,7 +173,7 @@ function build(project: Project, d: Diagram, aspect: number): Built {
       // tiers: pillar height follows the value (log scale keeps huge gaps readable)
       const hgt = 0.6 + 7 * (Math.log1p(vals[i]) / Math.log1p(vmax));
       const x = (i - (n - 1) / 2) * 4.6;
-      const pil = new t.Mesh(new t.BoxGeometry(2.6, 1, 2.6), new t.MeshStandardMaterial({ color: '#1a1b24', emissive: project.accent, emissiveIntensity: 0.12 + 0.5 * (i / Math.max(1, n - 1)), roughness: 0.6 }));
+      const pil = new t.Mesh(new t.BoxGeometry(2.6, 1, 2.6), new t.MeshStandardMaterial({ color: mix('#6d7078', project.accent, 0.10 + 0.12 * (i / Math.max(1, n - 1))), roughness: 0.78, metalness: 0.08, ...pierre(relief!, hgt) }));
       pil.position.set(x, 0, 0);
       pil.userData = { h: hgt };
       scene.add(pil);
@@ -153,12 +185,19 @@ function build(project: Project, d: Diagram, aspect: number): Built {
     cards.push(grp);
   });
   if (d.kind === 'tiers') {
-    const floor = new t.GridHelper(80, 40, project.accent, '#262833');
-    (floor.material as THREE_NS.Material).transparent = true;
-    (floor.material as THREE_NS.Material).opacity = 0.35;
+    // a dark wet floor: the pillars show in it, upside down and dimmed by the water
+    for (const p of [...pillars]) { const m = p.clone(); m.userData = { h: p.userData.h, under: true }; scene.add(m); pillars.push(m); }
+    const floor = new t.Mesh(new t.PlaneGeometry(240, 240), new t.MeshStandardMaterial({ color: '#0a0b10', roughness: 0.35, metalness: 0.2, transparent: true, opacity: 0.86, depthWrite: false }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = 0.002; floor.renderOrder = -1;
     scene.add(floor);
   }
   return { key: '', scene, cam, cards, stars, pillars };
+}
+
+/** the stone keeps its scale whatever the height of the pillar */
+function pierre(tex: THREE_NS.Texture, h: number) {
+  const m = tex.clone(); m.repeat.set(1, h / 2.6); m.needsUpdate = true;
+  return { map: m, bumpMap: m, bumpScale: 5 };
 }
 
 function sceneKey(d: Diagram, W: number, H: number, accent: string) {
@@ -208,10 +247,11 @@ function animate(b: Built, d: Diagram, local: number, dur: number) {
     b.cards.forEach((c, i) => { c.rotation.z = Math.sin(local * 0.3 + i * 1.7) * 0.05; });
   } else {
     // tiers: pillars rise one after another, then the camera climbs to the top
-    b.pillars.forEach((pl, i) => {
-      const rise = EASE.enter(Math.min(1, Math.max(0, (local - 0.3 - i * 0.35) / 0.9)));
+    b.pillars.forEach((pl, k) => {
+      const i = k % n, rise = EASE.enter(Math.min(1, Math.max(0, (local - 0.3 - i * 0.35) / 0.9)));
       const h = Math.max(0.001, pl.userData.h * rise);
-      pl.scale.y = h; pl.position.y = h / 2;
+      pl.scale.y = h; pl.position.y = pl.userData.under ? -h / 2 : h / 2;
+      if (pl.userData.under) return;
       const card = b.cards[i];
       card.position.y = h + 2.7;
       card.visible = rise > 0.02;
@@ -260,7 +300,7 @@ export function draw3D(ctx: CanvasRenderingContext2D, project: Project, d: Diagr
     const key = sceneKey(d, W, H, project.accent);
     if (!built || built.key !== key) {
       built?.scene.traverse((o) => { const m = o as THREE_NS.Mesh; m.geometry?.dispose?.(); });
-      built = build(project, d, W / H);
+      built = build(project, d, W, H);
       built.key = key;
     }
     animate(built, d, local, dur);
