@@ -425,6 +425,14 @@ export interface Project {
   effects?: 'simple' | 'riches';
   /** episode number in a series (series mode): numbered titles and publication text */
   episode?: number;
+  /** the comment this video answers, shown while the first sentence is said (engine/notices) */
+  reply?: { text: string; who?: string };
+  /** where the end of the story is told: from a shot to another (absent: to the end), with a warning on screen (engine/notices) */
+  spoiler?: { from: string; to?: string };
+  /** the same words in the other language, under the subtitles (engine/twoLangs) */
+  twoLangs?: import('./engine/twoLangs').TwoLangs;
+  /** taken from a longer video: its name */
+  short?: { of: string; title?: string };
   /** the project of the episode before this one */
   previous?: string;
   /** the last episode told again in front of this one (engine/recap): its seconds, where it comes from, the pages it brought */

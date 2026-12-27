@@ -355,6 +355,17 @@ export async function renderEpisodes(): Promise<Record<string, string>> {
     stage: { treat: 'case', plain: true, aim: rect, ...(i === 2 ? { moment: { kind: 'souvenir', at: 0.4, memory: 'e0', own: true } } : {}) }, ...(i === 3 ? { back: 0 } : {}) })) } as unknown as Project;
   const c = sheet(W, H), x = c.getContext('2d')!, r = createRenderer(W, H), shoot = (name: string, t: number) => { r.draw(x, p, t); out[name] = c.toDataURL('image/png'); };
   shoot('souvenir-vient', 6.4 + 0.12); shoot('souvenir-la', 6.4 + RECALL_TIME / 2); shoot('boucle-part', 12 - 0.75); shoot('boucle-fin', 12 - 0.001); shoot('boucle-debut', 0);
+  /* what is said to the viewers: a comment answered, the spoiler sign, two languages, the slides of the carousel (engine/notices, twoLangs, carousel) */
+  const text = ['Il y a dix ans cinq gardiens se sont réunis en secret.', 'Leur refuge est un pays caché au bout de la carte.', 'Et toi, tu sauves qui ?'], words: { w: string; s: number; e: number }[] = []; let at = 0.2;
+  for (const l of text) { for (const w of l.split(' ')) { words.push({ w, s: +at.toFixed(2), e: +(at + 0.28).toFixed(2) }); at += 0.32; } at += 0.35; }
+  let k = 0; const lines = text.map((l, i) => { const mine = words.slice(k, (k += l.split(' ').length)); return { id: 'l' + i, s: mine[0].s, e: mine.at(-1)!.e, text: l, words: mine }; });
+  const told = { ...p, loopEnd: undefined, shots: p.shots.map((s) => ({ ...s, back: undefined, stage: { ...s.stage!, moment: undefined } })), subtitles: lines, audio: [{ id: 'v', kind: 'voice', mediaId: 'none', name: 'v', start: 0, offset: 0, duration: 12, sourceDuration: 12, volume: 1, fadeIn: 0, fadeOut: 0, words }] } as unknown as Project;
+  const say = (name: string, q: Project, t: number) => { createRenderer(W, H).draw(x, q, t); out[name] = c.toDataURL('image/png'); };
+  say('reponse-commentaire', { ...told, reply: { text: 'Et si le héros avait refusé ?', who: '@un_abonne' } }, 1.2);
+  say('spoiler', { ...told, spoiler: { from: 'e2' } }, 6.7);
+  say('deux-langues', { ...told, twoLangs: { lang: 'en', lines: [{ of: text[0], text: 'Ten years ago, five guardians met in secret.' }, { of: text[1], text: 'Their refuge is a hidden country at the edge of the map.' }, { of: text[2], text: 'And you, who do you save?' }] } }, 5);
+  const [{ carouselOf }, { drawSlide }] = await Promise.all([import('../../src/engine/carousel'), import('../../src/lib/carousel')]), slides = carouselOf(told, 4);
+  for (const [name, s] of [['debut', slides[0]], ['histoire', slides[1]], ['fin', slides.at(-1)!]] as const) { const d = sheet(W, H); drawSlide(d.getContext('2d', { willReadFrequently: true })!, told, s, W, H); out['carrousel-' + name] = d.toDataURL('image/png'); }
   return out;
 }
 

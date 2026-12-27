@@ -106,6 +106,7 @@ jobs:
           node tests/e2e/overlays.e2e.cjs
           node tests/e2e/prompter.e2e.cjs
           node tests/e2e/publish.e2e.cjs
+          node tests/e2e/viewers.e2e.cjs
           node tests/e2e/atelier.e2e.cjs
           node tests/e2e/menus.e2e.cjs
           node tests/e2e/phone.e2e.cjs

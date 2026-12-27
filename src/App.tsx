@@ -11,6 +11,8 @@ const AutoModal = lazy(() => import('./components/AutoModal').then((m) => ({ def
 const SettingsModal = lazy(() => import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })));
 import { CommandPalette } from './components/CommandPalette';
 const ChannelModal = lazy(() => import('./components/ChannelModal').then((m) => ({ default: m.ChannelModal })));
+const CalendarModal = lazy(() => import('./components/CalendarModal').then((m) => ({ default: m.CalendarModal })));
+const TwoLangsModal = lazy(() => import('./components/TwoLangsModal').then((m) => ({ default: m.TwoLangsModal })));
 const ScriptModal = lazy(() => import('./components/ScriptModal').then((m) => ({ default: m.ScriptModal })));
 const TwoCutsModal = lazy(() => import('./components/TwoCutsModal').then((m) => ({ default: m.TwoCutsModal })));
 const TakesModal = lazy(() => import('./components/TakesModal').then((m) => ({ default: m.TakesModal })));
@@ -36,6 +38,8 @@ const LiveLog = lazy(() => import('./components/LiveModal').then((m) => ({ defau
 import { RushEditor } from './components/RushEditor';
 import { analysisOf } from './rush';
 import { Working } from './components/NeuralOrb';
+import { AskModal } from './components/AskModal';
+import { EarPill } from './components/EarPill';
 import { Toasts, toast } from './components/Toast';
 import { StaleVersion } from './components/StaleVersion';
 import { installStaleHandlers } from './lib/staleVersion';
@@ -68,6 +72,8 @@ export default function App() {
   const paletteOpen = useStore((s) => s.ui.paletteOpen);
   const keysOpen = useStore((s) => !!s.ui.keysOpen);
   const channelOpen = useStore((s) => s.ui.channelOpen);
+  const langsOpen = useStore((s) => s.ui.langsOpen);
+  const calendarOpen = useStore((s) => s.ui.calendarOpen);
   const scriptOpen = useStore((s) => !!s.ui.scriptOpen);
   const aiOpen = useStore((s) => !!s.ui.aiOpen);
   const assistantOpen = useStore((s) => !!s.ui.assistantOpen);
@@ -144,7 +150,7 @@ export default function App() {
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, select, [contenteditable]')) return;
       const { ui, project } = getState();
-      if (ui.exportOpen || ui.autoOpen || ui.settingsOpen || ui.paletteOpen || ui.keysOpen || ui.channelOpen || ui.scriptOpen || ui.aiOpen || ui.assistantOpen || ui.claudeOpen || ui.phoneOpen || ui.libraryOpen || ui.watchOpen || ui.sceneOpen || ui.takesOpen || ui.twoCuts !== undefined || ui.liveOpen || ui.reviewOpen || ui.projectsOpen || ui.storyboardOpen || ui.mediaOpen || ui.recordOpen || ui.batchOpen || ui.publishOpen) return;
+      if (ui.exportOpen || ui.autoOpen || ui.settingsOpen || ui.paletteOpen || ui.keysOpen || ui.channelOpen || ui.langsOpen || ui.calendarOpen || ui.scriptOpen || ui.aiOpen || ui.assistantOpen || ui.claudeOpen || ui.phoneOpen || ui.libraryOpen || ui.watchOpen || ui.sceneOpen || ui.takesOpen || ui.twoCuts !== undefined || ui.liveOpen || ui.reviewOpen || ui.projectsOpen || ui.storyboardOpen || ui.mediaOpen || ui.recordOpen || ui.batchOpen || ui.publishOpen) return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setUI({ paletteOpen: true }); return; }
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
@@ -240,6 +246,8 @@ export default function App() {
       {settingsOpen && <ErrorBoundary area="fenêtre"><SettingsModal /></ErrorBoundary>}
       {paletteOpen && <CommandPalette onClose={() => setUI({ paletteOpen: false })} />}
       {keysOpen && <ShortcutSheet onClose={() => setUI({ keysOpen: false })} />}
+      {calendarOpen && <ErrorBoundary area="fenêtre"><CalendarModal /></ErrorBoundary>}
+      {langsOpen && <ErrorBoundary area="fenêtre"><TwoLangsModal /></ErrorBoundary>}
       {channelOpen && <ErrorBoundary area="fenêtre"><ChannelModal /></ErrorBoundary>}
       {scriptOpen && <ErrorBoundary area="fenêtre"><ScriptModal /></ErrorBoundary>}
       {aiOpen && <ErrorBoundary area="fenêtre"><AiCenter /></ErrorBoundary>}
@@ -270,6 +278,8 @@ export default function App() {
           <div><Upload size={36} /><strong>Dépose tes fichiers</strong><span>Ta voix (audio) + tes planches (PDF, CBZ, CBR, images) : le montage se fait tout seul</span></div>
         </div>
       )}
+      <EarPill />
+      <AskModal />
       <Toasts />
       <StaleVersion />
       <TwoTabs />

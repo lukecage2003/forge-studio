@@ -6,6 +6,7 @@ import {
   addCine, addDiagram, addFx, addSound, addTitleCard, analyzeComics, aiRecut, classifyWithGoogle, clearPage, confirmMatch, deleteSelection, describePanels, duplicateShot, importAudioFiles,
   mergeWithNext, movePanel, moveShot, overlaySelectedPanel, patchFx, patchOverlay, redetect, redetectClassic, removePage, researchComics, setCameraMode, setOverlaySound,
   setPageKind, splitAtPlayhead, splitPanel, swapAlternative, togglePageLock, enlargePages, flattenPage, originalPage, photoPage, togglePageSkip, trimToPlayhead, wholePage,
+  toggleSpoiler, endSpoilerAt,
 } from '../actions';
 import { TRANSITION } from '../engine/effects';
 import { MIX_FR, type MixKind } from '../engine/mix';
@@ -136,6 +137,7 @@ export function shotMenu(id: string): MenuItem[] {
     '-',
     !!s.match?.altPanels?.length && { label: 'Essayer une autre case', title: 'La prochaine case proposée pour cette phrase', run: swapAlternative },
     !!s.match?.heard && { label: `Voix du personnage${speakerOf(s) ? ` (${speakerOf(s)})` : ''}`, title: 'Quand ta voix lit cette bulle', items: castItems(p, s) },
+    { label: 'Spoiler', items: [{ label: 'Le spoiler commence ici', checked: p.spoiler?.from === id, run: () => void toggleSpoiler(id) }, !!p.spoiler && { label: 'On peut reprendre ici', checked: p.spoiler.to === id, run: () => endSpoilerAt(id) }, !!p.spoiler && { label: 'Enlever l’avertissement', run: () => void toggleSpoiler() }].filter((q) => !!q) as MenuItem[] },
     !!p.staging && !p.aroll && { label: 'Deux montages de ce passage…', title: 'Le tien et un autre, côte à côte, sur la même voix : tu gardes le meilleur', run: () => setUI({ twoCuts: at.start + 0.05 }) },
     !!s.match && s.match.conf < 0.5 && { label: 'C’est la bonne case', run: () => confirmMatch(id) },
     ...(s.pageId ? [

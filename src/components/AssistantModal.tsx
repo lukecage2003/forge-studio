@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { MessageSquareText, X, Loader2, Check, Lightbulb, Send, Play, Wand2 } from 'lucide-react';
+import { MessageSquareText, Mic, X, Loader2, Check, Lightbulb, Send, Play, Wand2 } from 'lucide-react';
 import { getState, useStore, setUI, update } from '../store';
 import { aiReady, applyAll, applyProposal, checkAfter, describe, message, placeOf, reply, type ChatMsg } from '../lib/assistant';
 import { noteVerdict } from '../lib/verdicts';
@@ -58,6 +58,7 @@ export function AssistantModal() {
         {!msgs.length && <div className="chips">{QUICK.map((q) => <button key={q} className="chip" disabled={busy} onClick={() => void ask(q)}>{q}</button>)}</div>}
         <div className="key-row">
           <input ref={box} autoFocus className="input" value={cmd} placeholder="Ta demande…" onChange={(e) => setCmd(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void ask(cmd)} aria-label="Demande à l’assistant" />
+          <button className="btn" title="Corriger le montage à la voix" aria-label="Corriger le montage à la voix" onClick={() => { close(); void import('../lib/voiceOrders').then((m) => m.startEar()); }}><Mic size={15} /></button>
           <button className="btn primary" onClick={() => void ask(cmd)} disabled={busy || !cmd.trim()} aria-label="Envoyer">{busy ? <Loader2 size={15} className="spin" /> : <Send size={15} />}</button>
         </div>
         {!smart && <p className="help">Il répond ici sans internet, en lisant ton projet. Pour discuter librement du script : <button className="link-btn" onClick={() => { close(); setUI({ aiOpen: true }); }}>activer une IA gratuite</button> (sur ta carte graphique ou en ligne).</p>}

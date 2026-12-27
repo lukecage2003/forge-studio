@@ -1,5 +1,7 @@
 import './tel.css';
 import { joinRoom } from '@trystero-p2p/nostr';
+import { makeDeck } from './deck';
+import type { PanelCard } from '../engine/swipe';
 import { meeting, readAddress, type Film, type PhoneNews } from '../engine/phoneLink';
 
 /**
@@ -31,6 +33,13 @@ for (const [id, label] of LOOKS) { const b = el('button', '', label); b.type = '
 }
 frame.append(video, over); stage.append(frame, play); root.dataset.look = 'tiktok'; mark.type = 'button'; root.append(stage, card, looks, mark); looks.hidden = mark.hidden = true;
 
+/** the panels to check: offered while the film is being made, and again when it is stopped */
+let answer: (v: { id: string; ok: boolean; back?: boolean }) => void = () => {};
+const sort = el('button', 'sort'); sort.type = 'button'; sort.hidden = true; root.append(sort);
+const offer = () => { sort.hidden = !deck.left || deck.shown || (!!video.src && !video.paused); sort.classList.toggle('film', !!video.src); sort.textContent = `Valider les cases (${deck.left})`; };
+const deck = makeDeck(root, (v) => answer(v), () => offer());
+sort.onclick = () => { video.pause(); deck.open(() => { offer(); if (video.src) start(); }); offer(); };
+
 const say = (t: string, x?: number) => { text.textContent = t; bar.hidden = x == null; if (x != null) fill.style.width = `${Math.round(x * 100)}%`; card.hidden = false; root.dataset.busy = video.src ? 'fin' : 'plein'; };
 const quiet = () => { card.hidden = true; delete root.dataset.busy; };
 
@@ -40,7 +49,7 @@ addEventListener('resize', fit); video.onloadedmetadata = fit;
 video.ontimeupdate = () => { line.style.setProperty('--x', String(video.duration ? video.currentTime / video.duration : 0)); };
 // the choice of the application only shows on a stopped film: nothing of Forge covers it while it plays
 let tall = false, /** the computer listens: a moment can be noted */ linkedUp = false;
-video.onplay = () => { play.hidden = looks.hidden = mark.hidden = true; }; video.onpause = () => { play.hidden = false; looks.hidden = !tall; mark.hidden = !linkedUp; };
+video.onplay = () => { play.hidden = looks.hidden = mark.hidden = true; offer(); }; video.onpause = () => { play.hidden = false; looks.hidden = !tall; mark.hidden = !linkedUp; offer(); };
 video.onerror = () => say('Ce téléphone ne sait pas lire cette vidéo. Mets-le à jour, ou essaie avec un autre navigateur.');
 const start = () => { void video.play().catch(() => { play.hidden = false; }); };
 stage.onclick = () => {
@@ -60,10 +69,12 @@ const link = readAddress(location.hash, location.hostname);
 if (!link) say('Ce lien n’est pas complet. Scanne de nouveau le code affiché par Forge sur ton ordinateur.');
 else {
   say('Je cherche ton ordinateur…'); void light();
-  const room = joinRoom(meeting(link), link.room), news = room.makeAction<{ step: string; x: number; note?: string }>('etat'), film = room.makeAction<Blob>('film'), note = room.makeAction<{ t: number; seconds: number }>('revoir');
+  const room = joinRoom(meeting(link), link.room), news = room.makeAction<{ step: string; x: number; note?: string }>('etat'), film = room.makeAction<Blob>('film'), note = room.makeAction<{ t: number; seconds: number }>('revoir'), panel = room.makeAction<Blob>('case'), verdict = room.makeAction<{ id: string; ok: boolean; back?: boolean }>('avis');
+  answer = (v) => void verdict.send(v).catch(() => {});
+  panel.onMessage((data, { metadata }) => { const c = metadata as unknown as PanelCard; deck.add(c, new Blob([data as unknown as BlobPart], { type: 'image/jpeg' })); offer(); });
   let linked = false, url = '';
   const slow = window.setTimeout(() => { if (!linked) say('Je ne trouve pas ton ordinateur. Laisse la fenêtre du code ouverte dans Forge, et mets le téléphone sur le même Wi-Fi.'); }, 25_000);
-  room.onUserJoin(() => { linked = linkedUp = true; clearTimeout(slow); if (!video.src) say('Relié à Forge.'); });
+  room.onUserJoin(() => { linked = linkedUp = true; deck.clear(); clearTimeout(slow); if (!video.src) say('Relié à Forge.'); });
   room.onUserLeave(() => { linked = linkedUp = false; mark.hidden = true; if (video.src) quiet(); else say('Forge s’est fermé. Rouvre la fenêtre du code sur ton ordinateur.'); });
   news.onMessage((n) => {
     const s = n as unknown as PhoneNews;
@@ -80,6 +91,8 @@ else {
     who.textContent = f.who ? (f.who.startsWith('@') ? f.who : `@${f.who}`) : '@ta_chaine'; name.textContent = f.name;
     // a wide film is not shown under these buttons
     tall = f.format === '9:16'; root.toggleAttribute('data-wide', !tall);
-    video.src = url; quiet(); play.hidden = false; looks.hidden = !tall; mark.hidden = !linkedUp; start();
+    video.src = url; quiet(); deck.film = true; play.hidden = false; looks.hidden = !tall; mark.hidden = !linkedUp;
+    // the panels being checked are not interrupted: the film waits behind
+    if (!deck.shown) start();
   });
 }

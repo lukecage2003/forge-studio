@@ -4,6 +4,7 @@ import type { Project } from '../types';
 import { comicNames } from './lexicon';
 import { PLATFORMS, type PlatformId } from './delivery';
 import { langOf, tr } from './lang';
+import { mmss, spoilerSpan } from './notices';
 
 /**
  * PUBLICATION KIT — the text that goes with the video on each platform,
@@ -57,12 +58,15 @@ export function buildPost(p: Project, id: PlatformId): Post {
   const en = langOf(p) === 'en';
   const base0 = words(p.name && !/^nouveau projet|sans titre/i.test(p.name) ? p.name : hook || series[0] || tr(p, 'fallbackTitle'));
   // two parts: the number goes in the text (never on screen), once
-  const base = p.part ? `${base0.replace(/\s*\((partie|part) \d\/2\)$/i, '')} (${en ? 'part' : 'partie'} ${p.part.n}/2)` : base0;
+  const base = p.short?.title ? p.short.title : p.part ? `${base0.replace(/\s*\((partie|part) \d\/2\)$/i, '')} (${en ? 'part' : 'partie'} ${p.part.n}/2)` : base0;
   // series mode: the episode number is in the title (once)
   const title = (p.episode && !/(é|e)pisode\s*\d+/i.test(base) ? `${base} — ${tr(p, 'episode')} ${p.episode}` : base).slice(0, id === 'shorts' ? 100 : 150);
-  sources.push(p.name ? 'titre : nom du projet' : hook ? 'titre : première phrase du script' : 'titre : série importée');
+  sources.push(p.short?.title ? 'titre : une phrase de ce passage' : p.name ? 'titre : nom du projet' : hook ? 'titre : première phrase du script' : 'titre : série importée');
   const lines = [hook, series.length ? `📚 ${series.slice(0, 2).join(' · ')}` : '', names.length ? `${tr(p, 'featuring')} : ${names.slice(0, 4).join(', ')}.`.replace(' : ', langOf(p) === 'en' ? ': ' : ' : ') : ''].filter(Boolean);
   if (p.part) lines.push(p.part.n === 1 ? (en ? 'Part 2 is on my profile 👀' : 'La partie 2 est sur mon profil 👀') : (en ? 'Missed part 1? It’s on my profile.' : 'Tu as raté la partie 1 ? Elle est sur mon profil.'));
+  if (p.short) lines.push(en ? 'The full video is on my channel.' : 'La vidéo complète est sur ma chaîne.');
+  if (p.reply?.text.trim()) { lines.unshift(en ? `Reply${p.reply.who?.trim() ? ` to ${p.reply.who.trim()}` : ''}: “${p.reply.text.trim()}”` : `Réponse${p.reply.who?.trim() ? ` à ${p.reply.who.trim()}` : ''} : « ${p.reply.text.trim()} »`); sources.push('réponse : le commentaire que tu as collé'); }
+  const spoil = spoilerSpan(p); if (spoil) { lines.unshift(spoil.end ? (en ? `⚠️ Spoilers from ${mmss(spoil.s)}` : `⚠️ Spoilers à partir de ${mmss(spoil.s)}`) : en ? `⚠️ Spoilers from ${mmss(spoil.s)} to ${mmss(Math.ceil(spoil.e))}` : `⚠️ Spoilers de ${mmss(spoil.s)} à ${mmss(Math.ceil(spoil.e))}`); sources.push('spoilers : le passage que tu as marqué'); }
   if (hook) sources.push('description : accroche du script');
   if (series.length) sources.push(`série : nom des fichiers importés (${series[0]})`);
   if (names.length) sources.push(`noms cités : trouvés dans le script et les cases (${names.slice(0, 3).join(', ')})`);

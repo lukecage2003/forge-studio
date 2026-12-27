@@ -9,7 +9,7 @@ import type { Rect } from '../types';
 import { clamp } from '../lib/util';
 
 /** something the words must not hide, in screen pixels at one instant */
-export interface Hazard extends Rect { kind: 'text' | 'face' | 'body' }
+export interface Hazard extends Rect { kind: 'text' | 'face' | 'body'; /** seen for a moment only: counts for less (0..1) */ brief?: number }
 export interface CapItem {
   /** shot on screen: inside one shot the place holds */
   run: string;
@@ -56,7 +56,7 @@ export function hides(b: Rect, seen: Hazard[][]): { text: number; face: number; 
     for (const r of hs) {
       const o = meet(b, r);
       if (!o) continue;
-      const share = Math.max(o / area, 0.8 * (o / Math.max(1, r.w * r.h)));
+      const share = Math.max(o / area, 0.8 * (o / Math.max(1, r.w * r.h))) * (r.brief ?? 1);
       if (r.kind === 'face') f = Math.max(f, share); else if (r.kind === 'body') c = Math.max(c, o / area); else t += share;
     }
     text = Math.max(text, Math.min(1, t)); face = Math.max(face, Math.min(1, f)); body = Math.max(body, c);
