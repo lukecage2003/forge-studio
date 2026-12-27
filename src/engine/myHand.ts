@@ -197,15 +197,15 @@ export function readSheet(img: CanvasImageSource, W: number, H: number): Glyph[]
 }
 
 let face: FontFace | null = null;
-async function use(file: Uint8Array) { const f = new FontFace(HAND_FONT, file as Uint8Array<ArrayBuffer>); await f.load(); if (face) document.fonts.delete(face); document.fonts.add(f); face = f; HAND_TURN.n++; }
+async function setFace(file: Uint8Array) { const f = new FontFace(HAND_FONT, file as Uint8Array<ArrayBuffer>); await f.load(); if (face) document.fonts.delete(face); document.fonts.add(f); face = f; HAND_TURN.n++; }
 /** the font kept in this browser, ready to be drawn with; false when there is none */
 export async function loadHand(): Promise<boolean> {
   if (face) return true;
-  try { const t = localStorage.getItem(KEY); if (!t) return false; await use(Uint8Array.from(atob(t), (c) => c.charCodeAt(0))); return true; } catch { return false; }
+  try { const t = localStorage.getItem(KEY); if (!t) return false; await setFace(Uint8Array.from(atob(t), (c) => c.charCodeAt(0))); return true; } catch { return false; }
 }
 /** the letters made into the font of this browser: how many, and those that are missing */
 export async function keepHand(list: Glyph[]): Promise<{ n: number; missing: string[] }> {
-  const file = writeFont(withAccents(list)); await use(file);
+  const file = writeFont(withAccents(list)); await setFace(file);
   let t = ''; for (let i = 0; i < file.length; i += 32768) t += String.fromCharCode(...file.subarray(i, i + 32768));
   localStorage.setItem(KEY, btoa(t));
   return { n: list.length, missing: LETTERS.filter((l) => !list.some((g) => g.ch === l)) };
