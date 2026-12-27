@@ -25,7 +25,8 @@ const check = (ok, what) => { console.log(`${ok ? '✓' : '✗'} ${what}  [${((D
   await add('un globe ou un planisphère');
   check(await d('(d) => d.kind === "world" && d.items.length === 3 && d.items.every((i) => i.lat != null)'), 'globe ajouté, avec de vrais lieux');
   check(await p.locator('.viz-pick').count() === 4, 'quatre styles proposés, dessinés avec la scène');
-  await p.locator('.viz-check').waitFor({ timeout: 20000 });
+  // without a graphics card the first globe is painted by the processor: many seconds on a test machine
+  await p.locator('.viz-check').waitFor({ timeout: 60000 });
   check(/Lisible|réserves/.test(await p.locator('.viz-check').innerText()), 'la scène de départ passe le contrôle de lisibilité');
   const place = p.locator('.dia-item input').first(); await place.fill('Nairobi');
   check(await d('(d) => Math.abs(d.items[0].lat + 1.3) < 1 && Math.abs(d.items[0].lon - 36.8) < 1'), 'un lieu écrit est placé à ses coordonnées');

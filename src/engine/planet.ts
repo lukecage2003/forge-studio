@@ -78,9 +78,14 @@ void main(){
   // clouds: streets bent by the wind, thicker near the poles and the equator
   vec3 w=vec3(fbm(s*2.2,5),fbm(s*2.2+9.,5),fbm(s*2.2+21.,5))-.5;
   float band=.55+.45*cos(la*6.);
-  cl=smoothstep(.49,.76,fbm(s*vec3(2.6,4.2,2.6)+w*2.6,8)+.09*band-.02)*(.65+.35*fbm(s*22.,4)*1.6);
+  // with the photographs nothing of the computed Earth is seen: it is not computed (half the time saved without a graphics card)
+  bool filmed=kind==0&&photo>.5;
+  if(!filmed) cl=smoothstep(.49,.76,fbm(s*vec3(2.6,4.2,2.6)+w*2.6,8)+.09*band-.02)*(.65+.35*fbm(s*22.,4)*1.6);
   float vein=ridge(s*3.1+w*1.4,6); lava=pow(smoothstep(.70,.93,vein),1.6);
-  if(kind==0){
+  if(filmed){
+    vec2 q=vec2(uv.x,1.-uv.y); vec3 d=textureLod(day,q,0.).rgb; float r=textureLod(high,q,0.).r, l=dot(d,vec3(.3,.6,.1)), on=smoothstep(.40,.60,coast(p)); water=1.-on;
+    col=pow(d,vec3(2.2)); col=mix(col*vec3(.50,.78,.95)+vec3(.002,.011,.030),col*1.12,on); h=on*(.16+.95*sqrt(r)*.8+.10*l+.05*fbm(p*60.,4)); cl=weather(p,water); town=textureLod(towns,q,0.).r*1.25;
+  } else if(kind==0){
     vec3 j=p+(vec3(fbm(p*22.,5),fbm(p*22.+7.,5),fbm(p*22.+13.,5))-.47)*.030; j=normalize(j);
     float g=coast(j); float on=smoothstep(.44,.56,g); water=1.-on;
     vec3 pw=p+(vec3(fbm(p*4.,5),fbm(p*4.+8.,5),fbm(p*4.+16.,5))-.5)*.5; float mt=ridge(pw*6.5+3.,8)*smoothstep(.36,.60,fbm(p*4.6+70.,5)), wet=fbm(p*3.1+31.,6); float a=abs(la)*180./PI;
@@ -95,8 +100,6 @@ void main(){
     h=on*(.20+.55*pow(mt,2.)+.22*fbm(p*26.,6))*(1.-.3*ice);
     float cities=pow(vn(p*95.),5.)*1.5+pow(vn(p*230.),7.)*2.6; town=on*(1.-ice)*(1.-dry*.8)*cities*smoothstep(.42,.62,fbm(p*6.5+50.,5));
     town*=.35+1.3*smoothstep(.9,.5,g);
-    if(photo>.5){ vec2 q=vec2(uv.x,1.-uv.y); vec3 d=textureLod(day,q,0.).rgb; float r=textureLod(high,q,0.).r, l=dot(d,vec3(.3,.6,.1)); on=smoothstep(.40,.60,coast(p)); water=1.-on;
-      col=pow(d,vec3(2.2)); col=mix(col*vec3(.50,.78,.95)+vec3(.002,.011,.030),col*1.12,on); h=on*(.16+.95*sqrt(r)*.8+.10*l+.05*fbm(p*60.,4)); cl=weather(p,water); town=textureLod(towns,q,0.).r*1.25; }
   } else if(kind==1){
     float t=la*7.+w.x*2.4+fbm(vec3(p.x*2.,p.y*16.,p.z*2.)+seed,6)*3.2; float b=.5+.5*sin(t*1.7), b2=.5+.5*sin(t*4.1+2.);
     col=mix(c0,c1,b); col=mix(col,c2,b2*.55*fbm(s*vec3(5.,26.,5.)+w*4.,6)*1.7);
