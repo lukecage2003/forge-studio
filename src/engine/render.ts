@@ -22,6 +22,7 @@ import { personMask } from './segment';
 import { faceAt } from './faces';
 import { layersFor, softOf, type Layers } from './layers';
 import { pinsOf, reliefAt } from './relief';
+import { aliveFor, drawAlive } from './aliveShot';
 import { deepFor, drawDeep, orbit } from './deep';
 import { emphasisAt } from './emphasis';
 import { brandOf, drawChapter, drawEndScreen, drawIntro, groundOf } from './brand';
@@ -2805,9 +2806,9 @@ export function createRenderer(W: number, H: number): Renderer {
         const onPage = (c: Ctx, draw: () => void) => { c.save(); c.translate(W / 2, H / 2); c.scale(kk1, kk1); c.translate(-view.cx, -view.cy); draw(); c.restore(); };
         const inked = mo?.ink !== undefined && now >= mo.ink, tint1 = groundOf(project).tint;
         if (inked) { onGround(); onPage(ctx, () => drawInk(ctx, card1, U1 / kk1, now - mo!.ink!, shot.duration - local, tint1, shot.id)); }
-        const pg0 = project.pages.find((g) => g.id === shot.pageId), deep = mo?.kind === 'relief' ? deepFor(project, shot) : null;
+        const pg0 = project.pages.find((g) => g.id === shot.pageId), deep = mo?.kind === 'relief' ? deepFor(project, shot) : null, lives = mo?.kind === 'vit' ? aliveFor(project, shot) : null;
         const act = acts && acts.f && acts.since > 0 ? acts : undefined, words = act && (mo!.kind === 'mot' || mo!.kind === 'mot3d'), hollow = act && (mo!.kind === 'sort' || words);
-        const inside: PanelOpts['inside'] = hollow ? { L: act!.L, rect: act!.r } : act && mo!.kind === 'trainee' ? { L: act.L, rect: act.r, figure: true, between: (c) => drawTrail(c, act.L, act.r, card1, trailSide(project, shot, act.f!, act.r), act.since, ONE, tint1) } : deep ? { rect: shot.rect, between: (c) => drawDeep(c, deep, shot.rect, orbit(p, hashSeed(shot.id) % 2 ? 1 : -1)) } : mo?.air ? { rect: clipR, between: (c) => drawAir(c, mo.air!, card1, U1 / kk1, clock, clamp(now / 0.5, 0, 1), shot.id) } : undefined;
+        const inside: PanelOpts['inside'] = hollow ? { L: act!.L, rect: act!.r } : act && mo!.kind === 'trainee' ? { L: act.L, rect: act.r, figure: true, between: (c) => drawTrail(c, act.L, act.r, card1, trailSide(project, shot, act.f!, act.r), act.since, ONE, tint1) } : lives ? { rect: shot.rect, between: (c) => drawAlive(c, shot, lives, now, card1, kk1) } : deep ? { rect: shot.rect, between: (c) => drawDeep(c, deep, shot.rect, orbit(p, hashSeed(shot.id) % 2 ? 1 : -1)) } : mo?.air ? { rect: clipR, between: (c) => drawAir(c, mo.air!, card1, U1 / kk1, clock, clamp(now / 0.5, 0, 1), shot.id) } : undefined;
         // the edges of the card close in behind the figure, which stays where it is drawn
         const leap = hollow && !words ? leapOf(card1, act!.r, { x: view.cx - view.vw / 2, y: view.cy - H / kk1 / 2, w: view.vw, h: H / kk1 }, act!.f!, keptBy(pg0, act!.f!, act!.r)) : null, came = leap ? leapTime(act!.since, shot.duration - local) : 0;
         const closed = leap ? { x: lerp(card1.x, leap.cut.x, came), y: lerp(card1.y, leap.cut.y, came), w: lerp(card1.w, leap.cut.w, came), h: lerp(card1.h, leap.cut.h, came) } : undefined;

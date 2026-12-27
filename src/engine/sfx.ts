@@ -147,6 +147,10 @@ function momentSounds(start: number, s: Shot): SfxEvent[] | null {
   if (m?.kind === 'popup') { add(0.12, 'page', 0.9); add(0.85, 'card', 0.5); }
   if (m?.kind === 'saga') { add(0.1, 'whoosh', 0.4); add(SAGA_TIME - 0.75, 'whoosh', 0.55, { each: true }); }
   if (m?.kind === 'loupe') add(stopOf(m, s.duration).found + 0.1, 'swish', 0.5);
+  // the light that rises, then the one it hands over to
+  if (m?.kind === 'vit' && m.alive?.light !== undefined && m.alive.out && s.duration - m.alive.light > 2) add(s.duration - 2, 'riser', 0.4);
+  if (m?.kind === 'vit' && m.alive?.from === 'light') add(0, 'boom', 0.45);
+  if (m?.kind === 'vit' && m.alive?.eyes !== undefined) add(m.alive.eyes, 'whoosh', 0.35);
   if (mix?.kind === 'dominos') dominoHits(n).forEach((t, i) => add(t, i === n - 1 ? 'impact' : 'card', i === n - 1 ? 0.7 : 0.55 + 0.05 * i, { each: true, pan: [-0.7 + (1.4 * i) / Math.max(1, n - 1), -0.7 + (1.4 * i) / Math.max(1, n - 1), 0.1] }));
   if (mix?.kind === 'couloir') { add(0.35, 'whoosh', 0.4, { pan: [0.8, -0.8, 0.6] }); add(arrivesAt(s) - 0.1, 'card', 0.5); }
   if (mix?.kind === 'diagonale') add(0.12, 'whoosh', 0.45, { pan: across });

@@ -35,7 +35,7 @@ self.onmessage = async (ev) => {
 };`;
 let worker: Worker | null = null, seq = 0;
 onRelease('things', () => { worker?.terminate(); worker = null; });
-type Seen = Rect & { s: number };
+export type Seen = Rect & { s: number };
 function ask(blob: Blob, thing: string, onLoad?: (p: number) => void): Promise<Seen[]> {
   return heavy('things', () => new Promise<Seen[]>((res, rej) => {
     worker ??= new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' });
@@ -49,6 +49,9 @@ function ask(blob: Blob, thing: string, onLoad?: (p: number) => void): Promise<S
     w.addEventListener('message', h); w.postMessage({ id, blob, thing });
   }));
 }
+
+/** every place where the thing could be, the surest first (shares of the picture): the caller sorts them (engine/alive) */
+export const boxesOf = (blob: Blob, thing: string, onLoad?: (p: number) => void): Promise<Seen[]> => ask(blob, thing, onLoad).then((l) => l.sort((a, b) => b.s - a.s));
 
 /** too large or too vague to be framed: the detector must be much surer */
 const VAGUE = new Set('planet moon sun star cloud mountain volcano forest river lake island beach snow city ruins base building castle smoke light glow shadow silhouette reflection fire flames explosion crowd wall trace footprint mark stain'.split(' '));

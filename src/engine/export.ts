@@ -166,7 +166,7 @@ export async function exportMp4(input0: Project, o: ExportOpts): Promise<Blob> {
 
   // the figure of a strong moment is always cut out; the parallax of the others only when it is on
   const [{ ensureLayers }, { FIGURE }] = await Promise.all([import('./layers'), import('./moments')]), lifts = project.look?.parallax !== false;
-  const lifted = (s: Project['shots'][number]) => { const m = s.stage?.moment?.kind; return !!s.pageId && !s.zone && s.layout === 'full' && (lifts || (!!m && (m === 'relief' || FIGURE.has(m)))); };
+  const lifted = (s: Project['shots'][number]) => { const m = s.stage?.moment?.kind; return !!s.pageId && !s.zone && s.layout === 'full' && (lifts || (!!m && (m === 'relief' || m === 'vit' || FIGURE.has(m)))); };
   {
     const all = project.shots.filter(lifted);
     // more than the memory holds: each part prepares its own, just before it is drawn

@@ -340,3 +340,27 @@ export async function renderSpectacle(): Promise<Record<string, string>> {
   }
   return out;
 }
+
+/** a panel that comes alive, on a drawing made here and outlines given (no model): hair, golden eyes, light with a shadow, out of the dark, into the light (engine/alive) */
+export async function renderAlive(): Promise<Record<string, string>> {
+  const [{ aliveAt }, { assembleAlive, N }, { paintAlive }] = await Promise.all([import('../../src/engine/alive'), import('../../src/engine/alivePrep'), import('../../src/engine/gl/alive')]);
+  const W = 480, H = 360, out: Record<string, string> = {}, sheet = (w = W, h = H) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  type Pen = (x: CanvasRenderingContext2D) => void;
+  const hair: Pen = (x) => { x.beginPath(); x.moveTo(250, 40); x.bezierCurveTo(190, 20, 130, 60, 60, 70); x.bezierCurveTo(100, 90, 60, 120, 20, 150); x.bezierCurveTo(80, 150, 70, 190, 40, 220); x.bezierCurveTo(120, 220, 170, 190, 190, 130); x.bezierCurveTo(210, 100, 260, 90, 290, 120); x.bezierCurveTo(330, 90, 300, 40, 250, 40); x.fill(); };
+  const skin: Pen = (x) => { x.beginPath(); x.ellipse(240, 150, 58, 78, 0, 0, 7); x.fill(); x.fillRect(215, 210, 50, 50); }, coat: Pen = (x) => { x.beginPath(); x.moveTo(60, 360); x.quadraticCurveTo(120, 240, 215, 250); x.lineTo(265, 250); x.quadraticCurveTo(360, 240, 420, 360); x.fill(); };
+  const room: Pen = (x) => { const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#16233a'); g.addColorStop(1, '#3d1f2a'); x.fillStyle = g; x.fillRect(0, 0, W, H); x.fillStyle = '#fff3cf'; x.fillRect(400, 30, 60, 90); x.strokeStyle = '#0a0a0f'; x.lineWidth = 3; for (let i = 0; i < 9; i++) x.strokeRect(20 + i * 52, 250 - i * 8, 40, 90); };
+  const art = sheet(), a = art.getContext('2d', { willReadFrequently: true })!; room(a);
+  a.fillStyle = '#7c2d22'; coat(a); a.fillStyle = '#d99a76'; skin(a);
+  const look: Pen = (a) => { a.fillStyle = '#0d0d10'; a.fillRect(196, 128, 32, 4); a.fillRect(252, 128, 32, 4); for (const x of [212, 268]) { a.fillStyle = '#f4f2ea'; a.beginPath(); a.ellipse(x, 142, 13, 7, 0, 0, 7); a.fill(); a.fillStyle = '#16161c'; a.beginPath(); a.arc(x, 142, 4, 0, 7); a.fill(); } }; look(a);
+  a.fillStyle = '#c98f3c'; hair(a); a.strokeStyle = '#3a240f'; a.lineWidth = 2; for (let i = 0; i < 7; i++) { a.beginPath(); a.moveTo(240 - i * 6, 52 + i * 9); a.bezierCurveTo(190, 60 + i * 14, 120, 70 + i * 18, 50 + i * 6, 90 + i * 18); a.stroke(); }
+  const mask = (...l: Pen[]): Float32Array => { const c = sheet(N, N), x = c.getContext('2d', { willReadFrequently: true })!; x.scale(N / W, N / H); x.fillStyle = '#fff'; l.forEach((f) => f(x)); const d = x.getImageData(0, 0, N, N).data; return Float32Array.from({ length: N * N }, (_, i) => d[i * 4 + 3] / 255); };
+  const back = sheet(); room(back.getContext('2d')!); const bare = sheet(), b = bare.getContext('2d')!; room(b); b.fillStyle = '#7c2d22'; coat(b); b.fillStyle = '#d99a76'; skin(b); look(b);
+  const face = { x: 0.38, y: 0.2, w: 0.24, h: 0.43 }, eye = (x: number) => ({ x: (x - 14) / W, y: 134 / H, w: 28 / W, h: 16 / H });
+  const A = assembleAlive({ art, face, eyes: [eye(212), eye(268)], letters: [], depth: null }, { figure: mask(hair, skin, coat), hair: mask(hair), cloth: null, back, bare });
+  const other = sheet(64, 64), o = other.getContext('2d', { willReadFrequently: true })!; o.fillStyle = '#000'; o.fillRect(0, 0, 64, 64); o.fillStyle = '#f00'; o.beginPath(); o.arc(32, 18, 10, 0, 7); o.fill(); o.fillRect(16, 30, 32, 34); const who = o.getImageData(0, 0, 64, 64);
+  for (const [name, t, cue] of [['calme', 1, {}], ['cheveux', 2.3, {}], ['yeux', 2, { eyes: 1 }], ['lumiere', 2.6, { light: 0.6 }], ['noir', 0.35, { from: 'dark' }], ['eclat', 3.85, { light: 0.6, out: true }]] as const) {
+    const c = paintAlive(A, aliveAt(A, t, 4, cue, 'light' in cue ? who : null), W, H); if (!c) throw new Error('WebGL 2 absent : la case vivante ne se dessine pas');
+    const copy = sheet(); copy.getContext('2d')!.drawImage(c, 0, 0); out['vivante-' + name] = copy.toDataURL('image/png');
+  }
+  return out;
+}
