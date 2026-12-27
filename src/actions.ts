@@ -896,7 +896,7 @@ export async function setCameraMode(shotId: string, motion: import('./types').Mo
   if (!s) return;
   const pageLevel = motion === 'page-glide' || motion === 'panel-nav' || motion === 'reveal';
   if (!pageLevel || !pg) {
-    update((x) => ({ ...x, shots: x.shots.map((q) => (q.id === shotId ? { ...alone(q), motion, path: undefined, shared: undefined, auto: undefined } : q)) }), 'motion');
+    update((x) => ({ ...x, shots: x.shots.map((q) => (q.id === shotId ? { ...alone(q), motion, path: undefined, shared: undefined, wake: undefined, auto: undefined } : q)) }), 'motion');
     return;
   }
   const { w: W, h: H } = (await import('./types')).FORMATS[p.format];
@@ -910,7 +910,7 @@ export async function setCameraMode(shotId: string, motion: import('./types').Mo
   const aspect = W / H;
   const focus = info.balloons[0] ?? s.rect;
   const path = motion === 'page-glide' ? pageGlide(info, aspect) : motion === 'panel-nav' ? panelNavigation(info, aspect) : reveal(info, focus, aspect);
-  update((x) => ({ ...x, shots: x.shots.map((q) => (q.id === shotId ? { ...q, motion, path, shared: true, auto: undefined } : q)) }), 'motion');
+  update((x) => ({ ...x, shots: x.shots.map((q) => (q.id === shotId ? { ...q, motion, path, shared: true, wake: motion === 'reveal' ? undefined : true, auto: undefined } : q)) }), 'motion');
 }
 
 /** pages of other projects (media library) added to this one: the same file is referenced, never copied */

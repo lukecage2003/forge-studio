@@ -93,11 +93,16 @@ function moments(s: Shot): MenuItem[] {
 function alive(s: Shot): MenuItem {
   const a = s.stage!.moment!.alive ?? {}, t = layoutShots(getState().project).find((x) => x.shot.id === s.id), here = t ? getState().ui.playhead - t.start : 0, at = (least: number, most: number, usual: number) => Math.round((here > 0.05 && here < s.duration - 0.05 ? Math.min(most, Math.max(least, here)) : usual) * 100) / 100;
   const set = (x: Parameters<typeof import('../engine/moments').withAlive>[2]) => () => void import('../engine/moments').then((M) => { update((p) => M.withAlive(p, s.id, x)); void import('./handPen').then((h) => h.giveLife(s.id)); });
+  const touch = (pen: 'flotte' | 'coup' | 'passe') => () => { if (here < 0 || here >= s.duration) seekShot(s.id); setUI({ mode: 'preview', pen }); };
   return { label: 'Case vivante', items: [
-    { label: 'Toucher ce qui flotte…', title: 'Une cape, une écharpe, une mèche : touche-la sur l’image', run: () => { if (here < 0 || here >= s.duration) seekShot(s.id); setUI({ mode: 'preview', pen: 'flotte' }); } },
-    ...(a.taps?.length ? [{ label: 'Ne plus faire flotter ce que j’ai touché', run: set({ taps: null }) }] : []), '-',
+    { label: 'Toucher ce qui bouge', title: 'Forge le trouve souvent seul ; sinon, touche-le sur l’image', items: [
+      { label: 'Ce qui flotte…', title: 'Une cape, une écharpe, une mèche', run: touch('flotte') }, { label: 'Ce qui part vers l’écran…', title: 'Un poing, une arme, au moment du curseur', run: touch('coup') }, { label: 'Ce qui traverse la case…', title: 'Un vaisseau, un tir, un oiseau', run: touch('passe') },
+      ...(a.taps?.length || a.punchAt || a.flyAt ? ['-' as const, { label: 'Oublier ce que j’ai touché', run: set({ taps: null, flyAt: null, ...(a.punchAt ? { punchAt: null, punch: null } : {}) }) }] : [])] }, '-',
     { label: 'Les yeux s’allument', title: 'À l’instant du curseur', checked: a.eyes !== undefined, run: set({ eyes: a.eyes === undefined ? at(0.1, Math.max(0.1, s.duration - 1), s.duration * 0.4) : null }) },
+    { label: 'Le coup part vers l’écran', title: 'Le poing ou l’arme de la case, à l’instant du curseur', checked: a.punch !== undefined, run: set({ punch: a.punch === undefined ? at(0.2, Math.max(0.2, s.duration - 0.9), s.duration * 0.4) : null, punchAt: null }) },
     { label: 'Une lumière monte, avec l’ombre de quelqu’un', title: 'Celle du personnage de la case d’après, si elle est vivante aussi', checked: a.light !== undefined, run: set({ light: a.light === undefined ? at(0.1, Math.max(0.1, s.duration - 1.5), Math.max(0.2, s.duration - 3.2)) : null }) }, '-',
+    { label: 'Une alarme rouge tourne', checked: a.lamp === 'alerte', run: set({ lamp: a.lamp === 'alerte' ? null : 'alerte' }) },
+    { label: 'Un néon vacille', checked: a.lamp === 'neon', run: set({ lamp: a.lamp === 'neon' ? null : 'neon' }) }, '-',
     { label: 'Elle sort du noir', checked: a.from === 'dark', run: set({ from: a.from === 'dark' ? null : 'dark' }) },
     { label: 'Elle sort de la lumière', checked: a.from === 'light', run: set({ from: a.from === 'light' ? null : 'light' }) },
     { label: 'Elle finit dans la lumière', checked: !!a.out, run: set({ out: a.out ? null : true }) }, '-',
@@ -127,7 +132,7 @@ export function shotMenu(id: string): MenuItem[] {
     !!s.match?.altPanels?.length && { label: 'Essayer une autre case', title: 'La prochaine case proposée pour cette phrase', run: swapAlternative },
     !!s.match && s.match.conf < 0.5 && { label: 'C’est la bonne case', run: () => confirmMatch(id) },
     ...(s.pageId ? [
-      { label: 'Caméra', items: CAMERA.map(([v, label]) => ({ label, checked: s.motion === v, run: () => void setCameraMode(id, v) })) },
+      { label: 'Caméra', items: [...CAMERA.map(([v, label]) => ({ label, checked: s.motion === v, run: () => void setCameraMode(id, v) })), ...(s.shared && s.path?.length ? ['-' as const, { label: 'Chaque case s’éveille quand elle arrive', checked: !!s.wake, run: () => update((p) => ({ ...p, shots: p.shots.map((q) => (q.id === id ? { ...q, wake: q.wake ? undefined : true as const } : q)) })) }] : [])] },
       ...framing(s),
       ...styles(s),
       ...moments(s),

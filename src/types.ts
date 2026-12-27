@@ -184,6 +184,8 @@ export interface Shot {
   path?: { t: number; cx: number; cy: number; vw: number; hold?: number; ease?: 'smooth' | 'linear' | 'in' | 'out' }[];
   /** filmed inside the whole page (overlapping or irregular panels): no cut-out, the neighbours stay */
   shared?: boolean;
+  /** the panels of the page sleep until the camera comes to them (engine/wake) */
+  wake?: true;
   /** a page move chosen by the story: the whole page then the dive, or a slide to the next panel (engine/pageMoves) */
   inPage?: 'reveal' | 'travel';
   /** real outline of the panel (slanted gutters), page px: a non-destructive mask */

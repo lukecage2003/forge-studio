@@ -23,6 +23,7 @@ import { faceAt } from './faces';
 import { layersFor, softOf, type Layers } from './layers';
 import { pinsOf, reliefAt } from './relief';
 import { aliveFor, drawAlive } from './aliveShot';
+import { drawWake, sleepers, wakings, type Waking } from './wake';
 import { deepFor, drawDeep, orbit } from './deep';
 import { emphasisAt } from './emphasis';
 import { brandOf, drawChapter, drawEndScreen, drawIntro, groundOf } from './brand';
@@ -693,6 +694,13 @@ function onTheWords(p: Project) {
   const of = [p.shots, p.audio, p.script, p.pages, p.format, p.alone, p.subtitles, p.id];
   if (!onWords || of.some((v, i) => v !== onWords!.of[i])) { const F = FORMATS[p.format]; onWords = { of, read: readingFor(p), marks: marksFor(p, fullView, F.w / F.h) }; }
   return onWords;
+}
+/** the panels the camera has not come to yet (engine/wake): worked out once for a shot */
+const wakes = new WeakMap<Shot, Waking[]>();
+function wakeOver(project: Project, shot: Shot, aspect: number, t: number): ((c: Ctx) => void) | undefined {
+  let l = wakes.get(shot);
+  if (!l) { const g = project.pages.find((q) => q.id === shot.pageId); wakes.set(shot, l = g ? wakings(sleepers(g, shot.rect), (s) => { const v = fullView(project, shot, clamp(s / shot.duration, 0, 1), aspect); return { cx: v.cx, cy: v.cy, vw: v.vw, vh: v.vw / aspect }; }, shot.duration) : []); }
+  return l.length ? (c) => drawWake(c, l, t) : undefined;
 }
 interface Reading { pageId: string; lit: Lit[]; color: string }
 /** what the voice has read of the cited balloon at this moment (engine/readAlong) */
@@ -2808,7 +2816,7 @@ export function createRenderer(W: number, H: number): Renderer {
         if (inked) { onGround(); onPage(ctx, () => drawInk(ctx, card1, U1 / kk1, now - mo!.ink!, shot.duration - local, tint1, shot.id)); }
         const pg0 = project.pages.find((g) => g.id === shot.pageId), deep = mo?.kind === 'relief' ? deepFor(project, shot) : null, lives = mo?.kind === 'vit' ? aliveFor(project, shot) : null;
         const act = acts && acts.f && acts.since > 0 ? acts : undefined, words = act && (mo!.kind === 'mot' || mo!.kind === 'mot3d'), hollow = act && (mo!.kind === 'sort' || words);
-        const inside: PanelOpts['inside'] = hollow ? { L: act!.L, rect: act!.r } : act && mo!.kind === 'trainee' ? { L: act.L, rect: act.r, figure: true, between: (c) => drawTrail(c, act.L, act.r, card1, trailSide(project, shot, act.f!, act.r), act.since, ONE, tint1) } : lives ? { rect: shot.rect, between: (c) => drawAlive(c, shot, lives, now, card1, kk1) } : deep ? { rect: shot.rect, between: (c) => drawDeep(c, deep, shot.rect, orbit(p, hashSeed(shot.id) % 2 ? 1 : -1)) } : mo?.air ? { rect: clipR, between: (c) => drawAir(c, mo.air!, card1, U1 / kk1, clock, clamp(now / 0.5, 0, 1), shot.id) } : undefined;
+        const inside: PanelOpts['inside'] = hollow ? { L: act!.L, rect: act!.r } : act && mo!.kind === 'trainee' ? { L: act.L, rect: act.r, figure: true, between: (c) => drawTrail(c, act.L, act.r, card1, trailSide(project, shot, act.f!, act.r), act.since, ONE, tint1) } : lives ? { rect: shot.rect, between: (c) => drawAlive(c, project, shot, lives, now, card1, kk1) } : deep ? { rect: shot.rect, between: (c) => drawDeep(c, deep, shot.rect, orbit(p, hashSeed(shot.id) % 2 ? 1 : -1)) } : mo?.air ? { rect: clipR, between: (c) => drawAir(c, mo.air!, card1, U1 / kk1, clock, clamp(now / 0.5, 0, 1), shot.id) } : undefined;
         // the edges of the card close in behind the figure, which stays where it is drawn
         const leap = hollow && !words ? leapOf(card1, act!.r, { x: view.cx - view.vw / 2, y: view.cy - H / kk1 / 2, w: view.vw, h: H / kk1 }, act!.f!, keptBy(pg0, act!.f!, act!.r)) : null, came = leap ? leapTime(act!.since, shot.duration - local) : 0;
         const closed = leap ? { x: lerp(card1.x, leap.cut.x, came), y: lerp(card1.y, leap.cut.y, came), w: lerp(card1.w, leap.cut.w, came), h: lerp(card1.h, leap.cut.h, came) } : undefined;
@@ -2826,6 +2834,7 @@ export function createRenderer(W: number, H: number): Renderer {
         const over = mo?.kind === 'ombre' && acts?.f && since < REVEAL_TIME ? veil((x) => { const b = acts.f!.box, r = acts.r; drawShadow(x, acts.L, r, card1, u1, clamp(since / REVEAL_TIME, 0, 1), { x: r.x + (b.x + b.w / 2) * r.w, y: r.y + (b.y + b.h * 0.3) * r.h }, hues.base, hues.light); })
           : mo?.kind === 'torche' && mo.spots?.length ? veil((x) => drawTorch(x, card1, u1, mo.spots!, now, shot.duration - now))
           : mo?.kind === 'couleur' && since < COLOUR_TIME ? veil((x) => drawColourless(x, card1, hero(), clamp(since / COLOUR_TIME, 0, 1), shot.id), 'saturation')
+          : shot.wake && !override ? wakeOver(project, shot, W / H, local)
           : shot.stage?.mix?.to && !override ? (c: Ctx) => drawCutOut(c, shot.rect, pg0?.panels ?? [], shot.stage!.mix!.to!, sinceHit(shot, local)) : undefined;
         // everything is silent: the panel beats like a heart
         const beat = mo?.kind === 'coeur' ? pulseAt(now).s : 1, midY = box1.y + box1.h / 2;
