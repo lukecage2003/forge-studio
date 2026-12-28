@@ -22,8 +22,14 @@ export const FILL = 0.55, FULL = 0.6;
  * camera has crossed it, never cut down to one character (larger than this, a group already loses someone).
  */
 export const FILL_TALL = 0.35, FULL_TALL = 0.4;
-/** the share of a narrow panel's height seen at once on a vertical video; the frames the camera crosses in a second along a long panel */
-const SLIM = 0.72, STROLL = 0.3;
+/** a tall panel on a vertical video: whole, never on more than this share of the frame's height, so that the words are read under it and not on a face */
+const UPRIGHT = 0.64;
+/** a very narrow one would be a thin strip at that size: it takes this share of the width, up to that share of the height, and the words cross its foot */
+const SLIM_WIDE = 0.4, SLIM_MOST = 0.84;
+/** the frames the camera crosses in a second along a long panel; the share of a view that may be given up to save a balloon or a face */
+const STROLL = 0.3, STRAY = 0.26;
+/** over this share of the view, balloons are all one sees: a camera never leaves from there */
+const WORDY = 0.26;
 const fillOf = (aspect: number) => (aspect < 1 ? FILL_TALL : FILL), fullOf = (aspect: number) => (aspect < 1 ? FULL_TALL : FULL);
 /** a face lower than this share of the picture is hard to read on a phone */
 export const SMALL_FACE = 0.09;
@@ -35,7 +41,8 @@ const r1 = (v: number) => +v.toFixed(1), clamp = (v: number, a: number, b: numbe
 export function caseWidth(r: Rect, aspect: number, tight: number): number {
   // a wide video (YouTube): a tall panel stands in the frame, most of it in view, the ground on both sides
   if (aspect > WIDE && r.h * aspect * STAND > r.w) return Math.max(tight, r.h * aspect * STAND);
-  return Math.max(Math.min(r.w, Math.max((r.h * aspect) / fillOf(aspect), r.w * 0.25)), Math.min(tight, r.w * 1.04), aspect < 1 ? r.h * aspect * SLIM : 0);
+  if (aspect < 1 && (r.h * aspect) / r.w > UPRIGHT) return Math.min((r.h * aspect) / UPRIGHT, Math.max(r.w / SLIM_WIDE, (r.h * aspect) / SLIM_MOST));
+  return Math.max(Math.min(r.w, Math.max((r.h * aspect) / fillOf(aspect), r.w * 0.25)), Math.min(tight, r.w * 1.04));
 }
 /** a wide panel does not show whole at that size: there is something to travel */
 export const isWide = (r: Rect, aspect: number, tight: number) => r.w > caseWidth(r, aspect, tight) * 1.3;
@@ -54,13 +61,15 @@ export const plainLift = (s: number) => PLAIN_LIFT * clamp((0.74 - s) / 0.08, 0,
  * where to look along one side of a panel, near the point wanted: no balloon cut by the edge of the frame, the faces
  * whole, then the characters from head to feet, the drawing rather than its text. `w` = the share of the side in view; spans are shares of the side.
  */
-function stop(want: number, w: number, letters: [number, number][], faces: [number, number][], bodies: [number, number][] = []): { c: number; score: number } {
+function stop(want: number, w: number, letters: [number, number][], faces: [number, number][], bodies: [number, number][] = [], stray = 1): { c: number; score: number } {
   if (w >= 1) return { c: 0.5, score: 0 };
   let best = { c: want, score: -1e9 };
   const seen = ([a, b]: [number, number], c: number, most = b - a) => Math.max(0, Math.min(b, c + w / 2) - Math.max(a, c - w / 2)) / Math.max(1e-6, most);
   for (let i = 0; i <= 60; i++) {
-    const c = w / 2 + (i / 60) * (1 - w);
-    let score = -1.6 * Math.abs(c - clamp(want, w / 2, 1 - w / 2));
+    const c = w / 2 + (i / 60) * (1 - w), off = Math.abs(c - clamp(want, w / 2, 1 - w / 2));
+    // what the sentence speaks of never leaves the view, whatever would be saved elsewhere
+    if (off > stray * w + 0.5 / 60) continue;
+    let score = -1.6 * off;
     for (const l of letters) { const v = seen(l, c), size = Math.min(1, (l[1] - l[0]) / w); score -= v > 0.03 && v < 0.96 ? 0.25 + 0.6 * size : v ? 0.12 * size : 0; }
     // a face larger than the frame is seen as well as it can be
     for (const f of faces) { const v = seen(f, c, Math.min(w, f[1] - f[0])); score += v > 0.95 ? 0.35 : v > 0.05 ? -0.25 : 0; }
@@ -77,9 +86,10 @@ export interface CaseLook { aspect: number; tight: number; /** seconds */ d: num
  * view is centred), never goes closer than `tight`, the narrowest view still sharp, and rests where no balloon is cut.
  */
 export function caseCamera(r: Rect, move: CaseMove, from: Point, to: Point, o: CaseLook): CamKey[] {
-  const A = o.aspect, base = caseWidth(r, A, o.tight), max = Math.max(r.w, r.h * A), least = Math.min(o.tight, base);
+  const A = o.aspect, base = caseWidth(r, A, o.tight), upright = A < 1 && (r.h * A) / r.w > UPRIGHT, max = upright ? base * 1.12 : Math.max(r.w, r.h * A, base), least = Math.min(o.tight, base);
   // a wide panel never grows over the words; one already as tall as the frame only follows the sharpness
-  const nearest = (r.h * A) / base < fullOf(A) ? Math.max(least, (r.h * A) / fullOf(A)) : least;
+  // (a tall panel shown whole comes from a little further, and stops there: closer, it would push the words off)
+  const nearest = upright ? base : (r.h * A) / base < fullOf(A) ? Math.max(least, (r.h * A) / fullOf(A)) : least;
   // the face looked at would be tiny on a phone: a little closer; the picture around it counts as much
   const eye = (o.faces ?? []).filter((f) => Math.abs(f.x + f.w / 2 - r.x - to.x * r.w) < f.w && Math.abs(f.y + f.h / 2 - r.y - to.y * r.h) < f.h).sort((a, b) => b.h - a.h)[0];
   const near = eye ? clamp(eye.h / (base / A) / SMALL_FACE, 0.92, 1) : 1;
@@ -93,10 +103,17 @@ export function caseCamera(r: Rect, move: CaseMove, from: Point, to: Point, o: C
   const look = (q: Point, vw: number, free = true) => {
     let best: { x: number; y: number; vw: number; score: number } | null = null;
     for (const k of free ? [1, 1.12, 1.26, 1.4] : [1]) {
-      const w = Math.min(max, vw * k), a = stop(q.x, w / r.w, lx, fx, bx), b = stop(q.y, w / A / r.h, ly, fy, by), score = a.score + b.score - 0.9 * Math.log(w / vw);
+      const w = Math.min(max, vw * k), a = stop(q.x, w / r.w, lx, fx, bx, STRAY), b = stop(q.y, w / A / r.h, ly, fy, by, STRAY), score = a.score + b.score - 0.9 * Math.log(w / vw);
       if (!best || score > best.score + 0.02) best = { x: a.c, y: b.c, vw: w, score };
     }
     return best!;
+  };
+  /** nothing but balloons there: no face whole, and much of the view under them */
+  const wordy = (v: { x: number; y: number; vw: number }) => {
+    const w = Math.min(1, v.vw / r.w), h = Math.min(1, v.vw / A / r.h), x0 = clamp(v.x, w / 2, 1 - w / 2) - w / 2, y0 = clamp(v.y, h / 2, 1 - h / 2) - h / 2;
+    const seen = (a: [number, number], from0: number, size: number) => Math.max(0, Math.min(a[1], from0 + size) - Math.max(a[0], from0));
+    if (fx.some((f, i) => seen(f, x0, w) > 0.9 * (f[1] - f[0]) && seen(fy[i], y0, h) > 0.9 * (fy[i][1] - fy[i][0]))) return false;
+    return lx.reduce((n, l, i) => n + seen(l, x0, w) * seen(ly[i], y0, h), 0) > WORDY * w * h;
   };
   const at = (q: Point, vw: number, t: number, ease: CamKey['ease']): CamKey => {
     const vh = vw / A, s = r.h / vh, put = (f: number, start: number, size: number, v: number) => (size <= v ? start + size / 2 : clamp(start + f * size, start + v / 2, start + size - v / 2));
@@ -105,7 +122,9 @@ export function caseCamera(r: Rect, move: CaseMove, from: Point, to: Point, o: C
   if (move === 'glisse') {
     const b = look(to, close(0.97)), far = Math.hypot((from.x - b.x) * r.w, (from.y - b.y) * r.h), go = Math.min(1, (STROLL * o.d * b.vw) / Math.max(1, far));
     // no faster than the eye follows: it starts nearer when the panel is too long for the time there is
-    const a = look({ x: b.x + (from.x - b.x) * go, y: b.y + (from.y - b.y) * go }, close(1));
+    let a = b;
+    // and it leaves from somebody, or from the drawing: from a wall of balloons it starts nearer to what it goes to
+    for (const f of [1, 0.75, 0.5, 0.3]) { a = look({ x: b.x + (from.x - b.x) * go * f, y: b.y + (from.y - b.y) * go * f }, close(1)); if (!wordy(a)) break; }
     // both ends came down to the same place: there is nothing to travel
     if (Math.hypot((a.x - b.x) * r.w, (a.y - b.y) * r.h) > 0.1 * b.vw) return [at(a, a.vw, 0, 'smooth'), at(b, b.vw, 1, 'smooth')];
     move = 'avance';

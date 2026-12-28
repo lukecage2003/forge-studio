@@ -25,10 +25,14 @@ export function aloneRect(p: Project, s: Shot): Rect {
  * it is a card, 1 framed, 0 once it fills the screen (its camera keeps off the edges by itself, engine/alternate).
  */
 export function trimmed(p: Project, s: Shot, k = 1): Rect {
-  const r = s.rect, w = p.pages.find((x) => x.id === s.pageId)?.width;
+  const r = s.rect, pg = p.pages.find((x) => x.id === s.pageId), w = pg?.width;
   if (!w || k <= 0 || p.background !== 'chaine' || !s.stage?.plain || s.stage.mix?.to || s.shape?.length) return r;
   const e = Math.min(w * 0.0075, Math.min(r.w, r.h) * 0.03) * Math.min(1, k);
-  return { x: r.x + e, y: r.y + e, w: r.w - e * 2, h: r.h - e * 2 };
+  // less on a side where a balloon comes close to the line: its last letters are worth more than a clean edge
+  const near = (pg?.letters ?? []).filter((q) => q.x + q.w / 2 > r.x && q.x + q.w / 2 < r.x + r.w && q.y + q.h / 2 > r.y && q.y + q.h / 2 < r.y + r.h);
+  const off = (gap: (q: Rect) => number) => near.reduce((v, q) => Math.min(v, Math.max(e * 0.4, gap(q))), e);
+  const x0 = off((q) => q.x - r.x), y0 = off((q) => q.y - r.y), x1 = off((q) => r.x + r.w - q.x - q.w), y1 = off((q) => r.y + r.h - q.y - q.h);
+  return { x: r.x + x0, y: r.y + y0, w: r.w - x0 - x1, h: r.h - y0 - y1 };
 }
 
 /**

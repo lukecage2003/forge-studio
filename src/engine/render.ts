@@ -188,9 +188,10 @@ const bareMemo = new WeakMap<Subtitle[], Subtitle[]>();
 export function bareSubtitles(list: Subtitle[]): Subtitle[] {
   let out = bareMemo.get(list);
   if (!out) {
-    out = list.map((s) => {
+    out = list.map((s, i) => {
       const words = s.words.map((w) => ({ ...w, w: bareWord(w.w) })).filter((w) => w.w);
-      return { ...s, words, text: words.length ? words.map((w) => w.w).join(' ') : bareWord(s.text) };
+      // the full stop goes, not the end of the sentence: the next words still start a group of their own
+      return { ...s, ...(i && /[.!?…:;]["”’)»\s]*$/.test(list[i - 1].text) ? { cut: true } : {}), words, text: words.length ? words.map((w) => w.w).join(' ') : bareWord(s.text) };
     });
     bareMemo.set(list, out);
   }
@@ -2613,9 +2614,13 @@ export function captionPlaces(project: Project): CapPlaces {
       // cut out of its page: what the neighbours hold is not on screen, and the words go under the panel when there is room
       // (a page whose panels went dark but one: only that one is left)
       const alone = shot.stage?.mix?.to, cut = alone && sinceHit(shot, t - ts.start) > 0.12 ? alone : shot.stage?.plain ? shot.rect : null, shows = (r: Rect) => !cut || (r.x + r.w / 2 > cut.x && r.x + r.w / 2 < cut.x + cut.w && r.y + r.h / 2 > cut.y && r.y + r.h / 2 < cut.y + cut.h);
+      // a tall panel shown whole leaves just the room the words need: they stand there, never on the drawing nor beside it
+      if (cut && tall) { const foot = 0.5 + ((cut.y + cut.h - v.cy) * k) / H; if (foot > 0.5 && foot < 0.72 && foot + u.h / H + 0.02 > 0.785) under = Math.max(under ?? 0, foot + 0.012); }
       if (cut && n === 1) { const under = (H / 2 + (cut.y + cut.h - v.cy) * k + u.h / 2 + U * 0.02) / H; if (under < 0.76) y0 = Math.max(y0, under);
         // …and never across an edge of it: over the drawing, under it or above it
-        const edges = [H / 2 + (cut.y + cut.h - v.cy) * k, H / 2 + (cut.y - v.cy) * k].filter((e) => e > 0 && e < H), slack = U * 0.006; if (edges.length) busy.push((b) => (edges.some((e) => b.y < e - slack && b.y + b.h > e + slack) ? 1 : 0)); }
+        const edges = [H / 2 + (cut.y + cut.h - v.cy) * k, H / 2 + (cut.y - v.cy) * k].filter((e) => e > 0 && e < H), slack = U * 0.006, side = [W / 2 + (cut.x - v.cx) * k, W / 2 + (cut.x + cut.w - v.cx) * k].filter((e) => e > 0 && e < W);
+        // (across both sides of a narrow panel is fine: the words are in its middle; across one of them, they hang off it)
+        if (edges.length) busy.push((b) => (edges.some((e) => b.y < e - slack && b.y + b.h > e + slack) || side.filter((e) => b.x < e - slack && b.x + b.w > e + slack).length === 1 ? 1 : 0)); }
       // what goes past the edge of a panel cut out is not on screen; a face found goes from the brows to the chin: the forehead (or the top of the mask) is his too, and counts for less than the eyes and the mouth
       const kept = (r: Rect): Rect => { if (!cut) return r; const x = Math.max(r.x, cut.x), y = Math.max(r.y, cut.y); return { x, y, w: Math.max(1, Math.min(r.x + r.w, cut.x + cut.w) - x), h: Math.max(1, Math.min(r.y + r.h, cut.y + cut.h) - y) }; };
       const brow = (f: Rect): Rect => ({ x: f.x, y: f.y - f.h * 0.34, w: f.w, h: f.h * 0.34 });

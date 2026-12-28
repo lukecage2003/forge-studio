@@ -18,7 +18,9 @@ describe('case par case : la caméra', () => {
     expect(s).toBeGreaterThan(0.3); expect(s).toBeLessThan(0.45); expect(vw / wide.w).toBeGreaterThan(0.35); expect(vw).toBeGreaterThanOrEqual(491); expect(isWide(wide, A, 491)).toBe(true);
     // a small panel is never enlarged past what the scan gives
     expect(caseWidth({ x: 0, y: 0, w: 200, h: 200 }, A, 491)).toBeGreaterThanOrEqual(200);
-    expect(shapeOf(tall, A, 491)).toEqual({ wide: false, tall: true });
+    // a tall panel is shown whole, the words under it: there is nothing to travel
+    expect(shapeOf(tall, A, 491)).toEqual({ wide: false, tall: false }); const up = (tall.h * A) / caseWidth(tall, A, 491); // (this one is a thin strip: larger, its foot under the words)
+    expect(up).toBeGreaterThan(0.8); expect(up).toBeLessThanOrEqual(0.84);
   });
   it('chaque geste fait ce qu’il dit, dans la case, jamais plus près que la limite', () => {
     const go = (m: CaseMove) => caseCamera(wide, m, { x: 0.15, y: 0.5 }, { x: 0.85, y: 0.5 }, look);
@@ -167,7 +169,7 @@ describe('le même montage en vertical et en 16:9', () => {
     const r = { x: 0, y: 0, w: 900, h: 1400 }, A = 16 / 9;
     expect(r.h / (caseWidth(r, A, 600) / A)).toBeCloseTo(1 / 0.74, 3); expect(r.w / caseWidth(r, A, 600)).toBeLessThan(0.55);
     // a wide panel still fills the width, a vertical video is framed as before
-    expect(caseWidth({ ...r, w: 1400, h: 500 }, A, 600)).toBeLessThanOrEqual(1400 * 1.04); expect(caseWidth(r, 9 / 16, 400)).toBeCloseTo(900, 0);
+    expect(caseWidth({ ...r, w: 1400, h: 500 }, A, 600)).toBeLessThanOrEqual(1400 * 1.04); expect((r.h * 9) / 16 / caseWidth(r, 9 / 16, 400)).toBeCloseTo(0.64, 2);
   });
   it('revient au premier cadrage, même corrigé à la main', () => {
     const all = withStaging({ ...edit(), effects: 'riches' }, 'cases'), own = { ...all, shots: all.shots.map((s, i) => (i === 1 ? { ...s, path: [{ ...s.path![0], vw: 777 }, s.path![1]] } : s)) }, back = withFormat(withFormat(own, '16:9'), '9:16');
@@ -175,5 +177,25 @@ describe('le même montage en vertical et en 16:9', () => {
     // a panel changed meanwhile is framed anew, never with the old frame
     const moved = withFormat(own, '16:9'), r = { ...moved.shots[1].rect, y: moved.shots[1].rect.y + 300 }, again = withFormat({ ...moved, shots: moved.shots.map((s, i) => (i === 1 ? { ...s, rect: r } : s)) }, '9:16');
     expect(again.shots[1].path![0].vw).not.toBe(777);
+  });
+});
+
+describe('la précision du cadre', () => {
+  it('ce que dit la phrase ne sort jamais du cadre, même pour sauver une bulle', () => {
+    // a wide balloon that only holds whole at the other end of the panel
+    const letters = [{ x: 60, y: 60, w: 480, h: 200 }, { x: 1180, y: 60, w: 200, h: 120 }], k = caseCamera(wide, 'glisse', { x: 0.1, y: 0.5 }, { x: 0.62, y: 0.5 }, { ...look, letters }).at(-1)!, want = wide.x + 0.62 * wide.w;
+    expect(want).toBeGreaterThan(k.cx - k.vw / 2); expect(want).toBeLessThan(k.cx + k.vw / 2);
+  });
+  it('la caméra ne part jamais d’un mur de bulles : elle part plus près de ce qu’elle va montrer', () => {
+    const face = { x: 420, y: 120, w: 220, h: 260 }, letters = [{ x: 900, y: 50, w: 260, h: 340 }, { x: 1170, y: 50, w: 280, h: 340 }];
+    const from = { x: 0.95, y: 0.5 }, to = { x: 0.35, y: 0.5 }, o = { ...look, faces: [face] }, free = caseCamera(wide, 'glisse', from, to, o)[0], walled = caseCamera(wide, 'glisse', from, to, { ...o, letters })[0];
+    const under = (k: { cx: number; vw: number }) => letters.reduce((n, q) => n + Math.max(0, Math.min(q.x + q.w, k.cx + k.vw / 2) - Math.max(q.x, k.cx - k.vw / 2)), 0) / k.vw;
+    expect(walled.cx).toBeLessThan(free.cx); expect(under(walled)).toBeLessThan(under(free));
+  });
+  it('une case haute est montrée entière, la place des mots libre dessous', () => {
+    for (const r of [{ x: 0, y: 0, w: 310, h: 500 }, { x: 0, y: 0, w: 900, h: 1400 }]) for (const m of Object.keys(CASE_FR) as CaseMove[]) {
+      const k = caseCamera(r, m, { x: 0.5, y: 0.2 }, { x: 0.5, y: 0.4 }, { aspect: A, tight: 200, d: 2.5 }).at(-1)!, vh = k.vw / A, up = plainLift(r.h / vh); // what the renderer lifts by itself
+      expect(r.w / k.vw).toBeGreaterThan(0.6); expect(r.h / vh).toBeLessThan(0.65); expect(0.5 + (r.y - k.cy) / vh - up).toBeGreaterThan(-0.001); expect(0.5 + (r.y + r.h - k.cy) / vh - up).toBeLessThan(0.7);
+    }
   });
 });

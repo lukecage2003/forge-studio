@@ -949,14 +949,21 @@ function soundOf(pg: Page, r: Rect, text?: string): ReturnType<typeof drawnSound
   return null;
 }
 
-/** the subtitles cut on the meaning, a few words at a time, on the exact words of the voice */
-export function stagedSubtitles(subs: Subtitle[]): Subtitle[] {
-  const ch = chunksOf(subs);
-  return ch.map((c, i) => ({ s: c.s, e: r3(Math.max(c.e, leaves(c, ch[i + 1], 0.35))), text: c.words.map((w) => w.w).join(' '), words: c.words.map((w) => ({ w: w.w, s: w.s, e: w.e })) }));
+/**
+ * the subtitles cut on the meaning, a few words at a time, on the exact words of the voice. `cuts` = when a new panel
+ * comes on screen (seconds): its words come with it, never in one group with those said over the panel before
+ */
+export function stagedSubtitles(subs: Subtitle[], cuts: number[] = []): Subtitle[] {
+  const firsts = new Set<number>(), said = subs.flatMap((s) => s.words ?? []);
+  for (const c of cuts) { const w = said.find((v) => v.s >= c - 0.02); if (w && w.s < c + 0.3) firsts.add(w.s); }
+  const one = (words: Subtitle['words']): Subtitle => ({ s: words[0].s, e: words[words.length - 1].e, text: words.map((w) => w.w).join(' '), words, ...(firsts.has(words[0].s) ? { cut: true } : {}) });
+  const parts = !firsts.size ? subs : subs.flatMap((s) => { if (!s.words?.length) return [s]; const out: Subtitle['words'][] = [[]]; for (const w of s.words) { if (firsts.has(w.s) && out[out.length - 1].length) out.push([]); out[out.length - 1].push(w); } return out.map(one); });
+  const ch = chunksOf(parts);
+  return ch.map((c, i) => ({ ...(firsts.has(c.s) ? { cut: true } : {}), s: c.s, e: r3(Math.max(c.e, leaves(c, ch[i + 1], 0.35))), text: c.words.map((w) => w.w).join(' '), words: c.words.map((w) => ({ w: w.w, s: w.s, e: w.e })) }));
 }
 
 /** the words of a staged edit; `again`: staged before, the look the user gave them stays */
-const withWords = (x: Project, again: boolean): Project => ({ ...x, subtitles: stagedSubtitles(x.subtitles), subtitleStyle: x.subtitleStyle.mode === 'lettreur' ? x.subtitleStyle : { ...x.subtitleStyle, mode: again ? x.subtitleStyle.mode : 'vivant', preset: 'tiktok', anim: again && SUB_ANIMS.includes(x.subtitleStyle.anim) ? x.subtitleStyle.anim : 'pop', size: 1.18, y: x.staging === 'cases' ? wordsAt(x.format) : 0.72 } });
+const withWords = (x: Project, again: boolean): Project => ({ ...x, subtitles: stagedSubtitles(x.subtitles, x.staging === 'cases' ? layoutShots(x).slice(1).map((t) => t.start) : []), subtitleStyle: x.subtitleStyle.mode === 'lettreur' ? x.subtitleStyle : { ...x.subtitleStyle, mode: again ? x.subtitleStyle.mode : 'vivant', preset: 'tiktok', anim: again && SUB_ANIMS.includes(x.subtitleStyle.anim) ? x.subtitleStyle.anim : 'pop', size: 1.18, y: x.staging === 'cases' ? wordsAt(x.format) : 0.72 } });
 /** someone dies: the music waits until it is told */
 const DEATH = / (meur\w*|mort|morte|morts|tue|tuee?s?|tuer|assassin\w*|dies|died|dead|killed|kills) /;
 
