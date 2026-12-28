@@ -75,6 +75,10 @@ describe('ce qu’on voit', () => {
     for (const act of Object.keys(GRAND_FR) as GrandAct[]) { const a = blastAt(act, -0.6), b = blastAt(act, -0.05), c = blastAt(act, 0), d = blastAt(act, 0.3), e = blastAt(act, 2); expect(a.glow).toBeLessThan(b.glow); expect(b.glow).toBeLessThan(c.glow); expect(c.glow).toBeGreaterThan(d.glow); expect(e.glow).toBeLessThan(d.glow); expect([a.flash, b.flash, a.shards, b.shards]).toEqual([0, 0, 0, 0]); expect(d.flash).toBeLessThan(0.05); expect(e.shake).toBeLessThan(0.02); }
     expect(joltAt(0, 1, 0.3)).toEqual([0, 0, 0]); for (let t = 0; t < 1; t += 0.03) for (const v of joltAt(1, t, 0.3)) expect(Math.abs(v)).toBeLessThan(0.03);
   });
+  it('la lumière ne vient jamais d’une bulle', () => {
+    const n = 32, words = [{ x: 0.1, y: 0.12, w: 0.4, h: 0.2 }], inside = (x: number, y: number) => x > 0.1 && x < 0.5 && y > 0.12 && y < 0.32, make = (lamp: boolean) => { const d = new Float32Array(n * n * 4); for (let i = 0; i < n * n; i++) { const x = ((i % n) + 0.5) / n, y = (Math.floor(i / n) + 0.5) / n; d.fill(inside(x, y) ? 255 : lamp && Math.hypot(x - 0.8, y - 0.5) < 0.08 ? 200 : 30, i * 4, i * 4 + 3); } return d; };
+    const dark = brightest(make(false), n, words), lamp = brightest(make(true), n, words); expect(inside(brightest(make(false), n).x, brightest(make(false), n).y)).toBe(true); expect(inside(dark.x, dark.y)).toBe(false); expect(dark.x).toBeGreaterThan(0.6); expect(Math.hypot(lamp.x - 0.8, lamp.y - 0.5)).toBeLessThan(0.1);
+  });
   it('la lumière est au cœur du feu, pas dans le ciel pâle au-dessus', () => {
     const n = 32, d = new Float32Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const heart = Math.hypot(x - 16, y - 13) < 3; d.fill(heart ? 252 : y < 7 ? 215 : 70, (y * n + x) * 4, (y * n + x) * 4 + 3); }
     const q = brightest(d, n); expect(Math.abs(q.x - 0.5)).toBeLessThan(0.08); expect(Math.abs(q.y - 0.42)).toBeLessThan(0.09); expect(lightOf('explose', undefined, null, { x: 0.99, y: 0 }, [0.2, 0.1, 0.8, 0.9]).x).toBeLessThan(0.8); expect(lightOf('coup', undefined, { x: 0.4, y: 0.5 }, q, [0, 0, 1, 1])).toEqual({ x: 0.4, y: 0.5 });

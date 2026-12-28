@@ -71,13 +71,17 @@ export function lightOf(act: GrandAct, hand: At | undefined, fist: At | null, br
   const x = clamp(q.x, seen[0] + w * 0.08, seen[2] - w * 0.08), y = clamp(q.y, seen[1] + h * 0.08, seen[3] - h * 0.12);
   return x === q.x && y === q.y ? q : { x, y };
 }
-/** the middle of the light in a small picture (`n` × `n`): what shines more than all that is around it (the heart of a fire rather than the pale sky over it), never a balloon in a corner */
-export function brightest(d: ArrayLike<number>, n: number): At {
+/** the middle of the light in a small picture (`n` × `n`): what shines more than all that is around it (the heart of a fire rather than the pale sky over it), never a balloon in a corner; `words`: the balloons and the faces (shares of the panel), that the light would wash out */
+export function brightest(d: ArrayLike<number>, n: number, words: Rect[] = []): At {
+  // how far a point is from the nearest balloon, 0 on it
+  const away = (x: number, y: number) => words.reduce((m, q) => Math.min(m, Math.hypot(Math.max(0, q.x - x, x - q.x - q.w), Math.max(0, q.y - y, y - q.y - q.h))), 1), off = new Uint8Array(n * n); if (words.length) for (let i = 0; i < off.length; i++) off[i] = away(((i % n) + 0.5) / n, (Math.floor(i / n) + 0.5) / n) < 0.025 ? 1 : 0;
   const L = new Float32Array(n * n); for (let i = 0; i < L.length; i++) L[i] = Math.max(0, (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) / 255 - 0.4);
-  const mean = (x: number, y: number, R: number) => { let sum = 0, c = 0; for (let j = Math.max(0, y - R); j <= Math.min(n - 1, y + R); j++) for (let i = Math.max(0, x - R); i <= Math.min(n - 1, x + R); i++) { sum += L[j * n + i]; c++; } return sum / c; };
+  const mean = (x: number, y: number, R: number) => { let sum = 0, c = 0; for (let j = Math.max(0, y - R); j <= Math.min(n - 1, y + R); j++) for (let i = Math.max(0, x - R); i <= Math.min(n - 1, x + R); i++) if (!off[j * n + i]) { sum += L[j * n + i]; c++; } return sum / Math.max(1, c); };
   let best = -1e9, at = 0; const R = Math.max(1, Math.round(n / 14)), wide = Math.round(n / 4);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const near = mean(x, y, R); if (near < 0.05) continue; const v = (near - 0.62 * mean(x, y, wide)) * (1 - 0.5 * Math.hypot(x / n - 0.5, (y / n - 0.42) * 0.8)); if (v > best) { best = v; at = y * n + x; } }
-  return best < -1e8 ? { x: 0.5, y: 0.35 } : { x: ((at % n) + 0.5) / n, y: (Math.floor(at / n) + 0.5) / n };
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { if (off[y * n + x]) continue; const near = mean(x, y, R); if (near < 0.05) continue; const v = (near - 0.62 * mean(x, y, wide)) * (1 - 0.5 * Math.hypot(x / n - 0.5, (y / n - 0.42) * 0.8)) * (words.length ? Math.min(1, 0.12 + away((x + 0.5) / n, (y + 0.5) / n) / 0.28) : 1); if (v > best) { best = v; at = y * n + x; } }
+  // nothing shines in it: in the upper half, clear of the balloons
+  if (best < -1e8) { let to: At = { x: 0.5, y: 0.35 }, most = -1e9; if (words.length) for (let y = 0.12; y < 0.56; y += 0.04) for (let x = 0.12; x < 0.9; x += 0.04) { const v = Math.min(0.34, away(x, y)) - 0.25 * Math.hypot(x - 0.5, y - 0.35); if (v > most) { most = v; to = { x, y }; } } return to; }
+  return { x: ((at % n) + 0.5) / n, y: (Math.floor(at / n) + 0.5) / n };
 }
 
 /* ------------------------------------------------------------ the camera */
