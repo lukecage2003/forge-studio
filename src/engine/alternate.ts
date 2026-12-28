@@ -21,7 +21,7 @@ const near = (a: Rect, b: Rect) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + M
 export const simplyTold = (p: Project): boolean => (p.effects ? p.effects === 'simple' : !p.moments && subjectOf(p) === 'recit');
 
 /** what the edit shows now: one made with every effect says so until it is made again */
-export const looksSimple = (p: Project): boolean => simplyTold(p) && (!!p.effects || !p.shots.some((s) => { const x = s.stage?.mix, m = s.stage?.moment; return (!!x && !x.own && !x.screen) || (!!m?.kind && m.kind !== 'grand' && !m.own); }));
+export const looksSimple = (p: Project): boolean => simplyTold(p) && (!!p.effects || !p.shots.some((s) => { const x = s.stage?.mix, m = s.stage?.moment; return (!!x && !x.own && !x.screen) || (!!m?.kind && m.kind !== 'grand' && !m.gentle && !m.own); }));
 
 /** seconds a framed panel takes to open to the whole screen */
 export const OPENING = 0.5;

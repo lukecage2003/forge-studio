@@ -1,5 +1,5 @@
 /**
- * THE GREAT MOMENT — two or three times in a short video, never more: the panel waits in its frame while a light rises
+ * THE GREAT MOMENT — every twenty-five seconds or so in a short video, on the words that ask for it: the panel waits in its frame while a light rises
  * in it, opens to the whole screen on the very word, and one single thing happens there: it blows up, a blow lands,
  * someone arrives in the light, or the camera draws back from a face to everything around it. All the rest of the edit
  * stays as it is told, panel after panel. The drawing is only moved, lit and cut into pieces (gl/grand.glsl); nothing is
@@ -11,7 +11,7 @@ import { clearPart, goesOn, ruled, signed, SOFT } from './alternate';
 import { evalPath, type CamKey, type View } from './camerapath';
 import { partOf, plainLift } from './cases';
 import type { Mix } from './mix';
-import { calm, isBreaking, MOMENT_GAP, strongWord, WORDS, wordKey, type Moment, type Said } from './moments';
+import { calm, isBreaking, MOMENT_GAP, strongWord, WORDS, wordKey, wordsIn, type Moment, type Said } from './moments';
 import { heroFocus } from './pageFaces';
 import { hashSeed } from './rng';
 import type { TimedShot } from './timeline';
@@ -111,8 +111,10 @@ export interface GrandBy { aspect: number; /** the narrowest view of a page stil
 export const isGrand = (s: Shot): boolean => s.stage?.moment?.kind === 'grand';
 /** laid by Forge itself: chosen again whenever what is around it changes; not one whose camera the user moved since */
 export const grandByForge = (s: Shot): boolean => { const m = s.stage?.mix; return isGrand(s) && !s.stage!.moment!.own && (m?.screen === 'first' || (!!s.path && m?.cam === signed(s.path))); };
-/** the edit as it was before Forge laid them */
-export const withoutGrands = (p: Project): Project => (p.shots.some(grandByForge) ? { ...p, shots: unfollowed(p.shots.map((s) => (grandByForge(s) ? calm(s) : s))) } : p);
+/** a panel that Forge made alive between two of them (engine/moments planLives) */
+export const livesByForge = (s: Shot): boolean => !!s.stage?.moment?.gentle && !s.stage.moment.own;
+/** the edit as it was before Forge laid them, and the panels that came alive between them */
+export const withoutGrands = (p: Project): Project => (p.shots.some((s) => grandByForge(s) || livesByForge(s)) ? { ...p, shots: unfollowed(p.shots.map((s) => (grandByForge(s) || livesByForge(s) ? calm(s) : s))) } : p);
 const near0 = (a: Rect, b: Rect) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.w - b.w) + Math.abs(a.h - b.h) < 24;
 /** the next shot of the same drawing goes on from where the great moment ends; its own camera is kept beside it */
 export function followed(shots: Shot[]): Shot[] {
@@ -158,10 +160,12 @@ const faceOf = (g: Page | undefined, r: Rect): Rect | undefined => (g?.faces ?? 
 
 /* ------------------------------------------------------------ which ones */
 
-/** how many a video holds: the beginning, the summit and the end of a short one; a long one gets one more now and then */
-export const grandsFor = (seconds: number): number => (seconds < 12 ? 1 : seconds < 24 ? 2 : seconds <= 200 ? 3 : 3 + Math.floor((seconds - 120) / 80));
+/** up to here a video is short: watched at once, its strong moments close to each other */
+const SHORT = 300;
+/** how many a video holds: the beginning, the end, and between them wherever the story asks for one; fewer for the time it lasts in a long one */
+export const grandsFor = (seconds: number): number => (seconds < 12 ? 1 : seconds < 24 ? 2 : seconds <= SHORT ? 2 + Math.round(seconds / 32) : 11 + Math.floor((seconds - SHORT) / 80));
 /** seconds between two of them */
-export const grandGap = (seconds: number): number => (seconds > 200 ? 38 : clamp(seconds / 8, 5, 14));
+export const grandGap = (seconds: number): number => (seconds > SHORT ? Math.min(24, 15 + (seconds - SHORT) / 30) : clamp(seconds / 12, 5, 15));
 
 export interface PlanBy extends GrandBy { /** the words of the voice, in order (seconds of the video) */ words: Said[]; says: (text: string) => Set<string>; /** shots where one was tried and taken back */ off?: ReadonlySet<string> }
 interface Idea { i: number; act: GrandAct; at: number; score: number; said: string }
@@ -172,8 +176,7 @@ export function planGrands(p: Project, timed: TimedShot[], by: PlanBy): Shot[] {
   const pages = new Map(p.pages.map((g) => [g.id, g]));
   // a balloon that is read, a mark drawn by hand, what was chosen by hand: left alone
   const free = (i: number) => { const s = shots[i], m = s.stage?.moment, x = s.stage?.mix; return !!s.pageId && !!s.stage?.plain && !!s.path?.length && !s.diagram && !s.point?.length && !s.stage.bars && !by.off?.has(s.id) && !m?.own && !m?.never && !m?.kind && !isBreaking(s.transition) && !isBreaking(shots[i + 1]?.transition) && (!x || x.screen === 'first' || (!!x.screen && !x.own)) && (x?.screen === 'first' || !(s.match?.heard && !s.match.heard.off)); };
-  let w = 0;
-  const words = timed.slice(0, T).map((t) => { while (w < by.words.length && by.words[w].s < t.start - 0.06) w++; const from = w; let e = w; while (e < by.words.length && by.words[e].s < t.end - 0.06) e++; return by.words.slice(from, e); });
+  const words = wordsIn(timed.slice(0, T), by.words);
   const taste = (i: number) => (hashSeed(`${p.id}·grand·${shots[i].id}`) % 1000) / 1000;
   const inTime = (i: number) => words[i].filter((q) => q.s - timed[i].start <= shots[i].duration - GRAND_TIME.after && q.s >= timed[i].start - 0.06), into = (i: number, q: { s: number }) => r3(Math.max(0, q.s - timed[i].start));
   const find = (i: number, re: RegExp) => inTime(i).find((q) => re.test(` ${wordKey(q.w)} `));
@@ -207,9 +210,10 @@ export function planGrands(p: Project, timed: TimedShot[], by: PlanBy): Shot[] {
   const ends = closing.flatMap((i) => { const q = strongWord(inTime(i)), g = pages.get(shots[i].pageId ?? ''); if (!q || !free(i)) return []; const at = into(i, q), act: GrandAct = g && closeUp('final', shots[i], clearPart(shots[i].rect, by.aspect, shots[i].shape, g.panels), g, by) && at >= GRAND_TIME.framed ? 'final' : 'arrive', known = ideasOf(i)[0]; return [{ i, act: known && known.act === 'explose' ? known.act : act, at: known && known.act === 'explose' ? known.at : at, said: q.text, score: worth(i, at) + q.score * 0.12 + (act === 'final' ? 0.5 : 0) + 1.6 * (timed[i].start / Math.max(1, total) - 0.78) / 0.22 }]; }).sort((a, b) => b.score - a.score);
   if (total >= 24) for (const c of ends) if (left() && room(c.i) && lay(c)) break;
   // the summit, a little after the middle; in a long video, the others where the story asks for them the most
-  const rest = shots.flatMap((_, i) => (i > 0 && i < T && timed[i].start >= Math.min(6, total * 0.2) ? ideasOf(i).slice(0, 2) : [])).map((c) => ({ ...c, score: c.score + (total <= 200 ? 0.9 * Math.exp(-(((timed[c.i].start / total - 0.68) / 0.24) ** 2)) : 0) })).sort((a, b) => b.score - a.score || a.i - b.i);
-  const least = total <= 200 ? 3.1 : 3.6;
-  for (const c of rest) { if (!left()) break; if (c.score >= least && room(c.i) && !done.has(c.i)) lay(c); }
+  const rest = shots.flatMap((_, i) => (i > 0 && i < T && timed[i].start >= Math.min(6, total * 0.2) ? ideasOf(i).slice(0, 2) : [])).map((c) => ({ ...c, score: c.score + (total <= SHORT ? 0.9 * Math.exp(-(((timed[c.i].start / total - 0.68) / 0.24) ** 2)) : 0) }));
+  // the same action again counts for less: they do not look alike
+  const least = total <= SHORT ? 2.6 : 3.2, worthNow = (c: Idea) => c.score - 0.45 * kept.filter((k) => k.act === c.act).length;
+  while (left() && rest.length) { let b = 0; for (let j = 1; j < rest.length; j++) if (worthNow(rest[j]) > worthNow(rest[b]) + 1e-9) b = j; const [c] = rest.splice(b, 1); if (c.score >= least && room(c.i) && !done.has(c.i)) lay(c); }
   return done.size ? followed(shots.map((s, i) => done.get(i) ?? s)) : shots;
 }
 /** by hand: which action the words of this shot ask for, and when; `at`: the instant chosen by the user */

@@ -777,7 +777,7 @@ export async function setEffects(effects: 'simple' | 'riches') {
   await prepareMotion({ quiet: true });
 }
 
-/** the two or three great moments of the video (engine/grand), laid by Forge or taken away; those set by hand stay */
+/** the great moments of the video (engine/grand) and the panels that live between them, laid by Forge or taken away; those set by hand stay */
 export async function setGrands(on: boolean) {
   if (!getState().project.shots.some((s) => s.stage?.plain)) { toast('Choisis d’abord la mise en scène « Case par case ».'); return; }
   const { withGrands } = await import('./engine/staging'), { isGrand } = await import('./engine/grand');

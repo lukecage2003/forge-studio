@@ -17,9 +17,9 @@ import { FORMATS } from '../types';
 import type { Format, FxItem, Motion, Overlay, Page, Pointed, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
 import { alone, isTogether, mixStyles, styled, together, type MixBy, type MixKind } from './mix';
 import { planFights, withoutBars } from './fight';
-import { followed, grand, grandAsked, grandByForge, isGrand, planGrands, unfollowed, withoutGrands, type GrandAct } from './grand';
+import { followed, grand, grandAsked, grandByForge, isGrand, livesByForge, planGrands, unfollowed, withoutGrands, type GrandAct } from './grand';
 import { heroesSaid } from './heroes';
-import { calm, matchLooks, planMoments, withMoment, type Breaking, type MomentBy, type MomentKind } from './moments';
+import { calm, matchLooks, planLives, planMoments, withMoment, type Breaking, type MomentBy, type MomentKind } from './moments';
 import { closePauses, openPause, pauseOf } from './pauses';
 import { withBreaths as openSilences, type Breath } from './breaths';
 import { caseCamera, caseMove, caseMusic, caseWidth, coverCamera, CASE_FR, HITS, PUSH_EVERY, shapeOf, wayTo, type CaseHit, type CaseMove, type CaseSay } from './cases';
@@ -575,17 +575,18 @@ export function withMoments(p0: Project, flat?: ReadonlySet<string>): Project {
   if (holds.length) x = plan(openSilences(p, holds));
   return withGrands(withPauses(level || !simplyTold(p) ? { ...x, shots: matchLooks(x, aspect) } : x));
 }
-/** the two or three great moments of the video (engine/grand), laid last over the panels as they follow each other */
+/** the great moments of the video (engine/grand), laid last over the panels as they follow each other; in a simple edit, some panels come alive between them (engine/moments planLives) */
 export function withGrands(p: Project): Project {
   // an edit made before they existed keeps what it has until it is made again, or until they are asked for
   if (p.staging !== 'cases' || !p.grands || (p.moments === 0 && p.effects !== 'simple')) return withoutGrands(p);
   const bare = withoutGrands(p), off = new Set<string>(), by = { ...frameOf(p), words: narration(p).sentences.flatMap((s) => s.words), says: saysOf, off };
+  const lively = (x: Project): Project => (simplyTold(x) ? { ...x, shots: planLives(x, layoutShots(x), by.words, by.aspect) } : x);
   for (let round = 0; ; round++) {
     const x = { ...bare, shots: planGrands(bare, layoutShots(bare), by) }, laid = layoutShots(x).filter((t) => grandByForge(t.shot) && t.shot.stage!.mix?.screen !== 'first');
-    if (!laid.length || !x.subtitles.length || round > 3) return x;
+    if (!laid.length || !x.subtitles.length || round > 7) return lively(x);
     // where the words would be read over a face or a balloon, another panel has it
     const spots = captionPlaces(x).spots, hides = laid.filter((t) => spots.some((q) => q.s >= t.start - 0.1 && q.s < t.end - 0.1 && Math.max(q.text, q.face * 0.5) > 0.24));
-    if (!hides.length) return x;
+    if (!hides.length) return lively(x);
     hides.forEach((t) => off.add(t.shot.id));
   }
 }
@@ -642,7 +643,7 @@ export function withMomentAt(p0: Project, id: string, kind: MomentKind | Breakin
   if (kind === 'grand') return withGrandAt(p0, id);
   const was = p0.shots.find((s) => s.id === id);
   // taken away by hand: Forge does not lay it there again
-  if (was && isGrand(was)) { const x = { ...p0, shots: p0.shots.map((s) => { const q = s.id === id ? calm(s) : s; return s.id === id && !kind ? { ...q, stage: { ...q.stage!, moment: { never: true as const, own: true as const } } } : q; }) }; x.shots = unfollowed(x.shots); return kind ? withMomentAt(x, id, kind) : x; }
+  if (was && (isGrand(was) || livesByForge(was))) { const x = { ...p0, shots: p0.shots.map((s) => { const q = s.id === id ? calm(s) : s; return s.id === id && !kind ? { ...q, stage: { ...q.stage!, moment: { never: true as const, own: true as const } } } : q; }) }; x.shots = unfollowed(x.shots); return kind ? withMomentAt(x, id, kind) : x; }
   const p = closePauses(p0, (s) => s.id === id), base = kind && p.shots.find((s) => s.id === id)?.stage?.mix ? withStyle(p, id, null) ?? p : p, x = withMoment(base, id, kind, narration(base).sentences.flatMap((q) => q.words));
   const y = x && withPauses(x), s = y?.shots.find((q) => q.id === id);
   // the glass comes after a silence, or not at all

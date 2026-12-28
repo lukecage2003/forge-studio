@@ -44,6 +44,7 @@ export interface Moment {
   /** `vit` (engine/alive): when the eyes light up, when a light comes up with someone's shadow (s in the shot), how it begins and ends, what was touched to make it float (page px) */
   alive?: { eyes?: number; light?: number; from?: 'light' | 'dark'; out?: true; taps?: { x: number; y: number }[];
     /** when a fist or a weapon jumps at the screen (s in the shot), and where it was touched; what crosses the panel, touched; a light of the place */ punch?: number; punchAt?: { x: number; y: number }; flyAt?: { x: number; y: number }; lamp?: 'alerte' | 'neon' };
+  /** `vit` in the simple edit: laid by Forge between the great moments, taken back with them */ gentle?: true;
   /** `souvenir` (engine/recall): the shot whose panel comes back for a second */ memory?: string;
   /** `grand` (engine/grand): the one thing that happens once the panel fills the screen; where its light comes from, when it was touched (page px) */ act?: GrandAct; lightAt?: { x: number; y: number }; /** a great moment was taken away here by hand: Forge lays no other in its place */ never?: true;
   /** the word shown (`mot`, `mot3d`, `titre`) */
@@ -61,7 +62,7 @@ export interface Moment {
   /** chosen by hand: the automatic choice leaves it */
   own?: true;
   /** the shot as it was */
-  was?: { transition: Transition; transitionDur: number; sfx: Shot['sfx']; relief: Shot['relief'] | null; /** the panel grew to the whole frame */ full?: true; /** `grand` gives the shot a camera of its own */ cam?: { path: Shot['path']; shake: number; relief?: Shot['relief']; mix?: Mix; way?: [number, number]; why?: string } };
+  was?: { transition: Transition; transitionDur: number; sfx: Shot['sfx']; relief: Shot['relief'] | null; /** the panel grew to the whole frame */ full?: true; /** `gentle`: what was said of the shot */ why?: string | null; /** `grand` gives the shot a camera of its own */ cam?: { path: Shot['path']; shake: number; relief?: Shot['relief']; mix?: Mix; way?: [number, number]; why?: string } };
 }
 
 export const MOMENT_FR: Record<MomentKind | Breaking, string> = {
@@ -357,7 +358,7 @@ export function calm(s: Shot): Shot {
   const { moment: _m, ...stage } = s.stage, w = m.was;
   // a great moment had taken the camera and the whole screen: both are given back
   if (w?.cam) { const { mix: _x, full: _f, ...rest } = stage, c = w.cam; return { ...s, path: c.path, shake: c.shake, why: c.why, transition: w.transition, transitionDur: w.transitionDur, sfx: w.sfx, relief: c.relief, stage: { ...rest, ...(w.full ? { full: true as const } : {}), ...(c.mix ? { mix: c.mix } : {}), ...(c.way ? { way: c.way } : {}) } }; }
-  return { ...s, stage: { ...stage, ...(w?.full ? { full: true as const } : {}) }, ...(w ? { transition: w.transition, transitionDur: w.transitionDur, sfx: w.sfx, relief: w.relief ?? undefined } : {}) };
+  return { ...s, stage: { ...stage, ...(w?.full ? { full: true as const } : {}) }, ...(w ? { transition: w.transition, transitionDur: w.transitionDur, sfx: w.sfx, relief: w.relief ?? undefined, ...(w.why !== undefined ? { why: w.why ?? undefined } : {}) } : {}) };
 }
 /** the shot with a moment; what it already had is kept beside it */
 const WHOLE: ReadonlySet<MomentKind> = new Set(['ombre', 'torche', 'couleur', 'popup', 'saga', 'numero', 'coeur', 'vit']);
@@ -407,14 +408,25 @@ const quiet = (s: Shot, aspect: number) => { const a = evalPath(s.path!, 0), b =
 /** seen whole in the frame when the shot starts and in its middle */
 const seen = (s: Shot, q: Rect, aspect: number) => [0, 0.5].every((k) => { const v = evalPath(s.path!, k), h = v.vw / aspect; return within(q, { x: v.cx - v.vw / 2, y: v.cy - h / 2, w: v.vw, h }); });
 
+/** the words of each shot: both lists go forward together, however long the video */
+export function wordsIn(timed: { start: number; end: number }[], words: Said[]): Said[][] {
+  let w = 0;
+  return timed.map((t) => { while (w < words.length && words[w].s < t.start - 0.06) w++; const from = w; let e = w; while (e < words.length && words[e].s < t.end - 0.06) e++; return words.slice(from, e); });
+}
+/** what a living panel does on the words said over it (s in the shot): the eyes light up, a fist jumps at the screen, a light of the place */
+function cuesOf(words: Said[], start: number, d: number, text: string, someone: boolean): NonNullable<Moment['alive']> {
+  const word = words.find((q) => BLAZE.test(` ${bare(q.w)} `) && q.s - start >= 0.4 && q.s - start <= d - 1.3);
+  const blow = !word && someone ? words.find((q) => BLOW.test(` ${bare(q.w)} `) && q.s - start >= 0.3 && q.s - start <= d - 1) : undefined, lamp = ALARM.test(text) ? 'alerte' as const : NEON.test(text) ? 'neon' as const : null;
+  return { ...(word ? { eyes: r3(word.s - start) } : {}), ...(blow ? { punch: r3(blow.s - start) } : {}), ...(lamp ? { lamp } : {}) };
+}
+
 /** the strong moments and the light touches of the whole edit; what was chosen by hand stays */
 export function planMoments(p: Project, timed: TimedShot[], by: MomentBy): Shot[] {
   const shots = p.shots.map((s) => (s.stage?.moment && !s.stage.moment.own ? calm(s) : s)), T = timed.length, total = timed[T - 1]?.end ?? 0;
   if (!by.level || !T) return shots;
   const taste = (k: string) => (hashSeed(`${p.id}·${k}`) % 1000) / 1000, pages = new Map(p.pages.map((g) => [g.id, g])), page = (s: Shot) => pages.get(s.pageId ?? '');
   // the words of each shot: both lists go forward together, however long the video
-  let w = 0;
-  const words = timed.map((t) => { while (w < by.words.length && by.words[w].s < t.start - 0.06) w++; const from = w; let e = w; while (e < by.words.length && by.words[e].s < t.end - 0.06) e++; return by.words.slice(from, e); });
+  const words = wordsIn(timed, by.words);
   // who is named: a hero is shown in shadow only the first time, and gets his few notes when he comes back often
   const heard = heroesSaid(p, by.words), firsts = new Map<string, number>(), times = new Map<string, number>();
   heard.forEach((h) => { if (!firsts.has(h.name)) firsts.set(h.name, h.s); times.set(h.name, (times.get(h.name) ?? 0) + 1); });
@@ -503,10 +515,9 @@ export function planMoments(p: Project, timed: TimedShot[], by: MomentBy): Shot[
   }
   // the eyes light up on the word that calls for it; and when someone comes next, his light and his shadow come first
   for (const c of kept) if (c.what === 'vit') {
-    const i = c.i, d = len[i], j = i + 1, n = shots[j], word = words[i].find((q) => BLAZE.test(` ${bare(q.w)} `) && q.s - timed[i].start >= 0.4 && q.s - timed[i].start <= d - 1.3);
+    const i = c.i, d = len[i], j = i + 1, n = shots[j];
     const next = n && d >= 3 && len[j] >= 2.2 && panelAlone(n) && !n.stage!.moment && !isBreaking(n.transition) && n.sfx !== 'impact' && quiet(n, by.aspect) && lively(n) && lively(shots[i]) && (COMES.test(text[j]) || named[j].some((h) => firsts.get(h.name) === h.s));
-    const blow = !next && !word && someone(shots[i]) ? words[i].find((q) => BLOW.test(` ${bare(q.w)} `) && q.s - timed[i].start >= 0.3 && q.s - timed[i].start <= d - 1) : undefined, lamp = next ? null : ALARM.test(text[i]) ? 'alerte' as const : NEON.test(text[i]) ? 'neon' as const : null;
-    shots[i] = moved(shots[i], { alive: { ...(word && !next ? { eyes: r3(word.s - timed[i].start) } : {}), ...(blow ? { punch: r3(blow.s - timed[i].start) } : {}), ...(lamp ? { lamp } : {}), ...(next ? { light: r3(Math.max(0.3, d - 3.2)), out: true as const } : {}) } });
+    shots[i] = moved(shots[i], { alive: next ? { light: r3(Math.max(0.3, d - 3.2)), out: true } : cuesOf(words[i], timed[i].start, d, text[i], someone(shots[i])) });
     if (!next) continue;
     const said = words[j].find((q) => BLAZE.test(` ${bare(q.w)} `) && q.s - timed[j].start >= 1 && q.s - timed[j].start <= len[j] - 1.3);
     shots[j] = why({ ...moved(n, { kind: 'vit', at: 0, alive: { from: 'light', ...(said ? { eyes: r3(said.s - timed[j].start) } : {}) } }), transition: 'cut', transitionDur: 0 }, 'il arrive dans la lumière qui montait'); strongAt.add(j);
@@ -553,6 +564,46 @@ export function planMoments(p: Project, timed: TimedShot[], by: MomentBy): Shot[
 /** words of the story that ask for many panels at once, or for a scene told without a cut (engine/mix) */
 export const asksCrowd = (text: string) => CROWD.test(plain(text));
 export const asksDuel = (text: string) => DUEL.test(plain(text));
+
+/* ------------------------------------------------------------ the simple edit */
+
+/** how many panels come alive between the great moments of a simple edit: each one is prepared once, some seconds of work */
+export const livesFor = (seconds: number): number => (seconds < 12 ? 0 : Math.min(14, Math.round(seconds / 20)));
+/** seconds between one of them and what moves before or after it */
+export const lifeGap = (seconds: number): number => clamp(seconds / 26, 4, 12);
+/**
+ * The simple edit keeps its panels in their frame or on the whole screen; between its great moments some of them come
+ * alive: hair, cape, eyes, light, depth, and what the voice names (eyes that light up, a blow, an alarm). Nothing else
+ * changes: neither the camera nor how the panels follow each other. `p`: with its great moments already laid.
+ */
+export function planLives(p: Project, timed: TimedShot[], said: Said[], aspect: number): Shot[] {
+  const shots = p.shots, T = Math.min(timed.length, shots.length), total = timed[T - 1]?.end ?? 0, most = livesFor(total);
+  if (!most || p.aroll) return shots;
+  const pages = new Map(p.pages.map((g) => [g.id, g])), words = wordsIn(timed, said), gap = lifeGap(total), ideas: { i: number; score: number; cue: NonNullable<Moment['alive']>; why: string }[] = [];
+  // the same drawing goes on in the next shot: it would stop moving all at once
+  const same = (a?: Shot, b?: Shot) => !!a && !!b && a.pageId === b.pageId && Math.abs(a.rect.x - b.rect.x) + Math.abs(a.rect.y - b.rect.y) + Math.abs(a.rect.w - b.rect.w) + Math.abs(a.rect.h - b.rect.h) < 24;
+  for (let i = 1; i < T; i++) {
+    const s = shots[i], d = timed[i].end - timed[i].start, x = s.stage?.mix, before = shots[i - 1], after = shots[i + 1];
+    if (d < 1.8 || !free(s) || s.stage!.moment || s.stage!.cover || s.stage!.bars || (x && !x.screen) || s.sfx === 'impact' || s.transition === 'glide' || after?.transition === 'glide' || same(before, s) || same(s, after)) continue;
+    const g = pages.get(s.pageId!), v = evalPath(s.path!, 0.5), shown = { x: v.cx - v.vw / 2, y: v.cy - v.vw / aspect / 2, w: v.vw, h: v.vw / aspect };
+    // a face large enough in its panel, and that the camera shows
+    const f = (g?.faces ?? []).filter((q) => within(q, s.rect) && within(q, shown)).sort((a, b) => b.w * b.h - a.w * a.h)[0], k = f ? f.h / s.rect.h : 0, lively = k > 0.17 && k < 0.85;
+    const text = plain(words[i].map((q) => q.w).join(' ')), someone = k > 0.13 || (g?.bodies ?? []).some((b) => within(b, s.rect) && b.h > s.rect.h * 0.45), cue = cuesOf(words[i], timed[i].start, d, text, someone), burns = d >= 1.9 && (FIRE.test(text) || POWER.test(text));
+    if (!lively && cue.punch === undefined && !cue.lamp && !burns) continue;
+    const why = cue.punch !== undefined ? 'le coup part vers l’écran' : cue.eyes !== undefined && lively ? 'son regard s’allume' : cue.lamp === 'alerte' ? 'l’alerte : une lumière rouge tourne dans la case' : cue.lamp ? 'un néon vacille dans la case' : burns ? 'ce qui brûle ou crépite dans le dessin bouge' : 'la case prend vie : cheveux, cape, regard, lumière';
+    ideas.push({ i, cue, why, score: (lively ? 1 + (k > 0.24 && k < 0.65 ? 0.25 : 0) : 0.5) + Math.min(0.5, (d - 1.8) * 0.35) + (cue.eyes !== undefined || cue.punch !== undefined ? 0.8 : 0) + (cue.lamp ? 0.6 : 0) + (burns ? 0.5 : 0) + 0.25 * ((hashSeed(`${p.id}·vit·${s.id}`) % 1000) / 1000) });
+  }
+  const at = timed.slice(0, T).flatMap((t) => (t.shot.stage?.moment?.kind ? [t.start] : [])), out = [...shots]; let n = 0;
+  for (const c of ideas.sort((a, b) => b.score - a.score || a.i - b.i)) {
+    if (n >= most) break;
+    const t = timed[c.i].start, s = shots[c.i]; if (at.some((q) => Math.abs(q - t) < gap)) continue;
+    const was: Moment['was'] = { transition: s.transition, transitionDur: s.transitionDur, sfx: s.sfx, relief: s.relief ?? null, why: s.why ?? null, ...(s.stage!.full ? { full: true as const } : {}) };
+    // what moves by itself is silent; a blow and eyes that light up are heard
+    out[c.i] = { ...s, relief: undefined, ...(s.sfx === 'none' && (c.cue.eyes !== undefined || c.cue.punch !== undefined) ? { sfx: 'auto' as const } : {}), why: s.why ? `${s.why} · ${c.why}` : c.why, stage: { ...s.stage!, moment: { kind: 'vit', at: 0, gentle: true, alive: c.cue, was } } };
+    at.push(t); n++;
+  }
+  return n ? out : shots;
+}
 
 /* ------------------------------------------------------------ by hand */
 
@@ -611,6 +662,7 @@ export function withAlive(p: Project, id: string, a: { [K in keyof NonNullable<M
   return { ...p, shots: p.shots.map((s): Shot => {
     const m = s.stage?.moment; if (s.id !== id || m?.kind !== 'vit') return s;
     const alive = Object.fromEntries(Object.entries({ ...m.alive, ...a }).filter(([, v]) => v !== null && v !== undefined)) as NonNullable<Moment['alive']>;
-    return { ...s, stage: { ...s.stage!, moment: { ...m, alive, own: true } } };
+    const { gentle: _g, ...rest } = m;
+    return { ...s, stage: { ...s.stage!, moment: { ...rest, alive, own: true } } };
   }) };
 }

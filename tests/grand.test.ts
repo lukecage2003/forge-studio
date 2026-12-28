@@ -29,7 +29,7 @@ describe('les grands moments : rares, et là où l’histoire les demande', () =
     for (let i = 1; i < l.length; i++) expect(l[i].start - l[i - 1].start).toBeGreaterThanOrEqual(grandGap(total));
     for (const t of l) { expect(t.shot.why).toMatch(/grand moment/); expect(t.shot.stage!.moment!.at!).toBeLessThanOrEqual(t.shot.duration - 0.79); expect(t.shot.stage!.full).toBe(true); }
     expect(looksSimple(made)).toBe(true);
-    expect([grandsFor(8), grandsFor(20), grandsFor(60), grandsFor(180), grandsFor(600)]).toEqual([1, 2, 3, 3, 9]);
+    expect([grandsFor(8), grandsFor(20), grandsFor(60), grandsFor(180), grandsFor(600)]).toEqual([1, 2, 4, 8, 14]);
   });
   it('refait, il donne la même chose ; retiré, le montage est exactement celui d’avant', () => {
     expect(as(withGrands(made).shots)).toBe(as(made.shots)); expect(plain.shots.some(isGrand)).toBe(false); expect(as(withGrands(plain).shots)).toBe(as(made.shots));
