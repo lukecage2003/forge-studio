@@ -85,7 +85,7 @@ describe('un récit raconté simplement : encadré, plein écran, encadré', () 
 });
 describe('les mots ne se lisent jamais sur une bulle ou un visage', () => {
   // the whole foot of the page is written over: no place is left there, and none above, where the face is
-  const p0 = edit(), pages = p0.pages.map((g) => (g.id === 'pg2' ? { ...g, faces: [{ x: 350, y: 60, w: 800, h: 900, s: 1, n: 1 }], letters: [{ x: 60, y: 960, w: 1380, h: 1240 }] } : g)) as Project['pages'], src = withMoments(withStyles({ ...p0, pages })), p = clearOfWords(src);
+  const p0 = edit(), pages = p0.pages.map((g) => (g.id === 'pg2' ? { ...g, faces: [{ x: 350, y: 60, w: 800, h: 900, s: 1, n: 1 }], letters: [{ x: 150, y: 960, w: 1200, h: 1240 }] } : g)) as Project['pages'], src = withMoments(withStyles({ ...p0, pages })), p = clearOfWords(src);
   it('la caméra se pose, ou la case reste encadrée ; les autres ne changent pas de façon au hasard', () => {
     expect(src.shots.filter((s) => s.pageId === 'pg2').every(large)).toBe(true);
     for (const s of p.shots.filter((q) => q.pageId === 'pg2')) expect(!large(s) || s.stage!.mix!.calm).toBe(true);
@@ -98,6 +98,11 @@ describe('la caméra d’une case en plein écran', () => {
   it('refuse une bande trop fine (floue) et une case dont on ne verrait qu’un coin', () => {
     expect(screenCamera({ x: 0, y: 0, w: 1400, h: 400 }, { x: 0.5, y: 0.5 }, look)).toBeNull();
     expect(screenCamera({ x: 0, y: 0, w: 2600, h: 760 }, { x: 0.5, y: 0.5 }, look)).toBeNull();
+  });
+  it('refuse de couper des deux côtés le texte d’une bulle', () => {
+    const r = { x: 0, y: 0, w: 800, h: 1250 }, at = { x: 0.5, y: 0.4 }, wide = { x: 0, y: 950, w: 790, h: 280 };
+    expect(screenCamera(r, at, look)).not.toBeNull(); expect(screenCamera(r, at, { ...look, letters: [{ ...wide, x: 60, w: 560 }] })).not.toBeNull();
+    expect(screenCamera(r, at, { ...look, letters: [wide] })).toBeNull();
   });
   it('traverse une case large vers ce qui compte, et laisse de l’air au-dessus des têtes', () => {
     const r = { x: 0, y: 0, w: 1400, h: 1400 }, f = { x: 1000, y: 200, w: 120, h: 150 }, k = screenCamera(r, { x: 0.76, y: 0.25 }, { ...look, faces: [f] })!, a = k[0], b = k[k.length - 1];

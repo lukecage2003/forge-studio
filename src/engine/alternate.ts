@@ -96,6 +96,9 @@ export function screenCamera(r: Rect, eye: { x: number; y: number }, o: ScreenLo
   // what is never seen: too much of the panel, and the shot told only a corner of it
   const w = Math.max(a.vw, b.vw), seen = ((Math.abs(a.cx - b.cx) + w) * (Math.abs(a.cy - b.cy) + w / A)) / Math.max(r.w * r.h, (o.whole ?? 0) * 0.94);
   if (!o.stays && !o.anyway && (Math.min(1, seen) < SEEN || (vw * vh) / Math.max(r.w * r.h, (o.whole ?? 0) * 0.94) < AT_ONCE)) return null;
+  // nor words cut on both sides from the first picture to the last: a balloon wider than the screen, in the view, keeps its panel framed
+  const inView = (l: Rect) => [a, b].some((v) => l.x < v.cx && l.x + l.w > v.cx && Math.min(l.y + l.h, v.cy + v.vw / A / 2) - Math.max(l.y, v.cy - v.vw / A / 2) > l.h * 0.5);
+  if (!o.stays && !o.anyway && (o.letters ?? []).some((l) => l.w > w && l.w < r.w * 1.1 && l.x + l.w / 2 > r.x && l.x + l.w / 2 < r.x + r.w && l.y + l.h / 2 > r.y && l.y + l.h / 2 < r.y + r.h && inView(l))) return null;
   const key = (t: number, v: View, ease: CamKey['ease'] = 'smooth'): CamKey => ({ t: Math.round(t * 1000) / 1000, cx: v.cx, cy: v.cy, vw: v.vw, ease, straight: true });
   // it goes on the way it was going; as near as it may, it comes back slowly
   if (o.stays && o.from) return [key(0, o.from), key(1, o.from.vw > least * 1.1 ? part(Math.max(least, o.from.vw * 0.95)) : wide)];
