@@ -17,8 +17,13 @@ interface Point { x: number; y: number }
 
 /** the share of the frame's height a wide panel should fill: under half of it, the video looks empty; over it, no room for the words */
 export const FILL = 0.55, FULL = 0.6;
-/** on a vertical video the panel is the picture: large, over most of the height, the words just under it */
-export const FILL_TALL = 0.66, FULL_TALL = 0.69;
+/**
+ * on a vertical video a wide panel goes from one edge to the other: the drawing is seen whole, or nearly once the
+ * camera has crossed it, never cut down to one character (larger than this, a group already loses someone).
+ */
+export const FILL_TALL = 0.35, FULL_TALL = 0.4;
+/** the share of a narrow panel's height seen at once on a vertical video; the frames the camera crosses in a second along a long panel */
+const SLIM = 0.72, STROLL = 0.3;
 const fillOf = (aspect: number) => (aspect < 1 ? FILL_TALL : FILL), fullOf = (aspect: number) => (aspect < 1 ? FULL_TALL : FULL);
 /** a face lower than this share of the picture is hard to read on a phone */
 export const SMALL_FACE = 0.09;
@@ -30,7 +35,7 @@ const r1 = (v: number) => +v.toFixed(1), clamp = (v: number, a: number, b: numbe
 export function caseWidth(r: Rect, aspect: number, tight: number): number {
   // a wide video (YouTube): a tall panel stands in the frame, most of it in view, the ground on both sides
   if (aspect > WIDE && r.h * aspect * STAND > r.w) return Math.max(tight, r.h * aspect * STAND);
-  return Math.max(Math.min(r.w, Math.max((r.h * aspect) / fillOf(aspect), r.w * 0.25)), Math.min(tight, r.w * 1.04));
+  return Math.max(Math.min(r.w, Math.max((r.h * aspect) / fillOf(aspect), r.w * 0.25)), Math.min(tight, r.w * 1.04), aspect < 1 ? r.h * aspect * SLIM : 0);
 }
 /** a wide panel does not show whole at that size: there is something to travel */
 export const isWide = (r: Rect, aspect: number, tight: number) => r.w > caseWidth(r, aspect, tight) * 1.3;
@@ -75,9 +80,9 @@ export function caseCamera(r: Rect, move: CaseMove, from: Point, to: Point, o: C
   const A = o.aspect, base = caseWidth(r, A, o.tight), max = Math.max(r.w, r.h * A), least = Math.min(o.tight, base);
   // a wide panel never grows over the words; one already as tall as the frame only follows the sharpness
   const nearest = (r.h * A) / base < fullOf(A) ? Math.max(least, (r.h * A) / fullOf(A)) : least;
-  // the face looked at would be tiny on a phone: closer, as far as the drawing stays sharp
+  // the face looked at would be tiny on a phone: a little closer; the picture around it counts as much
   const eye = (o.faces ?? []).filter((f) => Math.abs(f.x + f.w / 2 - r.x - to.x * r.w) < f.w && Math.abs(f.y + f.h / 2 - r.y - to.y * r.h) < f.h).sort((a, b) => b.h - a.h)[0];
-  const near = eye ? clamp(eye.h / (base / A) / SMALL_FACE, 0.7, 1) : 1;
+  const near = eye ? clamp(eye.h / (base / A) / SMALL_FACE, 0.92, 1) : 1;
   const close = (k: number) => Math.min(max, Math.max(nearest, base * k * near));
   // a short shot has no time for a long move: what is seen counts more than the way there
   const soft = Math.min(1, 0.35 + o.d / 3) * clamp(o.pace ?? 1, 0.7, 1.35);
@@ -98,15 +103,19 @@ export function caseCamera(r: Rect, move: CaseMove, from: Point, to: Point, o: C
     return { t, cx: r1(put(q.x, r.x, r.w, vw)), cy: r1(put(q.y, r.y, r.h, vh) + (A < 1 ? (caseLift(s) - plainLift(s)) * vh : 0)), vw: r1(vw), ease };
   };
   if (move === 'glisse') {
-    const a = look(from, close(0.98)), b = look(to, close(0.95));
+    const b = look(to, close(0.97)), far = Math.hypot((from.x - b.x) * r.w, (from.y - b.y) * r.h), go = Math.min(1, (STROLL * o.d * b.vw) / Math.max(1, far));
+    // no faster than the eye follows: it starts nearer when the panel is too long for the time there is
+    const a = look({ x: b.x + (from.x - b.x) * go, y: b.y + (from.y - b.y) * go }, close(1));
     // both ends came down to the same place: there is nothing to travel
     if (Math.hypot((a.x - b.x) * r.w, (a.y - b.y) * r.h) > 0.1 * b.vw) return [at(a, a.vw, 0, 'smooth'), at(b, b.vw, 1, 'smooth')];
     move = 'avance';
   }
-  if (move === 'tenu') { const b = look(to, close(0.93)); return [at(b, Math.min(max, b.vw * 1.03), 0, 'linear'), at(b, b.vw, 1, 'linear')]; }
-  if (move === 'recule') { const b = look(to, Math.min(max, Math.max(close(1.12), nearest / 0.86))), a = look(from, Math.max(nearest, Math.min(close(1 - 0.26 * soft), b.vw * 0.86)), false); return [at(a, a.vw, 0, 'smooth'), at(b, b.vw, 1, 'smooth')]; }
-  const b = look(to, close(1 - 0.2 * soft)), wide = Math.min(max, Math.max(close(1.06), b.vw * (1 + 0.16 * soft)));
-  return [at(look(from, wide, false), wide, 0, 'smooth'), at(b, b.vw, 1, 'smooth')];
+  if (move === 'tenu') { const b = look(to, close(0.98)); return [at(b, Math.min(max, b.vw * 1.03), 0, 'linear'), at(b, b.vw, 1, 'linear')]; }
+  if (move === 'recule') { const b = look(to, Math.min(max, Math.max(close(1.12), nearest / 0.86))), a = look(from, Math.max(nearest, Math.min(close(1 - 0.12 * soft), b.vw * 0.92)), false); return [at(a, a.vw, 0, 'smooth'), at(b, b.vw, 1, 'smooth')]; }
+  const b = look(to, close(1 - 0.08 * soft)), wide = Math.min(max, Math.max(close(1.03), b.vw * (1 + 0.09 * soft)));
+  // a long panel is crossed on the way there: more of the drawing is seen
+  const start = r.w > base * 1.3 ? { x: b.x + (b.x > 0.5 ? -1 : 1) * Math.min(0.5, (STROLL * 0.8 * o.d * wide) / r.w), y: from.y } : from;
+  return [at(look(start, wide, false), wide, 0, 'smooth'), at(b, b.vw, 1, 'smooth')];
 }
 
 /** the part of a panel that best fills a frame of that shape: as much of it as holds (or `vw` across), no balloon cut, the faces whole */

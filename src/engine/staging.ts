@@ -874,8 +874,10 @@ function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: str
       else if (prev.page === pg.id && d >= 0.9 && b.at - pushed >= PUSH_EVERY) { transition = 'slide'; way = wayTo(prev.rect, r); pushed = b.at; }
     }
     const gaze = quote || shown || same ? null : lookedAt(r, pg, caseWidth(r, g.A, tight));
+    // held still, a very long panel would show less than half of its drawing
+    const long = d > 1.2 && r.w > caseWidth(r, g.A, tight) * 2.2;
     const asked = b.opens && base.match?.move ? ASKED[base.match.move] : undefined, n = moves.length, worn = moves[n - 1] === asked && moves[n - 2] === asked;
-    const move: CaseMove = b.react ? 'avance' : calm && !quote ? 'tenu' : pg.strip && shape.tall && d >= 1 && !same ? 'glisse' : asked && !worn && (asked !== 'glisse' || shape.wide || shape.tall) ? asked : caseMove({ says: b.says as Set<CaseSay>, words: b.words.length, d, ...shape, first: b.first, last: b.last, lean: gaze ? { ...lean, glisse: (lean?.glisse ?? 0) + 0.6 } : lean }, moves);
+    const move: CaseMove = b.react ? 'avance' : calm && !quote && !long ? 'tenu' : pg.strip && shape.tall && d >= 1 && !same ? 'glisse' : asked && !worn && (asked !== 'glisse' || shape.wide || shape.tall) ? asked : caseMove({ says: b.says as Set<CaseSay>, words: b.words.length, d, ...shape, first: b.first, last: b.last, lean: gaze ? { ...lean, glisse: (lean?.glisse ?? 0) + 0.6 } : lean }, moves);
     moves.push(move);
     if (!gaze || move !== 'glisse') { const x = eye.x + roomBefore(r, pg, caseWidth(r, g.A, tight)); eye.x = Math.min(1, Math.max(0, x)); }
     // from the other end of the panel, or from another face, to where the eye goes; the same panel again: from where the camera is
@@ -962,6 +964,12 @@ const DEATH = / (meur\w*|mort|morte|morts|tue|tuee?s?|tuer|assassin\w*|dies|died
  * the whole finish of a staged edit, in place of `withProFinish`: staging, quoted balloons lit, the darkest
  * moments in red and black, the music following the story, the loop. Run again with another variant at any time.
  */
+/** a story told simply: the voice and the music alone, until sounds are asked for; made again, it keeps what was chosen since */
+const soundsOf = (x: Project, again: boolean): Pick<Project, 'autoSfx' | 'ambience'> => {
+  const sound = { volume: 0.45, perMin: 3 };
+  if (!simplyTold(x)) return { autoSfx: { on: true, ...(x.autoSfx ?? {}), ...sound }, ambience: x.ambience ?? { on: true } };
+  return { autoSfx: { ...(x.autoSfx ?? {}), on: again && !!x.autoSfx?.on, ...sound }, ambience: again && x.ambience ? x.ambience : { on: false } };
+};
 export function withStagedFinish(p0: Project, id: StagingId): Project {
   // the opening is laid over the staged edit, and the end goes back to it: taken off, then put back on the new one
   const p = withoutOpening(withoutLoopBack(p0));
@@ -970,10 +978,10 @@ export function withStagedFinish(p0: Project, id: StagingId): Project {
   if (id === 'cases') {
     if (x.directed?.length) x = withDirectedStyles(x);
     x = withMoments({ ...x, grands: x.grands ?? true });
-    // nothing over the picture: the panels, the words, a few sounds, and the music silent before the strong moments
+    // nothing over the picture: the panels, the words, and the music silent before the strong moments
     const words = narration(x).sentences.flatMap((s) => s.words), hits: CaseHit[] = layoutShots(x).filter((t) => t.shot.stage && t.shot.sfx === 'impact').map((t) => ({ t: t.start, end: t.end, death: DEATH.test(plain(words.filter((w) => w.s >= t.start - 0.05 && w.s < t.end).map((w) => w.w).join(' '))) }));
     const curve = caseMusic(hits);
-    x = { ...x, fx: (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap|epic)_/.test(f.id)), autoSfx: { on: true, ...(x.autoSfx ?? {}), volume: 0.45, perMin: 3 }, ambience: x.ambience ?? { on: true }, musicCurve: curve.length ? curve : undefined, loopEnd: undefined };
+    x = { ...x, fx: (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap|epic)_/.test(f.id)), ...soundsOf(x, !!p0.staging), musicCurve: curve.length ? curve : undefined, loopEnd: undefined };
     if (x.subtitles.length) x = withWords(x, !!p0.staging);
     x = p0.opening ? openedOn(x, p0.opening) : x;
     // on a phone the video starts again by itself: its end goes back to its first picture

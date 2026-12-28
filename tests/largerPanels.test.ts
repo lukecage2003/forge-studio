@@ -20,9 +20,9 @@ const sharp = (x: Project, more: Partial<Page> = {}): Project => ({ ...x, pages:
 const share = (x: Project, id: string) => { const s = x.shots.find((q) => q.id === id)!; return (s.rect.w / fullView(x, s, 0.5, A).vw) * CARD; };
 
 describe('des cases grandes à l’écran', () => {
-  it('à la verticale, une case large occupe les deux tiers de la hauteur ; en 16:9 rien ne change', () => {
+  it('à la verticale, une case large occupe plus du tiers de la hauteur et se voit en grande partie ; en 16:9 rien ne change', () => {
     const r = { x: 0, y: 0, w: 1400, h: 500 };
-    expect(r.h / (caseWidth(r, A, 100) / A)).toBeCloseTo(0.66, 2);
+    expect(r.h / (caseWidth(r, A, 100) / A)).toBeCloseTo(0.35, 2);
     expect(r.h / (caseWidth({ ...r, w: 2400 }, 16 / 9, 100) / (16 / 9))).toBeCloseTo(0.55, 2);
     expect(CARD).toBe(0.95);
   });
