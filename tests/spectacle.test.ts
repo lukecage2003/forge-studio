@@ -17,7 +17,8 @@ import type { Project, Shot, Word } from '../src/types';
 import { edit } from './stagedEdit';
 
 const faces = (p: Project): Project => ({ ...p, pages: p.pages.map((g) => ({ ...g, faces: g.panels!.map((r) => { const h = Math.min(r.h * 0.6, 420), w = h * 0.8; return { x: r.x + r.w * 0.6 - w / 2, y: r.y + r.h * 0.15, w, h, score: 1 }; }) })) as Project['pages'] });
-const base = withStagedFinish({ ...faces(edit()), id: 'essai', moments: 0 }, 'cases');
+// with its sounds: a story told simply has none until they are asked for
+const base: Project = { ...withStagedFinish({ ...faces(edit()), id: 'essai', moments: 0 }, 'cases'), autoSfx: { on: true, volume: 0.45 } };
 /** the same without the styles: every panel is alone */
 const bare: Project = { ...base, shots: base.shots.map((s) => { if (!s.stage?.mix) return s; const { mix: _m, ...stage } = s.stage; return { ...s, stage }; }) };
 /** other words over one shot, at a natural pace */

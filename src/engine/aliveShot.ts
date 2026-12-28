@@ -10,7 +10,7 @@ import { aliveAt, talkAt, type AliveCue, type AliveParts } from './alive';
 import type { Matter } from './aliveMatter';
 import type { AliveFound } from './alivePrep';
 import { paintAlive, paintGrand } from './gl/alive';
-import { blastAt, brightest, joltAt, lightOf } from './grand';
+import { blastAt, brightest, joltAt, lightOf, litUp, sober } from './grand';
 import { getImage, notifyMedia, type ImageAsset } from './media';
 import { readingFor, type ReadWord } from './readAlong';
 import { hashSeed } from './rng';
@@ -126,40 +126,46 @@ export function drawAlive(ctx: CanvasRenderingContext2D, p: Project, s: Shot, { 
   if (x1 - x0 < 0.01 || y1 - y0 < 0.01) return;
   const cue = cueOf(s); if (cue.light !== undefined && !who) who = nobody ??= shadowOfSomeone();
   const d = Math.min(k, (A.w / r.w) * 1.25), look = aliveAt(A, t, s.duration, { ...cue, talk: A.more?.mouth ? talkAt(speaks(p, s), t) : 0, seed: (hashSeed(s.id) % 997) / 997 }, cue.light !== undefined ? who : null);
-  const c = paintAlive(A, look, Math.max(8, Math.round((x1 - x0) * r.w * d)), Math.max(8, Math.round((y1 - y0) * r.h * d)), [x0, y0, x1, y1]);
+  // the drawing moves, nothing shines over it: unless the light was asked for, on this panel or for the whole video
+  const c = paintAlive(A, litUp(p) || s.stage?.moment?.own ? look : { ...look, rays: 0, dust: 0, bloom: 0, burst: 0, lampK: 0 }, Math.max(8, Math.round((x1 - x0) * r.w * d)), Math.max(8, Math.round((y1 - y0) * r.h * d)), [x0, y0, x1, y1]);
   if (c) ctx.drawImage(c, r.x + x0 * r.w, r.y + y0 * r.h, (x1 - x0) * r.w, (y1 - y0) * r.h);
 }
 
 /** where the light of a living panel is, for a great moment: looked for in its scenery alone */
 const heartOf = new WeakMap<AliveParts, { x: number; y: number }>();
-function lightIn(A: AliveParts): { x: number; y: number } {
+function lightIn(A: AliveParts, words: Rect[]): { x: number; y: number } {
   const had = heartOf.get(A); if (had) return had;
   const n = 48, b = A.back, d = new Float32Array(n * n * 4), c = new Float32Array(n * n), step = Math.max(1, Math.floor(Math.min(b.width, b.height) / (n * 4)));
   for (let y = 0; y < b.height; y += step) for (let x = 0; x < b.width; x += step) { const i = (y * b.width + x) * 4, j = Math.min(n - 1, Math.floor((y / b.height) * n)) * n + Math.min(n - 1, Math.floor((x / b.width) * n)); for (let q = 0; q < 3; q++) d[j * 4 + q] += b.data[i + q]; c[j]++; }
   for (let j = 0; j < c.length; j++) for (let q = 0; q < 3; q++) d[j * 4 + q] /= Math.max(1, c[j]);
-  const at = brightest(d, n); heartOf.set(A, at); return at;
+  const at = brightest(d, n, words); heartOf.set(A, at); return at;
 }
 /** the drawing of a panel alone, for a great moment whose layers could not be made */
 const plainArt = new Map<string, { c: HTMLCanvasElement; sun: { x: number; y: number } }>();
-function artOf(g: Page, r: Rect): { c: HTMLCanvasElement; sun: { x: number; y: number } } | null {
+function artOf(g: Page, r: Rect, words: Rect[]): { c: HTMLCanvasElement; sun: { x: number; y: number } } | null {
   const page = getImage(g.mediaId); if (!page) return null;
-  const { img, k: q } = sharpest(g, page), key = `${g.fine ?? g.mediaId}:${q}:${r0(r)}`, had = plainArt.get(key); if (had) return had;
+  const { img, k: q } = sharpest(g, page), key = `${g.fine ?? g.mediaId}:${q}:${r0(r)}:${words.length}`, had = plainArt.get(key); if (had) return had;
   const z = Math.min(1, SIDE / Math.max(r.w * q, r.h * q)), c = document.createElement('canvas'); c.width = Math.max(16, Math.round(r.w * q * z)); c.height = Math.max(16, Math.round(r.h * q * z));
   const x = c.getContext('2d', { willReadFrequently: true })!; x.imageSmoothingQuality = 'high'; x.drawImage(img, r.x * q, r.y * q, r.w * q, r.h * q, 0, 0, c.width, c.height);
   const s = document.createElement('canvas'); s.width = s.height = 32; const y = s.getContext('2d', { willReadFrequently: true })!; y.drawImage(c, 0, 0, 32, 32);
-  const made = { c, sun: brightest(y.getImageData(0, 0, 32, 32).data, 32) }; if (plainArt.size > 2) plainArt.clear(); plainArt.set(key, made); return made;
+  const made = { c, sun: brightest(y.getImageData(0, 0, 32, 32).data, 32, words) }; if (plainArt.size > 2) plainArt.clear(); plainArt.set(key, made); return made;
 }
 /** a great moment (engine/grand) at `t` seconds into the shot: the living panel, then the light, the waves and what breaks */
 export function drawGrand(ctx: CanvasRenderingContext2D, p: Project, s: Shot, ready: { A: AliveParts } | null, t: number, seen: Rect, k: number): void {
   const m = s.stage?.moment, g = pageOf(p, s), r = s.rect, act = m?.act ?? 'arrive', x0 = Math.max(0, (seen.x - r.x) / r.w), y0 = Math.max(0, (seen.y - r.y) / r.h), x1 = Math.min(1, (seen.x + seen.w - r.x) / r.w), y1 = Math.min(1, (seen.y + seen.h - r.y) / r.h);
   if (!g || x1 - x0 < 0.01 || y1 - y0 < 0.01) return;
-  const art = ready ? null : artOf(g, r); if (!ready && !art) return;
-  const A = ready?.A, seed = (hashSeed(s.id) % 997) / 997, W = A?.w ?? art!.c.width, H = A?.h ?? art!.c.height, blast = blastAt(act, t - (m?.at ?? 0)), d = Math.min(k, (W / r.w) * 1.25), crop: [number, number, number, number] = [x0, y0, x1, y1];
+  // the balloons and the faces of the panel, as shares of it: the light never comes from one
+  const said = [...(g.letters ?? []), ...(s.balloons ?? [])], words = [...said, ...(g.faces ?? [])].filter((q) => q.x + q.w > r.x && q.x < r.x + r.w && q.y + q.h > r.y && q.y < r.y + r.h).map((q) => ({ x: (q.x - r.x) / r.w, y: (q.y - r.y) / r.h, w: q.w / r.w, h: q.h / r.h }));
+  const art = ready ? null : artOf(g, r, words); if (!ready && !art) return;
+  const A = ready?.A, seed = (hashSeed(s.id) % 997) / 997, W = A?.w ?? art!.c.width, H = A?.h ?? art!.c.height, told = blastAt(act, t - (m?.at ?? 0)), blast = litUp(p) ? told : sober(told), d = Math.min(k, (W / r.w) * 1.25), crop: [number, number, number, number] = [x0, y0, x1, y1];
   // a page cut out whole: the light is in the panel the camera dives to, beside the face and never on it
   const to = s.stage?.mix?.to, head = to && !m?.lightAt ? (g.faces ?? []).filter((f) => f.x + f.w / 2 > to.x && f.x + f.w / 2 < to.x + to.w && f.y + f.h / 2 > to.y && f.y + f.h / 2 < to.y + to.h).sort((a, b) => b.w * b.h - a.w * a.h)[0] : undefined;
   const eye = to && !head ? heroFocus(to, g) ?? { x: 0.5, y: 0.4 } : null, lit = m?.lightAt ?? (head ? { x: head.x + head.w / 2 + Math.sign(to!.x + to!.w / 2 - head.x - head.w / 2 || 1) * head.w * 1.1, y: Math.max(to!.y + to!.h * 0.16, head.y) } : eye && { x: to!.x + eye.x * to!.w, y: to!.y + eye.y * to!.h });
-  const hand = lit ? { x: (lit.x - r.x) / r.w, y: (lit.y - r.y) / r.h } : undefined, sun = lightOf(act, hand, A?.more?.fist ?? null, A ? lightIn(A) : art!.sun, crop), look = A && aliveAt(A, t, s.duration, { seed });
+  const hand = lit ? { x: (lit.x - r.x) / r.w, y: (lit.y - r.y) / r.h } : undefined, sun = lightOf(act, hand, A?.more?.fist ?? null, A ? lightIn(A, words) : art!.sun, crop), look = A && aliveAt(A, t, s.duration, { seed });
+  // no room far from the balloons (a pale sky full of them): a softer light, and they stay readable
+  const near = said.reduce((m, q) => Math.min(m, Math.hypot(Math.max(0, (q.x - r.x) / r.w - sun.x, sun.x - (q.x + q.w - r.x) / r.w), Math.max(0, (q.y - r.y) / r.h - sun.y, sun.y - (q.y + q.h - r.y) / r.h))), 1), soft = Math.min(1, 0.3 + near / 0.28);
+  const eased = soft < 1 ? { ...blast, flash: blast.flash * soft, glow: blast.glow * soft, rays: blast.rays * soft } : blast;
   // the living panel keeps its own light for itself: here one light only
-  const c = paintGrand({ ...(A && look ? { alive: { A, L: { ...look, rays: 0, dust: 0, sway: look.sway * 1.4 } } } : { still: art!.c }), w: W, h: H, sun, warm: A?.warm ?? [0.78, 0.9, 1], blast, jolt: joltAt(blast.shake, t, seed), seed }, Math.max(8, Math.round((x1 - x0) * r.w * d)), Math.max(8, Math.round((y1 - y0) * r.h * d)), crop);
+  const c = paintGrand({ ...(A && look ? { alive: { A, L: { ...look, rays: 0, dust: 0, ...(litUp(p) ? {} : { bloom: 0 }), sway: look.sway * 1.4 } } } : { still: art!.c }), w: W, h: H, sun, warm: A?.warm ?? [0.78, 0.9, 1], blast: eased, jolt: joltAt(blast.shake, t, seed), seed }, Math.max(8, Math.round((x1 - x0) * r.w * d)), Math.max(8, Math.round((y1 - y0) * r.h * d)), crop);
   if (c) ctx.drawImage(c, r.x + x0 * r.w, r.y + y0 * r.h, (x1 - x0) * r.w, (y1 - y0) * r.h);
 }

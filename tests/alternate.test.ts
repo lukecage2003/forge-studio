@@ -54,7 +54,9 @@ describe('un récit raconté simplement : encadré, plein écran, encadré', () 
   });
   it('à l’image, la case remplit vraiment l’écran, sans jamais montrer autre chose qu’elle', () => fills(p, 1080, 1920));
   it('pages agrandies : des cases trop petites remplissent maintenant l’écran ; rien à gagner, rien ne bouge', () => {
-    const v = clearOfWords(p), w = withFormat(v, '16:9'), k = w.shots.filter(large).length; expect(withLargerPages(w)).toBeNull();
+    // panels of the shape of a wide screen, a little too small to fill it
+    const e = edit(), less = (r: Rect): Rect => (r.w === 1420 ? { ...r, ...(r.y === 40 ? { w: 900, h: 480 } : { w: 700, h: 380 }) } : r), q = withMoments(withStyles({ ...e, pages: e.pages.map((g) => ({ ...g, panels: g.panels!.map(less) })), shots: e.shots.map((x) => ({ ...x, rect: less(x.rect) })) }));
+    const v = clearOfWords(q), w = withFormat(v, '16:9'), k = w.shots.filter(large).length; expect(withLargerPages(w)).toBeNull();
     const x = withLargerPages({ ...w, pages: w.pages.map((g) => ({ ...g, fine: g.mediaId + '2' })) })!; expect(x.more).toBeGreaterThan(0); expect(x.project.shots.filter(large).length).toBe(k + x.more);
     expect(x.project.shots.map((s) => [s.id, s.duration, s.rect])).toEqual(w.shots.map((s) => [s.id, s.duration, s.rect])); expect(withLargerPages(x.project)).toBeNull();
     expect(withLargerPages({ ...w, effects: 'riches', pages: w.pages.map((g) => ({ ...g, fine: 'f' })) })).toBeNull();
@@ -98,7 +100,7 @@ describe('la caméra d’une case en plein écran', () => {
     expect(screenCamera({ x: 0, y: 0, w: 2600, h: 760 }, { x: 0.5, y: 0.5 }, look)).toBeNull();
   });
   it('traverse une case large vers ce qui compte, et laisse de l’air au-dessus des têtes', () => {
-    const r = { x: 0, y: 0, w: 1400, h: 1100 }, f = { x: 1000, y: 200, w: 120, h: 150 }, k = screenCamera(r, { x: 0.76, y: 0.25 }, { ...look, faces: [f] })!, a = k[0], b = k[k.length - 1];
+    const r = { x: 0, y: 0, w: 1400, h: 1400 }, f = { x: 1000, y: 200, w: 120, h: 150 }, k = screenCamera(r, { x: 0.76, y: 0.25 }, { ...look, faces: [f] })!, a = k[0], b = k[k.length - 1];
     expect(b.cx).toBeGreaterThan(a.cx + 100); expect(b.cy - b.vw / A / 2).toBeLessThanOrEqual(f.y - f.h * 0.4); expect(b.cx - b.vw / 2).toBeLessThan(f.x); expect(b.cx + b.vw / 2).toBeGreaterThan(f.x + f.w);
   });
   it('une case en biais ou coupée par une autre : seulement ce qui est à elle', () => {

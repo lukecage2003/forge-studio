@@ -33,7 +33,7 @@ describe('Où regardent les personnages', () => {
     expect(roomBefore(panel, { faces: [face(300, 80, 150, 190)] }, 500)).toBe(0);
   });
   it('en plein écran aussi, quand le plan dure assez pour y arriver', () => {
-    const r = R(0, 0, 1600, 1000), o = { aspect: A, tight: 300, d: 3.4, faces: [face(200, 300, 160, 200, { x: 800, y: 420 })], toward: { x: 800, y: 420 } };
+    const r = R(0, 0, 1040, 1000), o = { aspect: A, tight: 300, d: 3.4, faces: [face(200, 300, 160, 200, { x: 800, y: 420 })], toward: { x: 800, y: 420 } };
     const k = screenCamera(r, { x: 0.175, y: 0.38 }, o)!, end = k[k.length - 1];
     expect(end.cx - k[0].cx).toBeGreaterThan(150); expect(Math.abs(end.cx - 800)).toBeLessThan(end.vw * 0.5);
     expect(k[0].cx).toBeLessThan(500);
@@ -52,9 +52,9 @@ describe('La caméra d’une case', () => {
     const r = R(0, 0, 900, 1600), go = (pace?: number) => travel(caseCamera(r, 'avance', { x: 0.5, y: 0.5 }, { x: 0.5, y: 0.5 }, { ...look, pace }));
     expect(go(1.35)).toBeGreaterThan(go(1)); expect(go(0.7)).toBeLessThan(go(1)); expect(go()).toBe(go(1));
   });
-  it('un visage tout petit : plus près, jamais au-delà de ce qui reste net', () => {
+  it('un visage tout petit : un peu plus près, l’image autour reste ; jamais au-delà de ce qui reste net', () => {
     const r = R(0, 0, 900, 1600), at = { x: 0.5, y: 0.5 }, big = [face(380, 700, 140, 200)], small = [face(430, 770, 40, 60)], end = (faces: Rect[], tight = 300) => caseCamera(r, 'avance', at, at, { ...look, tight, faces }).at(-1)!.vw;
-    expect(end(small)).toBeLessThan(end(big) * 0.9); expect(end(small, 640)).toBeGreaterThanOrEqual(640);
+    expect(end(small)).toBeLessThan(end(big) * 0.96); expect(end(small)).toBeGreaterThan(end(big) * 0.85); expect(end(small, 640)).toBeGreaterThanOrEqual(640);
     expect(caseWidth(r, A, 300)).toBeGreaterThan(300);
   });
 });

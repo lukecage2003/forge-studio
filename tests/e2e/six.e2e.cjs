@@ -60,6 +60,27 @@ export const InferenceSession = { create: async () => ({ inputNames: ['x'], outp
   check(up.gap.every((x) => x < 2), `même cadrage, même image à l’écran (écart moyen ${up.gap.map((x) => x.toFixed(2)).join(' · ')} sur 255)`);
   check(up.back && up.kept, 'Ctrl+Z rend la page d’origine');
 
+  /* 1b. « Case par case »: a small panel is drawn twice, then filmed from closer; a camera set by hand does not move */
+  const near = await p.evaluate(async () => {
+    const St = await import('/src/store.ts'), R = await import('/src/engine/render.ts'), was = St.getState().project;
+    const small = was.shots.filter((x) => x.pageId).slice(0, 2).map((s) => { const r = { x: s.rect.x, y: s.rect.y, w: Math.min(300, s.rect.w), h: Math.min(300, s.rect.h) }, key = { cx: r.x + r.w / 2, cy: r.y + r.h / 2, vw: 1080 / 2.2, ease: 'smooth' }; return { ...s, duration: 2, rect: r, transition: 'cut', transitionDur: 0, relief: undefined, focus: undefined, path: [{ t: 0, ...key }, { t: 1, ...key }], stage: { treat: 'push', plain: true, aim: r } }; });
+    small[0].auto = { duration: 2, layout: 'full', motion: 'auto', style: 'x' }; small[1].auto = undefined;
+    St.update((x) => ({ ...x, staging: 'cases', effects: 'riches', background: 'chaine', shots: small }));
+    globalThis.__see = () => { const q = St.getState().project; return q.shots.map((s) => s.rect.w / R.fullView(q, s, 0.5, 9 / 16).vw); };
+    const before = globalThis.__see(); globalThis.__was = was; await (await import('/src/actions.ts')).enlargePages(small.map((s) => s.pageId).filter((x, i, l) => l.indexOf(x) === i)); return before;
+  });
+  await p.waitForFunction(() => window.__forge.getState().project.pages.some((g) => g.closer), null, { timeout: 60000 }); await p.waitForTimeout(600);
+  const big = await p.evaluate(async () => {
+    const St = await import('/src/store.ts'), M = await import('/src/engine/media.ts'), q = St.getState().project, g = q.pages.find((x) => x.closer), after = globalThis.__see(), f = M.getImage(g.fine);
+    // the copy shows the same drawing at the same place, the panel drawn twice included
+    const A = document.createElement('canvas'), B = document.createElement('canvas'), n = 200; for (const c of [A, B]) c.width = c.height = n;
+    const r = q.shots[0].rect, one = M.getImage(q.pages.find((x) => x.id === q.shots[0].pageId).mediaId), k = f.width / g.width, a = A.getContext('2d'), b = B.getContext('2d'); a.drawImage(one.img, r.x, r.y, r.w, r.h, 0, 0, n, n); b.drawImage(f.img, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, n, n);
+    const u = a.getImageData(0, 0, n, n).data, v = b.getImageData(0, 0, n, n).data; let gap = 0; for (let i = 0; i < u.length; i++) gap += Math.abs(u[i] - v[i]) / u.length;
+    const out = { after, k, gap, closer: g.closer }; St.update(() => globalThis.__was); return out;
+  });
+  check(near[0] < 0.65 && big.after[0] > 0.93, `une petite case grandit une fois sa page agrandie (${near[0].toFixed(2)} → ${big.after[0].toFixed(2)} de la largeur)`);
+  check(big.k > 2 && big.gap < 4, `la petite case dessinée deux fois est au même endroit, sur une copie ${big.k.toFixed(2)} fois plus grande (écart ${big.gap.toFixed(2)} sur 255)`);
+
   /* 2. learnt */
   await p.evaluate(async () => {
     const St = await import('/src/store.ts'), s = St.getState().project, panels = s.shots.filter((x) => x.pageId);

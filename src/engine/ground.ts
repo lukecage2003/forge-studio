@@ -25,7 +25,7 @@ export interface GroundLook {
 }
 
 /** the share of the frame given to the picture: the same framing, a margin of ground around it */
-export const CARD = 0.87;
+export const CARD = 0.95;
 interface Pt { x: number; y: number }
 /** a panel's outline kept inside a rectangle (its straight edges stay straight) */
 export function cutToCard(poly: Pt[], r: { x: number; y: number; w: number; h: number }): Pt[] {

@@ -1,5 +1,5 @@
 /**
- * THE GREAT MOMENT — two or three times in a short video, never more: the panel waits in its frame while a light rises
+ * THE GREAT MOMENT — every twenty-five seconds or so in a short video, on the words that ask for it: the panel waits in its frame while a light rises
  * in it, opens to the whole screen on the very word, and one single thing happens there: it blows up, a blow lands,
  * someone arrives in the light, or the camera draws back from a face to everything around it. All the rest of the edit
  * stays as it is told, panel after panel. The drawing is only moved, lit and cut into pieces (gl/grand.glsl); nothing is
@@ -7,17 +7,19 @@
  * instant. The panel itself is the living one of engine/alive.
  */
 import type { Page, Project, Rect, Shot } from '../types';
-import { clearPart, goesOn, ruled, signed, SOFT } from './alternate';
+import { clearPart, goesOn, ruled, SEEN, signed, simplyTold, SOFT } from './alternate';
 import { evalPath, type CamKey, type View } from './camerapath';
 import { partOf, plainLift } from './cases';
 import type { Mix } from './mix';
-import { calm, isBreaking, MOMENT_GAP, strongWord, WORDS, wordKey, type Moment, type Said } from './moments';
+import { calm, isBreaking, MOMENT_GAP, strongWord, WORDS, wordKey, wordsIn, type Moment, type Said } from './moments';
 import { heroFocus } from './pageFaces';
 import { hashSeed } from './rng';
 import type { TimedShot } from './timeline';
 
 export type GrandAct = 'explose' | 'coup' | 'arrive' | 'final';
 export const GRAND_FR: Record<GrandAct, string> = { explose: 'Tout explose', coup: 'Le coup tombe', arrive: 'Il arrive dans la lumière', final: 'La caméra recule et révèle tout' };
+/** without the light: the drawing alone moves */
+const PLAIN: Record<GrandAct, string> = { explose: 'la case s’ouvre en plein écran et le dessin bouge', coup: 'la case s’ouvre en plein écran sous le choc', arrive: 'la case s’ouvre en plein écran et prend vie', final: 'la caméra recule jusqu’à toute l’image' };
 const WHY: Record<GrandAct, string> = { explose: 'la case s’ouvre en plein écran et tout éclate', coup: 'la case s’ouvre en plein écran sous le choc', arrive: 'la case s’ouvre en plein écran, la lumière monte derrière lui', final: 'du visage à toute l’image, dans la lumière' };
 /** seconds: the frame opens, the light rises before the word, what is needed after it, the word said too early for the panel to be seen in its frame first */
 export const GRAND_TIME = { open: 0.3, build: 1.1, after: 0.8, framed: 0.3, least: 1.2 } as const;
@@ -58,6 +60,11 @@ export function blastAt(act: GrandAct, u: number): Blast {
   };
 }
 
+/** light laid over the drawing (flash, rays, waves, sparks): only when it is asked for, or in an edit with every effect */
+export const litUp = (p: Project): boolean => !!p.grandLight || !simplyTold(p);
+/** the same instant with nothing laid over the drawing: only the camera and what the artist drew move */
+export const sober = (b: Blast): Blast => ({ ...b, flash: 0, push: b.push * 0.4, glow: 0, rays: 0, dark: 0, sil: 0, shake: b.shake * 0.35, rings: 0, ring: 0, shards: 0, embers: 0 });
+
 /** how the camera is thrown: shares of what is seen, then radians. The same at every playing */
 export function joltAt(k: number, t: number, seed: number): [number, number, number] {
   if (k < 0.004) return [0, 0, 0];
@@ -71,13 +78,17 @@ export function lightOf(act: GrandAct, hand: At | undefined, fist: At | null, br
   const x = clamp(q.x, seen[0] + w * 0.08, seen[2] - w * 0.08), y = clamp(q.y, seen[1] + h * 0.08, seen[3] - h * 0.12);
   return x === q.x && y === q.y ? q : { x, y };
 }
-/** the middle of the light in a small picture (`n` × `n`): what shines more than all that is around it (the heart of a fire rather than the pale sky over it), never a balloon in a corner */
-export function brightest(d: ArrayLike<number>, n: number): At {
+/** the middle of the light in a small picture (`n` × `n`): what shines more than all that is around it (the heart of a fire rather than the pale sky over it), never a balloon in a corner; `words`: the balloons and the faces (shares of the panel), that the light would wash out */
+export function brightest(d: ArrayLike<number>, n: number, words: Rect[] = []): At {
+  // how far a point is from the nearest balloon, 0 on it
+  const away = (x: number, y: number) => words.reduce((m, q) => Math.min(m, Math.hypot(Math.max(0, q.x - x, x - q.x - q.w), Math.max(0, q.y - y, y - q.y - q.h))), 1), off = new Uint8Array(n * n); if (words.length) for (let i = 0; i < off.length; i++) off[i] = away(((i % n) + 0.5) / n, (Math.floor(i / n) + 0.5) / n) < 0.025 ? 1 : 0;
   const L = new Float32Array(n * n); for (let i = 0; i < L.length; i++) L[i] = Math.max(0, (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) / 255 - 0.4);
-  const mean = (x: number, y: number, R: number) => { let sum = 0, c = 0; for (let j = Math.max(0, y - R); j <= Math.min(n - 1, y + R); j++) for (let i = Math.max(0, x - R); i <= Math.min(n - 1, x + R); i++) { sum += L[j * n + i]; c++; } return sum / c; };
+  const mean = (x: number, y: number, R: number) => { let sum = 0, c = 0; for (let j = Math.max(0, y - R); j <= Math.min(n - 1, y + R); j++) for (let i = Math.max(0, x - R); i <= Math.min(n - 1, x + R); i++) if (!off[j * n + i]) { sum += L[j * n + i]; c++; } return sum / Math.max(1, c); };
   let best = -1e9, at = 0; const R = Math.max(1, Math.round(n / 14)), wide = Math.round(n / 4);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const near = mean(x, y, R); if (near < 0.05) continue; const v = (near - 0.62 * mean(x, y, wide)) * (1 - 0.5 * Math.hypot(x / n - 0.5, (y / n - 0.42) * 0.8)); if (v > best) { best = v; at = y * n + x; } }
-  return best < -1e8 ? { x: 0.5, y: 0.35 } : { x: ((at % n) + 0.5) / n, y: (Math.floor(at / n) + 0.5) / n };
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { if (off[y * n + x]) continue; const near = mean(x, y, R); if (near < 0.05) continue; const v = (near - 0.62 * mean(x, y, wide)) * (1 - 0.5 * Math.hypot(x / n - 0.5, (y / n - 0.42) * 0.8)) * (words.length ? Math.min(1, 0.12 + away((x + 0.5) / n, (y + 0.5) / n) / 0.28) : 1); if (v > best) { best = v; at = y * n + x; } }
+  // nothing shines in it: in the upper half, clear of the balloons
+  if (best < -1e8) { let to: At = { x: 0.5, y: 0.35 }, most = -1e9; if (words.length) for (let y = 0.12; y < 0.56; y += 0.04) for (let x = 0.12; x < 0.9; x += 0.04) { const v = Math.min(0.34, away(x, y)) - 0.25 * Math.hypot(x - 0.5, y - 0.35); if (v > most) { most = v; to = { x, y }; } } return to; }
+  return { x: ((at % n) + 0.5) / n, y: (Math.floor(at / n) + 0.5) / n };
 }
 
 /* ------------------------------------------------------------ the camera */
@@ -92,15 +103,15 @@ export function grandCamera(act: GrandAct, r: Rect, eye: { x: number; y: number 
   const least = Math.min(vw, Math.max(tight, face ? Math.max(face.w * 1.35, face.h * 1.35 * A) : 0));
   const part = (k: number): View => { const w = Math.max(least, vw * k), q = partOf(r, A, eye, o.letters, o.faces, w, o.bodies); return { cx: q.x + q.w / 2, cy: q.y + q.h / 2, vw: w }; };
   const key = (t: number, v: View, e: CamKey['ease'] = 'smooth'): CamKey => ({ t: r3(clamp(t)), cx: r1(v.cx), cy: r1(v.cy), vw: r1(v.vw), ease: e, straight: true });
-  const secs = (s: number) => at + s / o.d, wide = part(1), near = part(0.8), end = (v: View) => key(1, v);
+  const secs = (s: number) => at + s / o.d, wide = part(1), near = part(0.94), end = (v: View) => key(1, v);
   // before the word: it leans in, hardly; then everything goes at once
   const wait = o.at > 0.05 ? [key(0, o.from), key(at, { ...o.from, vw: o.from.vw * (o.opens ? 0.95 : 0.97) }, 'out')] : [key(0, o.from, 'out')];
   if (act === 'explose') { const back = secs(1.1); return [...wait, key(secs(GRAND_TIME.open), near, 'out'), ...(back < 0.92 ? [key(back, wide)] : []), end(part(0.95))]; }
-  if (act === 'coup') return [...wait, key(secs(0.17), near, 'out'), end(part(0.72))];
+  if (act === 'coup') return [...wait, key(secs(0.17), near, 'out'), end(part(0.9))];
   if (act === 'final') { const slow = Math.min(1.5, (o.d - o.at) * 0.6); return [...wait, key(secs(slow), wide), end(part(0.97))]; }
   // someone arrives: from what he stands on up to his face, when the drawing is tall enough
   const room = wide.cy + vh / 2 < r.y + r.h - vh * 0.08 ? Math.min(vh * 0.34, r.y + r.h - (wide.cy + vh / 2)) : 0;
-  return [...wait, key(secs(GRAND_TIME.open), { ...wide, cy: wide.cy + room }), end(room ? part(0.94) : part(0.82))];
+  return [...wait, key(secs(GRAND_TIME.open), { ...wide, cy: wide.cy + room }), end(room ? part(0.96) : part(0.93))];
 }
 /** what the frame shows of a panel laid as a card; it sits a little high, over its words */
 const framedAt = (s: Shot, k: number, aspect: number): View => { const v = evalPath(s.path!, k), h = v.vw / aspect; return { cx: v.cx, vw: v.vw, cy: aspect >= 1 ? v.cy : v.cy + h * plainLift(s.rect.h / h) }; };
@@ -111,8 +122,10 @@ export interface GrandBy { aspect: number; /** the narrowest view of a page stil
 export const isGrand = (s: Shot): boolean => s.stage?.moment?.kind === 'grand';
 /** laid by Forge itself: chosen again whenever what is around it changes; not one whose camera the user moved since */
 export const grandByForge = (s: Shot): boolean => { const m = s.stage?.mix; return isGrand(s) && !s.stage!.moment!.own && (m?.screen === 'first' || (!!s.path && m?.cam === signed(s.path))); };
-/** the edit as it was before Forge laid them */
-export const withoutGrands = (p: Project): Project => (p.shots.some(grandByForge) ? { ...p, shots: unfollowed(p.shots.map((s) => (grandByForge(s) ? calm(s) : s))) } : p);
+/** a panel that Forge made alive between two of them (engine/moments planLives) */
+export const livesByForge = (s: Shot): boolean => !!s.stage?.moment?.gentle && !s.stage.moment.own;
+/** the edit as it was before Forge laid them, and the panels that came alive between them */
+export const withoutGrands = (p: Project): Project => (p.shots.some((s) => grandByForge(s) || livesByForge(s)) ? { ...p, shots: unfollowed(p.shots.map((s) => (grandByForge(s) || livesByForge(s) ? calm(s) : s))) } : p);
 const near0 = (a: Rect, b: Rect) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.w - b.w) + Math.abs(a.h - b.h) < 24;
 /** the next shot of the same drawing goes on from where the great moment ends; its own camera is kept beside it */
 export function followed(shots: Shot[]): Shot[] {
@@ -136,6 +149,8 @@ export function grand(p: Project, shots: Shot[], n: number, act: GrandAct, at: n
   const r = clearPart(s.rect, by.aspect, s.shape, g.panels), eye = heroFocus(r, g) ?? { x: 0.5, y: 0.45 };
   const look = { aspect: by.aspect, tight: by.tight(g), d, at: t, letters: g.letters, faces: g.faces, bodies: g.bodies };
   const from = mix?.screen === 'opens' || stays ? evalPath(s.path, 0) : opens ? closeUp(act, s, r, g, by) ?? framedAt(s, 0, by.aspect) : null, wide = Math.min(r.w, r.h * by.aspect);
+  // the whole screen would only show one part of a wide panel: it stays in its frame, unless asked for by hand
+  if (!first && !own && (wide * wide) / by.aspect < SEEN * 0.85 * s.rect.w * s.rect.h) return null;
   const path = first ? s.path : grandCamera(act, r, eye, { ...look, from: from ?? { cx: r.x + clamp(eye.x * r.w, wide / 2, r.w - wide / 2), cy: r.y + clamp(eye.y * r.h, wide / by.aspect / 2, r.h - wide / by.aspect / 2), vw: wide }, opens });
   if (!path) return null;
   const { mix: _m, full, way, moment, ...rest } = stage;
@@ -151,17 +166,19 @@ export function grand(p: Project, shots: Shot[], n: number, act: GrandAct, at: n
 /** the last picture starts on the face, inside its frame, when there is much more around it */
 function closeUp(act: GrandAct, s: Shot, r: Rect, g: Page, by: GrandBy): View | null {
   if (act !== 'final') return null;
-  const f = faceOf(g, r), wide = Math.min(r.w, r.h * by.aspect), w = f && Math.max(by.tight(g) * SOFT, f.w * 2.1, f.h * 1.9 * by.aspect); if (!f || !w || w > wide * 0.8) return null;
+  const f = faceOf(g, r), wide = Math.min(r.w, r.h * by.aspect), w = f && Math.max(by.tight(g) * SOFT, f.w * 2.6, f.h * 2.4 * by.aspect, wide * 0.62); if (!f || !w || w > wide * 0.8) return null;
   const h = w / by.aspect; return { cx: clamp(f.x + f.w / 2, r.x + w / 2, r.x + r.w - w / 2), cy: clamp(f.y + f.h * 0.55, s.rect.y + h / 2, s.rect.y + s.rect.h - h / 2), vw: w };
 }
 const faceOf = (g: Page | undefined, r: Rect): Rect | undefined => (g?.faces ?? []).filter((f) => f.x + f.w / 2 > r.x && f.x + f.w / 2 < r.x + r.w && f.y + f.h / 2 > r.y && f.y + f.h / 2 < r.y + r.h).sort((a, b) => b.w * b.h - a.w * a.h)[0];
 
 /* ------------------------------------------------------------ which ones */
 
-/** how many a video holds: the beginning, the summit and the end of a short one; a long one gets one more now and then */
-export const grandsFor = (seconds: number): number => (seconds < 12 ? 1 : seconds < 24 ? 2 : seconds <= 200 ? 3 : 3 + Math.floor((seconds - 120) / 80));
+/** up to here a video is short: watched at once, its strong moments close to each other */
+const SHORT = 300;
+/** how many a video holds: the beginning, the end, and between them wherever the story asks for one; fewer for the time it lasts in a long one */
+export const grandsFor = (seconds: number): number => (seconds < 12 ? 1 : seconds < 24 ? 2 : seconds <= SHORT ? 2 + Math.round(seconds / 32) : 11 + Math.floor((seconds - SHORT) / 80));
 /** seconds between two of them */
-export const grandGap = (seconds: number): number => (seconds > 200 ? 38 : clamp(seconds / 8, 5, 14));
+export const grandGap = (seconds: number): number => (seconds > SHORT ? Math.min(24, 15 + (seconds - SHORT) / 30) : clamp(seconds / 12, 5, 15));
 
 export interface PlanBy extends GrandBy { /** the words of the voice, in order (seconds of the video) */ words: Said[]; says: (text: string) => Set<string>; /** shots where one was tried and taken back */ off?: ReadonlySet<string> }
 interface Idea { i: number; act: GrandAct; at: number; score: number; said: string }
@@ -172,8 +189,7 @@ export function planGrands(p: Project, timed: TimedShot[], by: PlanBy): Shot[] {
   const pages = new Map(p.pages.map((g) => [g.id, g]));
   // a balloon that is read, a mark drawn by hand, what was chosen by hand: left alone
   const free = (i: number) => { const s = shots[i], m = s.stage?.moment, x = s.stage?.mix; return !!s.pageId && !!s.stage?.plain && !!s.path?.length && !s.diagram && !s.point?.length && !s.stage.bars && !by.off?.has(s.id) && !m?.own && !m?.never && !m?.kind && !isBreaking(s.transition) && !isBreaking(shots[i + 1]?.transition) && (!x || x.screen === 'first' || (!!x.screen && !x.own)) && (x?.screen === 'first' || !(s.match?.heard && !s.match.heard.off)); };
-  let w = 0;
-  const words = timed.slice(0, T).map((t) => { while (w < by.words.length && by.words[w].s < t.start - 0.06) w++; const from = w; let e = w; while (e < by.words.length && by.words[e].s < t.end - 0.06) e++; return by.words.slice(from, e); });
+  const words = wordsIn(timed.slice(0, T), by.words);
   const taste = (i: number) => (hashSeed(`${p.id}·grand·${shots[i].id}`) % 1000) / 1000;
   const inTime = (i: number) => words[i].filter((q) => q.s - timed[i].start <= shots[i].duration - GRAND_TIME.after && q.s >= timed[i].start - 0.06), into = (i: number, q: { s: number }) => r3(Math.max(0, q.s - timed[i].start));
   const find = (i: number, re: RegExp) => inTime(i).find((q) => re.test(` ${wordKey(q.w)} `));
@@ -188,14 +204,18 @@ export function planGrands(p: Project, timed: TimedShot[], by: PlanBy): Shot[] {
     const add = (act: GrandAct, q: { s: number; w?: string; text?: string } | undefined | null, score: number) => { if (q) { const at = into(i, q); out.push({ i, act, at, score: score + worth(i, at), said: (q.text ?? q.w ?? '').replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, '') }); } };
     add('explose', find(i, WORDS.BREAK), 3.2); add('explose', find(i, WORDS.POWER), 2.5); add('coup', find(i, WORDS.BLOW), 2.8); add('coup', find(i, WORDS.GONE), 2.5); add('coup', find(i, WORDS.FALL), 2.3);
     add('arrive', find(i, WORDS.COMES), 2.6); add('arrive', find(i, WORDS.LIFE), 2.1);
-    if (strong) add(says.has('shock') || shots[i].sfx === 'impact' ? 'coup' : 'arrive', strong, 1.1 + strong.score * 0.16 + (says.has('reveal') || says.has('shock') ? 0.8 : 0));
+    if (strong) {
+      const score = 1.1 + strong.score * 0.16 + (says.has('reveal') || says.has('shock') ? 0.8 : 0), s = shots[i], g = pages.get(s.pageId ?? ''); add(says.has('shock') || s.sfx === 'impact' ? 'coup' : 'arrive', strong, score);
+      // nothing in the words asks for one action rather than another: from the face to the whole picture, when there is much more around it
+      if (g && into(i, strong) >= GRAND_TIME.framed && closeUp('final', s, clearPart(s.rect, by.aspect, s.shape, g.panels), g, by)) add('final', strong, score - 0.1);
+    }
     return out.sort((a, b) => b.score - a.score);
   };
   const most = grandsFor(total), apart = grandGap(total), kept: Idea[] = [], byHand = shots.flatMap((s, i) => (isGrand(s) || s.stage?.moment?.never ? [timed[i].start] : []));
   // the other strong moments of an edit with every effect keep their distance too
   const others = shots.flatMap((s, i) => ((s.stage?.moment?.kind && !isGrand(s)) || isBreaking(s.transition) ? [timed[i].start] : [])), clear = (i: number) => !others.some((t) => Math.abs(t - timed[i].start) < MOMENT_GAP[1]);
   const done = new Map<number, Shot>(), room = (i: number, gap = apart) => clear(i) && ![...byHand, ...kept.map((k) => timed[k.i].start)].some((t) => Math.abs(t - timed[i].start) < gap);
-  const lay = (c: Idea): boolean => { const s = grand(p, shots, c.i, c.act, c.at, by); if (!s) return false; const t = `grand moment${c.said ? ` sur « ${c.said} »` : ''} : ${WHY[c.act]}`; done.set(c.i, { ...s, why: s.why ? `${s.why} · ${t}` : t }); kept.push(c); return true; };
+  const lay = (c: Idea): boolean => { const s = grand(p, shots, c.i, c.act, c.at, by); if (!s) return false; const t = `grand moment${c.said ? ` sur « ${c.said} »` : ''} : ${(litUp(p) ? WHY : PLAIN)[c.act]}`; done.set(c.i, { ...s, why: s.why ? `${s.why} · ${t}` : t }); kept.push(c); return true; };
   const left = () => kept.length + byHand.length < most;
   // it opens strongly: the first picture, on its blow or on its strong word
   if (left() && free(0) && room(0)) {
@@ -207,9 +227,10 @@ export function planGrands(p: Project, timed: TimedShot[], by: PlanBy): Shot[] {
   const ends = closing.flatMap((i) => { const q = strongWord(inTime(i)), g = pages.get(shots[i].pageId ?? ''); if (!q || !free(i)) return []; const at = into(i, q), act: GrandAct = g && closeUp('final', shots[i], clearPart(shots[i].rect, by.aspect, shots[i].shape, g.panels), g, by) && at >= GRAND_TIME.framed ? 'final' : 'arrive', known = ideasOf(i)[0]; return [{ i, act: known && known.act === 'explose' ? known.act : act, at: known && known.act === 'explose' ? known.at : at, said: q.text, score: worth(i, at) + q.score * 0.12 + (act === 'final' ? 0.5 : 0) + 1.6 * (timed[i].start / Math.max(1, total) - 0.78) / 0.22 }]; }).sort((a, b) => b.score - a.score);
   if (total >= 24) for (const c of ends) if (left() && room(c.i) && lay(c)) break;
   // the summit, a little after the middle; in a long video, the others where the story asks for them the most
-  const rest = shots.flatMap((_, i) => (i > 0 && i < T && timed[i].start >= Math.min(6, total * 0.2) ? ideasOf(i).slice(0, 2) : [])).map((c) => ({ ...c, score: c.score + (total <= 200 ? 0.9 * Math.exp(-(((timed[c.i].start / total - 0.68) / 0.24) ** 2)) : 0) })).sort((a, b) => b.score - a.score || a.i - b.i);
-  const least = total <= 200 ? 3.1 : 3.6;
-  for (const c of rest) { if (!left()) break; if (c.score >= least && room(c.i) && !done.has(c.i)) lay(c); }
+  const rest = shots.flatMap((_, i) => (i > 0 && i < T && timed[i].start >= Math.min(6, total * 0.2) ? ideasOf(i).slice(0, 2) : [])).map((c) => ({ ...c, score: c.score + (total <= SHORT ? 0.9 * Math.exp(-(((timed[c.i].start / total - 0.68) / 0.24) ** 2)) : 0) }));
+  // the same action again counts for less: they do not look alike
+  const least = total <= SHORT ? 2.6 : 3.2, worthNow = (c: Idea) => c.score - 0.45 * kept.filter((k) => k.act === c.act).length;
+  while (left() && rest.length) { let b = 0; for (let j = 1; j < rest.length; j++) if (worthNow(rest[j]) > worthNow(rest[b]) + 1e-9) b = j; const [c] = rest.splice(b, 1); if (c.score >= least && room(c.i) && !done.has(c.i)) lay(c); }
   return done.size ? followed(shots.map((s, i) => done.get(i) ?? s)) : shots;
 }
 /** by hand: which action the words of this shot ask for, and when; `at`: the instant chosen by the user */

@@ -5,6 +5,7 @@
  * the pro finish, subtitles on the user's words, the voice through the radio chain. Each step is shown;
  * the result is one undoable change (Ctrl+Z) and the state before stays in the project's versions.
  */
+import { simplyTold } from '../engine/alternate';
 import { amend, getState, setUI, update } from '../store';
 import { toast } from '../components/Toast';
 import { claudeState } from '../claude/link';
@@ -247,7 +248,7 @@ export async function directEdit({ prepareOnly = false }: { prepareOnly?: boolea
     // where the characters look: the camera goes from the face to what it sees (engine/gaze)
     if (choice === 'cases') { const f = frameOf(pointed.project), { withLooks } = await import('../engine/gaze'); pointed.project = await withLooks(pointed.project, f.aspect, f.tight, (i, n, load) => set({ detail: load !== undefined && load < 1 ? `Regard des personnages : téléchargement ${Math.round(load * 100)} %` : `Ce que les personnages regardent ${i + 1} / ${n}…` })).catch(() => pointed.project); }
     const staged = choice === 'classique' || dressed.alone === 'always' ? pointed.project : withStagedFinish({ ...pointed.project, angle: angleFor(dressed) }, choice);
-    const dressedUp = staged.staging ? staged : withProFinish(pointed.project), cut = { ...dressedUp, ambience: dressedUp.ambience ?? { on: true } };
+    const dressedUp = staged.staging ? staged : withProFinish(pointed.project), cut = { ...dressedUp, ambience: dressedUp.ambience ?? { on: !simplyTold(dressedUp) } };
     // the radio voice goes further on a take given as it is (engine/radio); a choice already made stays
     const finished = (cut.mix?.voice ?? 'radio') === 'radio' ? { ...cut, mix: { voiceClean: true, target: -14, ...(cut.mix ?? {}), rich: cut.mix?.rich ?? true, air: cut.mix?.air ?? true } } : cut;
     // what makes this video its own: opening, colour and movement of the words, silences of the music
@@ -269,7 +270,7 @@ export async function directEdit({ prepareOnly = false }: { prepareOnly?: boolea
       set({ cleaned: { reps, hes, blanks: pts.length - reps - hes, seconds: pts.reduce((n, q) => n + q.d, 0) } });
     }
     // a page drawn larger while the edit was being made keeps its larger drawing
-    update((x) => ({ ...better.project, pages: better.project.pages.map((g) => { const fine = x.pages.find((q) => q.id === g.id)?.fine; return fine && !g.fine ? { ...g, fine } : g; }) }));
+    update((x) => ({ ...better.project, pages: better.project.pages.map((g) => { const now = x.pages.find((q) => q.id === g.id); return now?.fine && !g.fine ? { ...g, fine: now.fine, closer: now.closer } : g; }) }));
     noteAngle(own);
     setUI({ mode: 'preview', playhead: 0, selection: null });
     // 4. the voice through the radio chain now, so the first listen already sounds finished

@@ -344,7 +344,7 @@ export function fullView(project: Project, shot: Shot, p: number, aspect: number
   const outW = FORMATS[project.format]?.w ?? 1080;
   // …but never wider than the whole panel (a low-resolution page shows its panel entire, not a tiny panel in its page)
   const r = shot.rect, fitVw = Math.max(r.w, r.h * aspect) * 1.08;
-  const minVw = Math.min(outW / ((shot.stage ? STAGE_UPSCALE : MAX_UPSCALE) * (pg?.fine && shot.stage?.plain && shot.path?.length ? FINE_CLOSER : 1)), fitVw, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
+  const minVw = Math.min(outW / ((shot.stage ? STAGE_UPSCALE : MAX_UPSCALE) * (pg?.fine && shot.stage?.plain && shot.path?.length ? pg.closer ?? FINE_CLOSER : 1)), fitVw, pg?.width ? Math.max(pg.width, pg.height * aspect) : Infinity);
   // a panel on the whole screen has its own limit (engine/alternate): wider than its path, what surrounds it would be seen
   if (v.vw < minVw && !shot.stage?.mix?.screen) v = { ...v, vw: minVw };
   // cut out on a plain ground: the page does not bound it, and on a vertical video it sits a little high, over its subtitles
@@ -2616,7 +2616,10 @@ export function captionPlaces(project: Project): CapPlaces {
       if (cut && n === 1) { const under = (H / 2 + (cut.y + cut.h - v.cy) * k + u.h / 2 + U * 0.02) / H; if (under < 0.76) y0 = Math.max(y0, under);
         // …and never across an edge of it: over the drawing, under it or above it
         const edges = [H / 2 + (cut.y + cut.h - v.cy) * k, H / 2 + (cut.y - v.cy) * k].filter((e) => e > 0 && e < H), slack = U * 0.006; if (edges.length) busy.push((b) => (edges.some((e) => b.y < e - slack && b.y + b.h > e + slack) ? 1 : 0)); }
-      const on = [...lettersOf(project, shot).filter(shows).map((r) => map(r, 'text')), ...(pg.faces ?? []).filter(shows).map((r) => map(r, 'face')), ...(pg.bodies ?? []).filter(shows).map((r) => map(r, 'body')), ...(onTheWords(project).marks.get(shot.id) ?? []).filter((m) => m.at < t - ts.start + 1).map((m) => map(roomOf(m, m.pen), 'text'))].filter((r) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H);
+      // what goes past the edge of a panel cut out is not on screen; a face found goes from the brows to the chin: the forehead (or the top of the mask) is his too, and counts for less than the eyes and the mouth
+      const kept = (r: Rect): Rect => { if (!cut) return r; const x = Math.max(r.x, cut.x), y = Math.max(r.y, cut.y); return { x, y, w: Math.max(1, Math.min(r.x + r.w, cut.x + cut.w) - x), h: Math.max(1, Math.min(r.y + r.h, cut.y + cut.h) - y) }; };
+      const brow = (f: Rect): Rect => ({ x: f.x, y: f.y - f.h * 0.34, w: f.w, h: f.h * 0.34 });
+      const on = [...lettersOf(project, shot).filter(shows).map((r) => map(kept(r), 'text')), ...(pg.faces ?? []).filter(shows).flatMap((r): Hazard[] => [map(kept(r), 'face'), { ...map(kept(brow(r)), 'face', 0), brief: 0.45 }]), ...(pg.bodies ?? []).filter(shows).map((r) => map(kept(r), 'body')), ...(onTheWords(project).marks.get(shot.id) ?? []).filter((m) => m.at < t - ts.start + 1).map((m) => map(roomOf(m, m.pen), 'text'))].filter((r) => r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H);
       // no face to keep clear: the words stay off what holds the eye in the panel
       const h = n === 1 && !on.some((r) => r.kind !== 'text') ? holdFor(pg, shot.rect) : null;
       if (h) holds = (b) => busyIn(h, { x: v.cx + (b.x - W / 2) / k - shot.rect.x, y: v.cy + (b.y - H / 2) / k - shot.rect.y, w: b.w / k, h: b.h / k });

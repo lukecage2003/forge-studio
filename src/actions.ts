@@ -777,11 +777,11 @@ export async function setEffects(effects: 'simple' | 'riches') {
   await prepareMotion({ quiet: true });
 }
 
-/** the two or three great moments of the video (engine/grand), laid by Forge or taken away; those set by hand stay */
-export async function setGrands(on: boolean) {
+/** the great moments of the video (engine/grand) and the panels that live between them, laid by Forge or taken away; those set by hand stay */
+export async function setGrands(on: boolean, light = false) {
   if (!getState().project.shots.some((s) => s.stage?.plain)) { toast('Choisis d’abord la mise en scène « Case par case ».'); return; }
   const { withGrands } = await import('./engine/staging'), { isGrand } = await import('./engine/grand');
-  update((p) => withGrands({ ...p, grands: on }));
+  update((p) => withGrands({ ...p, grands: on, grandLight: light || undefined }));
   const n = getState().project.shots.filter(isGrand).length;
   toast(on ? (n ? `${n} grand${n > 1 ? 's' : ''} moment${n > 1 ? 's' : ''} : la case s’ouvre en plein écran sur le mot fort (Ctrl+Z pour revenir).` : 'Aucune case ne se prête à un grand moment ici. Clic droit sur une case > Moment fort pour en poser un.') : 'Grands moments retirés, sauf ceux que tu as posés toi-même.');
   if (on && n) await prepareMotion({ quiet: true });
@@ -1288,7 +1288,7 @@ export async function enlargePages(ids?: string[]) {
   toast(`Agrandissement de ${list.length} page${list.length > 1 ? 's' : ''} lancé (file de tâches, sur ton ordinateur). Tu peux continuer à monter.`);
 }
 export function originalPage(id: string) {
-  update((p) => ({ ...p, pages: p.pages.map((x) => (x.id === id ? { ...x, fine: undefined } : x)) }));
+  update((p) => ({ ...p, pages: p.pages.map((x) => (x.id === id ? { ...x, fine: undefined, closer: undefined } : x)) }));
 }
 
 /* ---------------------------------------------------------------- channel tools (engine/channelPro, cast) */

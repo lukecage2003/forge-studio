@@ -205,11 +205,11 @@ function Finishing() {
           {STAGING_IDS.filter((v) => v === 'cases' || v === project.staging || canStage(project)).map((v) => <option key={v} value={v} title={STAGINGS[v].hint}>{STAGINGS[v].label}</option>)}
           <option value="classique">Classique</option>
         </select></label>}
-        {style && project.staging === 'cases' && <label className="alone" title="Simple : une case encadrée, une case en plein écran, et deux ou trois grands moments. C’est le choix de Forge pour raconter une histoire.">Effets <select value={looksSimple(project) ? 'simple' : 'riches'} onChange={(e) => void setEffects(e.target.value as 'simple' | 'riches')}>
+        {style && project.staging === 'cases' && <label className="alone" title="Simple : une case encadrée, une case en plein écran, des grands moments, et des cases qui prennent vie. C’est le choix de Forge pour raconter une histoire.">Effets <select value={looksSimple(project) ? 'simple' : 'riches'} onChange={(e) => void setEffects(e.target.value as 'simple' | 'riches')}>
           <option value="simple">Simple : encadré et plein écran</option><option value="riches">Tous les effets</option>
         </select></label>}
-        {style && project.staging === 'cases' && looksSimple(project) && <label className="alone" title="Deux ou trois fois dans la vidéo, la case s’ouvre en plein écran sur le mot fort : une explosion, un coup, une arrivée, un final. Clic droit sur une case > Moment fort pour en poser un toi-même.">Grands moments <select value={project.grands ? 'oui' : 'non'} onChange={(e) => void setGrands(e.target.value === 'oui')}>
-          <option value="oui">Deux ou trois (conseillé)</option><option value="non">Aucun</option>
+        {style && project.staging === 'cases' && looksSimple(project) && <label className="alone" title="Sur les mots forts, la case s’ouvre en plein écran et le dessin bouge. Entre deux, des cases prennent vie : cheveux, cape, regard. « Avec lumière » ajoute des éclats, des rayons et des étincelles. Clic droit sur une case > Moment fort pour en poser un toi-même.">Grands moments <select value={project.grands ? (project.grandLight ? 'lumiere' : 'oui') : 'non'} onChange={(e) => void setGrands(e.target.value !== 'non', e.target.value === 'lumiere')}>
+          <option value="oui">Oui (conseillé)</option><option value="lumiere">Avec lumière</option><option value="non">Aucun</option>
         </select></label>}
         {style && project.staging === 'cases' && !looksSimple(project) && <label className="alone" title="Le héros qui sort de sa case, la case qui vole en éclats… Forge les garde pour les grands instants. Clic droit sur une case pour en choisir un toi-même.">Moments forts <select value={project.moments ?? 1} onChange={(e) => void setMoments(+e.target.value as 0 | 1 | 2)}>
           <option value={0}>Aucun</option><option value={1}>Rares (conseillé)</option><option value={2}>Plus souvent</option>

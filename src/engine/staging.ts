@@ -17,9 +17,9 @@ import { FORMATS } from '../types';
 import type { Format, FxItem, Motion, Overlay, Page, Pointed, Project, Rect, Shot, Subtitle, Transition, Word } from '../types';
 import { alone, isTogether, mixStyles, styled, together, type MixBy, type MixKind } from './mix';
 import { planFights, withoutBars } from './fight';
-import { followed, grand, grandAsked, grandByForge, isGrand, planGrands, unfollowed, withoutGrands, type GrandAct } from './grand';
+import { followed, grand, grandAsked, grandByForge, isGrand, livesByForge, planGrands, unfollowed, withoutGrands, type GrandAct } from './grand';
 import { heroesSaid } from './heroes';
-import { calm, matchLooks, planMoments, withMoment, type Breaking, type MomentBy, type MomentKind } from './moments';
+import { calm, matchLooks, planLives, planMoments, withMoment, type Breaking, type MomentBy, type MomentKind } from './moments';
 import { closePauses, openPause, pauseOf } from './pauses';
 import { withBreaths as openSilences, type Breath } from './breaths';
 import { caseCamera, caseMove, caseMusic, caseWidth, coverCamera, CASE_FR, HITS, PUSH_EVERY, shapeOf, wayTo, type CaseHit, type CaseMove, type CaseSay } from './cases';
@@ -518,7 +518,7 @@ function wayAcross(move: CaseMove, eye: { x: number; y: number }, wide: boolean,
   if (move === 'recule') return { from: eye, to: { x: 0.5, y: 0.5 } };
   return { from: move === 'avance' ? { x: (eye.x + 0.5) / 2, y: (eye.y + 0.5) / 2 } : eye, to: eye };
 }
-const tightOf = (W: number) => (pg: Page) => Math.min(W / (STAGE_UPSCALE * (pg.fine ? FINE_CLOSER : 1)), pg.width);
+const tightOf = (W: number) => (pg: Page) => Math.min(W / (STAGE_UPSCALE * (pg.fine ? pg.closer ?? FINE_CLOSER : 1)), pg.width);
 /** the shape of the frame and how close the camera may go: what engine/gaze needs to know which panels to look at */
 export const frameOf = (p: Project) => ({ aspect: FORMATS[p.format].w / FORMATS[p.format].h, tight: tightOf(FORMATS[p.format].w) });
 /** « Case par case » with other styles here and there, chosen by the story (engine/mix); an edit already made keeps its cuts and its times */
@@ -575,17 +575,18 @@ export function withMoments(p0: Project, flat?: ReadonlySet<string>): Project {
   if (holds.length) x = plan(openSilences(p, holds));
   return withGrands(withPauses(level || !simplyTold(p) ? { ...x, shots: matchLooks(x, aspect) } : x));
 }
-/** the two or three great moments of the video (engine/grand), laid last over the panels as they follow each other */
+/** the great moments of the video (engine/grand), laid last over the panels as they follow each other; in a simple edit, some panels come alive between them (engine/moments planLives) */
 export function withGrands(p: Project): Project {
   // an edit made before they existed keeps what it has until it is made again, or until they are asked for
   if (p.staging !== 'cases' || !p.grands || (p.moments === 0 && p.effects !== 'simple')) return withoutGrands(p);
   const bare = withoutGrands(p), off = new Set<string>(), by = { ...frameOf(p), words: narration(p).sentences.flatMap((s) => s.words), says: saysOf, off };
+  const lively = (x: Project): Project => (simplyTold(x) ? { ...x, shots: planLives(x, layoutShots(x), by.words, by.aspect) } : x);
   for (let round = 0; ; round++) {
     const x = { ...bare, shots: planGrands(bare, layoutShots(bare), by) }, laid = layoutShots(x).filter((t) => grandByForge(t.shot) && t.shot.stage!.mix?.screen !== 'first');
-    if (!laid.length || !x.subtitles.length || round > 3) return x;
+    if (!laid.length || !x.subtitles.length || round > 7) return lively(x);
     // where the words would be read over a face or a balloon, another panel has it
     const spots = captionPlaces(x).spots, hides = laid.filter((t) => spots.some((q) => q.s >= t.start - 0.1 && q.s < t.end - 0.1 && Math.max(q.text, q.face * 0.5) > 0.24));
-    if (!hides.length) return x;
+    if (!hides.length) return lively(x);
     hides.forEach((t) => off.add(t.shot.id));
   }
 }
@@ -642,7 +643,7 @@ export function withMomentAt(p0: Project, id: string, kind: MomentKind | Breakin
   if (kind === 'grand') return withGrandAt(p0, id);
   const was = p0.shots.find((s) => s.id === id);
   // taken away by hand: Forge does not lay it there again
-  if (was && isGrand(was)) { const x = { ...p0, shots: p0.shots.map((s) => { const q = s.id === id ? calm(s) : s; return s.id === id && !kind ? { ...q, stage: { ...q.stage!, moment: { never: true as const, own: true as const } } } : q; }) }; x.shots = unfollowed(x.shots); return kind ? withMomentAt(x, id, kind) : x; }
+  if (was && (isGrand(was) || livesByForge(was))) { const x = { ...p0, shots: p0.shots.map((s) => { const q = s.id === id ? calm(s) : s; return s.id === id && !kind ? { ...q, stage: { ...q.stage!, moment: { never: true as const, own: true as const } } } : q; }) }; x.shots = unfollowed(x.shots); return kind ? withMomentAt(x, id, kind) : x; }
   const p = closePauses(p0, (s) => s.id === id), base = kind && p.shots.find((s) => s.id === id)?.stage?.mix ? withStyle(p, id, null) ?? p : p, x = withMoment(base, id, kind, narration(base).sentences.flatMap((q) => q.words));
   const y = x && withPauses(x), s = y?.shots.find((q) => q.id === id);
   // the glass comes after a silence, or not at all
@@ -777,14 +778,35 @@ function alternating(p0: Project, deep: boolean): Project {
   const x = { ...p, shots: alternate(p, layoutShots(p), alternationOf(p)) };
   return clearOfWords(deep ? withRelief(x) : x);
 }
+/** the camera was kept far from this panel, its page being too small; drawn larger, the panel can be larger on screen too */
+function keptFar(s: Shot, pg: Page, W: number, A: number): boolean {
+  if (!pg.fine || !s.auto || !s.stage?.plain || s.stage.mix || isGrand(s) || !s.path?.length) return false;
+  const was = caseWidth(s.rect, A, tightOf(W)({ ...pg, fine: undefined })), now = caseWidth(s.rect, A, tightOf(W)(pg));
+  return now < was * 0.97 && Math.min(...s.path.map((k) => k.vw)) >= was * 0.98;
+}
+/** the panels in their frame that a small page had kept small, filmed again from closer; a camera set by hand stays */
+function closer(p: Project): { project: Project; n: number } {
+  const { w: W, h: H } = FORMATS[p.format], A = W / H, of = new Map(p.pages.map((g) => [g.id, g])); let n = 0;
+  const shots = p.shots.map((s) => { const pg = s.pageId ? of.get(s.pageId) : undefined; if (!pg || !keptFar(s, pg, W, A)) return s; n++; return { ...s, path: filmed(s, pg, W, A) }; });
+  return n ? { project: { ...p, shots }, n } : { project: p, n };
+}
+/** the panels of a page seen from so close that they deserve to be drawn once more (engine/upscale) */
+export function smallPanels(p: Project, pg: Page): Rect[] {
+  const { w: W, h: H } = FORMATS[p.format], tight = tightOf(W)({ ...pg, fine: 'x', closer: undefined }), out: Rect[] = [];
+  for (const s of p.shots) if (s.pageId === pg.id && s.stage?.plain && caseWidth(s.rect, W / H, 1) < tight && !out.some((r) => near(r, s.rect))) out.push(s.rect);
+  return out;
+}
 /**
- * Pages drawn twice as large since the edit was made: panels that would have been blurred can now fill the screen, and
- * the alternation is decided again. `null` when nothing is gained; what the user chose stays (engine/alternate).
+ * Pages drawn larger since the edit was made: the panels they kept small are filmed from closer, those that would have
+ * been blurred can now fill the screen, and the alternation is decided again. `null` when nothing is gained; what the
+ * user chose stays (engine/alternate).
  */
-export function withLargerPages(p: Project): { project: Project; more: number } | null {
-  if (p.staging !== 'cases' || !simplyTold(p) || !p.shots.some(ruled)) return null;
+export function withLargerPages(p0: Project): { project: Project; more: number; closer: number } | null {
+  if (p0.staging !== 'cases') return null;
+  const { project: p, n } = closer(p0);
+  if (!simplyTold(p) || !p.shots.some(ruled)) return n ? { project: clearOfWords(p), more: 0, closer: n } : null;
   const large = (l: Shot[]) => l.filter((s) => s.stage?.mix?.screen).length, x = alternating(p, p.shots.some((s) => s.relief)), more = large(withoutGrands(x).shots) - large(withoutGrands(p).shots);
-  return more > 0 ? { project: x, more } : null;
+  return more > 0 ? { project: x, more, closer: n } : n ? { project: clearOfWords(p), more: 0, closer: n } : null;
 }
 /** the edit with this opening; a splash or a page fills the screen, so the panels of a story alternate again after it */
 export function openedOn(p0: Project, id: OpeningId): Project {
@@ -830,7 +852,7 @@ function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: str
     if (!('says' in b)) { out.push(b.shot); last = null; continue; }
     const prev = last as Seen | null;
     const { pg, base } = b, d = b.end - b.at, own = near(b.aim, aimOf(base)), box = own ? heardBox(base) : null, when = box && heardAt(base.match!.heard!, b.words), cited = when ? box : null, quote = !!cited || (b.first && !!base.match?.quote);
-    const r = quote ? speakerIn(g, pg, b.aim, cited) : b.aim, tight = Math.min(g.W / (STAGE_UPSCALE * (pg.fine ? FINE_CLOSER : 1)), pg.width);
+    const r = quote ? speakerIn(g, pg, b.aim, cited) : b.aim, tight = Math.min(g.W / (STAGE_UPSCALE * (pg.fine ? pg.closer ?? FINE_CLOSER : 1)), pg.width);
     const part = (x: number, y: number) => ({ x: Math.min(1, Math.max(0, (x - r.x) / r.w)), y: Math.min(1, Math.max(0, (y - r.y) / r.h)) });
     const shown = quote || !own ? null : markOf(b, r), e = shown ? mid(shown.m.rect) : aimAt(pg, r, own ? base.focus : undefined), eye = part(e.x, e.y), shape = shapeOf(r, g.A, tight), same: boolean = !!prev && prev.page === pg.id && near(prev.rect, r);
     const heads = (pg.faces ?? []).filter((f) => covers(f, r) > 0.6).map((f) => part(f.x + f.w / 2, f.y + f.h / 2));
@@ -852,8 +874,10 @@ function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: str
       else if (prev.page === pg.id && d >= 0.9 && b.at - pushed >= PUSH_EVERY) { transition = 'slide'; way = wayTo(prev.rect, r); pushed = b.at; }
     }
     const gaze = quote || shown || same ? null : lookedAt(r, pg, caseWidth(r, g.A, tight));
+    // held still, a very long panel would show less than half of its drawing
+    const long = d > 1.2 && r.w > caseWidth(r, g.A, tight) * 2.2;
     const asked = b.opens && base.match?.move ? ASKED[base.match.move] : undefined, n = moves.length, worn = moves[n - 1] === asked && moves[n - 2] === asked;
-    const move: CaseMove = b.react ? 'avance' : calm && !quote ? 'tenu' : pg.strip && shape.tall && d >= 1 && !same ? 'glisse' : asked && !worn && (asked !== 'glisse' || shape.wide || shape.tall) ? asked : caseMove({ says: b.says as Set<CaseSay>, words: b.words.length, d, ...shape, first: b.first, last: b.last, lean: gaze ? { ...lean, glisse: (lean?.glisse ?? 0) + 0.6 } : lean }, moves);
+    const move: CaseMove = b.react ? 'avance' : calm && !quote && !long ? 'tenu' : pg.strip && shape.tall && d >= 1 && !same ? 'glisse' : asked && !worn && (asked !== 'glisse' || shape.wide || shape.tall) ? asked : caseMove({ says: b.says as Set<CaseSay>, words: b.words.length, d, ...shape, first: b.first, last: b.last, lean: gaze ? { ...lean, glisse: (lean?.glisse ?? 0) + 0.6 } : lean }, moves);
     moves.push(move);
     if (!gaze || move !== 'glisse') { const x = eye.x + roomBefore(r, pg, caseWidth(r, g.A, tight)); eye.x = Math.min(1, Math.max(0, x)); }
     // from the other end of the panel, or from another face, to where the eye goes; the same panel again: from where the camera is
@@ -940,6 +964,12 @@ const DEATH = / (meur\w*|mort|morte|morts|tue|tuee?s?|tuer|assassin\w*|dies|died
  * the whole finish of a staged edit, in place of `withProFinish`: staging, quoted balloons lit, the darkest
  * moments in red and black, the music following the story, the loop. Run again with another variant at any time.
  */
+/** a story told simply: the voice and the music alone, until sounds are asked for; made again, it keeps what was chosen since */
+const soundsOf = (x: Project, again: boolean): Pick<Project, 'autoSfx' | 'ambience'> => {
+  const sound = { volume: 0.45, perMin: 3 };
+  if (!simplyTold(x)) return { autoSfx: { on: true, ...(x.autoSfx ?? {}), ...sound }, ambience: x.ambience ?? { on: true } };
+  return { autoSfx: { ...(x.autoSfx ?? {}), on: again && !!x.autoSfx?.on, ...sound }, ambience: again && x.ambience ? x.ambience : { on: false } };
+};
 export function withStagedFinish(p0: Project, id: StagingId): Project {
   // the opening is laid over the staged edit, and the end goes back to it: taken off, then put back on the new one
   const p = withoutOpening(withoutLoopBack(p0));
@@ -948,10 +978,10 @@ export function withStagedFinish(p0: Project, id: StagingId): Project {
   if (id === 'cases') {
     if (x.directed?.length) x = withDirectedStyles(x);
     x = withMoments({ ...x, grands: x.grands ?? true });
-    // nothing over the picture: the panels, the words, a few sounds, and the music silent before the strong moments
+    // nothing over the picture: the panels, the words, and the music silent before the strong moments
     const words = narration(x).sentences.flatMap((s) => s.words), hits: CaseHit[] = layoutShots(x).filter((t) => t.shot.stage && t.shot.sfx === 'impact').map((t) => ({ t: t.start, end: t.end, death: DEATH.test(plain(words.filter((w) => w.s >= t.start - 0.05 && w.s < t.end).map((w) => w.w).join(' '))) }));
     const curve = caseMusic(hits);
-    x = { ...x, fx: (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap|epic)_/.test(f.id)), autoSfx: { on: true, ...(x.autoSfx ?? {}), volume: 0.45, perMin: 3 }, ambience: x.ambience ?? { on: true }, musicCurve: curve.length ? curve : undefined, loopEnd: undefined };
+    x = { ...x, fx: (x.fx ?? []).filter((f) => f.id !== 'hook_auto' && !/^(punch|duo|spot|chap|epic)_/.test(f.id)), ...soundsOf(x, !!p0.staging), musicCurve: curve.length ? curve : undefined, loopEnd: undefined };
     if (x.subtitles.length) x = withWords(x, !!p0.staging);
     x = p0.opening ? openedOn(x, p0.opening) : x;
     // on a phone the video starts again by itself: its end goes back to its first picture
