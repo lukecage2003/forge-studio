@@ -64,19 +64,21 @@ const memo = new WeakMap<Subtitle[], Chunk[]>();
 export function chunksOf(subs: Subtitle[]): Chunk[] {
   const hit = memo.get(subs);
   if (hit) return hit;
-  const words: PhraseWord[] = [];
+  const words: PhraseWord[] = [], cuts = subs.filter((s) => s.cut).map((s) => s.words[0]?.s ?? s.s);
   for (const s of subs) {
     if (s.words?.length) for (const w of s.words) words.push({ w: w.w, s: w.s, e: w.e });
     else { const ws = s.text.split(/\s+/).filter(Boolean), d = (s.e - s.s) / Math.max(1, ws.length); ws.forEach((w, i) => words.push({ w, s: s.s + i * d, e: s.s + (i + 1) * d })); }
   }
-  // sentences (or a long pause) first: a chunk never runs across them
+  // sentences (a colon, a long pause, a new panel) first: a chunk never runs across them
   const sentences: PhraseWord[][] = [];
-  let cur: PhraseWord[] = [];
+  let cur: PhraseWord[] = [], at = 0;
   for (const w of tidy(words)) {
     const prev = cur[cur.length - 1];
-    if (prev && w.s - prev.e > 0.7) { sentences.push(cur); cur = []; }
+    const shown = at < cuts.length && w.s >= cuts[at] - 1e-6;
+    while (at < cuts.length && w.s >= cuts[at] - 1e-6) at++;
+    if (prev && (shown || w.s - prev.e > 0.7)) { sentences.push(cur); cur = []; }
     cur.push(w);
-    if (/[.!?…]["”’)»\s]*$/.test(w.w)) { sentences.push(cur); cur = []; }
+    if (/[.!?…:;]["”’)»\s]*$/.test(w.w)) { sentences.push(cur); cur = []; }
   }
   if (cur.length) sentences.push(cur);
   const out: Chunk[] = [];

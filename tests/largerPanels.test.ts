@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { trimmed } from '../src/engine/alone';
 import { caseWidth } from '../src/engine/cases';
 import { evalPath } from '../src/engine/camerapath';
 import { CARD } from '../src/engine/ground';
@@ -50,5 +51,16 @@ describe('des cases grandes à l’écran', () => {
     expect(copyScale(900, 1400)).toBe(3); expect(copyScale(2400, 3600)).toBe(2);
     for (const [w, h] of [[1200, 1850], [1431, 2200], [1750, 2690]]) { const k = copyScale(w, h); expect(k).toBeGreaterThanOrEqual(2); expect(k).toBeLessThanOrEqual(3); expect(k === 2 || w * k * h * k <= 16.01e6).toBe(true); }
     expect(partOf({ x: 1.5, y: 2, w: 100, h: 50 }, 102, 400)).toEqual({ x: 0, y: 0, w: 102, h: 56 });
+  });
+});
+
+describe('le bord d’une case découpée', () => {
+  const lone = shot('t', plain), at = (letters: Page['letters']) => trimmed({ ...p, pages: [{ ...page, letters }], shots: [lone] }, lone), e = at([]).x - plain.x;
+  it('un fil de papier est rogné des quatre côtés, moins là où une bulle touche presque le trait', () => {
+    expect(e).toBeGreaterThan(5); expect(at([]).w).toBeCloseTo(plain.w - 2 * e, 5);
+    const r = at([{ x: plain.x + plain.w - 204, y: 600, w: 200, h: 90 }]);
+    expect(r.x + r.w).toBeCloseTo(plain.x + plain.w - 4, 5); expect([r.x, r.y, r.h]).toEqual([at([]).x, at([]).y, at([]).h]);
+    // a balloon in the middle, or one of another panel, changes nothing
+    expect(at([{ x: 400, y: 600, w: 120, h: 90 }, { x: 960, y: 600, w: 30, h: 90 }])).toEqual(at([]));
   });
 });

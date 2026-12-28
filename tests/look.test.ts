@@ -53,7 +53,7 @@ describe('La caméra d’une case', () => {
     expect(go(1.35)).toBeGreaterThan(go(1)); expect(go(0.7)).toBeLessThan(go(1)); expect(go()).toBe(go(1));
   });
   it('un visage tout petit : un peu plus près, l’image autour reste ; jamais au-delà de ce qui reste net', () => {
-    const r = R(0, 0, 900, 1600), at = { x: 0.5, y: 0.5 }, big = [face(380, 700, 140, 200)], small = [face(430, 770, 40, 60)], end = (faces: Rect[], tight = 300) => caseCamera(r, 'avance', at, at, { ...look, tight, faces }).at(-1)!.vw;
+    const r = R(0, 0, 1400, 500), at = { x: 0.5, y: 0.5 }, big = [face(630, 150, 140, 200)], small = [face(680, 220, 40, 60)], end = (faces: Rect[], tight = 300) => caseCamera(r, 'avance', at, at, { ...look, tight, faces }).at(-1)!.vw;
     expect(end(small)).toBeLessThan(end(big) * 0.96); expect(end(small)).toBeGreaterThan(end(big) * 0.85); expect(end(small, 640)).toBeGreaterThanOrEqual(640);
     expect(caseWidth(r, A, 300)).toBeGreaterThan(300);
   });

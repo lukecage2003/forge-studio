@@ -370,7 +370,7 @@ export interface RoughCutSettings {
   retakes: boolean;
 }
 
-export interface Subtitle { s: number; e: number; text: string; words: { w: string; s: number; e: number }[] }
+export interface Subtitle { s: number; e: number; text: string; words: { w: string; s: number; e: number }[]; /** a new panel comes on screen with its first word: never read in one group with the words before */ cut?: boolean }
 
 /** 'chaine' = the set drawn from the account's name (engine/ground) */
 export type Background = 'blur' | 'color' | 'page' | 'halftone' | 'paper' | 'chaine';
