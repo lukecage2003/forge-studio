@@ -567,10 +567,10 @@ export const asksDuel = (text: string) => DUEL.test(plain(text));
 
 /* ------------------------------------------------------------ the simple edit */
 
-/** how many panels come alive between the great moments of a simple edit: each one is prepared once, some seconds of work */
-export const livesFor = (seconds: number): number => (seconds < 12 ? 0 : Math.min(14, Math.round(seconds / 20)));
+/** how many panels come alive between the great moments of a simple edit, all along a video of an hour too: each one is prepared once, some seconds of work */
+export const livesFor = (seconds: number): number => (seconds < 12 ? 0 : seconds <= 300 ? Math.round(seconds / 20) : Math.min(45, 15 + Math.floor((seconds - 300) / 80)));
 /** seconds between one of them and what moves before or after it */
-export const lifeGap = (seconds: number): number => clamp(seconds / 26, 4, 12);
+export const lifeGap = (seconds: number): number => (seconds > 300 ? Math.min(30, 12 + (seconds - 300) / 40) : clamp(seconds / 26, 4, 12));
 /**
  * The simple edit keeps its panels in their frame or on the whole screen; between its great moments some of them come
  * alive: hair, cape, eyes, light, depth, and what the voice names (eyes that light up, a blow, an alarm). Nothing else

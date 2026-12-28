@@ -17,6 +17,7 @@ describe('entre les grands moments, des cases prennent vie', () => {
     for (const t of l) { const s = bare.shots.find((q) => q.id === t.shot.id)!; expect(t.shot.path).toEqual(s.path); expect(t.shot.duration).toBe(s.duration); expect(t.shot.stage!.mix).toEqual(s.stage!.mix); expect(t.shot.why).not.toBe(s.why); for (const a of starts) if (a !== t.start) expect(Math.abs(a - t.start)).toBeGreaterThanOrEqual(lifeGap(total) - 1e-6); }
     expect(bare.shots.some((s) => s.stage?.moment?.kind)).toBe(false);
   });
+  it('une vidéo YouTube d’une heure en a jusqu’au bout', () => { expect([8, 60, 200, 300, 600, 3600].map(livesFor)).toEqual([0, 3, 10, 15, 18, 45]); expect(livesFor(3600) * lifeGap(3600)).toBeLessThan(3600); });
   it('enlevée à la main, Forge ne la remet pas ; réglée à la main, elle reste', () => {
     const id = lives(made)[0].shot.id, gone = withGrands(withMomentAt(made, id, null)!), kept = withoutGrands(withAlive(made, id, { eyes: 0.5 }));
     expect(gone.shots.find((s) => s.id === id)!.stage!.moment!.kind).toBeUndefined(); expect(kept.shots.find((s) => s.id === id)!.stage!.moment).toMatchObject({ kind: 'vit', own: true, alive: { eyes: 0.5 } });
