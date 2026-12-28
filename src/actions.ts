@@ -1288,7 +1288,7 @@ export async function enlargePages(ids?: string[]) {
   toast(`Agrandissement de ${list.length} page${list.length > 1 ? 's' : ''} lancé (file de tâches, sur ton ordinateur). Tu peux continuer à monter.`);
 }
 export function originalPage(id: string) {
-  update((p) => ({ ...p, pages: p.pages.map((x) => (x.id === id ? { ...x, fine: undefined } : x)) }));
+  update((p) => ({ ...p, pages: p.pages.map((x) => (x.id === id ? { ...x, fine: undefined, closer: undefined } : x)) }));
 }
 
 /* ---------------------------------------------------------------- channel tools (engine/channelPro, cast) */

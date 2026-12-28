@@ -15,8 +15,11 @@ export const CASE_FR: Record<CaseMove, string> = { avance: 'la caméra s’appro
 /** shares of the panel, 0 to 1 */
 interface Point { x: number; y: number }
 
-/** the share of a vertical frame a wide panel should fill: under half of it, the video looks empty; over it, no room for the words */
+/** the share of the frame's height a wide panel should fill: under half of it, the video looks empty; over it, no room for the words */
 export const FILL = 0.55, FULL = 0.6;
+/** on a vertical video the panel is the picture: large, over most of the height, the words just under it */
+export const FILL_TALL = 0.66, FULL_TALL = 0.69;
+const fillOf = (aspect: number) => (aspect < 1 ? FILL_TALL : FILL), fullOf = (aspect: number) => (aspect < 1 ? FULL_TALL : FULL);
 /** a face lower than this share of the picture is hard to read on a phone */
 export const SMALL_FACE = 0.09;
 /** a frame wider than this is a wide video; the share of a tall panel's height seen in it at once */
@@ -27,7 +30,7 @@ const r1 = (v: number) => +v.toFixed(1), clamp = (v: number, a: number, b: numbe
 export function caseWidth(r: Rect, aspect: number, tight: number): number {
   // a wide video (YouTube): a tall panel stands in the frame, most of it in view, the ground on both sides
   if (aspect > WIDE && r.h * aspect * STAND > r.w) return Math.max(tight, r.h * aspect * STAND);
-  return Math.max(Math.min(r.w, Math.max((r.h * aspect) / FILL, r.w * 0.25)), Math.min(tight, r.w * 1.04));
+  return Math.max(Math.min(r.w, Math.max((r.h * aspect) / fillOf(aspect), r.w * 0.25)), Math.min(tight, r.w * 1.04));
 }
 /** a wide panel does not show whole at that size: there is something to travel */
 export const isWide = (r: Rect, aspect: number, tight: number) => r.w > caseWidth(r, aspect, tight) * 1.3;
@@ -71,7 +74,7 @@ export interface CaseLook { aspect: number; tight: number; /** seconds */ d: num
 export function caseCamera(r: Rect, move: CaseMove, from: Point, to: Point, o: CaseLook): CamKey[] {
   const A = o.aspect, base = caseWidth(r, A, o.tight), max = Math.max(r.w, r.h * A), least = Math.min(o.tight, base);
   // a wide panel never grows over the words; one already as tall as the frame only follows the sharpness
-  const nearest = (r.h * A) / base < FULL ? Math.max(least, (r.h * A) / FULL) : least;
+  const nearest = (r.h * A) / base < fullOf(A) ? Math.max(least, (r.h * A) / fullOf(A)) : least;
   // the face looked at would be tiny on a phone: closer, as far as the drawing stays sharp
   const eye = (o.faces ?? []).filter((f) => Math.abs(f.x + f.w / 2 - r.x - to.x * r.w) < f.w && Math.abs(f.y + f.h / 2 - r.y - to.y * r.h) < f.h).sort((a, b) => b.h - a.h)[0];
   const near = eye ? clamp(eye.h / (base / A) / SMALL_FACE, 0.7, 1) : 1;

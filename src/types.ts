@@ -17,6 +17,8 @@ export interface Page {
   height: number;
   /** copy enlarged twice, drawn instead of `mediaId` (engine/upscale); every coordinate stays in the page's own pixels */
   fine?: string;
+  /** how much closer than on the scan the camera may go on that copy (FINE_CLOSER when absent): more when its small panels were drawn again */
+  closer?: number;
   /** the photo this page was before it was made flat (engine/unwarp): `mediaId` is then the flat copy */
   photo?: string;
   /** excluded from the auto edit (ads, credits…) */

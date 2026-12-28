@@ -522,33 +522,34 @@ export function registerKinds(q: TaskQueue) {
   });
 
   /* ---------------------------------------------------- small scans enlarged (the page itself is kept) */
-  q.register<{ pageIds: string[]; /** asked for by the automatic edit: no undo step of its own */ quiet?: boolean }, { pageId: string; fine: string }[]>({
+  q.register<{ pageIds: string[]; /** asked for by the automatic edit: no undo step of its own */ quiet?: boolean }, { pageId: string; fine: string; closer?: number }[]>({
     kind: 'pages.enlarge', lane: 'heavy', family: 'upscale', keepResult: true, priority: 24, maxAttempts: 1,
     label: (p) => `Agrandir ${p.pageIds.length} page${p.pageIds.length > 1 ? 's' : ''} ×2 (waifu2x, local)`,
     key: (p) => `${pid()}|${p.pageIds.join(',')}`,
     guard: () => pid(),
     run: async (ctx, p) => {
-      const { finePage } = await import('../engine/upscale');
-      const out: { pageId: string; fine: string }[] = [], n = p.pageIds.length;
+      const [{ finePage }, { smallPanels }] = await Promise.all([import('../engine/upscale'), import('../engine/staging')]);
+      const out: { pageId: string; fine: string; closer?: number }[] = [], n = p.pageIds.length;
       for (const [i, id] of p.pageIds.entries()) {
         const pg = getState().project.pages.find((x) => x.id === id);
         if (!pg) continue;
         await ensureMedia(pg.mediaId, 'image');
-        const fine = await finePage(getState().project, pg, async (a, b) => { ctx.progress((i + a / b) / n, `Page ${i + 1} / ${n}`); await ctx.checkpoint(); });
-        if (fine) out.push({ pageId: id, fine });
+        const now = getState().project, fine = await finePage(now, pg, async (a, b) => { ctx.progress((i + a / b) / n, `Page ${i + 1} / ${n}`); await ctx.checkpoint(); }, smallPanels(now, pg));
+        if (fine) out.push({ pageId: id, fine: fine.id, closer: fine.closer });
       }
       return out;
     },
     commit: (res, t) => {
       if (!res.length) return;
-      const drawn = (pr: Project): Project => ({ ...pr, pages: pr.pages.map((pg) => { const r = res.find((x) => x.pageId === pg.id); return r ? { ...pg, fine: r.fine } : pg; }) });
+      const drawn = (pr: Project): Project => ({ ...pr, pages: pr.pages.map((pg) => { const r = res.find((x) => x.pageId === pg.id); return r ? { ...pg, fine: r.fine, closer: r.closer } : pg; }) });
       const here = getState().project.id;
       (t.quiet ? updateSilently : update)(drawn);
       // sharp enough now to fill the screen: the panels alternate again (part of the same step)
       void import('../engine/staging').then(({ withLargerPages }) => {
         const p = getState().project, x = p.id === here ? withLargerPages(p) : null, s = res.length > 1 ? 's' : '';
         if (x) amend(() => x.project);
-        toast(`${res.length} page${s} agrandie${s} : traits plus nets, ${x ? `${x.more} case${x.more > 1 ? 's' : ''} de plus en plein écran` : 'même cadrage'}${t.quiet ? '' : ' (Ctrl+Z pour annuler)'}.`);
+        const said = x ? [x.closer && `${x.closer} case${x.closer > 1 ? 's' : ''} plus grande${x.closer > 1 ? 's' : ''} à l’écran`, x.more && `${x.more} de plus en plein écran`].filter(Boolean).join(', ') : 'même cadrage';
+        toast(`${res.length} page${s} agrandie${s} : traits plus nets, ${said}${t.quiet ? '' : ' (Ctrl+Z pour annuler)'}.`);
       });
     },
   });

@@ -518,7 +518,7 @@ function wayAcross(move: CaseMove, eye: { x: number; y: number }, wide: boolean,
   if (move === 'recule') return { from: eye, to: { x: 0.5, y: 0.5 } };
   return { from: move === 'avance' ? { x: (eye.x + 0.5) / 2, y: (eye.y + 0.5) / 2 } : eye, to: eye };
 }
-const tightOf = (W: number) => (pg: Page) => Math.min(W / (STAGE_UPSCALE * (pg.fine ? FINE_CLOSER : 1)), pg.width);
+const tightOf = (W: number) => (pg: Page) => Math.min(W / (STAGE_UPSCALE * (pg.fine ? pg.closer ?? FINE_CLOSER : 1)), pg.width);
 /** the shape of the frame and how close the camera may go: what engine/gaze needs to know which panels to look at */
 export const frameOf = (p: Project) => ({ aspect: FORMATS[p.format].w / FORMATS[p.format].h, tight: tightOf(FORMATS[p.format].w) });
 /** « Case par case » with other styles here and there, chosen by the story (engine/mix); an edit already made keeps its cuts and its times */
@@ -777,14 +777,35 @@ function alternating(p0: Project, deep: boolean): Project {
   const x = { ...p, shots: alternate(p, layoutShots(p), alternationOf(p)) };
   return clearOfWords(deep ? withRelief(x) : x);
 }
+/** the camera was kept far from this panel, its page being too small; drawn larger, the panel can be larger on screen too */
+function keptFar(s: Shot, pg: Page, W: number, A: number): boolean {
+  if (!pg.fine || !s.auto || !s.stage?.plain || s.stage.mix || isGrand(s) || !s.path?.length) return false;
+  const was = caseWidth(s.rect, A, tightOf(W)({ ...pg, fine: undefined })), now = caseWidth(s.rect, A, tightOf(W)(pg));
+  return now < was * 0.97 && Math.min(...s.path.map((k) => k.vw)) >= was * 0.98;
+}
+/** the panels in their frame that a small page had kept small, filmed again from closer; a camera set by hand stays */
+function closer(p: Project): { project: Project; n: number } {
+  const { w: W, h: H } = FORMATS[p.format], A = W / H, of = new Map(p.pages.map((g) => [g.id, g])); let n = 0;
+  const shots = p.shots.map((s) => { const pg = s.pageId ? of.get(s.pageId) : undefined; if (!pg || !keptFar(s, pg, W, A)) return s; n++; return { ...s, path: filmed(s, pg, W, A) }; });
+  return n ? { project: { ...p, shots }, n } : { project: p, n };
+}
+/** the panels of a page seen from so close that they deserve to be drawn once more (engine/upscale) */
+export function smallPanels(p: Project, pg: Page): Rect[] {
+  const { w: W, h: H } = FORMATS[p.format], tight = tightOf(W)({ ...pg, fine: 'x', closer: undefined }), out: Rect[] = [];
+  for (const s of p.shots) if (s.pageId === pg.id && s.stage?.plain && caseWidth(s.rect, W / H, 1) < tight && !out.some((r) => near(r, s.rect))) out.push(s.rect);
+  return out;
+}
 /**
- * Pages drawn twice as large since the edit was made: panels that would have been blurred can now fill the screen, and
- * the alternation is decided again. `null` when nothing is gained; what the user chose stays (engine/alternate).
+ * Pages drawn larger since the edit was made: the panels they kept small are filmed from closer, those that would have
+ * been blurred can now fill the screen, and the alternation is decided again. `null` when nothing is gained; what the
+ * user chose stays (engine/alternate).
  */
-export function withLargerPages(p: Project): { project: Project; more: number } | null {
-  if (p.staging !== 'cases' || !simplyTold(p) || !p.shots.some(ruled)) return null;
+export function withLargerPages(p0: Project): { project: Project; more: number; closer: number } | null {
+  if (p0.staging !== 'cases') return null;
+  const { project: p, n } = closer(p0);
+  if (!simplyTold(p) || !p.shots.some(ruled)) return n ? { project: clearOfWords(p), more: 0, closer: n } : null;
   const large = (l: Shot[]) => l.filter((s) => s.stage?.mix?.screen).length, x = alternating(p, p.shots.some((s) => s.relief)), more = large(withoutGrands(x).shots) - large(withoutGrands(p).shots);
-  return more > 0 ? { project: x, more } : null;
+  return more > 0 ? { project: x, more, closer: n } : n ? { project: clearOfWords(p), more: 0, closer: n } : null;
 }
 /** the edit with this opening; a splash or a page fills the screen, so the panels of a story alternate again after it */
 export function openedOn(p0: Project, id: OpeningId): Project {
@@ -830,7 +851,7 @@ function filmCases(beats: (Beat | TimedShot)[], g: Geo & { order: (pg: { id: str
     if (!('says' in b)) { out.push(b.shot); last = null; continue; }
     const prev = last as Seen | null;
     const { pg, base } = b, d = b.end - b.at, own = near(b.aim, aimOf(base)), box = own ? heardBox(base) : null, when = box && heardAt(base.match!.heard!, b.words), cited = when ? box : null, quote = !!cited || (b.first && !!base.match?.quote);
-    const r = quote ? speakerIn(g, pg, b.aim, cited) : b.aim, tight = Math.min(g.W / (STAGE_UPSCALE * (pg.fine ? FINE_CLOSER : 1)), pg.width);
+    const r = quote ? speakerIn(g, pg, b.aim, cited) : b.aim, tight = Math.min(g.W / (STAGE_UPSCALE * (pg.fine ? pg.closer ?? FINE_CLOSER : 1)), pg.width);
     const part = (x: number, y: number) => ({ x: Math.min(1, Math.max(0, (x - r.x) / r.w)), y: Math.min(1, Math.max(0, (y - r.y) / r.h)) });
     const shown = quote || !own ? null : markOf(b, r), e = shown ? mid(shown.m.rect) : aimAt(pg, r, own ? base.focus : undefined), eye = part(e.x, e.y), shape = shapeOf(r, g.A, tight), same: boolean = !!prev && prev.page === pg.id && near(prev.rect, r);
     const heads = (pg.faces ?? []).filter((f) => covers(f, r) > 0.6).map((f) => part(f.x + f.w / 2, f.y + f.h / 2));

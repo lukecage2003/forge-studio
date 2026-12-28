@@ -269,7 +269,7 @@ export async function directEdit({ prepareOnly = false }: { prepareOnly?: boolea
       set({ cleaned: { reps, hes, blanks: pts.length - reps - hes, seconds: pts.reduce((n, q) => n + q.d, 0) } });
     }
     // a page drawn larger while the edit was being made keeps its larger drawing
-    update((x) => ({ ...better.project, pages: better.project.pages.map((g) => { const fine = x.pages.find((q) => q.id === g.id)?.fine; return fine && !g.fine ? { ...g, fine } : g; }) }));
+    update((x) => ({ ...better.project, pages: better.project.pages.map((g) => { const now = x.pages.find((q) => q.id === g.id); return now?.fine && !g.fine ? { ...g, fine: now.fine, closer: now.closer } : g; }) }));
     noteAngle(own);
     setUI({ mode: 'preview', playhead: 0, selection: null });
     // 4. the voice through the radio chain now, so the first listen already sounds finished
