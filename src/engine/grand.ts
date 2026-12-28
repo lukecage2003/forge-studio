@@ -191,7 +191,11 @@ export function planGrands(p: Project, timed: TimedShot[], by: PlanBy): Shot[] {
     const add = (act: GrandAct, q: { s: number; w?: string; text?: string } | undefined | null, score: number) => { if (q) { const at = into(i, q); out.push({ i, act, at, score: score + worth(i, at), said: (q.text ?? q.w ?? '').replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, '') }); } };
     add('explose', find(i, WORDS.BREAK), 3.2); add('explose', find(i, WORDS.POWER), 2.5); add('coup', find(i, WORDS.BLOW), 2.8); add('coup', find(i, WORDS.GONE), 2.5); add('coup', find(i, WORDS.FALL), 2.3);
     add('arrive', find(i, WORDS.COMES), 2.6); add('arrive', find(i, WORDS.LIFE), 2.1);
-    if (strong) add(says.has('shock') || shots[i].sfx === 'impact' ? 'coup' : 'arrive', strong, 1.1 + strong.score * 0.16 + (says.has('reveal') || says.has('shock') ? 0.8 : 0));
+    if (strong) {
+      const score = 1.1 + strong.score * 0.16 + (says.has('reveal') || says.has('shock') ? 0.8 : 0), s = shots[i], g = pages.get(s.pageId ?? ''); add(says.has('shock') || s.sfx === 'impact' ? 'coup' : 'arrive', strong, score);
+      // nothing in the words asks for one action rather than another: from the face to the whole picture, when there is much more around it
+      if (g && into(i, strong) >= GRAND_TIME.framed && closeUp('final', s, clearPart(s.rect, by.aspect, s.shape, g.panels), g, by)) add('final', strong, score - 0.1);
+    }
     return out.sort((a, b) => b.score - a.score);
   };
   const most = grandsFor(total), apart = grandGap(total), kept: Idea[] = [], byHand = shots.flatMap((s, i) => (isGrand(s) || s.stage?.moment?.never ? [timed[i].start] : []));
