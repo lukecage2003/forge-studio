@@ -28,6 +28,7 @@ import { dullMoments, fairUseIssues, scanIssues } from './channelPro';
 import { hookAdvice, loopAdvice } from './voiceCoach';
 import { sentencesOf } from './takes';
 import { wordingAdvice } from './wording';
+import { guardIssues } from './exportGuards';
 
 /**
  * Pre-export check: everything that would look or sound wrong once on
@@ -97,6 +98,9 @@ export function checkProject(p: Project): Issue[] {
 
   // the melody of the voice: only the speaker can give it back
   { const f = flatIn(p); if (f) out.push({ level: 'warn', at: f.s, text: flatText({ ...f.flat, s: f.s, e: f.e }, narrationWords(p)) }); }
+
+  // a silence that drags on, a character left at the side (engine/exportGuards)
+  out.push(...guardIssues(p));
 
   // shots too short to be read
   const short = timed.filter((t) => t.shot.pageId && t.shot.duration < 0.7 && !t.shot.match);
