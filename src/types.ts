@@ -427,6 +427,8 @@ export interface Project {
   effects?: 'simple' | 'riches';
   /** « Case par case »: true, Forge lays great moments (engine/grand) and, in a simple edit, panels that come alive between them; false, the user does not want them; absent: an edit made before they existed */
   grands?: boolean;
+  /** those moments with a light laid over the drawing (flash, rays, sparks); absent: only the drawing moves (engine/grand `litUp`) */
+  grandLight?: boolean;
   /** episode number in a series (series mode): numbered titles and publication text */
   episode?: number;
   /** the comment this video answers, shown while the first sentence is said (engine/notices) */

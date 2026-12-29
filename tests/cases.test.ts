@@ -13,9 +13,9 @@ const A = 9 / 16, wide = { x: 40, y: 40, w: 1420, h: 400 }, tall = { x: 40, y: 4
 const cue = (says: CaseSay[] = [], x: object = {}) => ({ says: new Set(says), words: 8, d: 2.5, wide: true, tall: false, ...x });
 
 describe('case par case : la caméra', () => {
-  it('une case large remplit la moitié de l’écran, sans dépasser la netteté', () => {
+  it('une case large va d’un bord à l’autre et se voit en grande partie, sans dépasser la netteté', () => {
     const vw = caseWidth(wide, A, 491), s = (wide.h * A) / vw;
-    expect(s).toBeGreaterThan(0.44); expect(vw).toBeGreaterThanOrEqual(491); expect(isWide(wide, A, 491)).toBe(true);
+    expect(s).toBeGreaterThan(0.3); expect(s).toBeLessThan(0.45); expect(vw / wide.w).toBeGreaterThan(0.35); expect(vw).toBeGreaterThanOrEqual(491); expect(isWide(wide, A, 491)).toBe(true);
     // a small panel is never enlarged past what the scan gives
     expect(caseWidth({ x: 0, y: 0, w: 200, h: 200 }, A, 491)).toBeGreaterThanOrEqual(200);
     expect(shapeOf(tall, A, 491)).toEqual({ wide: false, tall: true });

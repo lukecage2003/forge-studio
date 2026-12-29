@@ -7,7 +7,7 @@
  * instant. The panel itself is the living one of engine/alive.
  */
 import type { Page, Project, Rect, Shot } from '../types';
-import { clearPart, goesOn, ruled, signed, SOFT } from './alternate';
+import { clearPart, goesOn, ruled, SEEN, signed, simplyTold, SOFT } from './alternate';
 import { evalPath, type CamKey, type View } from './camerapath';
 import { partOf, plainLift } from './cases';
 import type { Mix } from './mix';
@@ -18,6 +18,8 @@ import type { TimedShot } from './timeline';
 
 export type GrandAct = 'explose' | 'coup' | 'arrive' | 'final';
 export const GRAND_FR: Record<GrandAct, string> = { explose: 'Tout explose', coup: 'Le coup tombe', arrive: 'Il arrive dans la lumière', final: 'La caméra recule et révèle tout' };
+/** without the light: the drawing alone moves */
+const PLAIN: Record<GrandAct, string> = { explose: 'la case s’ouvre en plein écran et le dessin bouge', coup: 'la case s’ouvre en plein écran sous le choc', arrive: 'la case s’ouvre en plein écran et prend vie', final: 'la caméra recule jusqu’à toute l’image' };
 const WHY: Record<GrandAct, string> = { explose: 'la case s’ouvre en plein écran et tout éclate', coup: 'la case s’ouvre en plein écran sous le choc', arrive: 'la case s’ouvre en plein écran, la lumière monte derrière lui', final: 'du visage à toute l’image, dans la lumière' };
 /** seconds: the frame opens, the light rises before the word, what is needed after it, the word said too early for the panel to be seen in its frame first */
 export const GRAND_TIME = { open: 0.3, build: 1.1, after: 0.8, framed: 0.3, least: 1.2 } as const;
@@ -58,6 +60,11 @@ export function blastAt(act: GrandAct, u: number): Blast {
   };
 }
 
+/** light laid over the drawing (flash, rays, waves, sparks): only when it is asked for, or in an edit with every effect */
+export const litUp = (p: Project): boolean => !!p.grandLight || !simplyTold(p);
+/** the same instant with nothing laid over the drawing: only the camera and what the artist drew move */
+export const sober = (b: Blast): Blast => ({ ...b, flash: 0, push: b.push * 0.4, glow: 0, rays: 0, dark: 0, sil: 0, shake: b.shake * 0.35, rings: 0, ring: 0, shards: 0, embers: 0 });
+
 /** how the camera is thrown: shares of what is seen, then radians. The same at every playing */
 export function joltAt(k: number, t: number, seed: number): [number, number, number] {
   if (k < 0.004) return [0, 0, 0];
@@ -96,15 +103,15 @@ export function grandCamera(act: GrandAct, r: Rect, eye: { x: number; y: number 
   const least = Math.min(vw, Math.max(tight, face ? Math.max(face.w * 1.35, face.h * 1.35 * A) : 0));
   const part = (k: number): View => { const w = Math.max(least, vw * k), q = partOf(r, A, eye, o.letters, o.faces, w, o.bodies); return { cx: q.x + q.w / 2, cy: q.y + q.h / 2, vw: w }; };
   const key = (t: number, v: View, e: CamKey['ease'] = 'smooth'): CamKey => ({ t: r3(clamp(t)), cx: r1(v.cx), cy: r1(v.cy), vw: r1(v.vw), ease: e, straight: true });
-  const secs = (s: number) => at + s / o.d, wide = part(1), near = part(0.8), end = (v: View) => key(1, v);
+  const secs = (s: number) => at + s / o.d, wide = part(1), near = part(0.94), end = (v: View) => key(1, v);
   // before the word: it leans in, hardly; then everything goes at once
   const wait = o.at > 0.05 ? [key(0, o.from), key(at, { ...o.from, vw: o.from.vw * (o.opens ? 0.95 : 0.97) }, 'out')] : [key(0, o.from, 'out')];
   if (act === 'explose') { const back = secs(1.1); return [...wait, key(secs(GRAND_TIME.open), near, 'out'), ...(back < 0.92 ? [key(back, wide)] : []), end(part(0.95))]; }
-  if (act === 'coup') return [...wait, key(secs(0.17), near, 'out'), end(part(0.72))];
+  if (act === 'coup') return [...wait, key(secs(0.17), near, 'out'), end(part(0.9))];
   if (act === 'final') { const slow = Math.min(1.5, (o.d - o.at) * 0.6); return [...wait, key(secs(slow), wide), end(part(0.97))]; }
   // someone arrives: from what he stands on up to his face, when the drawing is tall enough
   const room = wide.cy + vh / 2 < r.y + r.h - vh * 0.08 ? Math.min(vh * 0.34, r.y + r.h - (wide.cy + vh / 2)) : 0;
-  return [...wait, key(secs(GRAND_TIME.open), { ...wide, cy: wide.cy + room }), end(room ? part(0.94) : part(0.82))];
+  return [...wait, key(secs(GRAND_TIME.open), { ...wide, cy: wide.cy + room }), end(room ? part(0.96) : part(0.93))];
 }
 /** what the frame shows of a panel laid as a card; it sits a little high, over its words */
 const framedAt = (s: Shot, k: number, aspect: number): View => { const v = evalPath(s.path!, k), h = v.vw / aspect; return { cx: v.cx, vw: v.vw, cy: aspect >= 1 ? v.cy : v.cy + h * plainLift(s.rect.h / h) }; };
@@ -142,6 +149,8 @@ export function grand(p: Project, shots: Shot[], n: number, act: GrandAct, at: n
   const r = clearPart(s.rect, by.aspect, s.shape, g.panels), eye = heroFocus(r, g) ?? { x: 0.5, y: 0.45 };
   const look = { aspect: by.aspect, tight: by.tight(g), d, at: t, letters: g.letters, faces: g.faces, bodies: g.bodies };
   const from = mix?.screen === 'opens' || stays ? evalPath(s.path, 0) : opens ? closeUp(act, s, r, g, by) ?? framedAt(s, 0, by.aspect) : null, wide = Math.min(r.w, r.h * by.aspect);
+  // the whole screen would only show one part of a wide panel: it stays in its frame, unless asked for by hand
+  if (!first && !own && (wide * wide) / by.aspect < SEEN * 0.85 * s.rect.w * s.rect.h) return null;
   const path = first ? s.path : grandCamera(act, r, eye, { ...look, from: from ?? { cx: r.x + clamp(eye.x * r.w, wide / 2, r.w - wide / 2), cy: r.y + clamp(eye.y * r.h, wide / by.aspect / 2, r.h - wide / by.aspect / 2), vw: wide }, opens });
   if (!path) return null;
   const { mix: _m, full, way, moment, ...rest } = stage;
@@ -157,7 +166,7 @@ export function grand(p: Project, shots: Shot[], n: number, act: GrandAct, at: n
 /** the last picture starts on the face, inside its frame, when there is much more around it */
 function closeUp(act: GrandAct, s: Shot, r: Rect, g: Page, by: GrandBy): View | null {
   if (act !== 'final') return null;
-  const f = faceOf(g, r), wide = Math.min(r.w, r.h * by.aspect), w = f && Math.max(by.tight(g) * SOFT, f.w * 2.1, f.h * 1.9 * by.aspect); if (!f || !w || w > wide * 0.8) return null;
+  const f = faceOf(g, r), wide = Math.min(r.w, r.h * by.aspect), w = f && Math.max(by.tight(g) * SOFT, f.w * 2.6, f.h * 2.4 * by.aspect, wide * 0.62); if (!f || !w || w > wide * 0.8) return null;
   const h = w / by.aspect; return { cx: clamp(f.x + f.w / 2, r.x + w / 2, r.x + r.w - w / 2), cy: clamp(f.y + f.h * 0.55, s.rect.y + h / 2, s.rect.y + s.rect.h - h / 2), vw: w };
 }
 const faceOf = (g: Page | undefined, r: Rect): Rect | undefined => (g?.faces ?? []).filter((f) => f.x + f.w / 2 > r.x && f.x + f.w / 2 < r.x + r.w && f.y + f.h / 2 > r.y && f.y + f.h / 2 < r.y + r.h).sort((a, b) => b.w * b.h - a.w * a.h)[0];
@@ -206,7 +215,7 @@ export function planGrands(p: Project, timed: TimedShot[], by: PlanBy): Shot[] {
   // the other strong moments of an edit with every effect keep their distance too
   const others = shots.flatMap((s, i) => ((s.stage?.moment?.kind && !isGrand(s)) || isBreaking(s.transition) ? [timed[i].start] : [])), clear = (i: number) => !others.some((t) => Math.abs(t - timed[i].start) < MOMENT_GAP[1]);
   const done = new Map<number, Shot>(), room = (i: number, gap = apart) => clear(i) && ![...byHand, ...kept.map((k) => timed[k.i].start)].some((t) => Math.abs(t - timed[i].start) < gap);
-  const lay = (c: Idea): boolean => { const s = grand(p, shots, c.i, c.act, c.at, by); if (!s) return false; const t = `grand moment${c.said ? ` sur « ${c.said} »` : ''} : ${WHY[c.act]}`; done.set(c.i, { ...s, why: s.why ? `${s.why} · ${t}` : t }); kept.push(c); return true; };
+  const lay = (c: Idea): boolean => { const s = grand(p, shots, c.i, c.act, c.at, by); if (!s) return false; const t = `grand moment${c.said ? ` sur « ${c.said} »` : ''} : ${(litUp(p) ? WHY : PLAIN)[c.act]}`; done.set(c.i, { ...s, why: s.why ? `${s.why} · ${t}` : t }); kept.push(c); return true; };
   const left = () => kept.length + byHand.length < most;
   // it opens strongly: the first picture, on its blow or on its strong word
   if (left() && free(0) && room(0)) {
