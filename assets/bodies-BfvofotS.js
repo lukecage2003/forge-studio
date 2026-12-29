@@ -1,0 +1,14 @@
+import{f as e}from"./hardware-Cf3RLF2_.js";import{i as t,t as n}from"./jobs-RYOqn8Jn.js";import{i as r,n as i,r as a}from"./modelWait-Dvuw5AGF.js";import{a as o}from"./aiLibs-BHIKN-Ti.js";var s=576,c=.5,l=(e,t)=>Math.max(0,Math.min(e.x+e.w,t.x+t.w)-Math.max(e.x,t.x))*Math.max(0,Math.min(e.y+e.h,t.y+t.h)-Math.max(e.y,t.y)),u=(e,t)=>{let n=l(e,t);return n/Math.max(1e-9,e.w*e.h+t.w*t.h-n)};function d(e,t,n,r=c){let i=Math.floor(e.length/4),a=t.length/Math.max(1,i),o=[],s=[];for(let s=0;s<i;s++){let i=1/(1+Math.exp(-t[s*a+3]));if(!(i>=r))continue;let c=e[s*4+2]*n.w,l=e[s*4+3]*n.h;o.push({x:n.x+e[s*4]*n.w-c/2,y:n.y+e[s*4+1]*n.h-l/2,w:c,h:l,s:i})}for(let e of o.sort((e,t)=>t.s-e.s))s.some(t=>u(t,e)>.7)||s.push(e);return s}function f(e,t,n,r){let i=[];for(let a of e){let e=t.reduce((e,t)=>l(a,t)>(e?l(a,e):0)?t:e,null)??{x:0,y:0,w:n,h:r},o=Math.max(e.x,a.x),s=Math.max(e.y,a.y),c=Math.min(e.x+e.w,a.x+a.w)-o,u=Math.min(e.y+e.h,a.y+a.h)-s;c>8&&u>8&&i.push({x:Math.round(o),y:Math.round(s),w:Math.round(c),h:Math.round(u),s:+a.s.toFixed(2)})}return i}var p=`
+${o}
+let sess = null;
+self.onmessage = async (ev) => {
+  const { id, url, rgba } = ev.data, P = ${s} * ${s}, M = [0.485, 0.456, 0.406], D = [0.229, 0.224, 0.225];
+  try {
+    // 8-bit network: made for the processor, slower on a graphics card
+    sess ??= await ort.InferenceSession.create(await (await fetch(url)).arrayBuffer(), { executionProviders: ['wasm'] });
+    const t = new Float32Array(3 * P);
+    for (let i = 0; i < P; i++) for (let c = 0; c < 3; c++) t[c * P + i] = (rgba[i * 4 + c] / 255 - M[c]) / D[c];
+    const o = await sess.run({ input: new ort.Tensor('float32', t, [1, 3, ${s}, ${s}]) }), dets = o.dets.data.slice(), labels = o.labels.data.slice();
+    self.postMessage({ id, ok: true, dets, labels }, [dets.buffer, labels.buffer]);
+  } catch (e) { self.postMessage({ id, ok: false, message: String(e && e.message || e) }); }
+};`,m=null,h=0,g=()=>{m?.terminate(),m=null};t(`faces`,g);async function _(t,n){let o=document.createElement(`canvas`);o.width=o.height=s;let c=o.getContext(`2d`,{willReadFrequently:!0});c.fillStyle=`#fff`,c.fillRect(0,0,s,s),c.imageSmoothingQuality=`high`,c.drawImage(t,n.x,n.y,n.w,n.h,0,0,s,s);let l=c.getImageData(0,0,s,s).data,u=await r((t,n)=>new Promise((r,i)=>{let o=m??=new Worker(URL.createObjectURL(new Blob([p],{type:`text/javascript`})),{type:`module`}),s=++h,c=a(o,n);o.onmessage=n=>{t(),n.data.id===s&&(c.done(),n.data.ok?(e(`Personnages entiers`,`wasm`),r(n.data)):i(Error(n.data.message)))},o.postMessage({id:s,url:new URL(`./models/comic-bodies-576.onnx`,location.href).href,rgba:l},[l.buffer])}),i).catch(e=>{throw g(),e});return d(u.dets,u.labels,n)}async function v(e,t,r,i=[],a=async()=>{}){let o=await n(`faces`,()=>_(e,{x:0,y:0,w:t,h:r}));for(let s of i)s.w*s.h<t*r*.02||s.w*s.h>t*r*.7||o.some(e=>l(e,s)>.5*e.w*e.h)||(await a(),o.push(...await n(`faces`,()=>_(e,s))));return f(o,i,t,r)}export{v as pageBodies};

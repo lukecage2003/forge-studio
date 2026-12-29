@@ -1,0 +1,23 @@
+import{n as e}from"./rolldown-runtime-XKyaHtl9.js";import{a as t}from"./aiLibs-d7Qac9OR.js";import{r as n}from"./types-63HBWSin.js";import{f as r}from"./hardware-Cf3RLF2_.js";import{i,o as a,t as o}from"./hfModel-BbZGjzjj.js";import{i as s,t as c}from"./jobs-RYOqn8Jn.js";import{p as l,u}from"./media-Cnv-zEI0.js";import{i as d,n as f,r as p}from"./modelWait-Dvuw5AGF.js";var m=e({canEnlarge:()=>x,enlarge:()=>A,finePage:()=>j,lanes:()=>k,pagesToEnlarge:()=>S,sharpest:()=>M,tilesOf:()=>y,zoomOf:()=>b}),h=a(`deepghs/waifu2x_onnx`,`333b95cc88a6a9f39abb6426ab580f0d673f1185`,`20250502/onnx_models/cunet/art/noise1_scale2x.onnx`),g=256,_=18,v=220;function y(e,t){let n=[];for(let r=0;r<t;r+=v)for(let i=0;i<e;i+=v)n.push({x:i,y:r,w:Math.min(v,e-i),h:Math.min(v,t-r)});return n}function b(e,t,n=1080){let r=0;for(let i of e.shots)i.pageId===t&&!i.diagram&&(r=Math.max(r,n/Math.max(1,(i.stage?.aim??i.rect).w)));return r}var x=async()=>navigator.onLine||i(h);function S(e,t=8){return e.pages.filter(e=>!e.skip&&!e.fine&&e.width<1800).map(t=>({g:t,z:Math.min(2.2,b(e,t.id,n[e.format]?.w))})).filter(e=>e.z>1.15).sort((e,t)=>t.z-e.z).slice(0,t>=8?40:t>=4?12:4).map(e=>e.g)}var C=`
+${t}
+${o}
+let sess = null, device = 'wasm';
+const load = async () => {
+  const buf = await (await hfFile('${h}', () => self.postMessage({ alive: true }))).arrayBuffer();
+  await engine();
+  if (await gpuPick()) { try { sess = await ort.InferenceSession.create(buf, { executionProviders: ['webgpu'] }); device = 'webgpu'; return; } catch {} }
+  sess = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
+};
+self.onmessage = async (ev) => {
+  const { id, rgba } = ev.data, P = ${g*g};
+  try {
+    if (!sess) await load();
+    const t = new Float32Array(3 * P);
+    for (let i = 0; i < P; i++) for (let c = 0; c < 3; c++) t[c * P + i] = rgba[i * 4 + c] / 255;
+    const o = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', t, [1, 3, ${g}, ${g}]) });
+    const d = o[sess.outputNames[0]].data, Q = ${880*v}, out = new Uint8ClampedArray(Q * 4);
+    if (d.length !== 3 * Q) throw new Error('taille inattendue');
+    for (let i = 0; i < Q; i++) { for (let c = 0; c < 3; c++) { const v = d[c * Q + i]; if (!Number.isFinite(v)) throw new Error('résultat invalide'); out[i * 4 + c] = v * 255; } out[i * 4 + 3] = 255; }
+    self.postMessage({ id, ok: true, out, device }, [out.buffer]);
+  } catch (e) { self.postMessage({ id, ok: false, message: String(e && e.message || e) }); }
+};`,w=[],T=0,E=()=>{for(let e of w)e.terminate();w.length=0};s(`upscale`,E);var D=()=>{let e=new Worker(URL.createObjectURL(new Blob([C],{type:`text/javascript`})),{type:`module`});return w.push(e),e},O=(e,t)=>d((n,r)=>new Promise((i,a)=>{let o=++T,s=p(e,r);e.onmessage=e=>{n(),e.data.id===o&&(s.done(),e.data.ok?i(e.data):a(Error(e.data.message)))},e.postMessage({id:o,rgba:t},[t.buffer])}),f),k=(e=2,t=8,n=!1)=>n?1:Math.max(1,Math.min(4,Math.floor(e/2),Math.floor(t/2)));async function A(e,t,n,i,a){let o=document.createElement(`canvas`);o.width=t+36+v,o.height=n+36+v;let s=o.getContext(`2d`,{willReadFrequently:!0});s.fillStyle=`#fff`,s.fillRect(0,0,o.width,o.height);let l=o.width-_-t,u=o.height-_-n;s.drawImage(e,0,0,1,n,0,_,_,n),s.drawImage(e,t-1,0,1,n,_+t,_,l,n),s.drawImage(e,0,0,t,1,_,0,t,_),s.drawImage(e,0,n-1,t,1,_,_+n,t,u),s.drawImage(e,0,0,t,n,_,_,t,n);let d=document.createElement(`canvas`);d.width=t*2,d.height=n*2;let f=d.getContext(`2d`);f.imageSmoothingQuality=`high`,f.drawImage(e,0,0,t*2,n*2);let p=y(t,n),m=a?.length?p.filter(e=>a.some(t=>e.x<t.x+t.w&&e.x+e.w>t.x&&e.y<t.y+t.h&&e.y+e.h>t.y)):p;return c(`upscale`,async()=>{try{let e=0,t=m.length,n=async(t,n)=>{let r=await O(t,s.getImageData(n.x,n.y,g,g).data);return f.putImageData(new ImageData(r.out,440,440),n.x*2,n.y*2,0,0,n.w*2,n.h*2),e++,r.device};if(!m.length)return d;let a=await n(w[0]??D(),m[0]);r(`Pages agrandies (waifu2x)`,a);let o=a===`webgpu`,c=o?p.filter(e=>e!==m[0]):m.slice(1);t=c.length+1;let l=o?1:Math.min(c.length,k(navigator.hardwareConcurrency,navigator.deviceMemory,self.crossOriginIsolated));for(;w.length<l;)D();let u=null;if(await Promise.all(w.slice(0,Math.max(1,l)).map(async(r,a)=>{try{for(let o=c.shift();o&&!u;o=c.shift())await n(r,o),a||await i?.(e,t)}catch(e){u??=e}})),u)throw u;return d}catch(e){throw E(),e}})}async function j(e,t,n){let r=u(t.mediaId);if(!r)return null;let i=await A(r.img,r.width,r.height,n,e.shots.filter(e=>e.pageId===t.id&&!e.diagram).map(e=>e.rect)),a=await new Promise(e=>i.toBlob(e,`image/webp`,.94));return i.width=i.height=1,a?(await l(a)).id:null}function M(e,t){let n=e?.fine?u(e.fine):void 0;return n?{img:n.img,k:n.width/t.width}:{img:t.img,k:1}}export{m as n,M as t};

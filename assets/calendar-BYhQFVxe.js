@@ -1,0 +1,1 @@
+import{readCalendar as e}from"./calendar-CcsaGk4v.js";var t=`forge.calendar`,n=new Set,r=null;function i(){try{return r??=e(JSON.parse(localStorage.getItem(t)??`[]`))}catch{return r??=[]}}function a(a){r=e(a(i()));try{localStorage.setItem(t,JSON.stringify(r))}catch{}n.forEach(e=>e())}var o=e=>(n.add(e),()=>{n.delete(e)});export{i as calendar,o as onCalendar,a as setCalendar};

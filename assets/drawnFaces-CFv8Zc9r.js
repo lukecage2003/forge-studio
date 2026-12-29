@@ -1,0 +1,22 @@
+import{f as e,n as t,r as n,t as r}from"./hardware-Cd7d1Ozr.js";import{o as i,t as a}from"./hfModel-BbZGjzjj.js";import{i as o,t as s}from"./jobs-RYOqn8Jn.js";import{i as c,n as l,r as u}from"./modelWait-Dvuw5AGF.js";var d=`https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/`,f=i(`deepghs/anime_face_detection`,`784dc4c0bb692351ddcdbe6131a050b17d3025d5`,`face_detect_v1.4_n/model.onnx`),p=1216,m=.35;function h(e,t,n=p){let r=Math.min(n/e,n/t),i=e=>Math.max(32,Math.round(e*r/32)*32);return{w:i(e),h:i(t)}}function g(e,t,n,r,i=m){let a=[],o=[];for(let o=0;o<t;o++){let s=e[4*t+o];if(!(s>=i))continue;let c=e[2*t+o]*n,l=e[3*t+o]*r;a.push({n:1,x:e[o]*n-c/2,y:e[t+o]*r-l/2,w:c,h:l,s})}for(let e of a.sort((e,t)=>t.s-e.s))o.some(t=>{let n=Math.min(t.x+t.w,e.x+e.w)-Math.max(t.x,e.x),r=Math.min(t.y+t.h,e.y+e.h)-Math.max(t.y,e.y);return n>0&&r>0&&n*r/(t.w*t.h+e.w*e.h-n*r)>.5})||o.push(e);return o}var _=`
+import * as ort from '${d}ort.webgpu.min.mjs';
+ort.env.wasm.wasmPaths = '${d}';
+ort.env.wasm.numThreads = ${r};
+${n}
+${a}
+${t}
+let sess = null, device = '';
+self.onmessage = async (ev) => {
+  const { id, rgba, w, h } = ev.data, P = w * h;
+  try {
+    const open = async (on) => { const s = await ort.InferenceSession.create(await (await hfFile('${f}', () => self.postMessage({ alive: true }))).arrayBuffer(), { executionProviders: [on] }); device = on; return s; };
+    if (!sess) { if (await gpuPick()) { try { sess = await open('webgpu'); } catch {} } sess ??= await open('wasm'); }
+    const t = new Float32Array(3 * P);
+    for (let i = 0; i < P; i++) for (let c = 0; c < 3; c++) t[c * P + i] = rgba[i * 4 + c] / 255;
+    const feed = () => ({ [sess.inputNames[0]]: new ort.Tensor('float32', t, [1, 3, h, w]) });
+    // a card that gives up on the way (memory, driver): the processor finishes the job
+    const o = await sess.run(feed()).catch(async (e) => { if (device !== 'webgpu') throw e; sess = await open('wasm'); return sess.run(feed()); });
+    const r = o[sess.outputNames[0]], out = r.data.slice();
+    self.postMessage({ id, ok: true, out, n: r.dims[2], device }, [out.buffer]);
+  } catch (e) { self.postMessage({ id, ok: false, message: String(e && e.message || e) }); }
+};`,v=[],y=()=>{let e=navigator.hardwareConcurrency||2;return e>=8?3:e>=4?2:1},b=0,x=()=>{for(let e of v.splice(0))e.terminate()};o(`faces`,x);var S=(e,t,n)=>s(`faces`,()=>C(e,{x:0,y:0,w:t,h:n},p,m,!1));async function C(t,n,r,i,a,o=0){let{w:s,h:d}=h(n.w,n.h,r),f=document.createElement(`canvas`);f.width=s,f.height=d;let p=f.getContext(`2d`,{willReadFrequently:!0});p.fillStyle=`#fff`,p.fillRect(0,0,s,d),p.imageSmoothingQuality=`high`,a&&(p.translate(s,0),p.scale(-1,1)),p.drawImage(t,n.x,n.y,n.w,n.h,0,0,s,d);let m=p.getImageData(0,0,s,d).data,y=await c((t,n)=>new Promise((r,i)=>{let a=v[o]??=new Worker(URL.createObjectURL(new Blob([_],{type:`text/javascript`})),{type:`module`}),c=++b,l=u(a,n);a.onmessage=n=>{t(),n.data.id===c&&(l.done(),n.data.device&&e(`Visages dessinés`,n.data.device),n.data.ok?r(n.data):i(Error(n.data.message)))},a.postMessage({id:c,rgba:m,w:s,h:d},[m.buffer])}),l).catch(e=>{throw x(),e});return g(y.out,y.n,n.w/s,n.h/d,i).map(e=>({...e,x:n.x+(a?n.w-e.x-e.w:e.x),y:n.y+e.y}))}var w=(e,t)=>{let n=Math.min(e.x+e.w,t.x+t.w)-Math.max(e.x,t.x),r=Math.min(e.y+e.h,t.y+t.h)-Math.max(e.y,t.y);return n<=0||r<=0?0:n*r/(e.w*e.h+t.w*t.h-n*r)};function T(e,t,n){let r=[];for(let t of e)for(let e of t){let t=r.find(t=>w(t.f,e)>.35);t?(t.n++,t.sum+=e.s):r.push({f:e,n:1,sum:e.s})}return r.filter(({f:e,n:r,sum:i})=>{let a=e.w/e.h;return r>=2&&i>=.9&&a>.5&&(a<1.8||i>=1.5)&&e.w*e.h>n.w*n.h*.004&&t.every(t=>w(t,e)<.3)}).map(({f:e,n:t,sum:n})=>({...e,n:t,s:Math.min(.9,n/Math.max(2,t))}))}async function E(e,t,n,r=async()=>{}){let i=[];for(let a of t){if(a.w<40||a.h<40)continue;let t=async t=>{let n=[],i=y();for(let o=0;o<t.length;o+=i)n.push(...await s(`faces`,()=>Promise.all(t.slice(o,o+i).map(([t,n],r)=>C(e,a,t,.12,n,r))))),await r();return n},o=await t([[640,!1],[960,!1]]);o.some(e=>e.some(e=>[...n,...i].every(t=>w(t,e)<.3)))&&(o.push(...await t([[448,!1],[448,!0],[640,!0],[960,!0]])),i.push(...T(o,[...n,...i],a)))}return i}export{T as agreed,E as closerFaces,S as drawnFaces,h as netSize,g as readBoxes};
